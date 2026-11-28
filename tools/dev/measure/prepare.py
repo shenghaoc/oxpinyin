@@ -39,7 +39,8 @@ def pin_prefix(env, backend):
 
 
 def stage_name(cell_name, *, debug):
-    """The stage name of the subject arm of CELL_NAME: kc keeps its historical names."""
+    """The stage name of the subject arm of CELL_NAME: `kc`/`nodebug` for kc, else
+    `CELL`/`nodebug-CELL`."""
     if cell_name == CI_LINUX_CELL:
         return CI_LINUX_CELL if debug else 'nodebug'
     return cell_name if debug else f'nodebug-{cell_name}'
@@ -189,8 +190,9 @@ def native_build(revision, destination, env, *, symbols=True, windows=False, lin
 
     macOS and Windows build Cargo's default backend: tkrzw from Homebrew, or the repository's
     static build (`just tkrzw`). Linux builds the host cell from the distribution's
-    backend library and packages the shipping library as macOS does. SYMBOLS adds the profiled arm's debug
-    information; a Linux comparison builds without it.
+    backend library and packages the shipping library as macOS does. On macOS and Linux, SYMBOLS adds
+    the profiled arm's debug information. Windows ignores SYMBOLS. A Linux comparison builds
+    without it.
     """
     import time
     from . import identity

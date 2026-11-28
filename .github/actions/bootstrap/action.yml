@@ -19,8 +19,8 @@ description: |-
   resolves it only after a checkout exists. Call this right after
   checkout.
 
-  The optional Rust and tool steps default to off, so a bare call does
-  nothing.
+  The optional steps default to off, so a bare call only sets
+  UV_LOCKED=1.
   Composite-action inputs are strings; the switches take 'true'/'false'.
 
 inputs:

@@ -68,8 +68,8 @@ def arguments(argv):
 def observation(raw, args):
     """Validate a complete worker reply before using its PID or any counters."""
     row = json.loads(raw)
-    # Zero is a valid elapsed_ns: macOS CLOCK_MONOTONIC has 1 microsecond resolution, and the
-    # campaign reports Callgrind Ir, not this timing.
+    # Zero is accepted here because the Callgrind campaign reports Ir, not this timing.
+    # native_campaign refuses zero itself.
     if (type(row.get('pid')) is not int or row['pid'] <= 0 or
             row.get('workload') != args.workload or row.get('iterations') != args.iterations or
             type(row.get('elapsed_ns')) is not int or row['elapsed_ns'] < 0):
@@ -330,7 +330,8 @@ def campaign(args, env):
                   main_pin_observations_equal=answers['main'] == answers['pin_'],
                   pr_pin_observations_equal=answers['pr__'] == answers['pin_'])
     if valid:
-        # Ir is per invocation (one sentence or one complete prefix sequence).
+        # Ir_ranges are per-process totals. Ir_per_invocation and main_minus_pr_bounds divide by
+        # --iterations (one invocation is one sentence or one complete prefix sequence).
         result['Ir_ranges'] = {arm: [min(values), max(values)] for arm, values in counts.items()}
         result['Ir_per_invocation'] = {arm: [value / args.iterations for value in values]
                                        for arm, values in counts.items()}

@@ -159,8 +159,8 @@ def malloc_interception(worker: Bench, arm: Arm, out: Path, cycles: str = '2') -
               '--trace-redir=yes', f'--callgrind-out-file={profile}']
     diagnostics = io.StringIO()
     done = None
-    # A refusal inside the probe went to its stderr file and the run went on, and so did the shell's
-    # "command not found" for a host without taskset.
+    # A refusal inside the probe, or a missing taskset (reported as "command not found"), goes to
+    # the probe's stderr file, and the capture continues.
     with contextlib.redirect_stderr(diagnostics):
         with contextlib.suppress(Finished):
             try:
@@ -326,7 +326,8 @@ def callgrind_differential(argv: Sequence[str], env: Mapping[str, str]) -> int:
             Path(f'{stem}.stderr').write_bytes(done.stderr)
             if done.status:
                 raise Finished(done.status)
-            # A harness built without <valgrind/callgrind.h> never switches collection on.
+            # A harness whose anchors issue no Callgrind client requests (valgrind-requests)
+            # never switches collection on.
             try:
                 counted = instructions.callgrind_costs(profile.read_text(errors='replace'), arm.so)['totals']['Ir']
             except (OSError, ValueError):
@@ -419,8 +420,8 @@ def system_import_profile(argv: Sequence[str], env: Mapping[str, str]) -> int:
         with bench.as_script(bench.ROOT / relative):
             return module.main([*jobs, '--', pin, ox, data, out, iterations]) or 0
     except SystemExit as stop:
-        # The collections' own cancellation message, then the status a signalled run has: the shell
-        # script died of the signal that stopped its children.
+        # On cancellation, print the collections' message and exit with
+        # slot.cancellation_status().
         if not (slot.CANCELLED.is_set() and isinstance(stop.code, str)):
             raise
         fail(stop.code, slot.cancellation_status())

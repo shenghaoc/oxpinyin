@@ -157,15 +157,15 @@ jobs:
       # name the Lizard release.
       - name: Lizard complexity limit
         run: just complexity
-      # Kyoto Cabinet rustdoc, warnings denied; Berkeley DB's runs in the
-      # `store` job and tkrzw's on the nightly macOS and Windows jobs.
+      # Kyoto Cabinet rustdoc, warnings denied. Berkeley DB's runs in the
+      # `store` job. No job builds the tkrzw rustdoc.
       - name: Rustdoc (kyotocabinet)
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --locked --no-deps --workspace --no-default-features --features kyotocabinet
       # The full-data contract tests (the `pin_data` modules, which read the
       # pinned libpinyin-data package) are tkrzw-only, so this lane fetches no
-      # contract data; the nightly macOS job runs them.
+      # contract data. The nightly macOS and Windows jobs run them.
       - run: cargo nextest run --locked --profile ci --status-level skip --workspace --no-default-features --features kyotocabinet
       - name: Build Cargo packages from their archives
         run: |
@@ -257,7 +257,7 @@ jobs:
   # It then runs the Berkeley DB and Kyoto Cabinet store suites under the
   # sanitizers and checks both C facades with `just abi`. `rust` runs the Kyoto Cabinet
   # workspace tests on every pull request, so they are not
-  # repeated here. No Linux job runs tkrzw code
+  # repeated here. No Linux CI test job runs tkrzw code
   # (docs/runbooks/verification.md, section 10), so tkrzw has no sanitizer
   # run; the nightly macOS and Windows jobs run its tests uninstrumented.
   #
@@ -276,12 +276,11 @@ jobs:
   # `DefaultStore` resolves to the peer. The bare-name form is the documented
   # public interface (docs/architecture.md#backend-selection).
   #
-  # The KMM crate depends on the backend: its operations run on the selected
-  # store backend and its integration tests spawn the seven utilities against
-  # `fixtures/w3/<backend>`. The training package stays too: its eval decode
-  # compiles against the selected store backend. What runs is everything a
+  # oxpinyin-utils depends on the backend: its KMM and training utilities run
+  # on the selected store backend, and its integration tests spawn the
+  # utilities against `fixtures/w3/<backend>`. What runs is everything a
   # backend choice can change: the store itself, the user store, data readers,
-  # runtime, engine, facade, both C ABIs, the training package and KMM.
+  # runtime, engine, facade, both C ABIs and oxpinyin-utils.
   # nextest runs the suite with the `ci` profile of .config/nextest.toml, so
   # the store-backend test group applies.
   #

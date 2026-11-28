@@ -215,7 +215,7 @@ def nbest_indexes(facade):
 
 
 def rows(facade, limit=None, prefix='pinyin'):
-    """The list's count, then rows 0..min(count, LIMIT); answer their (type, text)."""
+    """The list's count, then rows 0..min(count, LIMIT); answer read_row's (type, text, n-best index), or None, for each."""
     count = facade.call(f'{prefix}_get_n_candidate')[1]
     return [read_row(facade, index, prefix) for index in range(count if limit is None else min(count, limit))]
 
@@ -1229,7 +1229,8 @@ def tree(work, before, cell):
                 # a clock in bytes 48-56 and Berkeley DB containers are not byte-stable (#358). Its rows
                 # are the observation, as the frozen cases' inventory() records a DBM file
                 # (utils/tests/it/support.rs:225-243). No frozen case this capture
-                # feeds records a DBM file by its bytes, so no file keeps a bytes hash.
+                # feeds records a DBM file by its bytes, so a new or changed DBM file keeps no plain
+                # bytes hash. A tkrzw file still gets its clock-masked hash.
                 entry['rows'] = dbm_rows(path, cell)
                 entry['rows_sha256'] = rows_digest(entry['rows'])
             if data.startswith(b'TkrzwHDB\n') and len(data) >= 128:
@@ -1461,7 +1462,7 @@ def main(argv):
     run.add_argument('run', help='the run name, such as 1 or 2')
     run.add_argument('--prefix', required=True, help="the pin's tkrzw install prefix")
     run.add_argument('--data', required=True, help='the pinned libpinyin-data directory')
-    run.add_argument('--provision-cache', help='the `python -m tools.dev.provision oracle --cache-dir` of the utility runs')
+    run.add_argument('--provision-cache', help='the `just provision-oracle` cache (provision_cache under the cache root) of the utility runs')
     run.add_argument('--model-dir', help="the verified model20 extraction of the data sequence (its parent holds 'verified')")
     run.add_argument('--staging', default=str(DEFAULT_STAGING), help='the staging directory')
     args = parser.parse_args(argv)

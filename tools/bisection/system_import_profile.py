@@ -1,6 +1,6 @@
 """Collect #599's import/save or cold-open profiles for the pin and the subject.
 
-Called by the `measure system-import-profile` recipe after it has checked the arms and built
+Called by the `measure-system-import-profile` recipe after it has checked the arms and built
 the driver. Every side (pin, ox) is profiled three ways: Callgrind phase
 instruction counts, the Massif heap peak and the Massif mapped-page peak. A
 `--cold-open` run adds a fourth, native collection: hardware user-space instructions
@@ -136,9 +136,9 @@ def collect(side, mode, plan, environment, context):
 def run_collections(plan, jobs, emit):
     """Collect every side and mode; emit(side, mode, lines) runs in fixed order.
 
-    The six collections are units of tools/dev/pool.py's pool; --jobs 1
-    limits the pool to one worker. Emission is in this thread, pin then ox and
-    callgrind, heap, pages, as each result becomes the next in that order. Every
+    The six collections (eight with --cold-open) are units of tools/dev/pool.py's
+    pool; --jobs 1 limits the pool to one worker. Emission is in this thread, pin
+    then ox and callgrind, heap, pages, hardware, as each result becomes the next in that order. Every
     child gets the environment captured here, because Callgrind counts move with
     its size and serial and pooled runs must agree.
     """

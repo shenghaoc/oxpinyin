@@ -54,8 +54,8 @@ def reference_cell(root: Path = ROOT):
 def version_script(source: Path, library: str) -> Path:
     """The version script in library's C crate directory, which the source's own Cargo metadata names.
 
-    Only the crate directory is read: a fixture elsewhere in the tree can carry the same name
-    (for example tests/fixtures/libpinyin.ver).
+    Only the crate directory is read, so a file with the same name elsewhere in the tree is
+    not used.
     """
     return crate_dir(source, LIBRARIES[library]) / f'{library}.ver'
 
@@ -149,8 +149,9 @@ def revision_recipe(revision: str, source: Path, recipe: Sequence[str | Path], e
 def build_side(revision: str, work: Path, target: Path) -> dict[str, object]:
     """Build both facades of one commit with that commit's own `packaging install`.
 
-    The source, stage and target paths are the same for every side and run:
-    they enter RUSTFLAGS, so a changing path would rebuild every dependency.
+    Both sides of one run use the same source, stage and target paths. --work and --target can
+    choose other paths for another run. The source and target paths enter RUSTFLAGS, so a
+    changing path would rebuild every dependency.
     """
     source, stage = work / 'src', work / 'stage'
     if platform.system() != 'Linux':
@@ -236,7 +237,7 @@ def parser() -> argparse.ArgumentParser:
     sub = top.add_subparsers(dest='command', required=True)
     p = sub.add_parser('apt', help='print the distribution packages the reference backend needs')
     p.set_defaults(func=cmd_apt)
-    p = sub.add_parser('run', help='report base and head sizes (the local reproduction)')
+    p = sub.add_parser('run', help='report base and head sizes (the shipping-sizes job runs this)')
     p.add_argument('--base', default='origin/main')
     p.add_argument('--head', default='HEAD')
     p.add_argument('--work', help='source, stage and strip scratch (default target/ship-sizes)')

@@ -77,10 +77,14 @@ class Tools:
             raise NativeRefused(str(error)) from error
 
     def tkrzw_host(self, *, environment=None):
-        """Return the exact host library certified by the provisioning service."""
+        """Return the host libtkrzw that `provision.probe_host` names.
+
+        On Linux, that is the ldconfig cache entry. On macOS, it is the library that Homebrew's
+        utility loads.
+        """
         from .provision import probe_host
         settings = self.environment if environment is None else environment
         library = probe_host(env=dict(settings), root=self.root, out=sys.stderr)
         if not library:
-            raise NativeRefused('no healthy host libtkrzw was certified')
+            raise NativeRefused('provisioning names no host libtkrzw')
         return Path(library)

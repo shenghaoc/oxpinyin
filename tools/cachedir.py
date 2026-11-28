@@ -6,9 +6,9 @@ OXPINYIN_CACHE, else `oxpinyin` in the user's cache directory. A
 caller that does not start from a recipe (CI, tools.dev.provision, a
 container run) sets it itself. `just cache-root` prints it.
 
-Each entry carries its pinned version or hash in its name, so a new pin gets a
-new entry: contract-data/<version>, model20-<digest>, tkrzw-<revision> and
-pin-<commit>.
+Each pinned entry carries its pinned version or hash in its name, so a new pin
+gets a new entry: contract-data/<version>, model20-<digest>, tkrzw-<revision>
+and pin-<commit>. The oracle.env and measure/ entries have no version.
 """
 from contextlib import contextmanager
 import errno
