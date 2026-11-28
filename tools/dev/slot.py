@@ -24,7 +24,7 @@ CREATE_SUSPENDED = 0x00000004
 
 
 class WindowsJob:
-    """Layer 1 §5 Windows Job Object: non-inheritable, kill on close.
+    """Windows Job Object: non-inheritable, kill on close.
 
     This path is written for Windows but is unverified on this host.
     """

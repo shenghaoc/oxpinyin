@@ -1,7 +1,7 @@
 """Build the pinned tkrzw as a static library on Windows and install it into a prefix.
 
-Nothing packages tkrzw for Windows, so the repository builds it (decision
-2026-11-21): upstream's VCMakefile through nmake, the library target alone,
+Nothing packages tkrzw for Windows, so the repository builds it: upstream's
+VCMakefile through nmake, the library target alone,
 with the DLL C runtime (/MD) in place of upstream's static one (/MT). The Rust
 MSVC targets and the cxx bridge use the DLL C runtime; a /MT archive beside
 them makes link.exe report LNK4098, which the denied warnings turn into a

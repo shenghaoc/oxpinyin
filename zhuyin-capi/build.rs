@@ -17,10 +17,9 @@
 //!
 //! A Rust `cdylib` cannot combine a named version script with rustc's own
 //! anonymous script (GNU ld rejects the pair, rust-lld refuses to reassign
-//! the symbols). On Linux, `just packaging install` uses
-//! `just packaging relink-versioned` to link the shipped shared library from
-//! the cargo-c staticlib. The relink sets the SONAME, applies `libzhuyin.ver`,
-//! and verifies the exact export set.
+//! the symbols). On Linux, `tools/dev/packaging.mk` links the shipped shared
+//! library from the cargo-c staticlib. The link sets the SONAME, applies
+//! `libzhuyin.ver`, and verifies the exact export set.
 
 use std::env;
 
@@ -42,7 +41,7 @@ fn main() {
     // crate, whose Rust runtime defines `#[export_name]` symbols
     // (`cxxbridge1$slice$*`, `cxxbridge1$string$*`, ...) that rustc lists
     // as C-level exports of every cdylib in the graph. They are not part
-    // of the libpinyin ABI (docs/packaging.md#export-gate). The symbols
+    // of the libzhuyin ABI (docs/packaging.md#export-gate). The symbols
     // live in rlib archives, and GNU ld's `--exclude-libs` gives every symbol
     // defined in an archive hidden visibility, which a version script
     // cannot override; the crate's own `pinyin_*` / `zhuyin_*` symbols come

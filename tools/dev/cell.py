@@ -1,4 +1,4 @@
-"""Backend settings shared by the surviving ABI, packaging, and test paths."""
+"""Backend settings shared by the ABI, packaging and test tools."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -72,7 +72,7 @@ def _word(value: str) -> str:
 
 @dataclass(frozen=True)
 class Settings:
-    """The backend-specific Cargo environment for one surviving tool invocation."""
+    """The backend-specific Cargo environment for one tool invocation."""
 
     root: Path
     cell: str

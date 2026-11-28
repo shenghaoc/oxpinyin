@@ -159,8 +159,8 @@ def malloc_interception(worker: Bench, arm: Arm, out: Path, cycles: str = '2') -
               '--trace-redir=yes', f'--callgrind-out-file={profile}']
     diagnostics = io.StringIO()
     done = None
-    # A refusal inside the probe went to its stderr file and the run went on, and so did the shell's
-    # "command not found" for a host without taskset.
+    # A refusal inside the probe, or a missing taskset (reported as "command not found"), goes to
+    # the probe's stderr file, and the capture continues.
     with contextlib.redirect_stderr(diagnostics):
         with contextlib.suppress(Finished):
             try:
@@ -260,7 +260,7 @@ def callgrind_differential(argv: Sequence[str], env: Mapping[str, str]) -> int:
     # Stage 6 uses the cross-host record's own protocol, deliberately NOT the callgrind pass's cycle
     # count: the timing ratio has to be comparable to every previous steady-cycle record.
     t_cycles, t_repeats = setting(env, 'T_CYCLES', '8'), setting(env, 'T_REPEATS', '1')
-    cg_rounds = bench.count(label, env, 'CG_ROUNDS', '2')
+    cg_rounds = bench.count(label, env, 'CG_ROUNDS', '1')
     t_runs = bench.count(label, env, 'T_RUNS', '20')
     hw_runs = bench.count(label, env, 'HW_RUNS', '10')
     try:
@@ -309,10 +309,10 @@ def callgrind_differential(argv: Sequence[str], env: Mapping[str, str]) -> int:
     # 3. valgrind's malloc interception
     bench.tee(out / 'malloc-interception.txt', malloc_interception(worker, arms['ox'], out))
 
-    # 4. the differential: both cells, two rounds each, allocator intercepted as in every valgrind run.
-    # Callgrind is deterministic; the second round exists to demonstrate that (a divergence over 0.1%
-    # between rounds is reported, not averaged). Serial: every run pins to the one PERF_CPU the caller
-    # chose, so concurrent runs would only share it.
+    # 4. the differential: both cells, allocator intercepted as in every valgrind run. Callgrind is
+    # deterministic, so one round is the default. CG_ROUNDS adds rounds for manual comparison;
+    # nothing here compares them. Serial: every run pins to the one PERF_CPU the caller chose, so
+    # concurrent runs would only share it.
     for number in range(1, cg_rounds + 1):
         for arm, mode in pair:
             emit(f'--- callgrind: {arm.label} round {number} ---')
@@ -326,7 +326,8 @@ def callgrind_differential(argv: Sequence[str], env: Mapping[str, str]) -> int:
             Path(f'{stem}.stderr').write_bytes(done.stderr)
             if done.status:
                 raise Finished(done.status)
-            # A harness built without <valgrind/callgrind.h> never switches collection on.
+            # A harness whose anchors issue no Callgrind client requests (valgrind-requests)
+            # never switches collection on.
             try:
                 counted = instructions.callgrind_costs(profile.read_text(errors='replace'), arm.so)['totals']['Ir']
             except (OSError, ValueError):
@@ -419,8 +420,8 @@ def system_import_profile(argv: Sequence[str], env: Mapping[str, str]) -> int:
         with bench.as_script(bench.ROOT / relative):
             return module.main([*jobs, '--', pin, ox, data, out, iterations]) or 0
     except SystemExit as stop:
-        # The collections' own cancellation message, then the status a signalled run has: the shell
-        # script died of the signal that stopped its children.
+        # On cancellation, print the collections' message and exit with
+        # slot.cancellation_status().
         if not (slot.CANCELLED.is_set() and isinstance(stop.code, str)):
             raise
         fail(stop.code, slot.cancellation_status())

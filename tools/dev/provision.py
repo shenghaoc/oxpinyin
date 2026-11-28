@@ -108,7 +108,8 @@ def homebrew_tkrzw_prefix(environment):
 
 
 def linux_tkrzw_library(environment):
-    """Return the real path of the libtkrzw.so.1 that the default loader resolves on Linux."""
+    """Return the real path of the first libtkrzw.so.1 entry in the `ldconfig -p` cache whose
+    target file exists."""
     done = subprocess.run(['ldconfig', '-p'], env=environment, stdin=subprocess.DEVNULL,
                           capture_output=True, check=False)
     if done.returncode:
@@ -123,14 +124,14 @@ def linux_tkrzw_library(environment):
 def probe_host(*, env=None, root=ROOT, out=None):
     """Answer the host's libtkrzw path, or '' when the host has none.
 
-    macOS certifies Homebrew's tkrzw by its utility's actual loader. Linux names the distribution's
-    library that the default loader resolves, with no defect probe."""
+    macOS certifies Homebrew's tkrzw by its utility's actual loader. Linux names the first
+    libtkrzw.so.1 entry in the ldconfig cache whose target file exists, with no defect probe."""
     environment = dict(os.environ if env is None else env)
     try:
         host = platform.system()
         if host == 'Linux':
             library = linux_tkrzw_library(environment)
-            print(f'host check: the default loader resolves libtkrzw to {library}', file=out or sys.stdout)
+            print(f'host check: the ldconfig cache names libtkrzw {library}', file=out or sys.stdout)
             return str(library)
         if host != 'Darwin':
             raise ValueError(f'no host tkrzw on {host}: macOS certifies Homebrew tkrzw, '
@@ -238,7 +239,7 @@ class Provision:
         while args:
             option = args.pop(0)
             if option in ('-h', '--help'):
-                raise Finished(0)  # The retired shell setup printed nothing for --help.
+                raise Finished(0)  # --help prints nothing and exits 0.
             if option == '--python-only' and not oracle:
                 self.python_only = True
             elif option == '--dev-tools' and not oracle:
@@ -278,7 +279,11 @@ class Provision:
         return shutil.which(name, path=self.env.get('PATH'))
 
     def apt(self, packages, sudo=()):
-        """Keep the install/update/install retry, including stream suppression."""
+        """Install PACKAGES. If the install fails, run apt-get update. If the update succeeds,
+        install again.
+
+        The output is discarded, except the stderr of the second install.
+        """
         with open(os.devnull, 'wb') as null:
             if not run([*sudo, 'apt-get', 'install', '-y', *packages], env=self.env,
                        stdout=null, stderr=null, check=False):
@@ -533,7 +538,7 @@ class Provision:
         staging = Path(str(path) + '.new')
         try:
             staging.write_text('\n'.join(lines) + '\n')
-            # Preserve the external mv's launch/failure statuses and atomic rename.
+            # mv renames the staged file over PATH. A failing mv ends the run with its status.
             run(['mv', str(staging), str(path)], env=self.env)
         finally:
             staging.unlink(missing_ok=True)
@@ -602,9 +607,9 @@ class Provision:
                    (('bdb', 'db5.3_dump', 'db5.3-util'), ('kc', 'kchashmgr', 'kyotocabinet-utils'))
                    if cell in self.cells and not self.which(tool)]
         if missing and not self.linux:
-            # Provisioning runs neither tool; off Linux every prefix check runs in the deps image.
+            # Provisioning runs neither tool. Off Linux, no prefix check needs them.
             self.log(f'{" ".join(tool for tool, _ in missing)}: not required on {self.host}; '
-                     'provisioning checks run in the deps image there')
+                     'no provisioning check uses them there')
             return
         if missing:
             tools, packages = map(list, zip(*missing, strict=True))
@@ -701,7 +706,10 @@ class Provision:
             self.deps_image, 'python3', '/opt/oracle-recipe/tools/oracle/build.py', *args])
 
     def pool_phase(self, label, cells, log, args):
-        """Reuse #1233's exact pool phase and owned-container cancellation."""
+        """Run one phase per cell through tools.dev.pool.
+
+        Each container has a name and a label, so cancellation removes it.
+        """
         flags = ['--name', f'oxpinyin-setup-{{token}}-{label}-{{item}}', '--label', 'oxpinyin.setup={token}',
                  '--cidfile', '{cidfile}', '--cpus', '{jobs}']
         owner = ['--container-runtime', shlex.quote(self.ctr), '--container-label', 'oxpinyin.setup']
@@ -811,7 +819,7 @@ class Provision:
         return False
 
     def linux_tkrzw(self):
-        """Linux: require the distribution's libtkrzw on the default loader path; answer its path."""
+        """Linux: require a libtkrzw.so.1 in the ldconfig cache; answer its path."""
         if not self.tkrzw_library:
             self.tkrzw_library = probe_host(env=self.env, root=self.root)
         if not self.tkrzw_library:
@@ -997,7 +1005,8 @@ class Provision:
 
 
 def main(argv=None):
-    """Dispatch cloud provisioning, including native host callers."""
+    """Dispatch native provisioning (the default) and the oracle, probe-host, prefix-check and
+    data-check subcommands."""
     args = list(sys.argv[1:] if argv is None else argv)
     service = None
     try:

@@ -10,7 +10,7 @@ Standard library plus the shared tools.dev process helpers. Used by
     python -m tools.oracle.image image-field ENGINE FIELD IMAGE
     python -m tools.oracle.image capture-pin RUN
     python -m tools.oracle.image run-in-capture-image OUT COMMAND [ARGUMENTS...]
-    python -m tools.oracle.image provision-oracle [--cells CELLS] [--jobs N]
+    python -m tools.oracle.image check-reproducible [ARGUMENTS...]
 
 Every runtime command is written in docker's grammar and passed through runtime_command.
 docker and podman take it as written. wslc (WSL containers, Windows) has no --platform,
@@ -284,7 +284,8 @@ def image_tag(root=ROOT):
 
 
 def prefix_ok(prefix, backend, root=ROOT, pin=None, expected_platform=None):
-    """Validate current pin/recipe provenance and the prefix's recorded bytes."""
+    """Validate current pin/recipe provenance and the recorded hashes of libpinyin.so,
+    libzhuyin.so and versions.txt."""
     prefix = Path(prefix)
     try:
         expected = fields(pin or Path(root) / 'tools/oracle/oracle-pin.txt')
@@ -635,7 +636,7 @@ def run_user():
 
 
 def capture_image_command(runtime, out, command, *, root, data, image, selected, reference=None, provision='', model=''):
-    """The run command for COMMAND in the capture image IMAGE (docker grammar, then wslc_command).
+    """The run command for COMMAND in the capture image IMAGE (docker grammar, then runtime_command).
 
     PROVISION, a `provision oracle` cache, is mounted read-only at /provision and MODEL, a model20
     cache, at /model20, each only when given."""
@@ -735,7 +736,9 @@ def capture_pin(argv):
     extraction MODEL/extracted, the model20 entry of the cache root that `provision oracle`
     fetched into, mounted read-only at /model20. tools/oracle/pin_capture.py checks the prefixes,
     the loaded libraries, the utility builds and the data, then stages the proposed observations
-    and capture.json in target/pin-observations/RUN/. Nothing else is written."""
+    and capture.json in target/pin-observations/RUN/. The capture container writes nothing else in
+    the checkout. Before the container starts, tools.dev.contract_data writes its lock and the
+    extracted data under the cache root ($OXPINYIN_CACHE, tools/cachedir.py)."""
     environment = os.environ
     if argv[:1] in (['-h'], ['--help']):
         print(CAPTURE_PIN_USAGE)
@@ -790,7 +793,8 @@ def container_resources(engine):
     return ['--cpus', '4', '--memory', '6G'] if is_apple(engine) else []
 
 
-# The inputs of Dockerfile.oracle's deps stage. .python-version: the stage installs the managed
+# The inputs of Dockerfile.oracle's deps stage, without build.py: provisioning mounts the
+# checkout's builder over /opt/oracle-recipe. .python-version: the stage installs the managed
 # interpreter it names.
 DEPS_INPUTS = ('tools/oracle/Dockerfile.oracle', 'tools/oracle/versions.py', 'tools/oracle/version-manifest.json',
                'tools/oracle/oracle-pin.txt', '.python-version')
@@ -817,7 +821,8 @@ def model_cache(env):
 
 
 def check_reproducible(argv):
-    """Build twice in distinct paths and compare only those two builds."""
+    """Build twice in distinct work directories into the same prefix; compare only those two
+    builds."""
     from tools.dev.measure.recipes import require_local_measurement
     require_local_measurement(os.environ)
     parser = argparse.ArgumentParser(prog='check-reproducible')

@@ -17,7 +17,7 @@ Cache: model20-<the first 12 digits of the archive SHA-256>/ under the cache
 root (tools/cachedir.py)
   downloads/model20.text.tar.gz
   extracted/{interpolation2.text + seventeen .table files}
-  verified (the marker that records the URL and digest)
+  verified (the marker that records the schema, the pinned URL and the digest)
 
 The last stdout line is the absolute path of the extracted directory.
 """

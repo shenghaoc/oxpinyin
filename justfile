@@ -280,14 +280,15 @@ provision-oracle *args: provision
 provision-oracle *args: provision
     @{{windows_args}} uv run --managed-python python -X utf8 -m tools.dev.provision oracle @forwarded; exit $LASTEXITCODE
 
-# Run a sanitizer gate with address, thread, leak or memory instrumentation.
+# Run a sanitizer gate with address, thread or leak instrumentation. The gate
+# refuses memory.
 [linux]
 sanitize backend="" sanitizer="address":
     @uv run --managed-python python -X utf8 -c 'import sys; from tools.dev.entry import require_utf8_mode; require_utf8_mode(); from tools.dev.test_runner import sanitize; raise SystemExit(sanitize(sys.argv[1:]))' "$1" "$2"
 
 # Darwin uses Homebrew's Berkeley DB 5.3, Kyoto Cabinet and tkrzw. The recipe
-# selects Darwin paths and omits Linux setarch. The tkrzw gate certifies the
-# library loaded by Homebrew's tkrzw_dbm_util.
+# selects Darwin paths. The tkrzw gate certifies the library loaded by
+# Homebrew's tkrzw_dbm_util.
 [macos]
 sanitize backend="" sanitizer="address":
     @env \

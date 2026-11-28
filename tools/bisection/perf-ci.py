@@ -1,12 +1,7 @@
 """perf-ci.py — medians with percentile-bootstrap CIs over bisect --perf captures.
 
-`bisect --perf` writes one JSON object per process; the `perf-matrix` and
-`perf-same-data` recipes append them to a speed.jsonl. Their inline summarizers
-print bare medians. Findings documents have quoted 95% CIs alongside those
-medians since the 2026-09 matrices, but the script that produced them was never
-committed, so the intervals in those documents are not reproducible from the
-tree. This tool closes that gap going forward. It makes no attempt to reproduce
-any previously published interval.
+`bisect --perf` writes one JSON object per process. The measure recipes collect
+them in a speed.jsonl (tools/dev/measure/valgrind.py).
 
 Resampling unit: the process. Cycles inside one process share a warm cache, a
 page-table state and a CPU migration history, so they are not independent
@@ -14,7 +9,7 @@ draws; resampling them individually would understate the interval. Every
 statistic here therefore resamples whole runs with replacement and recomputes
 the statistic over the selected runs' samples ("whole-run resampling").
 
-Metrics, matching the inline summarizers exactly:
+Metrics:
     init    per process, init_ns
     alloc   per process, alloc_ns
     cold    per process, cycles_ns[0]
@@ -60,8 +55,7 @@ def load(paths):
                     sys.exit(f"{path}:{lineno}: not JSON: {exc}")
                 if "cycles_ns" not in row:
                     continue
-                # `repeats` predates nothing: captures taken before the knob
-                # existed have no such field and are, by construction, size 1.
+                # A row without `repeats` counts as size 1.
                 key = (row.get("backend", "?"), int(row.get("repeats", 1)))
                 cycles = row["cycles_ns"]
                 if not cycles:

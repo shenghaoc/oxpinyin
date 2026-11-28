@@ -163,7 +163,7 @@ def _launch(tools, argv, *, environment, err, **streams):
 
 
 def _cargo_test(backend, nightly, target, subcommand=('nextest', 'run')):
-    """Return the backend's test argv, preserving the old argument order.
+    """Return the backend's test argv.
 
     Tests run under nextest: it runs each test in its own process and ends a
     hung test with the terminate-after limit of .config/nextest.toml.
@@ -324,7 +324,7 @@ def _run_sanitizer_backend(backend, sanitizer, *, environment, out, err, tools, 
 
 
 def sanitize(argv):
-    """Select and run one sanitizer gate, preserving the old entry grammar.
+    """Select and run one sanitizer gate.
 
     Return the backend's shell-style status; for `all`, 0 when every gate
     succeeded and 1 otherwise; 2 on a usage error. `--check` validates and

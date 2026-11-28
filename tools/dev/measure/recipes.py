@@ -17,8 +17,9 @@ def require_local_measurement(env):
 def run(operation, argv=None, env=None, *, pin_comparison=False):
     """Run the operation under the shared cancellation and failure handlers.
 
-    A pin comparison is local work (require_local_measurement). On Linux it runs on the local
-    cell, Kyoto Cabinet from the distribution; tools/tkrzw/runtime.py still certifies every launch.
+    A pin comparison is local work (require_local_measurement). On Linux it runs on the host
+    cell (the Cargo default, tkrzw), unless `--cell` selects another. tools/tkrzw/runtime.py
+    still certifies every launch.
     """
     environment = dict(os.environ if env is None else env)
 
