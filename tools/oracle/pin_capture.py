@@ -606,7 +606,7 @@ def zhuyin_separator_constraint(facade, case):
     guess, probe = case
     # The default FORCE_TONE refuses the untoned input (pinyin_parser2.cpp:185-189).
     facade.call('zhuyin_parse_more_full_pinyins', "ni'hao")
-    facade.call('zhuyin_set_options', 2)  # USE_TONE, with FORCE_TONE cleared.
+    facade.call('zhuyin_set_options', 0x20)  # USE_TONE, with FORCE_TONE cleared (pinyin_custom2.h:36-37).
     facade.call('zhuyin_parse_more_full_pinyins', "ni'hao")
     facade.call('zhuyin_guess_candidates_after_cursor', guess)
     count = facade.call('zhuyin_get_n_candidate')[1]
