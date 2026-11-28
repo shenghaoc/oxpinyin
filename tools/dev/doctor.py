@@ -4,8 +4,8 @@ Standard library only. Doctor reads capabilities; it does not provision,
 install or enter a container. It rejects interpreter-selection overrides.
 For each reported tool, a newer version passes, an older one fails with the
 minimum and the version found,
-and an absent one is reported with its installation step. Each report line
-names the resolved executable. Native Windows recipes use pwsh at the floor
+and an absent one is reported with its installation step. Each line for an
+installed tool names the resolved executable. Native Windows recipes use pwsh at the floor
 in pwsh-floor.txt. uv enforces the required-version in uv.toml itself, so
 doctor reports the uv it runs and compares no uv version. Each tool's version is
 read in the format that tool prints and compared by that format's rules:
@@ -150,9 +150,7 @@ def _parse_gnu_ld(text):
 # is the one after the package string; a hyphen release inside the parentheses is the package's. GCC
 # marks trunk snapshots "(experimental)" (N.0.0 and N.0.1, before N.1.0) and release-branch snapshots
 # "(prerelease)" (N.M.1, after N.M.0). A snapshot counts as its number: the minimum is a major version,
-# so a snapshot of N counts as N. The coverage review checked the JSON
-# format_version when it runs, which decides for a snapshot that predates the format. The phase is
-# shown in the report.
+# so a snapshot of N counts as N. The phase is shown in the report.
 _GCOV = re.compile(r'gcov \(.*?\)\s+(\d+(?:\.\d+)+)(.*)')
 
 
@@ -189,12 +187,12 @@ class Tool(NamedTuple):
     executable: str
     arguments: tuple
     format: Format      # how this tool writes its version
-    minimum: str        # for a tool with a verdict, the requirement that the tool itself enforces
+    minimum: str        # for a tool with a verdict, the requirement that the verdict applies
     install: str
     platform: str = ''  # sys.platform prefix this check is for; empty means every platform
     identity: str = ''  # when set, any other program under this name is reported as absent
     required: bool = False  # absence fails the check, rather than only reporting installation advice
-    verdict: Callable | None = None  # for a tool that enforces its own requirement: ask it
+    verdict: Callable | None = None  # a callable that decides if the tool is accepted
 
 
 def requirement(tool):
@@ -371,8 +369,9 @@ def _first_line(result):
 def check_tool(tool, environ=None):
     """Return the report line for TOOL, or raise DoctorError if it is older than its minimum.
 
-    A tool that is not installed, or that is another program under the same
-    name, is reported with its installation step and does not fail the check.
+    A required tool that is not installed fails the check. Another tool that is
+    not installed, or that is another program under the same name, is reported
+    with its installation step and does not fail the check.
     """
     environ = os.environ if environ is None else environ
     executable = shutil.which(tool.executable, path=environ.get('PATH'))

@@ -8,8 +8,8 @@ Every cell needs --data. The tkrzw cell reads the pinned package data
 verified data, PREFIX/lib/libpinyin/data.
 
 The handoff cases run oxpinyin first, then the pin, in fresh workers. The
-pin reads the profile oxpinyin wrote and re-saves it; the case asserts the rows
-and the saved bytes. Run it with the local just reverse-cross-open recipe.
+pin reads the profile oxpinyin wrote and re-saves it. The case asserts the rows.
+The issue1114 cases also assert the saved bytes. Run it with the local just reverse-cross-open recipe.
 No workflow runs it.
 """
 import argparse

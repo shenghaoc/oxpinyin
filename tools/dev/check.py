@@ -1,7 +1,7 @@
 """Small correctness checks for CI, and the Visual Studio environment lookup that the Windows builds use.
 
-The Windows tkrzw build (tools/tkrzw/windows.py) and the measurement builds import `lookup` and
-`msvc_environment`."""
+The Windows tkrzw build (tools/tkrzw/windows.py) imports `lookup` and `msvc_environment`. The
+measurement builds import `msvc_environment`."""
 
 import os
 from pathlib import Path
@@ -12,8 +12,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# The request-literal gate deliberately permits only the repository's one
-# managed-Python declaration.
+# The request-literal gate permits .python-version, docs/findings/ and one
+# `requires-python = ">=X.Y"` line in each of pyproject.toml and uv.lock.
 REQUEST = re.compile(r'cpython@\d|uv python (?:install|find|pin)[^\n]*? ["\']?\d\.\d|--python[ =]["\']?\d\.\d'
                      r'|requires-python\s*=\s*["\'][^"\'\n]*\d')
 DECLARATION = re.compile(r'requires-python = ">=\d+\.\d+"')
@@ -21,7 +21,11 @@ DECLARED_IN = ('pyproject.toml', 'uv.lock')
 
 
 def lint_python_request():
-    """Check that the managed-Python version is requested only once."""
+    """Check that no other tracked text file requests a Python version.
+
+    The check skips .python-version, docs/findings/, symlinks and files that are not UTF-8. It
+    permits one `requires-python = ">=X.Y"` line in each of pyproject.toml and uv.lock.
+    """
     if not re.fullmatch(r'\d+\.\d+', (ROOT / '.python-version').read_text().strip()):
         print('invalid series in .python-version', file=sys.stderr)
         return 1

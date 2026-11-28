@@ -248,7 +248,10 @@ def literal_declarations(text):
 
 
 def verify_acceptance(outputs, source=SOURCE):
-    """Compare generated values to the recorded literals of the approved B parent."""
+    """Compare the digest of each generated literal to its entry in acceptance.json.
+
+    Fail on a new, changed or missing table.
+    """
     acceptance = json.loads((source / 'acceptance.json').read_text())
     seen = set()
     for path, text in outputs.items():

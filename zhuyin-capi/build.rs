@@ -41,7 +41,7 @@ fn main() {
     // crate, whose Rust runtime defines `#[export_name]` symbols
     // (`cxxbridge1$slice$*`, `cxxbridge1$string$*`, ...) that rustc lists
     // as C-level exports of every cdylib in the graph. They are not part
-    // of the libpinyin ABI (docs/packaging.md#export-gate). The symbols
+    // of the libzhuyin ABI (docs/packaging.md#export-gate). The symbols
     // live in rlib archives, and GNU ld's `--exclude-libs` gives every symbol
     // defined in an archive hidden visibility, which a version script
     // cannot override; the crate's own `pinyin_*` / `zhuyin_*` symbols come

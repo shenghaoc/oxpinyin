@@ -110,8 +110,10 @@ jobs:
       # bundles, with the LLVM plugins.
       - run: just fuzz-setup
       # Fuzzing memory, half one: the corpora persist across nightly runs
-      # (latest-wins — the run-id key always misses so every run saves,
-      # the prefix restore-key always loads the newest save), so a soak
+      # (latest-wins — each run's key holds its github.run_id, so every passing
+      # scheduled or dispatched run saves; a rerun keeps its github.run_id, so its
+      # key can already exist and then it does not save; the prefix restore-key
+      # loads the newest save), so a soak
       # starts where the last one ended instead of from the curated inputs
       # alone. The next step adds the curated inputs and minimizes.
       - name: Restore the accumulated fuzz corpora

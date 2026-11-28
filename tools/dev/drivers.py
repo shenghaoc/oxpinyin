@@ -45,8 +45,8 @@ class DriverServices:
             cwd: Path, environment: Mapping[str, str] | None = None,
             capture: bool = True, merged: bool = False, umask: int = -1) -> subprocess.CompletedProcess:
         environment = self.settings.environment if environment is None else environment
-        # U3 owns the runtime resolver. Reuse its existing adapter throughout
-        # this migration; do not introduce another ELF inspection path.
+        # Check OBJ, and the file the kernel launches for argv[0], through
+        # tools.tkrzw.runtime.
         self.check_object(obj, runner=runner, side=side, environment=environment, cwd=cwd)
         executable = Path(argv[0])
         if not executable.is_absolute():

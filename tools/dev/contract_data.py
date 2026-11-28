@@ -44,7 +44,7 @@ def read_pin(path=PIN):
 
 
 def content_digest(directory):
-    """Hash the sorted relative paths and file bytes of the pinned data."""
+    """Hash the sorted names and SHA-256 digests of the regular files directly under DIRECTORY."""
     rows = sorted((file.name, file_sha256(file))
                   for file in Path(directory).iterdir() if file.is_file())
     text = json.dumps(rows, sort_keys=True, separators=(',', ':'), ensure_ascii=True)

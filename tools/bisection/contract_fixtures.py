@@ -2,8 +2,9 @@
 
 Builders for the files a case plants before it opens a facade (a conforming
 user.conf, a user table container in each backend's own format) and a reader
-for what a run left behind. Nothing here reads a per-run state: the cell,
-which the container reader needs, is a parameter.
+for what a run left behind. The cell, which the container reader needs, is a
+parameter. The tkrzw readers and writers resolve the library through FACADE,
+which the worker sets.
 """
 import ctypes as C
 import os
@@ -144,10 +145,10 @@ def _craft_bdb(path, rows):
 def index_file_rows(path, *, cell, kind='tree', allow_empty=False, library=None):
     """Every key/value of a user container, sorted, including empty values.
 
-    The default remains the user-index reader. Teardown also selects `hash`
-    for user_bigram.db: KC stores all three files as snapshots; tkrzw saves
-    indexes as TreeDBM and the bigram as HashDBM (ngram_tkrzwdb.cpp:48-81 at
-    074a2219). BDB keeps db_dump's type detection and historical output.
+    The default `tree` reads a user index. `hash` reads user_bigram.db: tkrzw
+    saves indexes as TreeDBM and the bigram as HashDBM (ngram_tkrzwdb.cpp:48-81
+    at 074a2219). KC stores all three files as snapshots. KC and BDB ignore
+    `kind`; BDB uses the type that db5.3_dump detects.
     `library` is the exact tkrzw path certified against the worker's anchor
     object, avoiding a second, possibly different bare-name resolution.
     `cell` names the backend, bdb, kc or tkrzw, whose container `path` is.

@@ -308,8 +308,8 @@ def check_static(settings: Settings, abi: str, header: str) -> int:
             index = entries[0][0] - 1
             row = broken[index].split()[:fields]
             if fields == 5:
-                # awk assigns a missing fifth field too, so malformed inputs
-                # remain a shape failure rather than raising IndexError.
+                # Pad a short row to five fields, so the control can set field 5
+                # and does not raise IndexError.
                 row += [''] * (5 - len(row))
                 row[4] = 'unverifed'
             broken[index] = ' '.join(row)
