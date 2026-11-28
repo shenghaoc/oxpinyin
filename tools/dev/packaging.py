@@ -1,8 +1,8 @@
 """Install and validate the drop-in libraries, and write the release recipes (#1292).
 
-One layout and process adapter serve every entry point.
-Cargo and make run supervised (slot.run_command); captured tools use
-pool.UnitContext, which reaps their process groups on cancellation.
+`cargo cinstall` and make run supervised (slot.run_command). `Tools.capture`
+runs captured tools through pool.UnitContext, which reaps their process groups
+on cancellation. `cargo metadata` runs through subprocess directly.
 """
 
 if __name__ == '__main__':
@@ -195,7 +195,10 @@ class Tools:
 
 
 def option(argv, index):
-    """The shell's ${next:-}, including a missing final option value."""
+    """Read `--key=value` or `--key value` at INDEX; return the key, the value and the next index.
+
+    A missing final value is ''.
+    """
     value, separator, text = argv[index].partition('=')
     if separator:
         return value, text, index + 1
@@ -347,7 +350,7 @@ class Layout:
                 target_path = tools.root / target_path
             if target:
                 tools.run(['mkdir', '-p', '--', target_path])
-            # The shell's cd + pwd retains logical aliases such as /var.
+            # abspath, not resolve, keeps logical aliases such as /var.
             target_path = Path(os.path.abspath(target_path))
             # cargo cinstall runs in the crate directory, so a relative
             # destdir is made absolute here, from the repository root.
@@ -407,7 +410,8 @@ def install(argv, tools):
 def install_library(argv, tools):
     layout = Layout.parse(argv, tools)
     # cargo-c reads the manifest's version declarations during the install below.
-    # The pin record is read first: it needs no Cargo.
+    # Check them against the pin record first. `cargo metadata` finds the crate directories.
+    # The check reads the declarations as text from each crate's Cargo.toml and .pc.in.
     problems = version_problems(tools.root)
     if problems:
         fail('\n'.join(problems))

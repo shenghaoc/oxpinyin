@@ -1,4 +1,5 @@
-"""Package identities and consumer fixtures preserved from the U4 shell entry points."""
+"""Templates for the trainer layout, the Debian, Fedora and Arch release recipes and their
+licences, and the check-pc-metadata usage."""
 
 TRAINER_MAKEFILE = r'''# External interface: epico/trainer evaluate.py invokes /usr/bin/make here.
 # Thin recipes adapted from libpinyin 074a2219 data/Makefile.am:18-69
@@ -187,7 +188,8 @@ License: vendored-crates
 COMMON_LICENSES = {'Apache-2.0': 'Apache-2.0', 'GPL-3.0-or-later': 'GPL-3'}
 
 # The full text of each other licence of a shipped crate, without its copyright
-# line. A crate under a licence missing here stops the recipe generation.
+# line. A shipped crate whose licence is not here and not in COMMON_LICENSES
+# stops the Debian recipe.
 LICENSE_TEXTS = {
     'MIT': '''Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 

@@ -75,9 +75,10 @@ class Result:
 
 
 class ProcessLauncher:
-    """Start each task through slot.spawn so the pool can stop and reap its whole tree.
+    """Start each argv task through slot.spawn so the pool can stop and reap its whole tree.
 
-    That is a session of its own on POSIX and a Job Object on Windows.
+    That is a session of its own on POSIX and a Job Object on Windows. A unit task runs in a
+    worker thread.
     """
 
     def __init__(self, env: Mapping[str, str] | None = None,

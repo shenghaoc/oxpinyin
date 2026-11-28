@@ -1,10 +1,9 @@
 """Shared services for the measurement and profile runners (#1290).
 
-The shell runners each repeated the same machinery around the `bisect --perf`
-harness. It lives here once: refusing a count that is not a plain decimal, the
-libtkrzw runtime
-check on every object a worker opens, building the harness, launching a measured
-worker pinned to a CPU with the object's directory first on the loader path.
+The services around the `bisect --perf` harness: refusing a count that is not a
+plain decimal, the libtkrzw runtime check on every object a worker opens,
+building the harness, and launching a measured worker pinned to a CPU with the
+object's directory first on the loader path.
 Recipes (recipes.py) compose these.
 
 Measured launches are serial. `round_robin` runs one process at a time and
@@ -56,7 +55,7 @@ class Count(int):
     """A validated decimal count that prints as it was written.
 
     Loops see the number; the banners the runners print show the text they were
-    given, so a leading zero (`08`) stays in the line as it always did.
+    given, so a leading zero (`08`) is printed as given.
     """
 
     def __new__(cls, text: str):
@@ -73,9 +72,8 @@ class Count(int):
 def decimal_count(label: str, name: str, value: str) -> Count:
     """Return VALUE as a count; refuse anything but plain decimal digits with status 2.
 
-    A leading zero is decimal (`08` is 8, as `seq` reads it), never octal, and no
-    text is evaluated as an expression, which is what a shell arithmetic loop
-    did with the same value.
+    A leading zero is decimal (`08` is 8, as `seq` reads it), never octal. No text
+    is evaluated as an expression.
     """
     if not re.fullmatch('[0-9]+', value):
         fail(f"{label}: {name} must be a decimal count (got '{value}')", 2)
@@ -136,8 +134,8 @@ def guard(label: str, cell: str, side: str, obj, command: Sequence, *, env: Mapp
     """Check OBJ and, when it is native, the executable that will open it.
 
     A dlopen subject and a directly linked worker can each bring libtkrzw. A
-    profiler or shell wrapper in front of the worker is the executable checked
-    here; the subject it profiles is OBJ.
+    native profiler in front of the worker is checked too. A script wrapper (`#!`)
+    is not checked. The subject it profiles is OBJ.
     """
     runtime_check(label, cell, side, obj, env=env, cwd=cwd)
     executable = shutil.which(str(command[0]), path=env.get('PATH')) if command else None
@@ -286,7 +284,7 @@ class Arm:
 class Bench:
     """How a runner launches the `bisect --perf` harness (one per recipe run).
 
-    LABEL is the legacy script name that still names the runner in every refusal;
+    LABEL names the runner (its recipe) in every refusal;
     CELL is the runtime check's advisory backend. Every launch is checked in the
     environment and directory it will have, and runs alone.
     """
@@ -318,9 +316,9 @@ class Bench:
                prefix: Sequence = (), diagnostics=None, timeout=None, deadline=None) -> pool.Completed:
         """Check ARM, then run the harness on it pinned to the CPU and return what it printed.
 
-        PREFIX is a profiler in front of the harness (valgrind and its options). The shell
-        sent a worker's whole chain, its libtkrzw check included, to the worker's stderr
-        file; DIAGNOSTICS names that file, and a refusal is appended there and not printed.
+        PREFIX is a profiler in front of the harness (valgrind and its options).
+        DIAGNOSTICS names the worker's stderr file. A libtkrzw refusal is appended there and
+        not printed.
         TIMEOUT bounds the worker in seconds: expiry raises subprocess.TimeoutExpired
         and a failed worker ends the run. DEADLINE is a time.monotonic() instant that
         replaces TIMEOUT with the time left after the check; with none left the

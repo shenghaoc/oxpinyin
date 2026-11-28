@@ -14,10 +14,10 @@ against the LLVM of the fuzz nightly. `minimize` prepares a target's corpus:
 the restored inputs and the target's curated inputs, replayed one by one, then
 afl-cmin. `run` builds one target with AddressSanitizer, the plugins and AFL++
 persistent mode, runs afl-fuzz in a new run directory and fails on any finding
-(docs/testing/upstream-test-coverage.md#fuzz-harness). `archive` packs the
-inputs of every run directory for upload. Each target builds the host's cell
-(`backend_flags`): Kyoto Cabinet on Linux, the one host that fuzzes
-(tools/dev/cell.py).
+(docs/testing/upstream-test-coverage.md#fuzz-harnesses). `archive` packs the
+inputs of every run directory for upload. Each target builds the cell that
+PINYIN_ORACLE_DBM names, else the host cell (`backend_flags`, tools/dev/cell.py).
+The nightly fuzz job names kc.
 """
 
 if __name__ == '__main__':
@@ -736,7 +736,7 @@ def run(target, args, environ):
     run_directory = new_run_directory(target)
     seed_corpus(target, corpus)
     # setarch -R disables ASLR: runner kernels' mmap entropy exceeds ASan's shadow
-    # mapping (tools/dev/test_runner.py does the same).
+    # mapping.
     aslr = ['setarch', platform.machine(), '-R']
     log = run_directory / 'afl-fuzz.log'
     defaults = default_options(target, given)

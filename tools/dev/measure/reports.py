@@ -1,9 +1,9 @@
-"""Report assembly for the callgrind differential (#1290).
+"""Report assembly for the measurement recipes: the callgrind differential, the native
+comparisons and the xctrace exports.
 
-perf-ci.py owns its summary and runs through bench.report. This is the summary
-that was an inline heredoc in the shell runner; it reads a capture and returns
-the text the runner printed. Medians only: the confidence intervals stay in
-perf-ci.py, so there is one statistics engine. Standard library only.
+perf-ci.py owns the timing summary and runs through bench.report. hardware_instructions
+reports medians. The paired comparisons take their intervals from stats.py. Standard
+library only.
 """
 import json
 import statistics

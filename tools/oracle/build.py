@@ -50,8 +50,8 @@ DATA_MANIFESTS = ('oracle-data.sha256', 'oracle-data-unstable.sha256')
 DATA_UNSTABLE_FILES = ('addon_phrase_index.bin', 'addon_pinyin_index.bin', 'bigram.db',
                        'phrase_index.bin', 'pinyin_index.bin', 'punct.bin')
 IMAGE_VERSIONS = Path('/opt/oracle-versions.txt')
-# Every compiler-recorded source path is rewritten to this name, so the libraries do not
-# depend on --work-dir.
+# libpinyin's compiler-recorded source paths are rewritten to this name, so the libraries do
+# not depend on --work-dir.
 SOURCE_NAME = '/usr/src/libpinyin'
 
 
@@ -128,12 +128,12 @@ def parser(pin):
                         help=f'DBM backend: {", ".join(DBM_NAMES)} (default: {default_dbm(pin)}); recorded in '
                              'the pin ref (+dbm-NAME) and the dbm field')
     result.add_argument('--libs-only', action='store_true',
-                        help='build only the libraries, headers, pkg-config files and oracle-pin.txt: no model, '
+                        help='build only the libraries, headers, pkg-config files, versions.txt and oracle-pin.txt: no model, '
                              'no ibus-libpinyin, no data. This is what the oracle image carries')
     result.add_argument('--regen-data', action='store_true',
-                        help="into an existing --libs-only prefix of this pin, recipe and dbm, build the pin's "
-                             'data from the model in a staging area beside the prefix, then publish the data '
-                             'with its manifests, committing the pin record last')
+                        help="into an existing prefix whose oracle-pin.txt records this pin and recipe, build the pin's "
+                             'data from the model in a staging area beside the prefix, then publish the data, '
+                             'the utilities and the manifests, committing the pin record last')
     return result
 
 
@@ -156,7 +156,8 @@ def options(argv, pin):
 
 
 def check_prefix(prefix, mode, pin_ref, recipe):
-    """A data build needs a libraries prefix of this pin, recipe and dbm; any other needs an empty one."""
+    """A data build needs a prefix whose oracle-pin.txt records this pin_ref and recipe, with no
+    publication pending. Any other build needs an empty prefix."""
     if prefix.exists() and not prefix.is_dir():
         raise BuildError(f'installation prefix is not a directory: {prefix}')
     if mode == 'data':
@@ -267,7 +268,8 @@ def apply_patches(directory, source, prefix):
 
 
 def build_environment(source, prefix):
-    """The reference recipe's environment: reproducible, and searching only its own prefix.
+    """The reference recipe's environment: reproducible, with its own prefix first on the
+    pkg-config and loader paths.
 
     PKG_CONFIG_PATH keeps an inherited base after the prefix (a from-source libtkrzw under
     /usr/local, which not every pkg-config searches). LD_LIBRARY_PATH is overwritten. CFLAGS and

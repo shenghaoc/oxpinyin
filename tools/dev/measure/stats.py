@@ -1,4 +1,4 @@
-"""Shared startup/teardown statistics, moved from #1036 without changing its rules."""
+"""Shared startup/teardown statistics."""
 import math
 import random
 import statistics
@@ -86,7 +86,7 @@ def stable_residency(ox, control):
     Require the median and full 95% interval to fit within plus or minus
     max(64 KiB, 1% of the absolute ox median). Return the estimate and rule.
     """
-    # §7.5 item 2: d = control - ox in KiB; the median and the whole
+    # docs/runbooks/benches.md, Native Linux comparisons: d = control - ox in KiB; the median and the whole
     # interval lie within +-max(64 KiB, 1% of |median(ox)|), inclusive.
     difference = paired_difference(control, ox)
     band = max(RESIDENCY_FLOOR_KIB, RESIDENCY_FRACTION * abs(statistics.median(ox)))
