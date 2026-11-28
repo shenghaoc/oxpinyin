@@ -310,11 +310,10 @@ jobs:
         # runner image's Clang packages ship /usr/lib/llvm-*/lib/libclang-*.so.1
         # and their builtin headers, so no libclang-dev. libkyotocabinet-dev:
         # the library the kyotocabinet backend links and the headers its cxx
-        # bridge compiles against with g++. util-linux serves the sanitizer
-        # service; libasan ships with gcc.
+        # bridge compiles against with g++. libasan ships with gcc.
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends util-linux libdb-dev libkyotocabinet-dev zlib1g-dev libglib2.0-dev
+          sudo apt-get install -y --no-install-recommends libdb-dev libkyotocabinet-dev zlib1g-dev libglib2.0-dev
 
       - name: Clippy (bdb)
         run: cargo clippy --locked --workspace --all-targets --no-default-features --features bdb -- -D warnings
