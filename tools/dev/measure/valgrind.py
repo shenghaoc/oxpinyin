@@ -260,7 +260,7 @@ def callgrind_differential(argv: Sequence[str], env: Mapping[str, str]) -> int:
     # Stage 6 uses the cross-host record's own protocol, deliberately NOT the callgrind pass's cycle
     # count: the timing ratio has to be comparable to every previous steady-cycle record.
     t_cycles, t_repeats = setting(env, 'T_CYCLES', '8'), setting(env, 'T_REPEATS', '1')
-    cg_rounds = bench.count(label, env, 'CG_ROUNDS', '2')
+    cg_rounds = bench.count(label, env, 'CG_ROUNDS', '1')
     t_runs = bench.count(label, env, 'T_RUNS', '20')
     hw_runs = bench.count(label, env, 'HW_RUNS', '10')
     try:
@@ -309,10 +309,10 @@ def callgrind_differential(argv: Sequence[str], env: Mapping[str, str]) -> int:
     # 3. valgrind's malloc interception
     bench.tee(out / 'malloc-interception.txt', malloc_interception(worker, arms['ox'], out))
 
-    # 4. the differential: both cells, two rounds each, allocator intercepted as in every valgrind run.
-    # Callgrind is deterministic; the second round exists to demonstrate that (a divergence over 0.1%
-    # between rounds is reported, not averaged). Serial: every run pins to the one PERF_CPU the caller
-    # chose, so concurrent runs would only share it.
+    # 4. the differential: both cells, allocator intercepted as in every valgrind run. Callgrind is
+    # deterministic, so one round is the default. CG_ROUNDS adds rounds for manual comparison;
+    # nothing here compares them. Serial: every run pins to the one PERF_CPU the caller chose, so
+    # concurrent runs would only share it.
     for number in range(1, cg_rounds + 1):
         for arm, mode in pair:
             emit(f'--- callgrind: {arm.label} round {number} ---')
