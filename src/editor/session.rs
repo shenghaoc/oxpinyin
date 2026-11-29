@@ -17,7 +17,7 @@ use crate::editor::flavor::{
 };
 use crate::editor::instance::PublishedRow;
 use crate::editor::instance::{Instance, InstanceMut, InstanceRead};
-use crate::editor::predict::{PredictedSource, PredictionFault};
+use crate::editor::predict::{PredictError, PredictedSource};
 use crate::input::corrections::{ChewingCorrections, PinyinCorrections};
 use crate::input::parser::ChewingKey;
 use crate::input::{Column, InputPos};
@@ -191,8 +191,8 @@ impl<F: Flavor> Session<'_, F> {
     /// array as the last validation laid it out. An offset at or past that
     /// array's length refuses (`phonetic_lookup.cpp:88-90`). Any other
     /// offset maps through that validation's keys to session coordinates.
-    pub fn clear_abi_constraint(&mut self, offset: Column) -> bool {
-        self.bind().clear_abi_constraint(offset.get())
+    pub fn clear_constraint(&mut self, offset: Column) -> bool {
+        self.bind().clear_constraint(offset.get())
     }
 
     /// The full reset — `pinyin_reset`/`zhuyin_reset`'s law: the parse
@@ -224,12 +224,7 @@ impl<F: Flavor> Session<'_, F> {
             view.pin_matrix_columns() != 0 || cursor.get().min(view.pin_parsed_len()) == 0,
             "the pin asserts at phonetic_key_matrix.h:103"
         );
-        let offset = view.lookup_offset(cursor.get());
-        assert!(
-            offset.is_ok(),
-            "the pin asserts at pinyin.cpp:3025, zhuyin.cpp:1453"
-        );
-        Column::new(offset.unwrap_or_default())
+        Column::new(view.lookup_offset(cursor.get()))
     }
 
     /// The column of the key to the left of `offset` (`pinyin_get_left_pinyin_offset`,
@@ -249,12 +244,7 @@ impl<F: Flavor> Session<'_, F> {
             offset.get() == 0 || offset.get() - 1 < view.pin_matrix_columns(),
             "the pin asserts at phonetic_key_matrix.h:103"
         );
-        let left = view.abi_left_offset(offset.get(), F::LAW);
-        assert!(
-            left.is_ok(),
-            "the pin asserts at pinyin.cpp:3035, :3057, zhuyin.cpp:1453"
-        );
-        Column::new(left.unwrap_or_default())
+        Column::new(view.abi_left_offset(offset.get(), F::LAW))
     }
 
     /// The column after the key that starts at `offset` (`pinyin_get_right_pinyin_offset`,
@@ -273,12 +263,7 @@ impl<F: Flavor> Session<'_, F> {
             offset.get() < view.pin_matrix_columns(),
             "the pin asserts at phonetic_key_matrix.h:103"
         );
-        let right = view.right_offset(offset.get());
-        assert!(
-            right.is_ok(),
-            "the pin asserts at pinyin.cpp:3067, :3092, zhuyin.cpp:1453"
-        );
-        right.ok().flatten().map(Column::new)
+        view.right_offset(offset.get()).map(Column::new)
     }
 
     /// Whether the active parse placed a key in a non-empty input — the
@@ -287,25 +272,6 @@ impl<F: Flavor> Session<'_, F> {
     #[must_use]
     pub(crate) fn mode_has_keys(&self) -> bool {
         self.read().mode_has_keys()
-    }
-
-    /// The bytes the active parse consumed: the pin's `m_parsed_len`
-    /// (`pinyin.cpp:1511`, `zhuyin.cpp:1034`), which every parse stores and
-    /// `pinyin_reset` zeroes. Apostrophes count, keys or not, so `'''`
-    /// consumes 3 with an empty matrix.
-    #[must_use]
-    pub fn pin_parsed_len(&self) -> InputPos {
-        InputPos::new(self.read().pin_parsed_len())
-    }
-
-    /// The pin matrix's column count: `parsed_len + 1` once the parse placed
-    /// a key (`fill_matrix` sizes it so, with one reserved slot), and 0
-    /// while it is empty (`phonetic_key_matrix.cpp:34-38`). The pin's
-    /// `PhoneticTable::get_column_size` asserts `index < columns`
-    /// (`phonetic_key_matrix.h:103`), so a read at or past this count aborts.
-    #[must_use]
-    pub fn pin_matrix_columns(&self) -> usize {
-        self.read().pin_matrix_columns()
     }
 
     /// The number of characters of `phrase` that the keys before the column `offset`
@@ -323,27 +289,15 @@ impl<F: Flavor> Session<'_, F> {
     /// (`pinyin.cpp:3204`, `zhuyin.cpp:1453`), a walk that meets an empty column or a zero
     /// key that shares its column (`pinyin.cpp:3147`, `:3161`, `zhuyin.cpp:2110`), and a
     /// character with more than four tokens (`phrase_large_table3.h:95`).
-    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
     pub fn character_offset(
         &self,
         phrase: &crate::dictionary::vocab::PhraseText,
         offset: Column,
     ) -> Result<usize, CharacterOffsetError> {
-        let view = self.read();
-        let columns = view.pin_matrix_columns();
-        assert!(
-            columns == 0 || offset.get() < columns,
-            "the pin asserts at pinyin.cpp:3203, zhuyin.cpp:2158"
-        );
-        let answer = view.character_offset(phrase, offset.get(), F::LAW);
-        assert!(
-            answer.is_ok(),
-            "the pin asserts at pinyin.cpp:3204, zhuyin.cpp:1453"
-        );
-        match answer {
-            Ok(CharacterOffset::Found(count)) => Ok(count),
-            Ok(CharacterOffset::NoPath) => Err(CharacterOffsetError::NoPath),
-            Ok(CharacterOffset::Refused) | Err(_) => Err(CharacterOffsetError::Refused),
+        match self.read().character_offset(phrase, offset.get(), F::LAW) {
+            CharacterOffset::Found(count) => Ok(count),
+            CharacterOffset::NoPath => Err(CharacterOffsetError::NoPath),
+            CharacterOffset::Refused => Err(CharacterOffsetError::Refused),
         }
     }
 
@@ -364,9 +318,7 @@ impl<F: Flavor> Session<'_, F> {
             offset.get() == usize::MAX || view.mode_has_keys(),
             "the pin asserts at phonetic_key_matrix.h:103"
         );
-        let item = view.abi_key_at(offset.get(), F::LAW);
-        assert!(item.is_ok(), "the pin asserts at zhuyin.cpp:1453");
-        item.ok().flatten().map(|item| KeySpan {
+        view.abi_key_at(offset.get(), F::LAW).map(|item| KeySpan {
             key: ChewingKey::from_packed(item.packed),
             begin: InputPos::new(item.begin),
             end: InputPos::new(item.end),
@@ -397,7 +349,6 @@ impl<F: Flavor> Session<'_, F> {
     /// Panics where the pin asserts: an index past the rows, with rows present
     /// (`pinyin.cpp:1474`).
     #[must_use]
-    #[cfg(any(test, feature = "unstable-abi"))]
     pub fn sentence_phrases(
         &self,
         index: u8,
@@ -455,7 +406,7 @@ impl Session<'_, Pinyin> {
     /// Returns [`ParseError::InputTooLong`] for keys longer than the segment graph can
     /// hold. The parse of the instance is then empty.
     pub fn parse(&mut self, mode: PinyinInputMode, keys: &[u8]) -> Result<usize, ParseError> {
-        let text = utf8_prefix(keys);
+        let text = crate::editor::parse::utf8_prefix(keys);
         match mode {
             PinyinInputMode::FullPinyin => {
                 // The plain full-pinyin auxiliary text renders the keys of this parse.
@@ -647,16 +598,13 @@ impl Session<'_, Pinyin> {
     ///
     /// # Errors
     ///
-    /// Returns [`PredictionFault`] when the gram walk refuses. No row is added.
+    /// Returns [`PredictError`] when the gram walk refuses. No row is added.
     ///
     /// # Aborts
     ///
     /// Aborts where the pin asserts: more than four tokens for one prefix suffix, the
     /// gram faults of the walk, and a bigram row ranked under a zero unigram total.
-    pub fn guess_predicted(
-        &mut self,
-        prefix: Option<&PhraseText>,
-    ) -> Result<bool, PredictionFault> {
+    pub fn guess_predicted(&mut self, prefix: Option<&PhraseText>) -> Result<bool, PredictError> {
         // `table.conf`'s lambda, as the pin's `gfloat` scan reads it (`table_info.cpp:220`).
         let lambda = self.context.runtime.table_conf().lambda_f32();
         let (mut view, candidates) = self
@@ -674,7 +622,7 @@ impl Session<'_, Pinyin> {
     ///
     /// # Errors
     ///
-    /// Returns [`PredictionFault`] when the gram walk refuses. No row is added.
+    /// Returns [`PredictError`] when the gram walk refuses. No row is added.
     ///
     /// # Aborts
     ///
@@ -682,7 +630,7 @@ impl Session<'_, Pinyin> {
     pub fn guess_predicted_with_punctuations(
         &mut self,
         prefix: Option<&PhraseText>,
-    ) -> Result<bool, PredictionFault> {
+    ) -> Result<bool, PredictError> {
         self.guess_predicted(prefix)?;
         // The pin walks `m_prefixes` as the prediction left it (`pinyin.cpp:2463`).
         let (view, candidates) = self
@@ -750,7 +698,9 @@ impl Session<'_, Pinyin> {
                     "the pin asserts at pinyin.cpp:2517-2518"
                 );
                 self.bind().select_nbest_rank(key.nbest_index);
-                return Ok(PinyinChoice::Sentence);
+                return Ok(PinyinChoice::Sentence {
+                    columns: self.read().pin_matrix_columns(),
+                });
             }
             PinyinCandidateKind::Longer => {
                 let token = key.token.ok_or(ChooseError::NoToken)?;
@@ -786,7 +736,7 @@ impl Session<'_, Pinyin> {
         if self.read().sorts_without_sentence_candidate() {
             // After the addon promotion above, which is in memory.
             assert!(
-                offset == Column::START,
+                offset == Column::new(0),
                 "the pin asserts at pinyin.cpp:2566"
             );
             // The row's `m_token`, the null token for a predicted punctuation row:
@@ -1033,7 +983,7 @@ impl Session<'_, Zhuyin> {
     /// Returns [`ParseError::InputTooLong`] for keys longer than the segment graph can
     /// hold. The parse of the instance is then empty.
     pub fn parse(&mut self, mode: ZhuyinInputMode, keys: &[u8]) -> Result<usize, ParseError> {
-        let text = utf8_prefix(keys);
+        let text = crate::editor::parse::utf8_prefix(keys);
         match mode {
             ZhuyinInputMode::FullPinyin => self.bind().parse_full_more_zhuyin(text),
             ZhuyinInputMode::Chewing => self
@@ -1213,7 +1163,11 @@ impl Session<'_, Zhuyin> {
         let (begin, end) = (key.begin.get() as u16, key.end.get() as u16);
         let answer = match kind {
             // `matrix.size() - 1`, with the constraints left alone (`:1643-1644`).
-            ZhuyinCandidateKind::BestMatch => return Ok(ZhuyinChoice::Sentence),
+            ZhuyinCandidateKind::BestMatch => {
+                return Ok(ZhuyinChoice::Sentence {
+                    columns: self.read().pin_matrix_columns(),
+                });
+            }
             ZhuyinCandidateKind::NormalAfterCursor => Column::new(usize::from(end)),
             ZhuyinCandidateKind::NormalBeforeCursor => Column::new(usize::from(begin)),
         };
@@ -1228,15 +1182,6 @@ impl Session<'_, Zhuyin> {
         };
         outcome.map_err(ChooseError::from_engine)?;
         Ok(ZhuyinChoice::Cursor(answer))
-    }
-}
-
-/// The longest prefix of `keys` that is UTF-8: what follows an invalid sequence is
-/// never parsed.
-fn utf8_prefix(keys: &[u8]) -> &str {
-    match core::str::from_utf8(keys) {
-        Ok(text) => text,
-        Err(error) => core::str::from_utf8(&keys[..error.valid_up_to()]).unwrap_or_default(),
     }
 }
 

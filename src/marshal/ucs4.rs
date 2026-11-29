@@ -9,16 +9,9 @@
 //! module deliberately does not build `char` or `str` values, so a
 //! non-scalar code point survives as the value the phrase table stores.
 
-#[cfg(any(test, feature = "unstable-abi"))]
-use std::ffi::CStr;
-
-#[cfg(any(test, feature = "unstable-abi"))]
-use crate::dictionary::vocab::PhraseText;
-
 /// A byte sequence outside the converter's accepted set.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 #[error("invalid historical UTF-8 sequence")]
-#[cfg(any(test, feature = "unstable-abi"))]
 pub(crate) struct Ucs4Error;
 
 /// Decodes `bytes` to raw UCS-4 words.
@@ -27,7 +20,6 @@ pub(crate) struct Ucs4Error;
 ///
 /// Returns [`Ucs4Error`] for a continuation byte in lead position, a
 /// truncated sequence, an overlong form, or a `0xfe`/`0xff` byte.
-#[cfg(any(test, feature = "unstable-abi"))]
 pub(crate) fn decode(bytes: &[u8]) -> Result<Vec<u32>, Ucs4Error> {
     let mut words = Vec::with_capacity(bytes.len());
     let mut position = 0;
@@ -61,17 +53,6 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Vec<u32>, Ucs4Error> {
         position += width;
     }
     Ok(words)
-}
-
-// _compute_prefixes calls g_utf8_to_ucs4 (pinyin.cpp:1397–1398, zhuyin.cpp:918). A NULL
-// prefix dereferences NULL at gutf8.c:950. See the “NULL prediction prefix” divergence.
-/// Decodes a nonempty C prefix to UCS-4 words, preserving accepted non-scalar words.
-/// Empty or rejected input yields [`None`]. [`crate::marshal::utf8_to_ucs4`] also
-/// accepts an empty phrase. Supply a valid C string for prefix conversion.
-#[must_use]
-#[cfg(any(test, feature = "unstable-abi"))]
-pub fn prefix_text(prefix: Option<&CStr>) -> Option<PhraseText> {
-    crate::marshal::utf8_to_ucs4(prefix).filter(|text| !text.is_empty())
 }
 
 #[cfg(test)]

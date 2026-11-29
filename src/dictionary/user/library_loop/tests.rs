@@ -83,17 +83,19 @@ impl Fixture {
             system_originals(crate::dictionary::data::PhraseLibraries::empty(), layout);
         let mut profile = LoadedPinyinIndex::open(Some((&self.user, check))).load_phrase_table();
         let mut unmapped = Vec::new();
-        let stop = run(
-            rows,
-            &self.system,
-            &mut originals,
-            Some(SessionProfile {
-                user_dir: &self.user,
-                profile: &mut profile,
-                conform: check.conform,
-            }),
-            &mut |path| unmapped.push(path.to_owned()),
-        );
+        let stop = crate::conversion::error::pin_site_of(|| {
+            run(
+                rows,
+                &self.system,
+                &mut originals,
+                Some(SessionProfile {
+                    user_dir: &self.user,
+                    profile: &mut profile,
+                    conform: check.conform,
+                }),
+                &mut |path| unmapped.push(path.to_owned()),
+            )
+        });
         Run {
             stop,
             unmapped,
@@ -106,15 +108,17 @@ impl Fixture {
 }
 
 struct Run {
-    stop: Result<(), LibraryLoopStop>,
+    /// The loop's answer, or the pin site at which it asserted.
+    stop: Result<Result<(), LibraryError>, String>,
     unmapped: Vec<PathBuf>,
     loaded: Vec<u8>,
     profile: LoadedProfile,
 }
 
-fn assert_journal(stop: &Result<(), LibraryLoopStop>, library: u8) {
+/// The loop asserted where the log of [`bad_log`] does.
+fn assert_journal(stop: &Result<Result<(), LibraryError>, String>) {
     assert!(
-        matches!(stop, Err(LibraryLoopStop::Journal(fault)) if fault.library() == library),
+        matches!(stop, Err(site) if site == "phrase_index_logger.h:202"),
         "{stop:?}"
     );
 }
@@ -128,7 +132,7 @@ fn a_bad_log_aborts_before_a_later_library_that_cannot_map() {
     fixture.unmappable("c.bin");
     let conf = fixture.conf();
     let run = fixture.run(&conf.default_row_steps(None));
-    assert_journal(&run.stop, 1);
+    assert_journal(&run.stop);
     assert!(run.unmapped.is_empty(), "{:?}", run.unmapped);
 }
 
@@ -139,9 +143,9 @@ fn a_fatal_row_is_judged_after_the_rows_before_it() {
     let null_system = CONF.replace("c.table c.bin", "c.table NULL");
     let null_user = CONF.replace("c.dbin SYSTEM_FILE", "NULL SYSTEM_FILE");
     for (text, site) in [
-        (&dictionary, TableConfSite::DefaultDictionary),
-        (&null_system, TableConfSite::NullSystemFile),
-        (&null_user, TableConfSite::NullUserFile),
+        (&dictionary, "pinyin.cpp:388"),
+        (&null_system, "memory_chunk.h:493"),
+        (&null_user, "memory_chunk.h:434"),
     ] {
         let fixture = Fixture::new(text);
         fixture.absent("b.bin");
@@ -152,7 +156,7 @@ fn a_fatal_row_is_judged_after_the_rows_before_it() {
             .into_iter()
             .map(|(index, step)| match step {
                 DefaultRowStep::System { file, .. }
-                    if index == 3 && site == TableConfSite::NullUserFile =>
+                    if index == 3 && site == "memory_chunk.h:434" =>
                 {
                     (
                         index,
@@ -162,23 +166,32 @@ fn a_fatal_row_is_judged_after_the_rows_before_it() {
                         },
                     )
                 }
-                other @ (DefaultRowStep::Stop(_)
+                other @ (DefaultRowStep::Dictionary
+                | DefaultRowStep::NullSystemFile
+                | DefaultRowStep::NullUserFile
                 | DefaultRowStep::System { .. }
                 | DefaultRowStep::User) => (index, other),
             })
             .collect();
 
         let reached = fixture.run(&rows);
-        assert!(
-            matches!(reached.stop, Err(LibraryLoopStop::Row(got)) if got == site),
-            "{site:?}: {:?}",
-            reached.stop
-        );
         let mut expected = vec![fixture.system.join("b.bin")];
-        if site == TableConfSite::NullSystemFile
+        // A row that names no chunk asserts only where the directory reads as one.
+        if site == "memory_chunk.h:493"
             && crate::dictionary::data::phrase_library::null_chunk_writes_mmap_line(&fixture.system)
         {
+            assert!(
+                matches!(reached.stop, Ok(Err(LibraryError::NullChunk))),
+                "{:?}",
+                reached.stop
+            );
             expected.push(fixture.system.clone());
+        } else {
+            assert!(
+                matches!(&reached.stop, Err(got) if got == site),
+                "{site:?}: {:?}",
+                reached.stop
+            );
         }
         assert_eq!(reached.unmapped, expected, "{site:?}");
     }
@@ -192,7 +205,7 @@ fn an_absent_library_keeps_its_line_before_a_later_unmappable_one() {
     fixture.unmappable("c.bin");
     let conf = fixture.conf();
     let run = fixture.run(&conf.default_row_steps(None));
-    let Err(LibraryLoopStop::Library(error)) = &run.stop else {
+    let Ok(Err(error)) = &run.stop else {
         panic!("{:?}", run.stop);
     };
     assert_eq!(
@@ -217,7 +230,7 @@ fn the_loop_touches_nothing_after_the_faulting_log() {
     .expect("user library");
     let conf = fixture.conf();
     let run = fixture.run(&conf.default_row_steps(None));
-    assert_journal(&run.stop, 1);
+    assert_journal(&run.stop);
     assert_eq!(run.loaded, [1]);
     assert!(run.profile.user_libraries.is_empty());
     assert!(!run.profile.loaded.library_totals.contains_key(&4));
@@ -232,7 +245,7 @@ fn a_library_that_cannot_map_never_reads_its_log() {
     let conf = fixture.conf();
     let run = fixture.run(&conf.default_row_steps(None));
     assert!(
-        matches!(&run.stop, Err(LibraryLoopStop::Library(error)) if error.unmappable_path().is_some()),
+        matches!(&run.stop, Ok(Err(error)) if error.unmappable_path().is_some()),
         "{:?}",
         run.stop
     );
@@ -246,7 +259,7 @@ fn an_absent_library_keeps_its_line_and_the_fault_of_its_log() {
     fixture.bad_log("b.dbin");
     let conf = fixture.conf();
     let run = fixture.run(&conf.default_row_steps(None));
-    assert_journal(&run.stop, 2);
+    assert_journal(&run.stop);
     assert_eq!(run.unmapped, [fixture.system.join("b.bin")]);
 }
 
@@ -265,7 +278,7 @@ fn the_loop_without_a_profile_stops_at_the_first_fault() {
     let mut unmapped = Vec::new();
     let stop = rows.map_libraries(&mut originals, &mut |path| unmapped.push(path.to_owned()));
     assert!(
-        matches!(&stop, Err(LibraryLoopStop::Library(error)) if error.unmappable_path().is_some()),
+        matches!(&stop, Err(error) if error.unmappable_path().is_some()),
         "{stop:?}"
     );
     assert_eq!(

@@ -10,9 +10,9 @@
 // pinyin.cpp:569–582,933–1130; zhuyin.cpp:585–698. Bigram::load_db copies into memory,
 // save_db writes a fresh file. See docs/findings/user-store.md §4.
 
+use crate::dictionary::data::phrase_library::LibraryError;
 #[cfg(test)]
 use crate::dictionary::data::phrase_library::build_chunk;
-use crate::dictionary::data::phrase_library::{LibraryError, RowFault};
 #[cfg(test)]
 use crate::dictionary::data::row_format::pinyin_index::PinyinIndexItem;
 #[cfg(test)]
@@ -47,7 +47,7 @@ use crate::dictionary::store::{
 };
 use crate::dictionary::vocab::PHRASE_MASK;
 
-use crate::dictionary::user::replay::{JournalFault, Merge, ReplayedLibrary, Stop, raw_unigram};
+use crate::dictionary::user::replay::{Merge, ReplayedLibrary, Stop, raw_unigram};
 use crate::dictionary::user::user_index::UserIndex;
 use crate::dictionary::user::user_library::UserLibrary;
 use crate::dictionary::user::user_phrase_table::UserPhraseTable;
@@ -155,7 +155,6 @@ pub(crate) enum SaveRemapFault {
 ///
 /// # Errors
 /// The system-file path that cannot be mapped again.
-#[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
 pub(crate) fn read_save_baseline(
     originals: &crate::dictionary::user::SystemOriginals,
     unloaded: u32,
@@ -177,20 +176,16 @@ pub(crate) fn read_save_baseline(
     };
     let opened =
         crate::dictionary::data::phrase_library::PhraseLibrary::open_retaining_layout(path);
-    assert!(
-        !matches!(opened, Err(LibraryError::Row(RowFault::ChunkHeaderRead))),
-        "the pin asserts at memory_chunk.h:493"
-    );
     match opened {
         Ok(current) => Ok(SaveBaseline::Changed(SystemLibrary::from_library(current))),
-        // Not reached: the assert above.
-        Err(LibraryError::Row(RowFault::ChunkHeaderRead)) => std::process::abort(),
+        // Not reached: only the prefetch of a mask walk defers the header read.
+        Err(LibraryError::DeferredHeaderRead) => std::process::abort(),
         Err(
             error @ (LibraryError::Io(_)
             | LibraryError::Format(_)
             | LibraryError::Layout(_)
             | LibraryError::Unmappable { .. }
-            | LibraryError::Row(RowFault::NullChunkName)),
+            | LibraryError::NullChunk),
         ) => match error.unmappable_path() {
             Some(path) => Err(SaveRemapFault::Unmappable(path.to_path_buf())),
             None => Ok(SaveBaseline::Keep),
@@ -683,13 +678,6 @@ pub(crate) struct Loaded {
     /// empty library, never a failed init).
     #[cfg(test)]
     pub(crate) skipped: Vec<String>,
-    /// The pin assertion a `SYSTEM_FILE` library's `.dbin` replay reached,
-    /// in library order: the first library whose log reaches one, after the
-    /// libraries before it replayed. The pin dies there
-    /// ([`JournalFault`]); the session open returns it and the C adapters
-    /// abort. No later library is replayed.
-    #[cfg(test)]
-    pub(crate) journal_fault: Option<JournalFault>,
     /// The total each library the profile filled holds once loaded, as the
     /// pin keeps it: a `USER_FILE` library's is the total stored in its
     /// file (074a2219 `phrase_index.cpp:345`), not a sum of its items; a
@@ -971,7 +959,7 @@ impl LoadedProfile {
         originals: &mut SystemOriginals,
         rows: &crate::dictionary::user::LibraryLoopRows<'_>,
         unmapped: &mut dyn FnMut(&Path),
-    ) -> Result<(), crate::dictionary::user::LibraryLoopStop> {
+    ) -> Result<(), LibraryError> {
         if let Some((user_dir, check)) = user {
             crate::dictionary::user::library_loop::run(
                 rows.steps(),
@@ -998,10 +986,7 @@ pub(crate) fn load_session_in_loop(
     originals: &mut SystemOriginals,
     rows: &crate::dictionary::user::LibraryLoopRows<'_>,
     check: &ProfileCheck,
-) -> (
-    LoadedProfile,
-    Result<(), crate::dictionary::user::LibraryLoopStop>,
-) {
+) -> (LoadedProfile, Result<(), LibraryError>) {
     let user = Some((dir, *check));
     let mut profile = LoadedPinyinIndex::open(user).load_phrase_table();
     let stop = profile.load_libraries(user, originals, rows, &mut |_| {});
@@ -1016,13 +1001,9 @@ pub(crate) struct SessionProfile<'a> {
 }
 
 impl SessionProfile<'_> {
-    pub(crate) fn merge_log(
-        &mut self,
-        originals: &SystemOriginals,
-        index: u8,
-    ) -> Result<(), JournalFault> {
+    pub(crate) fn merge_log(&mut self, originals: &SystemOriginals, index: u8) {
         if !self.conform {
-            return Ok(());
+            return;
         }
         let Some((_, file)) = originals
             .layout()
@@ -1030,7 +1011,7 @@ impl SessionProfile<'_> {
             .iter()
             .find(|(nibble, _)| *nibble == index)
         else {
-            return Ok(());
+            return;
         };
         replay_log(
             self.user_dir,
@@ -1305,14 +1286,11 @@ pub(crate) type Reloaded = (
 /// `pinyin.cpp:264-277`, `zhuyin.cpp:208-221`). Only the libraries in
 /// `originals` are read; unsaved session state never enters it.
 ///
-/// # Errors
+/// # Panics
 ///
-/// The [`JournalFault`] the merge reaches.
+/// The pin site the merge reaches.
 #[cfg(test)]
-pub(crate) fn load_library_logs(
-    dir: &Path,
-    originals: &SystemOriginals,
-) -> Result<Reloaded, JournalFault> {
+pub(crate) fn load_library_logs(dir: &Path, originals: &SystemOriginals) -> Reloaded {
     let mut loaded = Loaded::default();
     let mut replayed = crate::dictionary::user::LibraryTable::new();
     replay_logs(
@@ -1322,14 +1300,11 @@ pub(crate) fn load_library_logs(
         ReplayScope::LoadedOnly,
         &mut replayed,
         None,
-    )?;
-    Ok((replayed, loaded.library_totals))
+    );
+    (replayed, loaded.library_totals)
 }
 
-pub(crate) fn load_library_logs_live(
-    dir: &Path,
-    originals: &mut SystemOriginals,
-) -> Result<Reloaded, JournalFault> {
+pub(crate) fn load_library_logs_live(dir: &Path, originals: &mut SystemOriginals) -> Reloaded {
     let mut loaded = Loaded::default();
     let mut replayed = originals.take_live_libraries();
     replay_logs(
@@ -1339,8 +1314,8 @@ pub(crate) fn load_library_logs_live(
         ReplayScope::LoadedOnly,
         &mut replayed,
         None,
-    )?;
-    Ok((replayed, loaded.library_totals))
+    );
+    (replayed, loaded.library_totals)
 }
 
 /// One reloaded `USER_FILE` library's saved state: its chunk in the user
@@ -1371,9 +1346,9 @@ pub(crate) fn load_user_library(
 /// library in the mask loop's order (`pinyin.cpp:1234-1291`,
 /// `zhuyin.cpp:769-826`).
 ///
-/// # Errors
+/// # Panics
 ///
-/// The [`JournalFault`] the first library's log reaches, including
+/// The pin site the first library's log reaches, including
 /// `_compute_new_header`'s read; no later library is read.
 #[cfg(test)]
 pub(crate) fn load_masked_logs(
@@ -1381,7 +1356,7 @@ pub(crate) fn load_masked_logs(
     originals: &SystemOriginals,
     mask: u32,
     value: u32,
-) -> Result<Reloaded, JournalFault> {
+) -> Reloaded {
     let mut loaded = Loaded::default();
     let mut replayed = crate::dictionary::user::LibraryTable::new();
     replay_logs(
@@ -1391,8 +1366,8 @@ pub(crate) fn load_masked_logs(
         ReplayScope::Masked { mask, value },
         &mut replayed,
         None,
-    )?;
-    Ok((replayed, loaded.library_totals))
+    );
+    (replayed, loaded.library_totals)
 }
 
 pub(crate) fn load_masked_logs_live(
@@ -1401,7 +1376,7 @@ pub(crate) fn load_masked_logs_live(
     mask: u32,
     value: u32,
     preread: &mut MaskLogs,
-) -> Result<Reloaded, JournalFault> {
+) -> Reloaded {
     let mut loaded = Loaded::default();
     let mut replayed = originals.take_live_libraries();
     replay_logs(
@@ -1411,14 +1386,15 @@ pub(crate) fn load_masked_logs_live(
         ReplayScope::Masked { mask, value },
         &mut replayed,
         Some(preread),
-    )?;
-    Ok((replayed, loaded.library_totals))
+    );
+    (replayed, loaded.library_totals)
 }
 
 /// The first stop found by the mask walk, after the preceding libraries replay.
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum MaskStop {
-    Journal(JournalFault),
+    /// The pin site at which the log of a library asserts.
+    Journal(&'static str),
     /// A failed header read from the system chunk or its saved log.
     Directory,
 }
@@ -1458,7 +1434,7 @@ pub(crate) fn read_mask_log(
         == crate::dictionary::vocab::phrase_index_library_index(value);
     let fault = match &read {
         Err(ChunkPayloadError::HeaderRead) => Some(MaskStop::Directory),
-        Ok(payload) if selected => masked_log(payload, mask, value, nibble)
+        Ok(payload) if selected => masked_log(payload, mask, value)
             .err()
             .map(MaskStop::Journal),
         Ok(_) | Err(ChunkPayloadError::Load(_)) => None,
@@ -1491,7 +1467,7 @@ fn replay_logs(
     scope: ReplayScope,
     replayed: &mut crate::dictionary::user::LibraryTable<ReplayedLibrary>,
     mut preread: Option<&mut MaskLogs>,
-) -> Result<(), JournalFault> {
+) {
     for (nibble, file) in originals.layout().system_logs() {
         replay_log(
             dir,
@@ -1502,9 +1478,8 @@ fn replay_logs(
             scope,
             replayed,
             preread.as_deref_mut(),
-        )?;
+        );
     }
-    Ok(())
 }
 
 /// One library's log payload for the replay: the bytes the mask pre-read
@@ -1578,11 +1553,11 @@ fn replay_log(
     scope: ReplayScope,
     replayed: &mut crate::dictionary::user::LibraryTable<ReplayedLibrary>,
     preread: Option<&mut MaskLogs>,
-) -> Result<(), JournalFault> {
+) {
     // The pin skips unloaded libraries, but loads each remaining log
     // before merge_with_mask checks the library bits.
     if scope != ReplayScope::EveryRow && !originals.contains_key(&nibble) {
-        return Ok(());
+        return;
     }
     let mask = match scope {
         ReplayScope::EveryRow | ReplayScope::LoadedOnly => None,
@@ -1590,13 +1565,13 @@ fn replay_log(
     };
     let name = file.display();
     let Some(bytes) = read_log_payload(dir, file, nibble, preread, loaded) else {
-        return Ok(());
+        return;
     };
     if mask.is_some_and(|(mask, value)| {
         (nibble & crate::dictionary::vocab::phrase_index_library_index(mask))
             != crate::dictionary::vocab::phrase_index_library_index(value)
     }) {
-        return Ok(());
+        return;
     }
     let payload = bytes.as_slice();
     // The pin emits local slots, but its reader masks high bits even
@@ -1606,8 +1581,13 @@ fn replay_log(
     // A masked logger with no header is empty. Decide that before
     // taking ownership so rollback remains exclusive to payload over-read.
     let masked = if let Some((mask, value)) = mask {
-        let Some(records) = masked_log(payload, mask, value, nibble)? else {
-            return Ok(());
+        let records = masked_log(payload, mask, value);
+        if let Err(site) = records {
+            assert!(site.is_empty(), "the pin asserts at {site}");
+        }
+        // Not reached for an error: the assert above.
+        let Some(records) = records.unwrap_or_else(|_| std::process::abort()) else {
+            return;
         };
         Some(records)
     } else {
@@ -1629,10 +1609,9 @@ fn replay_log(
             let end = merge_log(
                 &mut merge,
                 || log_records(payload),
-                nibble,
                 &mut loaded.skip_notes(),
                 &name,
-            )?;
+            );
             if end == MergeEnd::OverRead {
                 record_skip(
                     &mut loaded.skip_notes(),
@@ -1641,22 +1620,25 @@ fn replay_log(
                 // The library keeps its pre-replay content: the applied
                 // records are reversed, not dropped with the buffer.
                 replayed.insert(nibble, merge.rollback());
-                return Ok(());
+                return;
             }
         }
         Some(records) => {
             merge_log(
                 &mut merge,
                 || records.iter().cloned().map(Ok),
-                nibble,
                 &mut loaded.skip_notes(),
                 &name,
-            )?;
+            );
         }
     }
     record_merge(merge, loaded, replayed, nibble, &name);
-    Ok(())
 }
+
+/// `PhraseIndexLogger::next_record`'s `assert(token == null_token)` on a
+/// `MODIFY_HEADER` record, reached by `merge` and by `merge_with_mask`'s
+/// `_peek_header`.
+const HEADER_TOKEN_SITE: &str = "phrase_index_logger.h:202";
 
 /// How [`merge_log`]'s walk ended.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1673,19 +1655,18 @@ enum MergeEnd {
 /// merge with the earlier records applied (`:468-471`, `:483-484`), so the
 /// walk never reaches a later over-read.
 ///
-/// # Errors
+/// # Panics
 ///
-/// [`JournalFault::HeaderToken`] where `next_record` asserts
-/// (`phrase_index_logger.h:202`) and [`JournalFault::ShortAdd`] where
+/// `phrase_index_logger.h:202` where `next_record` asserts
+/// (`phrase_index_logger.h:202`) and `memory_chunk.h:390` where
 /// `add_phrase_item` does (`memory_chunk.h:390`), each only where the walk
 /// reaches it.
 fn merge_log<'a, I>(
     merge: &mut Merge,
     records: impl Fn() -> I,
-    library: u8,
     skipped: &mut Option<&mut Vec<String>>,
     name: &str,
-) -> Result<MergeEnd, JournalFault>
+) -> MergeEnd
 where
     I: Iterator<Item = Result<LogRecord<&'a [u8]>, LogFault>>,
 {
@@ -1693,24 +1674,28 @@ where
         let outcome = match record {
             Ok(record) => merge.apply(record),
             Err(LogFault::MissingHeaderTotals) => merge.apply_header_without_totals(),
-            Err(LogFault::HeaderToken(token)) => {
-                return Err(JournalFault::HeaderToken { library, token });
+            Err(LogFault::HeaderToken(_)) => {
+                assert!(
+                    HEADER_TOKEN_SITE.is_empty(),
+                    "the pin asserts at {HEADER_TOKEN_SITE}"
+                );
+                // Not reached: the assert above.
+                std::process::abort()
             }
             // The masked records hold only the walk's prefix, so only the
             // unmasked replay reaches this.
-            Err(LogFault::OverRead) => return Ok(MergeEnd::OverRead),
+            Err(LogFault::OverRead) => return MergeEnd::OverRead,
         };
         if let Err(stop) = outcome {
             match stop {
-                Stop::ShortAdd(token) => return Err(JournalFault::ShortAdd { library, token }),
-                Stop::HeaderMismatch => {
+                Stop::Header => {
                     record_skip(
                         skipped,
                         format_args!("{name}: replay stopped at a mismatched header"),
                     );
                 }
-                Stop::RemoveMismatch(token) | Stop::ModifyMismatch(token) => {
-                    let kind = if matches!(stop, Stop::RemoveMismatch(_)) {
+                Stop::Remove(token) | Stop::Modify(token) => {
+                    let kind = if matches!(stop, Stop::Remove(_)) {
                         "REMOVE"
                     } else {
                         "MODIFY"
@@ -1726,7 +1711,7 @@ where
             break;
         }
     }
-    Ok(MergeEnd::Applied)
+    MergeEnd::Applied
 }
 
 /// `mask_out_phrase_index_logger` over one log (074a2219
@@ -1754,13 +1739,12 @@ fn masked_log(
     payload: &[u8],
     mask: u32,
     value: u32,
-    library: u8,
-) -> Result<Option<Vec<LogRecord<&[u8]>>>, JournalFault> {
+) -> Result<Option<Vec<LogRecord<&[u8]>>>, &'static str> {
     let mask = TokenMask {
         mask: mask & PHRASE_MASK,
         value: value & PHRASE_MASK,
     };
-    let walk = read_log(payload, library)?;
+    let walk = read_log(payload)?;
     let Some(header) = walk.header else {
         return Ok(None);
     };
@@ -1781,8 +1765,8 @@ fn masked_log(
             }]
         }));
     }
-    let new_total = masked_total(&walk.records, old_total, mask, library)?;
-    retained_records(walk.records, old_total.zip(new_total), mask, library)
+    let new_total = masked_total(&walk.records, old_total, mask)?;
+    retained_records(walk.records, old_total.zip(new_total), mask)
 }
 
 /// The mask of `mask_out_phrase_index_logger`, over the token's slot bits.
@@ -1813,9 +1797,9 @@ struct LogWalk<'a> {
 /// `_peek_header`'s walk: each record up to the log's end or a payload past it.
 ///
 /// # Errors
-/// [`JournalFault::HeaderToken`] for a header with a non-null token, then
-/// [`JournalFault::MultipleHeaders`] when more than one header was read.
-fn read_log(payload: &[u8], library: u8) -> Result<LogWalk<'_>, JournalFault> {
+/// `phrase_index_logger.h:202` for a header with a non-null token, then
+/// `phrase_index.cpp:745` when more than one header was read.
+fn read_log(payload: &[u8]) -> Result<LogWalk<'_>, &'static str> {
     let mut records = Vec::new();
     let mut header = None;
     let mut multiple = false;
@@ -1828,15 +1812,13 @@ fn read_log(payload: &[u8], library: u8) -> Result<LogWalk<'_>, JournalFault> {
                 records.push(record);
                 continue;
             }
-            Err(LogFault::HeaderToken(token)) => {
-                return Err(JournalFault::HeaderToken { library, token });
-            }
+            Err(LogFault::HeaderToken(_)) => return Err(HEADER_TOKEN_SITE),
             Err(LogFault::OverRead) => break,
         };
         multiple |= header.replace(next_header).is_some();
     }
     if multiple {
-        return Err(JournalFault::MultipleHeaders { library });
+        return Err("phrase_index.cpp:745");
     }
     Ok(LogWalk {
         records,
@@ -1847,19 +1829,18 @@ fn read_log(payload: &[u8], library: u8) -> Result<LogWalk<'_>, JournalFault> {
 
 /// `_compute_new_header`: check each kept record and update any decoded total.
 ///
-/// # Errors
+/// # Panics
 ///
-/// [`JournalFault::ShortMaskedItem`] for the first kept payload under six
+/// `memory_chunk.h:390` for the first kept payload under six
 /// bytes, in record order.
 fn masked_total(
     records: &[LogRecord<&[u8]>],
     old_total: Option<u32>,
     mask: TokenMask,
-    library: u8,
-) -> Result<Option<u32>, JournalFault> {
-    let unigram = |item: &[u8], token: u32| {
+) -> Result<Option<u32>, &'static str> {
+    let unigram = |item: &[u8]| {
         if item.len() < ITEM_HEADER_SIZE {
-            Err(JournalFault::ShortMaskedItem { library, token })
+            Err("memory_chunk.h:390")
         } else {
             Ok(raw_unigram(item))
         }
@@ -1868,11 +1849,11 @@ fn masked_total(
     for record in records {
         match *record {
             LogRecord::Add { token, new_item } if mask.keeps(token) => {
-                let count = unigram(new_item, token)?;
+                let count = unigram(new_item)?;
                 new_total = new_total.map(|total| total.wrapping_add(count));
             }
             LogRecord::Remove { token, old_item } if mask.keeps(token) => {
-                let count = unigram(old_item, token)?;
+                let count = unigram(old_item)?;
                 new_total = new_total.map(|total| total.wrapping_sub(count));
             }
             LogRecord::Modify {
@@ -1880,8 +1861,8 @@ fn masked_total(
                 old_item,
                 new_item,
             } if mask.keeps(token) => {
-                let old = unigram(old_item, token)?;
-                let new = unigram(new_item, token)?;
+                let old = unigram(old_item)?;
+                let new = unigram(new_item)?;
                 new_total = new_total.map(|total| total.wrapping_sub(old).wrapping_add(new));
             }
             LogRecord::Add { .. }
@@ -1896,16 +1877,15 @@ fn masked_total(
 /// `_mask_out_records`: check kept record types and build a new log when
 /// the original header had totals.
 ///
-/// # Errors
+/// # Panics
 ///
-/// [`JournalFault::SurvivingRecord`] for the first kept ADD or REMOVE record,
+/// `phrase_index_logger.h:245`, `:257` for the first kept ADD or REMOVE record,
 /// in record order.
 fn retained_records(
     records: Vec<LogRecord<&[u8]>>,
     totals: Option<(u32, u32)>,
     mask: TokenMask,
-    library: u8,
-) -> Result<Option<Vec<LogRecord<&[u8]>>>, JournalFault> {
+) -> Result<Option<Vec<LogRecord<&[u8]>>>, &'static str> {
     let mut masked = totals.map(|(old_total, new_total)| {
         vec![LogRecord::ModifyHeader {
             old_total,
@@ -1915,7 +1895,7 @@ fn retained_records(
     for record in records {
         match record {
             LogRecord::Add { token, .. } | LogRecord::Remove { token, .. } if mask.keeps(token) => {
-                return Err(JournalFault::SurvivingRecord { library, token });
+                return Err("phrase_index_logger.h:245, :257");
             }
             LogRecord::Modify { token, .. } if mask.keeps(token) => {
                 if let Some(masked) = &mut masked {
@@ -2030,13 +2010,15 @@ pub(crate) fn save_reporting<B: FnMut(u8) -> SaveBaseline>(
     source: SaveSource<'_>,
     originals: &SystemOriginals,
     reporting: &mut SaveReporting<'_, B>,
+    rename_failed: &mut dyn FnMut(&Path, &Path),
 ) -> Result<(), PersistenceError> {
     // `_write_files` writes every file whatever the one before did
     // (`pinyin.cpp:940-1020`): a write that fails leaves no `.tmp` and the
     // next file is written anyway.
     let mut staged = Staged {
         immediate: reporting.interleaved,
-        ..Staged::default()
+        unloaded: Vec::new(),
+        rename_failed,
     };
     stage_all(dir, source, originals, reporting, &mut staged)?;
     // `_rename_files` then renames every file of the set in its own order and
@@ -2049,7 +2031,7 @@ pub(crate) fn save_reporting<B: FnMut(u8) -> SaveBaseline>(
             let tmp = build_path(dir, name.with_suffix(".tmp").as_ref());
             let final_path = build_path(dir, name.as_ref());
             if rename(&tmp, &final_path).is_err() {
-                report_rename_failed(&tmp, &final_path);
+                (staged.rename_failed)(&tmp, &final_path);
             }
         }
     }
@@ -2058,35 +2040,29 @@ pub(crate) fn save_reporting<B: FnMut(u8) -> SaveBaseline>(
     write_marker(dir, reporting.versions, reporting.open_counter);
     Ok(())
 }
-/// The line a failed rename of a reporting save writes where the pin's
-/// `_rename_files` (`pinyin.cpp:1061-1123`) or `zhuyin_save`
-/// (`zhuyin.cpp:611-689`) writes it: as the rename fails, with the pin's
-/// `fprintf` on the stream `mark_version`'s own `write %s failed.` line
-/// follows it on.
-fn report_rename_failed(tmp: &Path, final_path: &Path) {
-    crate::dictionary::data::rename_failed(tmp, final_path);
-}
-
 /// The files a save has written to `.tmp` siblings. libpinyin writes them
 /// all (`_write_files`) and then renames them all (`_rename_files`); libzhuyin
 /// renames each as soon as it is written (`zhuyin_save`), so a name two roles
 /// share ends with the other role's contents.
-#[derive(Default)]
-struct Staged {
+struct Staged<'a> {
     /// Rename on the spot (libzhuyin).
     immediate: bool,
     /// The unloaded libraries the write pass skipped, which the rename pass
     /// skips too (`pinyin.cpp:1032-1035`).
     unloaded: Vec<u8>,
+    /// Told of each rename that fails, as it fails: the pin's glue writes its
+    /// `rename %s to %s failed.` line there (`pinyin.cpp:1061-1123`,
+    /// `zhuyin.cpp:611-689`), before `mark_version`'s own `write %s failed.` line.
+    rename_failed: &'a mut dyn FnMut(&Path, &Path),
 }
 
-impl Staged {
+impl Staged<'_> {
     /// Answers `written` for the file staged at `tmp`. libpinyin renames in
     /// its own pass; libzhuyin renames now, even after a soft write failure
     /// (074a2219 zhuyin.cpp:612-617, :645-650, :669-691). A header failure
     /// aborts before the rename; the reporting caller refuses it instead.
     fn finish(
-        &self,
+        &mut self,
         tmp: &Path,
         final_path: &Path,
         written: Result<(), PersistenceError>,
@@ -2095,7 +2071,7 @@ impl Staged {
             .as_ref()
             .map_or_else(PersistenceError::is_soft_write, |()| true);
         if self.immediate && renames && rename(tmp, final_path).is_err() {
-            report_rename_failed(tmp, final_path);
+            (self.rename_failed)(tmp, final_path);
         }
         written
     }
@@ -2108,7 +2084,7 @@ fn stage_all<B: FnMut(u8) -> SaveBaseline>(
     source: SaveSource<'_>,
     originals: &SystemOriginals,
     reporting: &mut SaveReporting<'_, B>,
-    staged: &mut Staged,
+    staged: &mut Staged<'_>,
 ) -> Result<(), PersistenceError> {
     // `_write_files` writes the libraries by sub-index, then the user pinyin
     // index, the user phrase index and the bigram (`pinyin.cpp:933-1020`):
@@ -2197,7 +2173,7 @@ fn stage_rest<B: FnMut(u8) -> SaveBaseline>(
     source: SaveSource<'_>,
     originals: &SystemOriginals,
     reporting: &mut SaveReporting<'_, B>,
-    staged: &mut Staged,
+    staged: &mut Staged<'_>,
 ) -> Result<(), PersistenceError> {
     let SaveSource {
         compacted,
@@ -2346,7 +2322,7 @@ fn stage_dbm(
     dir: &Path,
     dbm: UserDbm,
     save: impl FnOnce(&Path) -> Result<(), StoreError>,
-    staged: &mut Staged,
+    staged: &mut Staged<'_>,
 ) -> Result<(), PersistenceError> {
     let final_path = build_path(dir, OsStr::new(dbm.file_name()));
     let tmp = build_path(dir, OsStr::new(&format!("{}.tmp", dbm.file_name())));
@@ -2363,7 +2339,7 @@ fn stage_chunk(
     dir: &Path,
     name: &FileName,
     bytes: &[u8],
-    staged: &mut Staged,
+    staged: &mut Staged<'_>,
 ) -> Result<(), PersistenceError> {
     let final_path = build_path(dir, name.as_ref());
     let tmp = build_path(dir, name.with_suffix(".tmp").as_ref());

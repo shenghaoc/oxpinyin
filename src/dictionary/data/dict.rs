@@ -35,7 +35,6 @@ use crate::dictionary::data::SystemDbm;
 use crate::dictionary::data::TableError;
 use crate::dictionary::data::chewing_table::{ChewingTable, prefix_keys_match};
 use crate::dictionary::data::phrase_library::LibraryError;
-use crate::dictionary::data::phrase_library::RowFault;
 use crate::dictionary::data::phrase_table::PhraseTable;
 use crate::dictionary::data::{FileType, TableConf, TableRow};
 
@@ -796,7 +795,7 @@ impl AddonDictionary {
     /// an error otherwise — [`LibraryError::Unmappable`] when the chunk
     /// does not map, where the pin writes `mmap %s failed!`
     /// (`pinyin.cpp:290`). A directory is judged as `MemoryChunk::mmap`
-    /// does (Unix: [`LibraryError::Row`] from its reported size, else the
+    /// does (Unix: the assert from its reported size, else the
     /// unmappable refusal); any other file that is not a regular file is not
     /// an error: it answers `Ok(false)`.
     ///
@@ -823,7 +822,12 @@ impl AddonDictionary {
             return Ok(false);
         }
         let Some(file) = file else {
-            return Err(LibraryError::Row(RowFault::NullChunkName));
+            // The directory is read as the chunk of a row that names none.
+            assert!(
+                crate::dictionary::data::phrase_library::null_chunk_writes_mmap_line(dir),
+                "the pin asserts at memory_chunk.h:493"
+            );
+            return Err(LibraryError::NullChunk);
         };
         let path = crate::dictionary::io::build_path(dir, file.as_ref());
         match std::fs::metadata(&path) {

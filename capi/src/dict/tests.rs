@@ -6,9 +6,6 @@
 use crate::iterators::{
     pinyin_begin_add_phrases, pinyin_end_add_phrases, pinyin_iterator_add_phrase,
 };
-use oxpinyin::__internal::readers::InstanceViewReaders as _;
-
-use crate::state::instance_ref;
 
 use crate::test_support::{TempUserDir, cstr, open};
 
@@ -64,19 +61,7 @@ fn lookup_tokens_into_a_null_array_logs_the_criticals_before_it_aborts() {
             };
         },
     );
-    let (context, instance) = open(&path);
-    // SAFETY: `instance` is live until it is freed below, and the
-    // reference is not used after that.
-    let inst = unsafe { instance_ref(instance) };
-    let loaded = (0..oxpinyin::dictionary::PHRASE_INDEX_LIBRARY_COUNT)
-        .filter(|&library| {
-            inst.core.dict().phrase_table_token_enabled(
-                oxpinyin::dictionary::phrase_index_make_token(library, 0),
-            )
-        })
-        .count();
-    unsafe { crate::instance::pinyin_free_instance(instance) };
-    unsafe { crate::context::pinyin_fini(context) };
+    let loaded = loaded_libraries();
     let stderr = String::from_utf8_lossy(&stderr);
     let criticals: Vec<&str> = stderr
         .lines()
@@ -135,17 +120,7 @@ fn null_token_array_keeps_prepared_count_across_reentrant_unload() {
     let before = unsafe { crate::test_support::lookup(instance, "你好") };
     assert_eq!(before.len(), 4);
     assert!(before.iter().any(|token| token >> 24 == 2));
-    let prepared = {
-        // SAFETY: The live instance is serialized and the view ends here.
-        let inst = unsafe { crate::state::instance_ref(instance) };
-        (0..oxpinyin::dictionary::PHRASE_INDEX_LIBRARY_COUNT)
-            .filter(|&library| {
-                inst.core.dict().phrase_table_token_enabled(
-                    oxpinyin::dictionary::phrase_index_make_token(library, 0),
-                )
-            })
-            .count()
-    };
+    let prepared = loaded_libraries();
 
     let mut unload = Unload {
         context,
@@ -305,4 +280,17 @@ fn nth_pronunciation_copies_a_user_reading_and_zeroes_out_of_range() {
     // SAFETY: `context` was opened above and is not yet freed; `instance` was opened above and is
     // not yet freed; nothing uses either handle after this call; only this thread calls into them.
     unsafe { crate::test_support::close(context, instance) };
+}
+
+/// The number of libraries whose tokens the phrase table of a fixture context offers:
+/// the default rows of the fixture's `table.conf` that `pinyin_init` loads, each
+/// `SYSTEM_FILE` and `USER_FILE` row (`pinyin.cpp:377-392`).
+fn loaded_libraries() -> usize {
+    use oxpinyin::__internal::data::{FileType, TableConf};
+    let conf =
+        TableConf::load_from_dir(&crate::test_support::system_dir()).expect("fixture table.conf");
+    (0..oxpinyin::dictionary::PHRASE_INDEX_LIBRARY_COUNT)
+        .filter_map(|index| conf.default_row(index))
+        .filter(|row| matches!(row.file_type, FileType::SystemFile | FileType::UserFile))
+        .count()
 }

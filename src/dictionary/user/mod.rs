@@ -46,7 +46,6 @@ mod user_phrase_table;
 
 pub(crate) use crate::dictionary::data::LibrarySet;
 pub use library_loop::LibraryLoopRows;
-pub(crate) use library_loop::LibraryLoopStop;
 pub(crate) use library_table::LibraryTable;
 pub(crate) use live_system::{ItemOrigin, LiveSystemItems, StepLibraries, SystemItem};
 pub(crate) use lookup::UserLookup;
@@ -60,10 +59,8 @@ pub(crate) use phrase::key_syllable;
 pub(crate) use phrase::{
     ADD_PHRASE_UNIGRAM_FACTOR, DEFAULT_PHRASE_COUNT, UserPhrase, UserPronunciation,
 };
-pub use phrase::{
-    KEY_TONE_SHIFT, MAX_KEY_TONE, PinyinKey, is_user_token, key_pinyin_string, toned_key,
-};
-pub(crate) use replay::JournalFault;
+pub(crate) use phrase::{MAX_KEY_TONE, toned_key};
+pub use phrase::{PinyinKey, is_user_token};
 pub(crate) use replay::UnigramAdd;
 pub use store::{UserStore, UserStoreError, add_system_reading};
 #[cfg(test)]

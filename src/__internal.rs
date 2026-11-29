@@ -17,7 +17,6 @@ pub use crate::dictionary::single_gram::layout::is_complete;
 pub use crate::dictionary::user::persistence::journal_item_bytes;
 pub use crate::dictionary::user::replay::ReplayedLibrary;
 pub use crate::dictionary::vocab::fuzzy::{fuzzy_chewing_finals, fuzzy_chewing_initials};
-pub use crate::editor::context::null_chunk_asserts;
 pub use crate::editor::engine::session::{apostrophe_extended, build_scan_matrix_over};
 pub use crate::input::direct::parse as scan_direct;
 pub use crate::input::matrix::{ParsedMatrix, ScanMatrix};
@@ -28,8 +27,8 @@ pub use crate::input::scheme::parse_zhuyin_direct_key;
 pub mod data {
     pub use crate::dictionary::data::{
         BigramTable, BigramTables, DEFAULT_STORE_DB_FORMAT, DictError, FileName, FileType,
-        LibrarySet, PhoneticType, PhraseLibraries, PunctTable, SystemTables, TableConfError,
-        TableError, TableRow, chewing_index_key,
+        LibrarySet, PhoneticType, PhraseLibraries, SystemTables, TableConf, TableError, TableRow,
+        chewing_index_key,
     };
     pub mod chunk_format {
         pub use crate::dictionary::data::chunk_format::{
@@ -39,14 +38,14 @@ pub mod data {
     pub mod phrase_library {
         pub use crate::dictionary::data::phrase_library::{
             ChunkItem, FIRST_ITEM_OFFSET, INDEX_ONE, LibraryError, PhraseItemView, PhraseLibrary,
-            RowFault, SEPARATOR, build_chunk, directory_reads_as_a_chunk,
+            SEPARATOR, build_chunk,
         };
     }
     pub mod row_format {
         pub use crate::dictionary::data::row_format::encode_token_key;
         pub mod phrase_index {
             pub use crate::dictionary::data::row_format::phrase_index::{
-                decode_tokens, encode_ucs4_key, encode_ucs4_key_scalars,
+                decode_tokens, encode_ucs4_key_scalars,
             };
         }
         pub mod pinyin_index {
@@ -66,7 +65,7 @@ pub mod data {
     }
 }
 pub mod engine {
-    pub use crate::editor::engine::{Law, NbestShape, Session, SessionState};
+    pub use crate::editor::engine::{Law, NbestShape};
 }
 pub mod graph {
     pub use crate::input::graph::{Edge, SegmentGraph};
@@ -99,39 +98,48 @@ pub mod store {
 }
 pub mod user {
     pub use crate::dictionary::user::{
-        CEILING_SEED, DictionaryLaw, INITIAL_SEED, KEY_TONE_SHIFT, LibraryLoopRows, MAX_KEY_TONE,
-        PinyinKey, SystemLibrary, SystemOriginals, UserStore, add_system_reading,
-        key_pinyin_string, toned_key,
+        CEILING_SEED, DictionaryLaw, INITIAL_SEED, LibraryLoopRows, PinyinKey, SystemLibrary,
+        SystemOriginals, UserStore, UserStoreError, add_system_reading,
     };
-}
-pub mod runtime {
-    pub use crate::editor::runtime::{Runtime, RuntimeDict, RuntimeLm};
 }
 pub mod vocab {
     pub use crate::dictionary::vocab::{PhraseEntry, SENTENCE_START, phrase_index_library_index};
 }
 
-/// File extension for [`crate::dictionary::store::DefaultStore`]'s native tables — one per peer;
-/// the store forces its database type through open parameters, so the
-/// extension is naming, not detection.
-#[cfg(feature = "kyotocabinet")]
-pub const DEFAULT_STORE_EXT: &str = "kct";
-/// File extension for [`crate::dictionary::store::DefaultStore`]'s native tables (tkrzw `TreeDBM`).
-#[cfg(feature = "tkrzw")]
-pub const DEFAULT_STORE_EXT: &str = "tkt";
-/// File extension for [`crate::dictionary::store::DefaultStore`]'s native tables (Berkeley DB).
-/// The DBM files libpinyin itself uses carry its own names
-/// (`bigram.db`, `pinyin_index.bin`, …); this extension names this
-/// backend's session-scratch containers and the `fixtures/w3`
-/// directory of this backend.
-#[cfg(feature = "bdb")]
-pub const DEFAULT_STORE_EXT: &str = "db";
+/// File extension for [`crate::dictionary::store::DefaultStore`]'s native tables: the
+/// `FILE_EXTENSION` of the backend that the build selects.
+pub const DEFAULT_STORE_EXT: &str = crate::dictionary::store::DefaultStore::FILE_EXTENSION;
 
 /// The key of a canonical pinyin spelling, tone zero, for the tools and the test
 /// fixtures that build stored keys from their spelling.
 #[must_use]
 pub fn chewing_key_from_pinyin(text: &str) -> Option<crate::input::ChewingKey> {
     crate::input::ChewingKey::from_pinyin(text)
+}
+
+/// The code points of `text` before the first zero, in either representation, for the
+/// tools that read a phrase as UCS-4 words.
+#[must_use]
+pub fn outward_words(text: &crate::dictionary::PhraseText) -> reachable::OutwardWords<'_> {
+    text.outward_words()
+}
+
+/// The sentence phrase of an item's stored words. For the C crates' tests of the sentence
+/// chain, the one witness of a phrase that GLib does not convert: a word at or above
+/// `0x8000_0000` before the first zero.
+#[must_use]
+pub fn sentence_phrase_from_words(
+    words: impl IntoIterator<Item = u32>,
+) -> crate::editor::SentencePhrase {
+    crate::editor::SentencePhrase::from_words(words.into_iter().collect())
+}
+
+/// The sentence phrase of a text with no item behind it. For the same tests.
+#[must_use]
+pub fn sentence_phrase_from_text(
+    text: crate::dictionary::PhraseText,
+) -> crate::editor::SentencePhrase {
+    crate::editor::SentencePhrase::from_text(text)
 }
 
 /// The ordinary NUL-free text of `text`, or `None` for stored words, for the tools that
@@ -183,69 +191,26 @@ pub fn import_pinyin_asserts(
     context: &crate::editor::Context<crate::editor::Pinyin>,
     index: u8,
     phrase: crate::dictionary::PhraseText,
-    pinyin: &str,
+    pinyin: &[u8],
 ) -> bool {
     context.import_pinyin_asserts(index, phrase, pinyin)
 }
 
-/// The newline a native text-mode `fopen("w")` writes: CRLF on Windows,
-/// LF on Unix. The pin's `user.conf` and generated text tables inherit it.
-pub const TEXT_NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+/// Whether the user data of `context` changed since the last save: the pin's
+/// `m_modified` (`pinyin.cpp:1137`). A save answers
+/// [`crate::editor::SaveError::NotModified`] while this is false. For the C crates' tests,
+/// the one witness that reads it without a save.
+#[must_use]
+pub fn is_modified<F: crate::editor::Flavor>(context: &crate::editor::Context<F>) -> bool {
+    context.runtime.user_store().is_modified()
+}
 
-/// The storage that the C crates' own tests read behind the context and the session.
-pub mod readers {
-    use crate::dictionary::user::UserStore;
-    use crate::editor::flavor::Flavor;
-    use crate::editor::runtime::{Runtime, RuntimeDict, RuntimeLm};
-    use crate::editor::{Context, Session};
-
-    /// The storage readers of one instance operation.
-    pub trait InstanceViewReaders {
-        /// The current dictionary reader.
-        fn dict(&self) -> RuntimeDict<'_>;
-        /// The learning store borrowed for this operation.
-        fn user(&self) -> &UserStore;
-        /// The current language-model reader.
-        fn lm(&self) -> RuntimeLm<'_>;
-    }
-
-    impl<F: Flavor> InstanceViewReaders for Session<'_, F> {
-        fn dict(&self) -> RuntimeDict<'_> {
-            self.context.runtime.dict()
-        }
-
-        fn user(&self) -> &UserStore {
-            self.context.runtime.user_store()
-        }
-
-        fn lm(&self) -> RuntimeLm<'_> {
-            self.context.runtime.lm()
-        }
-    }
-
-    /// The storage owners of one context.
-    pub trait ContextCoreStorage {
-        /// The context's user store.
-        fn user_store(&self) -> &UserStore;
-        /// The context's user store, for a change.
-        fn user_store_mut(&mut self) -> &mut UserStore;
-        /// The shared assembly, for a change.
-        fn runtime_mut(&mut self) -> &mut Runtime;
-    }
-
-    impl<F: Flavor> ContextCoreStorage for Context<F> {
-        fn user_store(&self) -> &UserStore {
-            self.runtime.user_store()
-        }
-
-        fn user_store_mut(&mut self) -> &mut UserStore {
-            self.runtime.user_store_mut()
-        }
-
-        fn runtime_mut(&mut self) -> &mut Runtime {
-            &mut self.runtime
-        }
-    }
+/// The total of the unigram frequencies of the loaded libraries of `context`, with its
+/// changes: the pin's `get_phrase_index_total_freq`, wrapped at `guint32`. For the C
+/// crates' tests: the C ABI gives the frequency of a token, but not this divisor.
+#[must_use]
+pub fn unigram_total<F: crate::editor::Flavor>(context: &crate::editor::Context<F>) -> u64 {
+    context.runtime.lm().amplified_total()
 }
 
 /// Types that the interfaces above return or accept.
@@ -270,6 +235,7 @@ pub mod reachable {
     pub use crate::dictionary::store::kyotocabinet::{KcStore, KcUserBigramDb};
     #[cfg(feature = "tkrzw")]
     pub use crate::dictionary::store::tkrzw::{TkrzwStore, TkrzwUserBigramDb};
+    pub use crate::dictionary::ucs4::OutwardWords;
     pub use crate::dictionary::user::library_table::{IntoIter, Iter, IterMut, LibraryTable};
     pub use crate::dictionary::user::live_system::{LiveSystemItems, Lookup, SystemItem};
     pub use crate::dictionary::user::lookup::UserLookup;

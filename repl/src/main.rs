@@ -13,7 +13,7 @@
 
 use crate::tables::Index;
 use oxpinyin::__internal::data::FileType;
-use oxpinyin::dictionary::TableConf;
+use oxpinyin::__internal::data::TableConf;
 use oxpinyin_tool_support::input::{self as tool, storage::TableFile};
 use std::path::{Path, PathBuf};
 

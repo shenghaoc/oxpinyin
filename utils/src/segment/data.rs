@@ -14,9 +14,8 @@
 use std::path::Path;
 
 use crate::utils_helper::SystemLibraryError;
-use oxpinyin::__internal::data::phrase_library::{LibraryError, RowFault};
-use oxpinyin::__internal::data::{BigramTable, PhraseLibraries, TableConfError};
-use oxpinyin::dictionary::TableConf;
+use oxpinyin::__internal::data::{BigramTable, PhraseLibraries, TableConf};
+use oxpinyin::dictionary::TableConfError;
 use oxpinyin_tool_support::data::PhraseIndexTable;
 use oxpinyin_tool_support::input as tool;
 
@@ -47,14 +46,14 @@ pub(crate) enum Gram {
 /// [`Gram::Bigram`], the system bigram, ending the program where the
 /// pin does: a `table.conf` the scanner refused writes the utility's line
 /// and exits `ENOENT`; a chunk that did not load writes `load %s failed!`
-/// and exits `ENOENT`; a malformed `table.conf` the pin `abort()`s on (or
-/// reads uninitialised) is oxpinyin's refusal.
+/// and exits `ENOENT`; a `table.conf` the pin reads uninitialised is oxpinyin's refusal; the load
+/// itself ends where the pin `abort()`s or asserts.
 pub(crate) fn load_or_exit(gram: Gram) -> Tables {
     let conf = match TableConf::load(c"table.conf") {
         Ok(conf) => conf,
-        // `SystemTableInfo2::load`'s `abort()` sites, and the
-        // uninitialised `source table format:` read (class (b)).
-        Err(TableConfError::Abort(_) | TableConfError::UninitialisedSourceFormat) => tool::abort(),
+        // The uninitialised `source table format:` read (class (b)). The load
+        // itself ends at the `abort()` and assert sites of `SystemTableInfo2::load`.
+        Err(TableConfError::UninitialisedSourceFormat) => tool::abort(),
         // `fopen`'s own `open table.conf failed.` line was already
         // written by the reader; the utility adds its line.
         Err(TableConfError::Unopenable | TableConfError::Header) => {
@@ -72,17 +71,17 @@ pub(crate) fn load_or_exit(gram: Gram) -> Tables {
     // `ERROR_ALREADY_EXISTS`, whose answer the loop ignores.
     let libraries = match crate::utils_helper::load_system_libraries(&conf) {
         Ok(libraries) => libraries,
-        // `MemoryChunk::load`'s `assert(ret_len == sizeof(length))` on a
-        // directory named as a system chunk (`memory_chunk.h:429`).
-        Err(SystemLibraryError::Chunk(_, LibraryError::Row(RowFault::ChunkHeaderRead))) => {
-            tool::abort()
-        }
         // A NULL name, which the pin passes to `%s` as NULL.
         Err(SystemLibraryError::MissingName) => {
             tool::segmentation::report_load_failed(None);
             tool::exit(tool::ENOENT);
         }
-        Err(SystemLibraryError::Chunk(name, _)) => {
+        // `chunk->load(binfile)` answered false, which includes a file shorter
+        // than its header (`memory_chunk.h:426-429`): `load %s failed!`, and
+        // `exit(ENOENT)` (`utils_helper.h:85-89`; `ngseg.cpp:163-164`,
+        // `mergeseq.cpp:257-258`, `spseg.cpp:258-259`). A header word that
+        // cannot be read asserts in the load (`memory_chunk.h:434`, `:438`).
+        Err(SystemLibraryError::Chunk(name)) => {
             let name = oxpinyin_tool_support::input::c_path(Path::new(name.as_ref()));
             tool::segmentation::report_load_failed(name.as_deref());
             tool::exit(tool::ENOENT);

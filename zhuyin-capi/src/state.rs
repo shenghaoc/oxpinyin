@@ -33,7 +33,7 @@ impl CapiContext {
     /// Opens a context; the failure is kept for `zhuyin_init`'s log line.
     pub(crate) fn try_open(system_dir: &Path, user_dir: Option<&Path>) -> Result<Self, OpenError> {
         Ok(Self {
-            core: Context::open(system_dir, user_dir)?,
+            core: Context::open(system_dir, user_dir, &mut crate::ffi::stderr_event)?,
         })
     }
 
@@ -80,7 +80,7 @@ impl CandidateRow for CapiCandidate {
     fn text_str(&self) -> Result<&str, std::str::Utf8Error> {
         // SAFETY: the row's pointer addresses its NUL-terminated string
         // inside the owning list's buffer, which outlives the row.
-        unsafe { std::ffi::CStr::from_ptr(self.text_ptr()) }.to_str()
+        self.text_c_str().to_str()
     }
 }
 

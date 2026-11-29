@@ -1,7 +1,7 @@
 #[test]
 fn null_chunk_refusal_logs_once() {
     let logs = crate::test_support::LogCapture::new();
-    let warning = oxpinyin::dictionary::TableConfSite::NullSystemFile.warning();
+    let warning = "MemoryChunk::mmap: assertion 'ret_len == sizeof(length)' failed";
     assert!(!super::addon_load_answer(Err(warning)));
     assert_eq!(
         logs.take_with_messages(),

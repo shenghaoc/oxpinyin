@@ -20,7 +20,6 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use oxpinyin::__internal::data::PhraseLibraries;
-use oxpinyin::__internal::data::phrase_library::{LibraryError, RowFault};
 use oxpinyin::__internal::model::PhraseList;
 use oxpinyin::__internal::vocab::{PhraseEntry, phrase_index_library_index};
 use oxpinyin::dictionary::{NULL_TOKEN, PhraseToken};
@@ -51,19 +50,12 @@ pub fn main(_args: impl IntoIterator<Item = OsString>) {
     let libraries = match load_system_libraries(&conf) {
         Ok(libraries) => libraries,
         Err(SystemLibraryError::MissingName) => tool::abort(),
-        // `MemoryChunk::load`'s header assertion on a directory
-        // (`memory_chunk.h:429`).
-        Err(SystemLibraryError::Chunk(_, LibraryError::Row(RowFault::ChunkHeaderRead))) => {
-            tool::abort()
-        }
-        Err(SystemLibraryError::Chunk(
-            name,
-            LibraryError::Io(_)
-            | LibraryError::Format(_)
-            | LibraryError::Layout(_)
-            | LibraryError::Unmappable { .. }
-            | LibraryError::Row(RowFault::NullChunkName),
-        )) => {
+        // `chunk->load(binfile)` answered false, which includes a file shorter
+        // than its header (`memory_chunk.h:426-429`): `load %s failed!`, and
+        // `exit(ENOENT)` (`utils_helper.h:85-89`, `eval_correction_rate.cpp:151-152`).
+        // A header word that cannot be read asserts in the load
+        // (`memory_chunk.h:434`, `:438`).
+        Err(SystemLibraryError::Chunk(name)) => {
             let c_name = oxpinyin_tool_support::input::c_path(Path::new(name.as_ref()));
             tool::storage::report_load_failed(c_name.as_deref());
             tool::exit(tool::ENOENT);

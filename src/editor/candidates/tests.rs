@@ -4,8 +4,8 @@ use crate::input::Column;
 
 const KEY: CandidateKey = CandidateKey {
     token: None,
-    begin: Column::START,
-    end: Column::START,
+    begin: Column::new(0),
+    end: Column::new(0),
     nbest_index: 0,
 };
 
@@ -18,7 +18,8 @@ fn push(list: &mut Candidates<Pinyin>, text: &[u8]) -> bool {
 fn c_text(list: &Candidates<Pinyin>, index: usize) -> &[u8] {
     let row = &list[index];
     let terminated = list.terminated_text(row);
-    assert_eq!(row.text_ptr().cast::<u8>(), terminated.as_ptr());
+    assert_eq!(row.text_c_str().as_ptr().cast::<u8>(), terminated.as_ptr());
+    assert_eq!(row.text_c_str().to_bytes_with_nul(), terminated);
     let (nul, text) = terminated.split_last().expect("a terminator");
     assert_eq!(*nul, 0);
     text
@@ -31,16 +32,16 @@ fn texts_are_terminated_and_addressable() {
     assert!(push(&mut list, "你好".as_bytes()));
     assert!(push(&mut list, b""));
     assert_eq!(list.len(), 2);
-    assert_eq!(list.text_bytes(&list[0]), "你好".as_bytes());
-    assert_eq!(list.text(&list[0]), Some("你好"));
-    assert_eq!(list.text_bytes(&list[1]), b"");
+    assert_eq!(list[0].text_c_str().to_bytes(), "你好".as_bytes());
+    assert_eq!(list[0].text(), Some("你好"));
+    assert_eq!(list[1].text_c_str().to_bytes(), b"");
     assert_eq!(c_text(&list, 0), "你好".as_bytes());
     assert_eq!(c_text(&list, 1), b"");
     assert!(!push(&mut list, b"a\0b"), "an interior NUL is refused");
     assert_eq!(list.len(), 2);
     assert!(push(&mut list, &[0xff]));
-    assert_eq!(list.text(&list[2]), None, "the bytes are not UTF-8");
-    assert_eq!(list.text_bytes(&list[2]), [0xff]);
+    assert_eq!(list[2].text(), None, "the bytes are not UTF-8");
+    assert_eq!(list[2].text_c_str().to_bytes(), [0xff]);
     list.clear();
     assert!(list.is_empty());
 }

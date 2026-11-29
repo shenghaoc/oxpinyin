@@ -105,14 +105,6 @@ impl Target {
 pub(crate) struct FiniGuard(Option<Rc<Target>>);
 
 impl FiniGuard {
-    /// Leave without the fini write: an open that fails where the pin dies
-    /// ([`UserStoreError::SessionSeed`]) never reaches `pinyin_fini`.
-    fn abandon(&mut self) {
-        self.0 = None;
-    }
-}
-
-impl FiniGuard {
     pub(crate) fn finish(&mut self) {
         if let Some(target) = self.0.take() {
             // `pinyin_fini` ignores `mark_version`'s result
@@ -152,21 +144,17 @@ impl UserStore {
     /// Imports and lookup work; no profile is read, written or removed.
     /// The failed empty-filename marker diagnostics follow `law`.
     ///
-    /// # Errors
-    ///
-    /// Returns [`UserStoreError::SessionSeed`] if the user bigram container
-    /// cannot be created.
     #[cfg(test)]
     pub(crate) fn open_transient(
         mut originals: SystemOriginals,
         versions: SystemVersions,
         law: DictionaryLaw,
-    ) -> Result<Self, UserStoreError> {
+    ) -> Self {
         let profile = persistence::LoadedProfile {
             replayed: originals.take_live_libraries(),
             ..Default::default()
         };
-        Self::open_session(None, originals, versions, law, profile).map(|store| *store)
+        *Self::open_session(None, originals, versions, law, profile)
     }
 
     /// Open the user store on a libpinyin user directory whose profile
@@ -185,9 +173,8 @@ impl UserStore {
     ///
     /// # Errors
     ///
-    /// [`UserStoreError::SessionSeed`] when the session cannot be built from
-    /// the loaded profile, where the pin dies. The loop's first fault is
-    /// [`UserStoreError::LibraryLoop`], with the counter left raised. A
+    /// The loop's first fault is [`UserStoreError::LibraryLoop`], with the
+    /// counter left raised. A
     /// corrupt or partial profile does not fail here: it degrades per file,
     /// as upstream's loader does.
     pub fn open_libpinyin_checked(
@@ -209,7 +196,13 @@ impl UserStore {
                 crate::dictionary::data::user_files::UserFileLayout::stock(),
             ),
         );
-        Self::open_session(Some(user_dir), originals, versions, law, profile).map(|store| *store)
+        Ok(*Self::open_session(
+            Some(user_dir),
+            originals,
+            versions,
+            law,
+            profile,
+        ))
     }
 
     /// `check_format` alone, for an init that must judge the profile before
@@ -245,7 +238,7 @@ impl UserStore {
         versions: SystemVersions,
         law: DictionaryLaw,
         profile: persistence::LoadedProfile,
-    ) -> Result<Box<Self>, UserStoreError> {
+    ) -> Box<Self> {
         let persistence::LoadedProfile {
             loaded,
             replayed,
@@ -254,11 +247,7 @@ impl UserStore {
             index,
             phrase_table,
         } = profile;
-        // Armed as soon as the load has raised the counter. Every failure
-        // from here on is the pin's death ([`UserStoreError::SessionSeed`]),
-        // which abandons the guard: the pin dies without `pinyin_fini`, so
-        // the raised counter stays on disk and nothing is written or saved.
-        // Only an open that completes hands it to the store.
+        // Armed as soon as the load has raised the counter.
         let target = Rc::new(Target {
             dir: user_dir.map(Path::to_path_buf),
             phrases: RefCell::new(Default::default()),
@@ -267,10 +256,8 @@ impl UserStore {
             open_counter: loaded.open_counter,
             overlong_index_keys,
         });
-        let mut fini = FiniGuard(Some(Rc::clone(&target)));
-        // From here the session owns the system libraries (`replayed`), so a
-        // failure cannot leave a store without them: each is the pin's
-        // death, never a degraded open, and leaves without finalizing.
+        let fini = FiniGuard(Some(Rc::clone(&target)));
+        // From here the session owns the system libraries (`replayed`).
         let seeded_totals = seed_totals(
             &originals,
             &loaded.library_totals,
@@ -292,14 +279,17 @@ impl UserStore {
         //
         // Without a user dir the pin loads `g_build_filename(NULL, …)`,
         // `""`, the same way. The container answers only an unsupported
-        // linked library, which the system tables' attach has already
-        // refused; one the pin cannot create ends the process in the
-        // backend, and a Berkeley DB one whose open failed is the pin's
-        // failed container.
-        let bigram_db = load_user_bigram(target.dir.as_deref()).map_err(|_| {
-            fini.abandon();
-            UserStoreError::SessionSeed
-        })?;
+        // linked library. Each backend follows its own `Bigram::load_db`: a
+        // Berkeley DB `db_create` that fails asserts (`ngram_bdb.cpp:52`), and
+        // an in-memory database that does not open is the failed container
+        // that the pin carries on with (`ngram_bdb.cpp:54-57`,
+        // `ngram_kyotodb.cpp:60-61`). tkrzw makes its `TinyDBM` with no check
+        // (`ngram_tkrzwdb.cpp:52`).
+        //
+        // Not reached for an error: the attach of the system tables has
+        // already refused a linked library that the backend does not support.
+        let bigram_db =
+            load_user_bigram(target.dir.as_deref()).unwrap_or_else(|_| std::process::abort());
         let has_user_data = holds_user_data(&target);
 
         // The replay's buffers are the sub-indices' items from here on: the
@@ -321,7 +311,7 @@ impl UserStore {
             bigram_db,
             libpinyin: target,
         };
-        Ok(Box::new(Self::from_parts(inner, fini, originals)))
+        Box::new(Self::from_parts(inner, fini, originals))
     }
 }
 

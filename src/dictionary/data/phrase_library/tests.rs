@@ -1,7 +1,7 @@
 use crate::dictionary::io::chunk::HeaderFault;
 use std::path::Path;
 
-use super::{LibraryError, PhraseLibrary, RowFault, map_header};
+use super::{LibraryError, PhraseLibrary, map_header};
 
 // 074a2219 memory_chunk.h:479-497 checks size before reading the two header words.
 #[test]
@@ -19,7 +19,7 @@ fn mapping_header_size_and_read_failure_follow_pin() {
     assert_eq!(calls.get(), 0);
     assert!(matches!(
         map_header(path, 8, HeaderFault::Defer, read),
-        Err(LibraryError::Row(RowFault::ChunkHeaderRead))
+        Err(LibraryError::DeferredHeaderRead)
     ));
     assert_eq!(calls.get(), 1);
     let mut reads = 0;
@@ -32,7 +32,7 @@ fn mapping_header_size_and_read_failure_follow_pin() {
                 Err(std::io::ErrorKind::Other.into())
             }
         }),
-        Err(LibraryError::Row(RowFault::ChunkHeaderRead))
+        Err(LibraryError::DeferredHeaderRead)
     ));
     assert_eq!(reads, 2);
     assert!(map_header(path, 8, HeaderFault::Defer, || Ok([0; 4])).is_ok());

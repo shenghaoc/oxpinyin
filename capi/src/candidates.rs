@@ -135,7 +135,7 @@ pub unsafe extern "C" fn pinyin_get_candidate_string(
 ) -> bool {
     // The pin never reads `instance` (`pinyin.cpp:2873-2878`).
     let cand = borrow_or_return!(candidate, candidate_ref, false);
-    write_if_nonnull!(utf8_str, cand.text_ptr());
+    write_if_nonnull!(utf8_str, cand.text_c_str().as_ptr());
     true
 }
 
@@ -335,14 +335,11 @@ pub unsafe extern "C" fn pinyin_choose_candidate(
         let row = unsafe { candidate_ref(candidate) };
         (row.key(), row.kind())
     };
-    let (chosen, columns) = {
+    let chosen = {
         // SAFETY: `instance` is non-null and was produced by
         // `pinyin_alloc_instance`; no view of the row is live.
         let mut inst = unsafe { instance_mut(instance) };
-        let chosen = inst
-            .core
-            .choose_candidate(Column::from_abi(offset), key, kind);
-        (chosen, inst.core.pin_matrix_columns())
+        inst.core.choose_candidate(Column::new(offset), key, kind)
     };
     if let Some(rewrite) = chosen.rewrite {
         // The pin rewrites the row that it was given (`pinyin.cpp:2561-2562`),
@@ -360,8 +357,8 @@ pub unsafe extern "C" fn pinyin_choose_candidate(
     match chosen.choice {
         Err(_) => -1,
         // `matrix.size() - 1` (`pinyin.cpp:2520`).
-        Ok(PinyinChoice::Sentence) => {
-            c_int::try_from(columns).map_or(c_int::MAX, |columns| columns - 1)
+        Ok(PinyinChoice::Sentence { columns }) => {
+            c_int::try_from(columns).map_or(c_int::MAX, |c| c - 1)
         }
         Ok(PinyinChoice::Unigram(trained)) => c_int::from(trained),
         // The pin answers the caller's choose offset plus the length that
@@ -408,7 +405,7 @@ pub unsafe extern "C" fn pinyin_clear_constraint(
 ) -> bool {
     let mut inst = borrow_or_return!(instance, instance_mut, false);
     inst.core
-        .clear_abi_constraint(oxpinyin::input::Column::from_abi(offset))
+        .clear_constraint(oxpinyin::input::Column::new(offset))
 }
 
 // pinyin.cpp:1711-1740, pinyin.cpp:2591-2640.

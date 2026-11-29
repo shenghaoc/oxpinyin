@@ -15,18 +15,29 @@ use crate::dictionary::vocab::PhraseText;
 /// independently of the declared count.
 #[must_use]
 #[inline]
-pub fn phrase_text_bytes(text: &PhraseText) -> Cow<'_, [u8]> {
-    match text.outward_bytes() {
+pub(crate) fn phrase_text_bytes(text: &PhraseText) -> Cow<'_, [u8]> {
+    match text.as_str().map(str::as_bytes) {
         Some(bytes) => Cow::Borrowed(bytes),
         None => Cow::Owned(encode_words(text.stored_words().unwrap_or(&[]))),
+    }
+}
+
+impl PhraseText {
+    /// The bytes of the text as GLib's `g_ucs4_to_utf8` writes them, without a NUL. Scalar
+    /// text is borrowed. Stored words end at the first zero, and a word that is not a
+    /// Unicode scalar value has the historical three- to six-byte form, so the bytes are
+    /// not always UTF-8.
+    #[must_use]
+    pub fn text_bytes(&self) -> Cow<'_, [u8]> {
+        phrase_text_bytes(self)
     }
 }
 
 /// The length of [`phrase_text_bytes`]`(text)`, without encoding it.
 #[must_use]
 #[inline]
-pub fn phrase_text_len(text: &PhraseText) -> usize {
-    match text.outward_bytes() {
+pub(crate) fn phrase_text_len(text: &PhraseText) -> usize {
+    match text.as_str().map(str::as_bytes) {
         Some(bytes) => bytes.len(),
         None => text
             .stored_words()
@@ -39,13 +50,13 @@ pub fn phrase_text_len(text: &PhraseText) -> usize {
 }
 
 /// The length of `g_ucs4_to_utf8` over a phrase item's declared words
-/// (074a2219 `pinyin.cpp:715-716`): the bytes [`for_each_stored_word_utf8`]
+/// (074a2219 `pinyin.cpp:715-716`): the bytes [`for_each_stored_word_bytes`]
 /// hands out, which are [`phrase_text_bytes`] of the text that
 /// `PhraseText::from_stored_words` reads. `None` where that text is
 /// refused and the pin's conversion answers NULL: a word the item's bytes
 /// do not hold, or a word at or above `0x8000_0000` before the first zero.
 #[must_use]
-pub(crate) fn stored_words_utf8_len(words: impl IntoIterator<Item = Option<u32>>) -> Option<usize> {
+pub(crate) fn stored_words_text_len(words: impl IntoIterator<Item = Option<u32>>) -> Option<usize> {
     let mut len = 0_usize;
     let mut past_zero = false;
     for word in words {
@@ -64,11 +75,11 @@ pub(crate) fn stored_words_utf8_len(words: impl IntoIterator<Item = Option<u32>>
     Some(len)
 }
 
-/// Hands the bytes [`stored_words_utf8_len`] counts to `emit`, one word at
+/// Hands the bytes [`stored_words_text_len`] counts to `emit`, one word at
 /// a time and with no intermediate text: each word before the first zero
 /// in `g_unichar_to_utf8`'s form. For words that length refuses, the bytes
 /// up to the refused word. None of the bytes is NUL.
-pub(crate) fn for_each_stored_word_utf8(
+pub(crate) fn for_each_stored_word_bytes(
     words: impl IntoIterator<Item = Option<u32>>,
     mut emit: impl FnMut(&[u8]),
 ) {
@@ -84,8 +95,10 @@ pub(crate) fn for_each_stored_word_utf8(
 /// One phrase of a sentence row as the pin's `convert_to_utf8` converts it
 /// (074a2219 `lookup/lookup.cpp:37-58`).
 #[derive(Clone, Debug)]
-#[cfg(any(test, feature = "unstable-abi"))]
-pub enum SentencePhrase {
+pub struct SentencePhrase(Phrase);
+
+#[derive(Clone, Debug)]
+enum Phrase {
     /// An item's stored UCS-4 words, copied as `get_phrase_string` copies
     /// them into a stack buffer (`:46-47`). Up to `MAX_PHRASE_LENGTH` words
     /// stay inline; a crafted item's longer header count spills to the heap.
@@ -95,27 +108,38 @@ pub enum SentencePhrase {
     Text(PhraseText),
 }
 
-#[cfg(any(test, feature = "unstable-abi"))]
 impl SentencePhrase {
+    /// An item's stored words.
+    pub(crate) const fn from_words(
+        words: smallvec::SmallVec<[u32; crate::dictionary::vocab::MAX_PHRASE_LENGTH]>,
+    ) -> Self {
+        Self(Phrase::Words(words))
+    }
+
+    /// Text with no item behind it.
+    pub(crate) const fn from_text(text: PhraseText) -> Self {
+        Self(Phrase::Text(text))
+    }
+
     /// The length of the phrase's `g_ucs4_to_utf8` bytes (`:58`), or `None`
     /// where that conversion answers NULL. Text has the length
-    /// [`phrase_text_len`] gives.
+    /// of [`PhraseText::text_bytes`].
     #[must_use]
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn utf8_len(&self) -> Option<usize> {
-        match self {
-            Self::Words(words) => stored_words_utf8_len(words.iter().copied().map(Some)),
-            Self::Text(text) => Some(phrase_text_len(text)),
+    pub fn text_len(&self) -> Option<usize> {
+        match &self.0 {
+            Phrase::Words(words) => stored_words_text_len(words.iter().copied().map(Some)),
+            Phrase::Text(text) => Some(phrase_text_len(text)),
         }
     }
 
-    /// Hands the [`Self::utf8_len`] bytes to `emit`, with no intermediate
-    /// text. For text, the bytes are those of [`phrase_text_bytes`].
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn for_each_utf8(&self, mut emit: impl FnMut(&[u8])) {
-        match self {
-            Self::Words(words) => for_each_stored_word_utf8(words.iter().copied().map(Some), emit),
-            Self::Text(text) => emit(&phrase_text_bytes(text)),
+    /// Hands the [`Self::text_len`] bytes to `emit`, with no intermediate
+    /// text. For text, the bytes are those of [`PhraseText::text_bytes`].
+    pub fn for_each_text_bytes(&self, mut emit: impl FnMut(&[u8])) {
+        match &self.0 {
+            Phrase::Words(words) => {
+                for_each_stored_word_bytes(words.iter().copied().map(Some), emit)
+            }
+            Phrase::Text(text) => emit(&phrase_text_bytes(text)),
         }
     }
 
@@ -123,9 +147,9 @@ impl SentencePhrase {
     #[must_use]
     #[cfg(test)]
     pub(crate) fn text(&self) -> Option<PhraseText> {
-        match self {
-            Self::Words(words) => PhraseText::from_stored_words(words.iter().copied().map(Some)),
-            Self::Text(text) => Some(text.clone()),
+        match &self.0 {
+            Phrase::Words(words) => PhraseText::from_stored_words(words.iter().copied().map(Some)),
+            Phrase::Text(text) => Some(text.clone()),
         }
     }
 }

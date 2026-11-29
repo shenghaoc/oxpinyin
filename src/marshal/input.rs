@@ -1,70 +1,20 @@
-//! Safe input conversions shared by the two exposed C boundaries.
-//!
-//! Pointer borrowing stays in entry points and helpers with unsafe contracts.
-//! These functions consume a nullable borrowed C string and return native
-//! Rust values. Scalar-only
-//! conversion is appropriate for parser spellings and test helpers; a pin
-//! `g_utf8_to_ucs4` site instead needs [`utf8_to_ucs4`].
+//! Phrase text from the bytes of a C string.
 
-#[cfg(any(test, feature = "unstable-abi"))]
-use std::ffi::CStr;
-
-#[cfg(any(test, feature = "unstable-abi"))]
 use crate::dictionary::vocab::PhraseText;
 
-/// Decode the canonical historical encodings accepted by `g_utf8_to_ucs4`.
-///
-/// NULL or rejected bytes produce `None`. Empty input produces an empty
-/// phrase; callers decide whether that is a refusal or a no-input operation.
-#[must_use]
-#[cfg(any(test, feature = "unstable-abi"))]
-pub fn utf8_to_ucs4(input: Option<&CStr>) -> Option<PhraseText> {
-    let input = input?;
-    if let Ok(text) = input.to_str() {
-        return Some(PhraseText::from(text));
-    }
-    PhraseText::from_words(crate::marshal::decode(input.to_bytes()).ok()?)
-}
-
-/// Returns the valid UTF-8 prefix of a nullable C string. A keyboard parser can reject
-/// bytes within that prefix. Use [`direct_zhuyin_reading`] for segmented Zhuyin text.
-#[must_use]
-#[cfg(any(test, feature = "unstable-abi"))]
-pub fn parser_prefix(input: Option<&CStr>) -> String {
-    let Some(input) = input else {
-        return String::new();
-    };
-    let bytes = input.to_bytes();
-    match std::str::from_utf8(bytes) {
-        Ok(text) => text.to_owned(),
-        Err(error) => std::str::from_utf8(&bytes[..error.valid_up_to()])
-            .unwrap_or_default()
-            .to_owned(),
-    }
-}
-
-// ZhuyinDirectParser2::parse, storage/zhuyin_parser2.cpp:914–959.
-/// Prepares input for [`crate::input::parser::parse_zhuyin_direct`]. Valid UTF-8 passes through in full.
-/// On malformed UTF-8, the result ends just after the last ASCII space or apostrophe
-/// before the bad byte, or is empty when there is no such separator.
-#[must_use]
-#[cfg(any(test, feature = "unstable-abi"))]
-pub fn direct_zhuyin_reading(input: Option<&CStr>) -> String {
-    let Some(input) = input else {
-        return String::new();
-    };
-    let bytes = input.to_bytes();
-    match std::str::from_utf8(bytes) {
-        Ok(text) => text.to_owned(),
-        Err(error) => {
-            let prefix = &bytes[..error.valid_up_to()];
-            let end = prefix
-                .iter()
-                .rposition(|byte| matches!(byte, b' ' | b'\''))
-                .map_or(0, |index| index + 1);
-            std::str::from_utf8(&prefix[..end])
-                .unwrap_or_default()
-                .to_owned()
+impl PhraseText {
+    /// The phrase text of `bytes`, as GLib's `g_utf8_to_ucs4` converts them: UTF-8, and
+    /// also the historical encodings of words that are not Unicode scalar values
+    /// (surrogates, values above U+10FFFF, and the five- and six-byte forms). Such a
+    /// word is kept as the value that the phrase table stores.
+    ///
+    /// Returns `None` for bytes that the conversion rejects: an overlong, truncated or
+    /// otherwise malformed sequence. Empty bytes give an empty phrase.
+    #[must_use]
+    pub fn from_text_bytes(bytes: &[u8]) -> Option<Self> {
+        if let Ok(text) = core::str::from_utf8(bytes) {
+            return Some(Self::from(text));
         }
+        Self::from_words(crate::marshal::decode(bytes).ok()?)
     }
 }

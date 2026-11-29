@@ -11,16 +11,16 @@
 use crate::dictionary::vocab::{PHRASE_INDEX_LIBRARY_COUNT, phrase_index_library_index};
 use std::path::{Path, PathBuf};
 
-pub(crate) use crate::dictionary::data::phrase_library::{LibraryError, PhraseItemView, RowFault};
+pub(crate) use crate::dictionary::data::phrase_library::{LibraryError, PhraseItemView};
 use crate::dictionary::data::user_files::{SystemVersions, UserFileLayout};
 use crate::dictionary::data::{
     AddonDictionary, BigramLanguageModel, DictError, LmError, PunctTable, SystemDbm,
     SystemDictionary, SystemTables,
 };
-pub(crate) use crate::dictionary::data::{FileType, TableConf, TableConfError, TableConfSite};
+pub(crate) use crate::dictionary::data::{FileType, TableConf, TableConfError};
 use crate::dictionary::user::{
-    DictionaryLaw, ItemOrigin, LibraryLoopRows, LibraryLoopStop, LiveSystemItems, UnigramAdd,
-    UserLookup, UserStore, UserStoreError,
+    DictionaryLaw, ItemOrigin, LibraryLoopRows, LiveSystemItems, UnigramAdd, UserLookup, UserStore,
+    UserStoreError,
 };
 use crate::editor::engine::Session;
 use crate::editor::error::TrainError;
@@ -85,20 +85,13 @@ pub enum OpenError {
     /// the C adapters answer with NULL and no warning. Every other kind
     /// aborts in the C adapters at the pin's abort sites, and is an undefined-read site the C ABI answers with NULL
     /// and one warning otherwise.
-    #[error("table.conf: {0}")]
-    TableConf(TableConfError),
-    /// A `SYSTEM_FILE` library's user `.dbin` replay reached a pin
-    /// assertion while the library loop merged it
-    /// ([`crate::dictionary::user::JournalFault`], rows 91 and 108): the open stops at
-    /// that library, after `check_format`'s writes, and the C adapters abort.
-    #[error("journal replay: {0}")]
-    Journal(crate::dictionary::user::JournalFault),
-    /// The user session could not be built after the library loop handed
-    /// it the system libraries ([`crate::dictionary::user::UserStoreError::SessionSeed`],
-    /// or another failure of the open past `check_format`). The pin's
-    /// counterparts die, and the C adapters abort.
-    #[error("user session: {0}")]
-    UserSession(crate::dictionary::user::UserStoreError),
+    #[error("table.conf: {cause}")]
+    TableConf {
+        /// The path of `table.conf`, as `g_build_filename` spells it.
+        path: std::path::PathBuf,
+        /// Why the file was refused.
+        cause: TableConfError,
+    },
 }
 
 impl OpenError {
@@ -184,7 +177,7 @@ fn chewing_query(syllables: &[SyllableKey]) -> Vec<crate::input::parser::Chewing
 ///
 /// It borrows the runtime's tables and store for one operation.
 #[derive(Clone, Copy)]
-pub struct RuntimeDict<'a> {
+pub(crate) struct RuntimeDict<'a> {
     system: SystemDictionary<'a>,
     user: &'a UserStore,
     addons: &'a AddonDictionary,
@@ -525,7 +518,7 @@ impl<'a> RuntimeDict<'a> {
 
     /// The underlying system table set, without the user overlay.
     #[must_use]
-    pub fn system(&self) -> &SystemDictionary<'a> {
+    pub(crate) fn system(&self) -> &SystemDictionary<'a> {
         &self.system
     }
 
@@ -544,7 +537,7 @@ impl<'a> RuntimeDict<'a> {
 
     /// Borrow the effective system items for one operation.
     #[must_use]
-    pub fn live_items(&self) -> LiveSystemItems<'_> {
+    pub(crate) fn live_items(&self) -> LiveSystemItems<'_> {
         LiveSystemItems::new(self.system.libraries(), self.user, self.library_mask)
     }
 
@@ -587,7 +580,7 @@ impl<'a> RuntimeDict<'a> {
     /// Unlike visibility alone, this excludes libraries never loaded into the
     /// facade (074a2219 phrase_index.h:762-772; phrase_large_table3.cpp:40-42).
     #[must_use]
-    pub fn phrase_table_token_enabled(&self, token: u32) -> bool {
+    pub(crate) fn phrase_table_token_enabled(&self, token: u32) -> bool {
         // `add_index` files a token under its masked library
         // (074a2219 phrase_large_table3.cpp:42, novel_types.h:44).
         let library = phrase_index_library_index(token);
@@ -717,7 +710,7 @@ impl<'a> RuntimeDict<'a> {
             item.phrase_words_present().then(|| {
                 let converts = item.phrase_text_converts();
                 if converts {
-                    crate::marshal::for_each_stored_word_utf8(item.phrase_codes(), |bytes| {
+                    crate::marshal::for_each_stored_word_bytes(item.phrase_codes(), |bytes| {
                         out.extend(bytes.iter().copied());
                     });
                 }
@@ -733,17 +726,15 @@ impl<'a> RuntimeDict<'a> {
     /// [`Self::token_phrase`] resolves the item: the words `convert_to_utf8`
     /// copies with `get_phrase_string` (074a2219 `lookup/lookup.cpp:45-47`).
     #[must_use]
-    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn token_words(&self, token: u32) -> Option<crate::marshal::SentencePhrase> {
         self.words_for_token(token)
-            .map(crate::marshal::SentencePhrase::Words)
+            .map(crate::marshal::SentencePhrase::from_words)
     }
 
     /// The stored words of `token`'s item, as `get_phrase_string` copies the
     /// words into `convert_to_utf8`'s stack buffer: the system item a library
     /// mask leaves visible, else the user item. `None` where the item is
     /// absent or its bytes end before a declared word.
-    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn words_for_token(
         &self,
         token: u32,
@@ -788,7 +779,7 @@ impl<'a> RuntimeDict<'a> {
     /// (074a2219 `phrase_index.h:646-652`, `phrase_index.cpp:180-205`).
     /// No text or pronunciation payload is decoded.
     #[must_use]
-    pub fn token_exists(&self, token: u32) -> bool {
+    pub(crate) fn token_exists(&self, token: u32) -> bool {
         if self.is_system_library(phrase_index_library_index(token)) {
             return self
                 .live_items()
@@ -855,7 +846,7 @@ impl<'a> RuntimeDict<'a> {
 
     /// The addon phrase item behind `token`, for the choose-promotion path.
     #[must_use]
-    pub fn addon_phrase_item(&self, token: u32) -> Option<Vec<u8>> {
+    pub(crate) fn addon_phrase_item(&self, token: u32) -> Option<Vec<u8>> {
         self.addons.phrase_item(token)
     }
 }
@@ -1293,7 +1284,7 @@ impl Dictionary for RuntimeDict<'_> {
 
 /// The bigram language model with the user-count overlay.
 #[derive(Clone, Copy)]
-pub struct RuntimeLm<'a> {
+pub(crate) struct RuntimeLm<'a> {
     inner: BigramLanguageModel<'a>,
     user: &'a UserStore,
     addons: &'a AddonDictionary,
@@ -1365,7 +1356,7 @@ impl RuntimeLm<'_> {
     /// (including unapplied increments), wrapped at `guint32`. Must
     /// not be snapshotted — training changes it.
     #[must_use]
-    pub fn amplified_total(&self) -> u64 {
+    pub(crate) fn amplified_total(&self) -> u64 {
         <Self as LanguageModel>::unigram_total(self).unwrap_or(0)
     }
 }
@@ -1497,7 +1488,7 @@ pub(crate) type RuntimeSession<'a> =
 /// Every successful open owns a store, including when the user directory
 /// is absent: that store is transient, and its directory flag controls
 /// training and saving.
-pub struct Runtime {
+pub(crate) struct Runtime {
     system_dir: PathBuf,
     system: crate::dictionary::data::SystemTables,
     model: crate::dictionary::data::BigramTables,
@@ -1583,13 +1574,9 @@ fn check_profile_early(
     Some(UserStore::check_profile(user_dir, &versions, &layout, law))
 }
 
-/// The library loop's fault, as the open's answer.
-fn library_loop_error(stop: LibraryLoopStop) -> OpenError {
-    match stop {
-        LibraryLoopStop::Row(site) => OpenError::TableConf(TableConfError::Abort(site)),
-        LibraryLoopStop::Library(error) => OpenError::dict(DictError::Library(error)),
-        LibraryLoopStop::Journal(fault) => OpenError::Journal(fault),
-    }
+/// The path of the `table.conf` of `system_dir`.
+fn table_conf_path(system_dir: &Path) -> std::path::PathBuf {
+    crate::dictionary::io::build_path(system_dir, std::ffi::OsStr::new("table.conf"))
 }
 
 impl Runtime {
@@ -1620,7 +1607,7 @@ impl Runtime {
     /// Returns [`OpenError`] when `table.conf` is one `SystemTableInfo2::load`
     /// refuses, including a missing file, or
     /// when a required file is missing or a DBM or chunk file cannot be
-    /// opened, and [`OpenError::UserSession`] where the user session cannot
+    /// opened, and the pin's assert where the user session cannot
     /// be built after the libraries were handed to it.
     #[cfg(test)]
     pub(crate) fn open(system_dir: &Path, user_dir: Option<&Path>) -> Result<Self, OpenError> {
@@ -1656,7 +1643,7 @@ impl Runtime {
     ///
     /// Returns [`OpenError`] when `table.conf` is missing or
     /// `SystemTableInfo2::load` refuses it, or when a required file is missing
-    /// or a DBM or chunk file cannot be opened, and [`OpenError::UserSession`]
+    /// or a DBM or chunk file cannot be opened, and the pin's assert
     /// where the user session cannot be built.
     pub(crate) fn open_with_law_reporting(
         system_dir: &Path,
@@ -1667,7 +1654,10 @@ impl Runtime {
         // `SystemTableInfo2::load`, the pin's first step: every refusal,
         // a missing file included, fails the init (`pinyin.cpp:335-340`,
         // `zhuyin.cpp:279-284`).
-        let conf = TableConf::load_from_dir(system_dir).map_err(OpenError::TableConf)?;
+        let conf = TableConf::load_from_dir(system_dir).map_err(|cause| OpenError::TableConf {
+            path: table_conf_path(system_dir),
+            cause,
+        })?;
         let early = check_profile_early(&conf, user_dir, law);
         let user_profile = user_dir.zip(early);
         let pinyin = SystemTables::attach_pinyin(system_dir).map_err(OpenError::dict)?;
@@ -1705,7 +1695,7 @@ impl Runtime {
         let rows = LibraryLoopRows::new(system_dir, &conf, user_dir);
         profile
             .load_libraries(user_profile, &mut originals, &rows, unmapped)
-            .map_err(library_loop_error)?;
+            .map_err(|error| OpenError::dict(DictError::Library(error)))?;
         // The system bigram attaches first (pinyin.cpp:394-401, zhuyin.cpp:336-343).
         let bigram = crate::dictionary::io::build_path(
             system_dir,
@@ -1719,8 +1709,7 @@ impl Runtime {
             SystemVersions::from_conf(&conf),
             law,
             profile,
-        )
-        .map_err(OpenError::UserSession)?;
+        );
 
         // λ is the `gfloat` table.conf's scanner read.
 
@@ -1815,14 +1804,11 @@ impl Runtime {
     ///
     /// Returns the first training error. Completed observations can survive a later error.
     ///
-    /// # Aborts
+    /// # Panics
     ///
-    /// Terminates where the pin's own training abort fires: the index past
-    /// nonempty results (`pinyin.cpp:2684` at 074a2219), a stale forced
-    /// token (`phonetic_lookup.h:868`) or a stale span
-    /// (`storage/phonetic_key_matrix.cpp:661`, `:663`, `:664`). The abort
-    /// precedes the modified mark, as the pin's abort precedes its save.
-    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
+    /// Panics where the walk and the store do ([`crate::editor::engine::SessionState::train`]
+    /// and `training_error`). The assert precedes the modified mark, as the pin's
+    /// precedes its save.
     pub(crate) fn train_session(
         &mut self,
         state: &crate::editor::engine::SessionState,
@@ -1835,21 +1821,13 @@ impl Runtime {
         // The pin marks the context modified once results exist, before
         // its walk (`pinyin.cpp:2679-2681`); the steps a refusal leaves
         // recorded are saved with it.
-        let trained = state.train(index, user);
-        assert!(
-            !matches!(trained, Err(crate::editor::engine::TrainingStop::PinAbort)),
-            "the pin asserts at pinyin.cpp:2684, phonetic_lookup.h:868, \
-             phonetic_key_matrix.cpp:661-664"
-        );
-        match trained {
+        match state.train(index, user) {
             Ok(false) => Ok(false),
             Ok(true) => {
                 user.mark_modified();
                 Ok(true)
             }
-            // Not reached: the assert above.
-            Err(crate::editor::engine::TrainingStop::PinAbort) => std::process::abort(),
-            Err(crate::editor::engine::TrainingStop::User(error)) => {
+            Err(error) => {
                 user.mark_modified();
                 Err(training_error(&error))
             }
@@ -1993,7 +1971,7 @@ impl Runtime {
                     walk.originals.insert_mapping(index, path, library);
                     return Some(RemapStep::Mapped(index));
                 }
-                Err(LibraryError::Row(RowFault::ChunkHeaderRead)) => {
+                Err(LibraryError::DeferredHeaderRead) => {
                     walk.indices = 0..0;
                     return Some(RemapStep::Directory);
                 }
@@ -2002,7 +1980,7 @@ impl Runtime {
                     | LibraryError::Format(_)
                     | LibraryError::Layout(_)
                     | LibraryError::Unmappable { .. }
-                    | LibraryError::Row(RowFault::NullChunkName)),
+                    | LibraryError::NullChunk),
                 ) => {
                     if let Some(path) = error.unmappable_path() {
                         return Some(RemapStep::Unmappable(path.to_path_buf()));
@@ -2041,7 +2019,7 @@ impl Runtime {
     /// `unload` returns, `pinyin.cpp:473-474`). Which indices a facade lets
     /// through is the C ABI's rule.
     #[must_use]
-    pub fn unload_library(&mut self, index: u8) -> bool {
+    pub(crate) fn unload_library(&mut self, index: u8) -> bool {
         if index >= PHRASE_INDEX_LIBRARY_COUNT {
             return false;
         }

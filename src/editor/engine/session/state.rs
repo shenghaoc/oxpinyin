@@ -357,7 +357,6 @@ where
     }
 }
 
-#[cfg(any(test, feature = "unstable-abi"))]
 impl<'a, D, L> Session<D, L, &'a SessionState> {
     /// The borrowed state, for a reader that outlives this operation's view.
     pub(crate) const fn state(&self) -> &'a SessionState {
@@ -374,7 +373,6 @@ impl SessionState {
     /// the sentence. `None` when fewer rows exist. A NULL or empty string
     /// still has a row (`lookup/lookup.cpp:27-70`).
     #[must_use]
-    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn sentence_phrases(
         &self,
         index: u8,

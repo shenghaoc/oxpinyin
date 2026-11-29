@@ -16,7 +16,6 @@ fn transient() -> UserStore {
         crate::dictionary::data::user_files::SystemVersions::for_this_build(7, 14),
         crate::dictionary::user::DictionaryLaw::Pinyin,
     )
-    .unwrap()
 }
 
 /// Basis: Rust contract of `UserModel::observe` (the predecessor is the last token, else `SENTENCE_START`).

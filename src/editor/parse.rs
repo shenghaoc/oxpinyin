@@ -318,6 +318,15 @@ impl<
     }
 }
 
+/// The longest prefix of `bytes` that is UTF-8. The pin's parsers read bytes, so the keys
+/// before an invalid sequence stand, and what follows it is never parsed.
+pub(crate) fn utf8_prefix(bytes: &[u8]) -> &str {
+    match core::str::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(error) => core::str::from_utf8(&bytes[..error.valid_up_to()]).unwrap_or_default(),
+    }
+}
+
 /// A zhuyin parser key as a matrix key: its chewing key under its tone.
 fn zhuyin_matrix_key(key: &ZhuyinKey) -> MatrixKey {
     MatrixKey::from_chewing(

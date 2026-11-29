@@ -20,11 +20,8 @@ pub(crate) mod user;
 #[forbid(unsafe_code)]
 pub(crate) mod vocab;
 
-pub use data::{TableConf, TableConfSite};
-pub use ucs4::OutwardWords;
-pub use user::library_loop::LibraryLoopStop;
-pub use user::replay::JournalFault;
-pub use user::{UserStoreError, is_user_token};
+pub use data::TableConfError;
+pub use user::is_user_token;
 pub use vocab::{
     ADDON_DICTIONARY, GBK_DICTIONARY, MAX_PHRASE_LENGTH, NETWORK_DICTIONARY, NULL_TOKEN,
     PHRASE_INDEX_LIBRARY_COUNT, PHRASE_INDEX_LIBRARY_MASK, PHRASE_MASK, PhraseText, PhraseToken,

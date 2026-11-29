@@ -4,14 +4,12 @@
 
 use crate::dictionary::user::UserStore;
 use crate::dictionary::vocab::{PhraseText, PhraseToken};
-#[cfg(any(test, feature = "unstable-abi"))]
 use crate::editor::engine::SentencePart;
 use crate::editor::engine::check_lookup_offset_range;
 use crate::editor::engine::normalize_lookup_offset;
 use crate::editor::engine::{CandidateList, EngineError, Selection};
 use crate::editor::runtime::{Runtime, RuntimeDict, RuntimeLm};
 use crate::input::parser::{DoublePinyinParse, FullPinyinIndexParse, ZhuyinParse};
-#[cfg(any(test, feature = "unstable-abi"))]
 use crate::marshal::SentencePhrase;
 use crate::{dictionary::model::Dictionary, input::OptionBits};
 
@@ -189,7 +187,6 @@ pub(crate) type InstanceMut<'a> =
 pub(crate) type InstanceRead<'a> =
     InstanceView<'a, &'a InstanceState, &'a crate::editor::engine::SessionState>;
 
-#[cfg(any(test, feature = "unstable-abi"))]
 impl<'a> InstanceRead<'a> {
     /// The decoded phrases of n-best row `index`, while a lookup is active,
     /// each token resolved through the live phrase index now, as the pin's
@@ -206,7 +203,7 @@ impl<'a> InstanceRead<'a> {
     /// `convert_to_utf8` call (`lookup.cpp:37`), as `last` is of each call
     /// here, so the repeat never reaches past one read.
     ///
-    /// A part whose [`SentencePhrase::utf8_len`] is `None` is one where
+    /// A part whose [`SentencePhrase::text_len`] is `None` is one where
     /// `g_ucs4_to_utf8` answers NULL for the item's words
     /// (`src/lookup/lookup.cpp:58`), which `convert_to_utf8` then leaves out.
     ///
@@ -228,13 +225,13 @@ impl<'a> InstanceRead<'a> {
                     SentencePart::Token(token) => match dict.words_for_token(token) {
                         Some(words) => {
                             last = Some(token);
-                            SentencePhrase::Words(words)
+                            SentencePhrase::from_words(words)
                         }
                         None => last
                             .and_then(|last| dict.token_words(last))
-                            .unwrap_or_else(|| SentencePhrase::Text(PhraseText::default())),
+                            .unwrap_or_else(|| SentencePhrase::from_text(PhraseText::default())),
                     },
-                    SentencePart::Raw(text) => SentencePhrase::Text(text),
+                    SentencePart::Raw(text) => SentencePhrase::from_text(text),
                 }),
         )
     }
@@ -390,17 +387,12 @@ impl<
     ///
     /// Returns [`EngineError`] when `offset` exceeds the active parse's
     /// consumed input, per the range law above.
-    pub(crate) fn validate_lookup_offset(
-        &self,
-        offset: usize,
-    ) -> Result<usize, crate::conversion::error::OffsetFault> {
+    #[cfg(test)]
+    pub(crate) fn validate_lookup_offset(&self, offset: usize) -> usize {
         self.validate_abi_lookup_offset(offset, crate::editor::engine::Law::Pinyin)
     }
 
-    pub(crate) fn validate_lookup_offset_impl(
-        &self,
-        offset: usize,
-    ) -> Result<usize, crate::conversion::error::OffsetFault> {
+    pub(crate) fn validate_lookup_offset_impl(&self, offset: usize) -> usize {
         match &self.mode_parse {
             Some(ModeParse::Zhuyin(parse)) => check_lookup_offset_range(parse.consumed(), offset),
             Some(ModeParse::Double(parse)) => check_lookup_offset_range(parse.consumed(), offset),
@@ -682,7 +674,7 @@ impl<
     /// array as the last validation laid it out. An offset at or past that
     /// array's length refuses (`phonetic_lookup.cpp:88-90`). Any other
     /// offset maps through that validation's keys to session coordinates.
-    pub(crate) fn clear_abi_constraint(&mut self, offset: usize) -> bool {
+    pub(crate) fn clear_constraint(&mut self, offset: usize) -> bool {
         let layout = &self.validated;
         if offset >= layout.columns {
             return false;

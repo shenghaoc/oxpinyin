@@ -14,13 +14,14 @@ use std::collections::BTreeMap;
 use std::ffi::{CStr, OsString};
 use std::path::PathBuf;
 
+use oxpinyin::__internal::data::TableConf;
 use oxpinyin::__internal::data::phrase_library::ChunkItem;
 use oxpinyin::__internal::data::row_format::pinyin_index::{
     PinyinIndexItem, decode_items, encode_complete_key, encode_incomplete_key, encode_item,
 };
 use oxpinyin::__internal::data::{FileType, PhoneticType, TableRow};
 use oxpinyin::__internal::vocab::phrase_index_library_index;
-use oxpinyin::dictionary::{PHRASE_MASK, TableConf};
+use oxpinyin::dictionary::PHRASE_MASK;
 use oxpinyin_tool_support::data::encode_tokens;
 use oxpinyin_tool_support::data::exact_compare2;
 use oxpinyin_tool_support::input as tool;

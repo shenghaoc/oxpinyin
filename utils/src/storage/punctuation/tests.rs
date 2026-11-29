@@ -1,5 +1,4 @@
 use super::*;
-use oxpinyin::__internal::data::PunctTable;
 use oxpinyin::__internal::data::row_format::punct::decode_puncts;
 use oxpinyin::__internal::store::{DefaultStore, RawReadStore, WriteStore};
 use std::ops::Bound;
@@ -55,15 +54,17 @@ fn punctuation_keeps_its_order_in_a_snapshot_and_the_empty_row_is_readable() {
     let mut entry = Vec::new();
     assert!(copy.get_raw(&key, &mut entry).unwrap());
     assert_eq!(decode_puncts(&entry), ["……", "…", "？"]);
-    let table = PunctTable::attach(&path).unwrap();
-    assert_eq!(table.punctuations(token).unwrap(), ["……", "…", "？"]);
-    drop(table);
+    let mut row = Vec::new();
+    assert!(source.get_raw(&key, &mut row).unwrap());
+    assert_eq!(decode_puncts(&row), ["……", "…", "？"]);
     drop(source);
     // A hand-written zero-byte row, not a removal: the reader accepts it.
     let tree = Tree::create(&path, "punct_table_bdb.cpp:65").unwrap();
     tree.put(&key, &[]).unwrap();
     assert_eq!(tree.get(&key), Some(Vec::new()));
     drop(tree);
-    let table = PunctTable::attach(&path).unwrap();
-    assert!(table.punctuations(token).unwrap().is_empty());
+    let table = DefaultStore::open_read_only(&path).unwrap();
+    let mut row = Vec::new();
+    assert!(table.get_raw(&key, &mut row).unwrap());
+    assert!(decode_puncts(&row).is_empty());
 }

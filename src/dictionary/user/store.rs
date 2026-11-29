@@ -128,7 +128,7 @@ pub enum UserStoreError {
     ResidualUserBigramGram,
     /// Init's library loop stopped at a row.
     #[error("library loop: {0}")]
-    LibraryLoop(#[source] crate::dictionary::user::LibraryLoopStop),
+    LibraryLoop(#[source] crate::dictionary::data::phrase_library::LibraryError),
     /// A training step's `set_freq` misses the item its `insert_freq` just
     /// added: on an unsorted gram the second `lower_bound` can land past
     /// it, and the pin's `check_result(user->set_freq(token, freq + seed))`
@@ -142,16 +142,7 @@ pub enum UserStoreError {
     /// the pin asserts on the failed removal (`pinyin.cpp:3759`).
     #[error("user reading removal failed (upstream asserts, pinyin.cpp:3759)")]
     UserReadingRemoval,
-    /// The session could not load the user bigram container after taking
-    /// ownership of the system libraries. The pin's in-memory loads assert
-    /// (`ngram_bdb.cpp:51-52`, `bdb_utils.h:61`, `tkrzwdb_utils.h:45`).
-    /// The C adapters abort.
-    #[error(
-        "the session could not be built after the system libraries were handed \
-                 over (upstream dies)"
-    )]
-    SessionSeed,
-    /// A training step would store its gram in the failed Berkeley DB user
+    /// A training step would store its gram in the failed user
     /// bigram container: its `store` answers false and the pin's
     /// `check_result(m_user_bigram->store(last_token, user))` dies
     /// (`phonetic_lookup.h:904`). Returned before anything is stored; the
@@ -547,7 +538,7 @@ pub(crate) struct StoreInner {
     /// its walk order — the export's order and the saved file's layout —
     /// is the pin's.
     pub(crate) bigram_db: crate::dictionary::store::DefaultUserBigramDb,
-    /// Whether [`Self::bigram_db`] is the failed Berkeley DB container
+    /// Whether [`Self::bigram_db`] is the failed container
     /// (`crate::dictionary::store::UserBigramDb::is_failed`), recorded when it is
     /// created: it never changes.
     pub(crate) bigram_failed: bool,
@@ -660,7 +651,7 @@ impl UserStore {
         &self.inner.bigram_db
     }
 
-    /// Whether the session's user bigram is the failed Berkeley DB container
+    /// Whether the session's user bigram is the failed container
     /// (`crate::dictionary::store::UserBigramDb::is_failed`), as recorded when it was
     /// created. On a backend whose container cannot fail this is the
     /// constant `false`.
@@ -1669,7 +1660,8 @@ impl UserStore {
     /// aborts at the failed operation.
     #[cfg(any(test, fuzzing))]
     pub fn save_reporting(&mut self) -> Result<(), UserStoreError> {
-        self.save_reporting_compacted(&[])
+        // No caller takes the failed renames of this save.
+        self.save_reporting_compacted(&[], &mut |_, _| {})
     }
 
     // FacadePhraseIndex::compact, phrase_index.cpp:648–675.
@@ -1688,15 +1680,20 @@ impl UserStore {
     pub(crate) fn save_reporting_compacted(
         &mut self,
         compacted: &[u8],
+        rename_failed: &mut dyn FnMut(&std::path::Path, &std::path::Path),
     ) -> Result<(), UserStoreError> {
-        self.save_reporting_with_baseline(compacted, |nibble, originals| {
-            match crate::dictionary::user::read_save_baseline(originals, 0, nibble) {
+        self.save_reporting_with_baseline(
+            compacted,
+            |nibble, originals| match crate::dictionary::user::read_save_baseline(
+                originals, 0, nibble,
+            ) {
                 Ok(baseline) => baseline,
                 Err(crate::dictionary::user::SaveRemapFault::Unmappable(_)) => {
                     crate::dictionary::user::SaveBaseline::Unmappable
                 }
-            }
-        })
+            },
+            rename_failed,
+        )
     }
 
     /// Saves with the current-on-disk baseline
@@ -1711,6 +1708,7 @@ impl UserStore {
             u8,
             &crate::dictionary::user::SystemOriginals,
         ) -> crate::dictionary::user::SaveBaseline,
+        rename_failed: &mut dyn FnMut(&std::path::Path, &std::path::Path),
     ) -> Result<(), UserStoreError> {
         if !self.is_modified() {
             return Ok(());
@@ -1741,6 +1739,7 @@ impl UserStore {
                 },
                 originals,
                 &mut reporting,
+                rename_failed,
             )?;
         }
         self.inner.dirty = false;
@@ -1786,7 +1785,7 @@ impl UserStore {
     /// (`pinyin.cpp:1253-1285`, `zhuyin.cpp:788-820` at 074a2219).
     ///
     /// # Errors
-    /// The [`JournalFault`](crate::dictionary::user::JournalFault) of the first library whose log reaches a pin
+    /// The pin site of the first library whose log reaches a pin
     /// assertion, with nothing replaced.
     #[cfg(test)]
     pub(crate) fn reload_system_libraries(
@@ -1794,7 +1793,7 @@ impl UserStore {
         mut originals: crate::dictionary::user::SystemOriginals,
         mask: PhraseToken,
         value: PhraseToken,
-    ) -> Result<(), crate::dictionary::user::JournalFault> {
+    ) {
         self.reload_system_libraries_retaining(&mut originals, mask, value)
     }
 
@@ -1808,7 +1807,7 @@ impl UserStore {
         originals: &mut crate::dictionary::user::SystemOriginals,
         mask: PhraseToken,
         value: PhraseToken,
-    ) -> Result<(), crate::dictionary::user::JournalFault> {
+    ) {
         self.reload_system_libraries_prefetched(
             originals,
             mask,
@@ -1830,16 +1829,15 @@ impl UserStore {
         mask: PhraseToken,
         value: PhraseToken,
         mut logs: crate::dictionary::user::MaskLogs,
-    ) -> Result<(), crate::dictionary::user::JournalFault> {
+    ) {
         let target = &self.inner.libpinyin;
         let (replayed, library_totals) = match target.dir.clone() {
             Some(dir) => crate::dictionary::user::load_masked_logs_live(
                 &dir, originals, mask, value, &mut logs,
-            )?,
+            ),
             None => (originals.take_live_libraries(), Default::default()),
         };
         self.replace_system_libraries(originals.take(), replayed, &library_totals);
-        Ok(())
     }
 
     /// `_load_phrase_library`'s system branch for the libraries in
@@ -1855,12 +1853,12 @@ impl UserStore {
     /// memory and has no failure of its own: nothing is written to disk.
     ///
     /// # Errors
-    /// The [`JournalFault`](crate::dictionary::user::JournalFault) where the merge reaches a pin assertion, with nothing replaced.
+    /// The pin site where the merge reaches a pin assertion, with nothing replaced.
     #[cfg(test)]
     pub(crate) fn load_system_libraries(
         &mut self,
         mut originals: crate::dictionary::user::SystemOriginals,
-    ) -> Result<(), crate::dictionary::user::JournalFault> {
+    ) {
         self.load_system_libraries_retaining(&mut originals)
     }
 
@@ -1868,20 +1866,19 @@ impl UserStore {
     /// a journal assertion. A transient session has no log to merge.
     ///
     /// # Errors
-    /// The [`JournalFault`](crate::dictionary::user::JournalFault) where the merge reaches a pin assertion.
+    /// The pin site where the merge reaches a pin assertion.
     pub(crate) fn load_system_libraries_retaining(
         &mut self,
         originals: &mut crate::dictionary::user::SystemOriginals,
-    ) -> Result<(), crate::dictionary::user::JournalFault> {
+    ) {
         let (replayed, library_totals) = match &self.inner.libpinyin.dir {
-            Some(dir) => crate::dictionary::user::load_library_logs_live(dir, originals)?,
+            Some(dir) => crate::dictionary::user::load_library_logs_live(dir, originals),
             // No user directory means no journal; the freshly mapped system
             // library still replaces the unloaded one (phrase_index.cpp:261,
             // pinyin.cpp:246-276 at 074a2219).
             None => (originals.take_live_libraries(), Default::default()),
         };
         self.replace_system_libraries(originals.take(), replayed, &library_totals);
-        Ok(())
     }
 
     /// `FacadePhraseIndex::unload` for the libraries in `originals`: the
@@ -2300,7 +2297,6 @@ impl UserStore {
     /// [`crate::dictionary::user::system_items::SystemItems::live_words`] while the
     /// session holds system items; a store without them has no live
     /// buffer to read.
-    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn live_words(
         &self,
         token: PhraseToken,

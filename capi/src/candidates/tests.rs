@@ -7,9 +7,6 @@ use crate::state::CandidateRow as _;
 use crate::test_support::{
     IBUS_DEFAULT_SORT, NORMAL, PREDICTED_PUNCTUATION, Pair, user_row_of_dada,
 };
-use oxpinyin::__internal::model::Dictionary as _;
-use oxpinyin::__internal::readers::ContextCoreStorage as _;
-use oxpinyin::__internal::readers::InstanceViewReaders as _;
 
 use crate::test_support::packed_key;
 use crate::test_support::{alloc, close, init_at, open_at, parse, token_of};
@@ -28,7 +25,8 @@ use crate::context::pinyin_init;
 use crate::dict::{pinyin_token_add_unigram_frequency, pinyin_token_get_unigram_frequency};
 
 use crate::test_support::{
-    capture_rows, exported_bigram_count, predicted_row, token_text, with_store,
+    capture_rows, exported_bigram_count, is_modified, predicted_row, token_text,
+    train_predicted_bigram, unigram, unigram_total,
 };
 
 use crate::instance::{pinyin_alloc_instance, pinyin_reset};
@@ -125,9 +123,12 @@ fn removing_a_user_candidate_keeps_the_instance_owner(#[values(false, true)] fin
         unsafe { crate::test_support::finalize_public_context(context, instance) };
     }
     assert!(unsafe { pinyin_remove_user_candidate(instance, candidate) });
-    // SAFETY: the instance remains live; the removal's exclusive borrow ended.
-    let inst = unsafe { crate::state::instance_ref(instance) };
-    assert!(inst.core.user().phrase(token).is_none());
+    // The token has no phrase any more.
+    let mut len = 0;
+    let mut words = ptr::null_mut();
+    assert!(!unsafe {
+        crate::dict::pinyin_token_get_phrase(instance, token, &raw mut len, &raw mut words)
+    });
     unsafe { crate::instance::pinyin_free_instance(instance) };
     if !finalized {
         unsafe { crate::context::pinyin_fini(context) };
@@ -329,27 +330,23 @@ impl Open {
     }
 
     /// The total a system library's sub-index holds once it is loaded
-    /// and before any write: `SubPhraseIndex::load` reads it from the
-    /// chunk (`phrase_index.cpp:345` at the pin `074a2219`).
-    fn loaded_total(&self, library: u8) -> u32 {
-        // SAFETY: as in `store`.
-        unsafe { instance_ref(self.instance) }
-            .core
-            .dict()
-            .system()
-            .libraries()
-            .library(u32::from(library) << 24)
-            .map(oxpinyin::__internal::data::phrase_library::PhraseLibrary::total_freq)
-            .expect("the library is mapped")
+    /// and before any write: `SubPhraseIndex::load` reads it from the first
+    /// word of the chunk's content (`phrase_index.cpp:345` at the pin `074a2219`).
+    fn loaded_total(library: u8) -> u32 {
+        let file = match library {
+            1 => "gb_char.bin",
+            2 => "gbk_char.bin",
+            other => panic!("no fixture library {other}"),
+        };
+        let chunk = std::fs::read(crate::test_support::system_dir().join(file)).expect("chunk");
+        // The chunk header is the length and the checksum, four bytes each.
+        u32::from_le_bytes(chunk[8..12].try_into().expect("four bytes"))
     }
 
     /// The facade total the model divides by.
     fn amplified_total(&self) -> u64 {
         // SAFETY: as in `store`.
-        unsafe { instance_ref(self.instance) }
-            .core
-            .lm()
-            .amplified_total()
+        unsafe { unigram_total(self.instance) }
     }
 }
 
@@ -403,7 +400,7 @@ fn choosing_a_row_of_an_unloaded_library_under_the_sort_bit_answers_one() {
 fn choosing_a_row_whose_unigram_add_overflows_under_the_sort_bit_answers_zero() {
     let open = Open::new("sort-bit-overflow");
     let (row, gbk) = open.gbk_row(DEFAULT_SORT | WITHOUT_SENTENCE);
-    let total = open.loaded_total(2);
+    let total = Open::loaded_total(2);
     assert!(unsafe { pinyin_token_add_unigram_frequency(open.instance, gbk, u32::MAX - total) });
 
     assert_eq!(unsafe { pinyin_choose_candidate(open.instance, 0, row) }, 0);
@@ -418,7 +415,7 @@ fn choosing_a_longer_row_whose_unigram_add_overflows_answers_zero() {
         kind == lookup_candidate_type_t::LONGER_CANDIDATE
     });
     let library = u8::try_from(token >> 24).expect("a library nibble");
-    let total = open.loaded_total(library);
+    let total = Open::loaded_total(library);
     assert!(unsafe { pinyin_token_add_unigram_frequency(open.instance, token, u32::MAX - total) });
 
     assert_eq!(unsafe { pinyin_choose_candidate(open.instance, 0, row) }, 0);
@@ -434,13 +431,8 @@ fn a_predicted_bigram_trains_from_the_prediction_prefix() {
     let user_dir = TempUserDir::new("predicted-prefix");
     let (context, instance) = open(user_dir.path.to_str().expect("UTF-8 path"));
     let prefix = cstr("你");
-    let ni = {
-        // SAFETY: `instance` is a live `pinyin_alloc_instance` handle.
-        let inst = unsafe { instance_ref(instance) };
-        inst.core
-            .dict()
-            .tokens_for_ucs4(&"你".chars().map(u32::from).collect::<Vec<_>>())[0]
-    };
+    // SAFETY: `instance` is a live `pinyin_alloc_instance` handle.
+    let ni = unsafe { lookup(instance, "你") }[0];
 
     // A prefix choice raises only its unigram. Seed an existing bigram
     // explicitly to test the separate bigram-choice predecessor.
@@ -458,12 +450,8 @@ fn a_predicted_bigram_trains_from_the_prediction_prefix() {
         unsafe { exported_bigram_count(instance, ni, word) },
         0
     );
-    // SAFETY: the live context has no reader retained across this write.
-    unsafe { crate::state::instance_context_mut(instance) }
-        .core
-        .user_store_mut()
-        .observe_predicted(ni, word)
-        .unwrap();
+    // SAFETY: `instance` is live; only this thread calls into it.
+    unsafe { train_predicted_bigram(instance, "你", word) };
 
     assert!(unsafe { pinyin_guess_predicted_candidates(instance, prefix.as_ptr()) });
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
@@ -511,42 +499,40 @@ fn choosing_an_existing_prefix_row_after_item_removal_advances_the_facade_total(
         // them.
         unsafe { crate::test_support::finalize_public_context(context, instance) };
     }
-    // SAFETY: `instance` is a live `pinyin_alloc_instance` handle.
-    let mut inst = unsafe { instance_mut(instance) };
     // Library 1 is loaded; this slot is absent from the mini fixture, so the
     // item read fails exactly as a journal-removed phrase item does.
     let token = 0x0100_FFFE;
-    assert!(inst.core.dict().phrase_table_token_enabled(token));
-    assert!(!inst.core.dict().token_exists(token));
-    let before = inst.core.lm().amplified_total();
+    // SAFETY: `instance` is live; only this thread calls into it.
+    assert!(!unsafe { unigram(instance, token) }.0);
+    // SAFETY: as above.
+    let before = unsafe { unigram_total(instance) };
     // The session method that `pinyin_choose_predicted_candidate` calls, with the values
     // of a row that the fixture cannot publish.
     let key = oxpinyin::editor::CandidateKey {
         token: Some(token),
-        begin: oxpinyin::input::Column::START,
-        end: oxpinyin::input::Column::START,
+        begin: oxpinyin::input::Column::new(0),
+        end: oxpinyin::input::Column::new(0),
         nbest_index: 0,
     };
     let kind = oxpinyin::editor::PinyinCandidateKind::PredictedPrefix;
     assert!(matches!(
-        inst.core.choose_predicted_candidate(key, kind),
+        // SAFETY: `instance` is a live `pinyin_alloc_instance` handle; the borrow ends
+        // with this statement.
+        unsafe { instance_mut(instance) }
+            .core
+            .choose_predicted_candidate(key, kind),
         Ok(true)
     ));
-    // SAFETY: the session call completed; re-borrow the live instance.
-    let inst = unsafe { instance_ref(instance) };
-    let after = inst.core.lm().amplified_total();
+    // SAFETY: the session call completed; `instance` is live.
+    let after = unsafe { unigram_total(instance) };
     assert_eq!(
         after - before,
         483,
         "the loaded facade total takes the fixed increment"
     );
     assert!(
-        inst.core
-            .dict()
-            .live_items()
-            .read(token, |_| ())
-            .found()
-            .is_none(),
+        // SAFETY: as above.
+        !unsafe { unigram(instance, token) }.0,
         "the missing item is not written"
     );
 
@@ -554,20 +540,21 @@ fn choosing_an_existing_prefix_row_after_item_removal_advances_the_facade_total(
         // SAFETY: the preceding instance read has ended before the owner write.
         unsafe { crate::state::instance_context_mut(instance) }
             .core
-            .runtime_mut()
-            .unload_library(1)
+            .unload_phrase_library(1)
     );
-    // SAFETY: re-borrow the live instance after the owner write.
-    let mut inst = unsafe { instance_mut(instance) };
-    let before = inst.core.lm().amplified_total();
+    // SAFETY: `instance` is live.
+    let before = unsafe { unigram_total(instance) };
     assert!(matches!(
-        inst.core.choose_predicted_candidate(key, kind),
+        // SAFETY: re-borrow the live instance after the owner write; the borrow ends
+        // with this statement.
+        unsafe { instance_mut(instance) }
+            .core
+            .choose_predicted_candidate(key, kind),
         Ok(true)
     ));
-    // SAFETY: the session call completed; re-borrow the live instance.
-    let inst = unsafe { instance_ref(instance) };
     assert_eq!(
-        inst.core.lm().amplified_total(),
+        // SAFETY: the session call completed; `instance` is live.
+        unsafe { unigram_total(instance) },
         before,
         "an unloaded library has no facade total to advance"
     );
@@ -606,7 +593,7 @@ fn choosing_from_a_reanchored_window_uses_the_anchored_span(
             inst.core
                 .candidates()
                 .iter()
-                .position(|row| row.text_bytes() == "你".as_bytes())
+                .position(|row| row.text_c_str().to_bytes() == "你".as_bytes())
                 .expect("你 candidate")
         };
         assert!(unsafe {
@@ -630,7 +617,7 @@ fn choosing_from_a_reanchored_window_uses_the_anchored_span(
             .core
             .candidates()
             .iter()
-            .position(|cd| cd.text_bytes() == "号".as_bytes())
+            .position(|cd| cd.text_c_str().to_bytes() == "号".as_bytes())
             .expect("号 is offered at offset 2");
         let mut cand: *mut LookupCandidate = ptr::null_mut();
         assert!(unsafe {
@@ -754,11 +741,10 @@ fn a_predicted_row_from_another_instance_trains_the_receiver(
     // Seed both predecessor buckets. The producer holds 你 and the
     // receiver holds 好, including when they share one context.
     for &instance in &[pair.producer(), pair.receiver()] {
-        // SAFETY: the live context has no reader retained across this write.
-        let context = unsafe { crate::state::instance_context_mut(instance) };
-        let store = context.core.user_store_mut();
-        store.observe_predicted(ni, word).unwrap();
-        store.observe_predicted(hao, word).unwrap();
+        // SAFETY: the instance is live; only this thread calls into it.
+        unsafe { train_predicted_bigram(instance, "你", word) };
+        // SAFETY: as above.
+        unsafe { train_predicted_bigram(instance, "好", word) };
     }
     assert!(unsafe { pinyin_guess_predicted_candidates(pair.producer(), cstr("你").as_ptr()) });
     // SAFETY: `pair.producer()` comes from the `Pair` fixture, which frees its handles only when
@@ -906,33 +892,15 @@ fn chosen_addon_candidate_is_promoted_into_default_nibble_5(
     );
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
     assert_eq!(unsafe { token_text(instance, promoted) }, text);
-    // SAFETY: live instance.
-    let inst = unsafe { instance_ref(instance) };
-    let store = inst.core.user();
-    let phrase = store.phrase(promoted).expect("promoted phrase exists");
-    let reading = phrase
-        .pronunciations()
-        .first()
-        .expect("promoted phrase copied at least one reading");
+    let mut readings = 0;
+    assert!(unsafe {
+        crate::dict::pinyin_token_get_n_pronunciation(instance, promoted, &raw mut readings)
+    });
+    assert!(readings >= 1, "promoted phrase copied at least one reading");
 
-    // It surfaces through the default-facade user lookup as a normal candidate.
-    let keys: Vec<oxpinyin::__internal::input::SyllableKey> = reading
-        .keys()
-        .iter()
-        .map(|k| {
-            oxpinyin::__internal::input::SyllableKey::from_index(usize::from(*k))
-                .expect("stored key")
-        })
-        .collect();
-    let lookup = store.lookup();
-    assert!(
-        lookup
-            .lookup(&keys)
-            .iter()
-            .any(|entry| entry.token() == promoted
-                && oxpinyin::__internal::phrase_text_as_str(entry.text()) == Some(text.as_str())),
-        "promoted phrase is found through the default-facade lookup"
-    );
+    // The library's own test `promote_addon_phrase_copies_the_item_bytes_and_indexes_each_reading`
+    // holds the entry of each reading in the user pinyin index: the candidate list
+    // shows one row for a text, and the addon row comes first.
 
     unsafe { crate::instance::pinyin_free_instance(instance) };
     if !finalized {
@@ -1068,11 +1036,11 @@ fn choosing_an_addon_without_sub_index_5_skips_promotion() {
         7
     );
     assert!(unsafe { pinyin_guess_candidates(instance, 0, DEFAULT_SORT) });
-    let (index, token, text, keys, total) = {
+    // SAFETY: `instance` is live; only this thread calls into it.
+    let total = unsafe { unigram_total(instance) };
+    let (index, token, text) = {
         // SAFETY: live instance; the snapshot is valid until the next guess.
         let inst = unsafe { instance_ref(instance) };
-        let store = inst.core.user();
-        assert_eq!(store.addon_promotion_range_end(), None);
         let (index, cand) = inst
             .core
             .candidates()
@@ -1080,35 +1048,10 @@ fn choosing_an_addon_without_sub_index_5_skips_promotion() {
             .enumerate()
             .find(|(_, c)| c.candidate_type() == lookup_candidate_type_t::ADDON_CANDIDATE)
             .expect("art addon offers an ADDON candidate for erhuang");
-        let token = cand.key().token.expect("addon token");
-        let item = inst
-            .core
-            .dict()
-            .addon_phrase_item(token)
-            .expect("addon item");
-        let view = oxpinyin::__internal::data::phrase_library::PhraseItemView::from_bytes(&item)
-            .expect("addon item bytes");
-        let keys: Vec<_> = view
-            .pronunciation(0)
-            .expect("first reading")
-            .keys
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|pair| {
-                let packed = oxpinyin::input::ChewingKey::from_packed(u16::from_le_bytes(*pair));
-                let spelling = oxpinyin::input::ChewingKey { tone: 0, ..packed }
-                    .pinyin_text()
-                    .to_string();
-                oxpinyin::__internal::input::SyllableKey::from_text(&spelling).expect("stored key")
-            })
-            .collect();
         (
             index,
-            token,
+            cand.key().token.expect("addon token"),
             cand.text_str().expect("addon text").to_owned(),
-            keys,
-            store.unigram_total(),
         )
     };
     let mut cand = std::ptr::null_mut();
@@ -1130,12 +1073,11 @@ fn choosing_an_addon_without_sub_index_5_skips_promotion() {
         // SAFETY: the live instance still owns this snapshot.
         let inst = unsafe { instance_ref(instance) };
         assert_eq!(inst.core.candidates()[index].key().token, Some(token));
-        let store = inst.core.user();
-        assert_eq!(store.addon_promotion_range_end(), None);
-        assert!(store.lookup().lookup(&keys).is_empty());
-        assert_eq!(store.unigram_total(), total);
-        assert!(!store.is_modified());
     }
+    // SAFETY: `instance` is live; only this thread calls into it.
+    assert_eq!(unsafe { unigram_total(instance) }, total);
+    // SAFETY: as above.
+    assert!(!unsafe { is_modified(instance) });
     assert!(!unsafe { crate::context::pinyin_save(context) });
     unsafe { crate::instance::pinyin_free_instance(instance) };
     unsafe { crate::context::pinyin_fini(context) };
@@ -1255,7 +1197,7 @@ fn longer_choose_trains_the_row_unigram_and_answers_cursor_one() {
 
     let shipped =
         // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
-        unsafe { with_store(instance, |store| store.system_unigram(token)) }.expect("item");
+        unsafe { unigram(instance, token) }.1;
 
     // Choose: cursor 1, exactly the pin's LONGER branch.
     assert_eq!(unsafe { pinyin_choose_candidate(instance, 0, longer) }, 1);
@@ -1265,8 +1207,8 @@ fn longer_choose_trains_the_row_unigram_and_answers_cursor_one() {
         assert_eq!(
             // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into
             // it.
-            unsafe { with_store(instance, |store| store.system_unigram(token)) },
-            Some(shipped + 483)
+            unsafe { unigram(instance, token) },
+            (true, shipped + 483)
         );
     }
 
@@ -1280,8 +1222,8 @@ fn longer_choose_trains_the_row_unigram_and_answers_cursor_one() {
         assert_eq!(
             // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into
             // it.
-            unsafe { with_store(instance, |store| store.system_unigram(token)) },
-            Some(shipped + 483)
+            unsafe { unigram(instance, token) },
+            (true, shipped + 483)
         );
     }
 
@@ -1501,17 +1443,21 @@ fn a_candidate_under_high_bits_is_listed_and_trains_its_item() {
         unsafe { crate::test_support::unigram(instance, token) },
         (true, base + 483)
     );
-    {
-        // SAFETY: the instance is live and this read ends before the close.
-        let inst = unsafe { crate::state::instance_ref(instance) };
-        assert_eq!(
-            inst.core
-                .user()
-                .bigram_successors(1)
-                .expect("the start gram"),
-            [(token | 0x8000_0000, 69)]
-        );
-    }
+    // The saved gram of the sentence start holds the item under the token's own value.
+    assert!(unsafe { crate::context::pinyin_save(context) });
+    let grams = crate::test_support::store_rows(
+        &user
+            .path
+            .join(oxpinyin::__internal::data::user_files::UserDbm::Bigram.file_name()),
+        true,
+    );
+    assert!(
+        grams.contains(&(
+            1_u32.to_le_bytes().to_vec(),
+            crate::test_support::gram_bytes(69, &[(token | 0x8000_0000, 69)])
+        )),
+        "{grams:?}"
+    );
     // SAFETY: `context` was opened above and is not yet freed; `instance` was opened above and is
     // not yet freed; nothing uses either handle after this call; only this thread calls into them.
     unsafe { close(context, instance) };

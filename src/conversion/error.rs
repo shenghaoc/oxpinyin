@@ -1,31 +1,5 @@
 //! Engine failures.
 
-/// The pin's own training abort (`check_result` and `assert` both abort in
-/// the reference build, 074a2219 `src/include/pinyin_utils.h:27-31`): the
-/// index past nonempty results (`pinyin.cpp:2684`), a forced phrase whose
-/// token differs from the decoded result's (`phonetic_lookup.h:868`), or a
-/// span outside the current matrix: past its end, or starting or ending on
-/// an empty column (`storage/phonetic_key_matrix.cpp:661`, `:663`, `:664`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct PinAbort;
-
-/// Why `pinyin_train`'s walk stopped before its end
-/// ([`crate::editor::engine::SessionState::train`]). The steps before the stop
-/// stay recorded, as the pin's do.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum TrainingStop<E> {
-    /// The pin's own training abort. Production terminates on it.
-    PinAbort,
-    /// The user model refused the step.
-    User(E),
-}
-
-impl<E> From<PinAbort> for TrainingStop<E> {
-    fn from(_: PinAbort) -> Self {
-        Self::PinAbort
-    }
-}
-
 /// The input is longer than the segment graph can hold
 /// (`crate::input::graph::MAX_GRAPH_POSITION` bytes). The pin has no such limit.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -44,23 +18,6 @@ pub enum EngineError {
     /// The model could not read a bigram row.
     #[error("the model could not read a bigram row")]
     ModelRead,
-}
-
-/// What an offset law found. Most callers assert on it, as the pin does. The
-/// libpinyin candidate lookup ignores the zero-key answer (`pinyin.cpp:2226`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum OffsetFault {
-    /// The offset is past the columns of the matrix: the pin's `get_column_size`
-    /// asserts (`phonetic_key_matrix.h:103`).
-    OutOfRange {
-        /// The offset the caller asked for.
-        offset: usize,
-        /// The last offset the matrix holds.
-        len: usize,
-    },
-    /// The column before the offset holds one zero key: the shape that
-    /// `_check_offset` reports (`pinyin.cpp:2175`, `zhuyin.cpp:1453`).
-    ZeroKey,
 }
 
 /// The pin's table-search assert over `keys` (with their typed `tones`):
@@ -123,6 +80,29 @@ impl EngineError {
             "the pin asserts at ngram_kyotodb.cpp:138-139"
         );
         Self::ModelRead
+    }
+}
+
+/// The value of `run`, or the pin site of the assert that it panics at. Any other panic
+/// goes on. A test of several assert sites reads them as values with it.
+#[cfg(test)]
+pub(crate) fn pin_site_of<T>(run: impl FnOnce() -> T) -> Result<T, String> {
+    let payload = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+        Ok(value) => return Ok(value),
+        Err(payload) => payload,
+    };
+    let message = payload
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| {
+            payload
+                .downcast_ref::<&str>()
+                .map(|text| (*text).to_owned())
+        })
+        .unwrap_or_default();
+    match message.strip_prefix("the pin asserts at ") {
+        Some(site) => Err(site.to_owned()),
+        None => std::panic::resume_unwind(payload),
     }
 }
 

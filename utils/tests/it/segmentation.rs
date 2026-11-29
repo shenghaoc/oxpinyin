@@ -108,7 +108,7 @@ fn the_output_file_receives_the_stream() {
 #[test]
 fn ngseg_uses_a_complete_bigram_record_before_a_partial_tail() {
     use oxpinyin::__internal::data::phrase_library::{ChunkItem, build_chunk};
-    use oxpinyin::__internal::data::row_format::phrase_index::encode_ucs4_key;
+    use oxpinyin::__internal::data::row_format::phrase_index::encode_ucs4_key_scalars;
     use oxpinyin::__internal::single_gram::encode_single_gram;
     use oxpinyin::__internal::store::{DefaultStore, WriteStore as _};
     use oxpinyin::__internal::vocab::SENTENCE_START;
@@ -140,7 +140,7 @@ fn ngseg_uses_a_complete_bigram_record_before_a_partial_tail() {
     let phrases = DefaultStore::create(&phrase_path).expect("create phrase index");
     phrases
         .set_raw(
-            &encode_ucs4_key("甲"),
+            &encode_ucs4_key_scalars(&[u32::from('甲')]),
             &encode_tokens(&[unigram_choice, bigram_choice]),
         )
         .expect("write phrase index");
@@ -163,7 +163,7 @@ fn ngseg_uses_a_complete_bigram_record_before_a_partial_tail() {
     assert_eq!(output.stderr, b"");
     assert_eq!(
         String::from_utf8(output.stdout).expect("UTF-8 output"),
-        format!("{bigram_choice} 甲\n0 \n").replace('\n', oxpinyin::__internal::TEXT_NEWLINE),
+        format!("{bigram_choice} 甲\n0 \n").replace('\n', crate::support::TEXT_NEWLINE),
     );
 }
 

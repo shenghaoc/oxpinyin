@@ -134,7 +134,7 @@ pinyin_get_pinyin_strings                yunmu       g_free                     
 pinyin_token_get_phrase                  utf8_str    g_free                        false-untouched    pin-probe:token-get-phrase-out
 # The unigram iterator answers `true` on every row it hands out
 # (pinyin.cpp:698-769). Called with no next row, the pin asserts (:709)
-# and oxpinyin aborts there too (`ExportStep::Assert`), so neither returns
+# and oxpinyin aborts there too, so neither returns
 # `false`: the slot is `false-unreachable`.
 pinyin_iterator_get_next_phrase          phrase      g_free                        false-unreachable  source:pinyin.cpp:698-769
 pinyin_iterator_get_next_phrase          pinyin      g_free                        false-unreachable  source:pinyin.cpp:698-769

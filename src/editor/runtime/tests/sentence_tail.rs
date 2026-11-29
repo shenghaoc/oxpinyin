@@ -11,8 +11,8 @@
 use std::path::Path;
 
 use crate::conversion::candidate::{Candidate, CandidateKind};
+use crate::editor::engine::Session;
 use crate::editor::runtime::{Runtime, RuntimeDict, RuntimeLm};
-use oxpinyin::__internal::engine::Session;
 
 use super::sentence_fixture::{OracleLine, SENTENCE_FIXTURE, load_fixture, load_residuals};
 
@@ -21,7 +21,7 @@ pub(crate) struct PortSession {
     runtime: Runtime,
     state: crate::editor::engine::SessionState,
     /// The option word each operation binds under.
-    pub(crate) options: oxpinyin::input::OptionBits,
+    pub(crate) options: crate::input::OptionBits,
 }
 
 /// One operation over the retained composition and the runtime's tables.
@@ -88,7 +88,7 @@ fn observe_port(owner: &mut PortSession, input: &str) -> Result<PortSurface, Str
         .map(|index| {
             session
                 .sentence_text(index)
-                .and_then(|text| oxpinyin::__internal::phrase_text_as_str(text))
+                .and_then(|text| text.as_str())
                 .map_or_else(|| "-".to_owned(), str::to_owned)
         })
         .collect();

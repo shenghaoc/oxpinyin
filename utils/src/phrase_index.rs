@@ -16,9 +16,7 @@ use oxpinyin::__internal::vocab::phrase_index_library_index;
 use std::ffi::{CString, OsStr};
 
 use crate::utils_helper::{SystemLibraryError, load_system_libraries, tag_token_text};
-use oxpinyin::__internal::data::phrase_library::LibraryError;
-use oxpinyin::__internal::data::{FileName, PhraseLibraries, TableConfError};
-use oxpinyin::dictionary::TableConf;
+use oxpinyin::__internal::data::{FileName, PhraseLibraries, TableConf};
 use oxpinyin_tool_support::input::{self as tool, k_mixture_model as edge};
 
 /// One loaded phrase index.
@@ -34,7 +32,7 @@ impl SystemPhraseIndex {
             // 074a2219 tag_utility.cpp:391.
             usize::from(phrase_index_library_index(token)) == 0,
             |token| self.libraries.phrase_text(token),
-            |text| Some(text.outward_words().collect::<Vec<_>>()),
+            |text| Some(oxpinyin::__internal::outward_words(&text).collect::<Vec<_>>()),
             |token| edge::report_unknown_token(token as i32),
         )
     }
@@ -53,17 +51,14 @@ impl SystemPhraseIndex {
 /// `SystemTableInfo2::load(SYSTEM_TABLE_INFO)` (`import:275`,
 /// `export:128`, `gen:330`): the cwd-relative `table.conf`.
 ///
-/// # Aborts
-///
-/// Aborts on every [`TableConfError::Abort`] site, as the pin's
-/// `table_info.cpp` does (`:119-175`, `:276` via `:229-286`). Missing-file
-/// and malformed-header refusals keep the `load table.conf failed.` and
-/// `ENOENT` path.
+/// The load itself calls `abort()` where the pin's `table_info.cpp` does
+/// (`:119-175` via `:229-286`), and asserts where it asserts (`:276`).
+/// Missing-file and malformed-header refusals keep the `load table.conf failed.`
+/// and `ENOENT` path.
 #[must_use]
 pub fn load_table_conf() -> TableConf {
     match TableConf::load(c"table.conf") {
         Ok(conf) => conf,
-        Err(TableConfError::Abort(_)) => tool::abort(),
         Err(_) => {
             edge::report_table_conf_load_failed();
             tool::exit(tool::ENOENT);
@@ -81,14 +76,12 @@ pub fn load_phrase_index(conf: &TableConf) -> SystemPhraseIndex {
             edge::report_chunk_load_failed(c"");
             tool::exit(tool::ENOENT);
         }
-        Err(SystemLibraryError::Chunk(_, LibraryError::Row(_))) => tool::abort(),
-        Err(SystemLibraryError::Chunk(
-            name,
-            LibraryError::Io(_)
-            | LibraryError::Format(_)
-            | LibraryError::Layout(_)
-            | LibraryError::Unmappable { .. },
-        )) => {
+        // `chunk->load(binfile)` answered false, which includes a file shorter
+        // than its header (`memory_chunk.h:426-429`): `load %s failed!`
+        // (`utils_helper.h:85-89`), and each caller exits `ENOENT`. A header
+        // word that cannot be read asserts in the load (`memory_chunk.h:434`,
+        // `:438`).
+        Err(SystemLibraryError::Chunk(name)) => {
             edge::report_chunk_load_failed(&c_name(name));
             tool::exit(tool::ENOENT);
         }

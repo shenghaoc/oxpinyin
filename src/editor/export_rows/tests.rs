@@ -1,5 +1,5 @@
 use super::{
-    BigramExportWalk, BigramProbeFault, BigramStep, ExportedBigramRow, GramLoadFault, RenderedItem,
+    BigramExportError, BigramExportWalk, BigramStep, ExportedBigramRow, RenderedItem,
     SENTENCE_START,
 };
 use crate::dictionary::ucs4::PhraseTextConcat;
@@ -27,7 +27,7 @@ struct TestWalk {
 }
 
 impl TestWalk {
-    fn has_next(&mut self) -> Result<bool, BigramProbeFault> {
+    fn has_next(&mut self) -> Result<bool, BigramExportError> {
         let Self { walk, grams, items } = self;
         Self::advance(walk, grams, items)
     }
@@ -41,28 +41,25 @@ impl TestWalk {
         walk: &mut BigramExportWalk,
         grams: &HashMap<u32, Option<Vec<(u32, u32)>>>,
         items: &HashMap<u32, RenderedItem>,
-    ) -> Result<bool, BigramProbeFault> {
+    ) -> Result<bool, BigramExportError> {
         walk.advance(
-            |token| Self::gram(grams.get(&token), token),
+            |token| Ok(Self::gram(grams.get(&token))),
             |token| items.get(&token).cloned().unwrap_or_default(),
         )
     }
 
-    fn gram(
-        value: Option<&Option<Vec<(u32, u32)>>>,
-        token: u32,
-    ) -> Result<Vec<(u32, u32)>, GramLoadFault> {
-        match value {
-            Some(Some(gram)) => Ok(gram.clone()),
-            Some(None) => Err(GramLoadFault::ShortTotal { token }),
-            None => Ok(Vec::new()),
-        }
+    fn gram(value: Option<&Option<Vec<(u32, u32)>>>) -> Vec<(u32, u32)> {
+        assert!(
+            !matches!(value, Some(None)),
+            "the pin asserts at memory_chunk.h:390"
+        );
+        value.cloned().flatten().unwrap_or_default()
     }
 }
 
 /// A planted item with one stored reading, and the assert site of that
 /// reading.
-fn item(text: &str, pinyin: &str, site: Option<ExportAssert>) -> RenderedItem {
+fn item(text: &str, pinyin: &str, site: Option<&'static str>) -> RenderedItem {
     RenderedItem {
         text: PhraseText::from(text),
         pinyins: vec![pinyin.to_owned()],
@@ -186,10 +183,8 @@ fn a_short_predecessor_faults_where_the_walk_loads_it() {
     let mut direct = walk(&[short], &[]);
     direct.grams.insert(short, None);
     assert_eq!(
-        direct.has_next(),
-        Err(BigramProbeFault::Gram(GramLoadFault::ShortTotal {
-            token: short
-        }))
+        crate::conversion::error::pin_site_of(|| direct.has_next()),
+        Err("memory_chunk.h:390".to_owned())
     );
     let mut planted = walk(
         &[0x0100_0001, short, 0x0100_0004],
@@ -208,24 +203,24 @@ fn a_short_predecessor_faults_where_the_walk_loads_it() {
 // 074a2219 pinyin.cpp:839–872 renders each first reading before the second readings.
 #[test]
 fn a_pair_asserts_in_the_pins_render_order() {
-    use ExportAssert::{KeyFields, KeyTone};
-    assert_eq!(super::pair_assert(&[], &[Some(KeyTone)]), None);
+    use super::{KEY_FIELDS_SITE, KEY_TONE_SITE};
+    assert_eq!(super::pair_assert(&[], &[Some(KEY_TONE_SITE)]), None);
     assert_eq!(super::pair_assert(&[None], &[]), None);
     assert_eq!(
-        super::pair_assert(&[None, Some(KeyTone)], &[]),
-        Some(KeyTone)
+        super::pair_assert(&[None, Some(KEY_TONE_SITE)], &[]),
+        Some(KEY_TONE_SITE)
     );
     assert_eq!(
-        super::pair_assert(&[Some(KeyFields)], &[Some(KeyTone)]),
-        Some(KeyFields)
+        super::pair_assert(&[Some(KEY_FIELDS_SITE)], &[Some(KEY_TONE_SITE)]),
+        Some(KEY_FIELDS_SITE)
     );
     assert_eq!(
-        super::pair_assert(&[None, Some(KeyFields)], &[None, Some(KeyTone)]),
-        Some(KeyTone)
+        super::pair_assert(&[None, Some(KEY_FIELDS_SITE)], &[None, Some(KEY_TONE_SITE)]),
+        Some(KEY_TONE_SITE)
     );
 }
 
-use super::{ExportAssert, ExportRow, PhraseExportCursor};
+use super::{ExportRow, PhraseExportCursor};
 use crate::dictionary::user::toned_key;
 use crate::dictionary::vocab::{SyllableKey, USER_DICTIONARY};
 use crate::editor::{Context, Pinyin};
@@ -786,7 +781,10 @@ mod native {
             .token_for_phrase("龘龘")
             .unwrap()
             .unwrap();
-        assert_eq!(context.save_user(), Ok(()));
+        assert_eq!(
+            context.save_user(&mut crate::editor::test_fixture::print_event),
+            Ok(())
+        );
         context.finish();
         drop(context);
         lay_gram(&user.path, dalong, &[(dalong, 100)]);

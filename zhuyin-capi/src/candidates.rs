@@ -146,7 +146,7 @@ pub unsafe extern "C" fn zhuyin_get_candidate_string(
     utf8_str: *mut *const GChar,
 ) -> bool {
     let cand = borrow_or_return!(candidate, candidate_ref, false);
-    write_if_nonnull!(utf8_str, cand.text_ptr());
+    write_if_nonnull!(utf8_str, cand.text_c_str().as_ptr());
     true
 }
 
@@ -211,8 +211,9 @@ pub unsafe extern "C" fn zhuyin_choose_candidate(
     // `zhuyin_alloc_instance`.
     let mut inst = unsafe { instance_mut(instance) };
     match inst.core.choose_candidate(key, kind) {
-        Ok(ZhuyinChoice::Sentence) => c_int::try_from(inst.core.pin_matrix_columns())
-            .map_or(c_int::MAX, |columns| columns - 1),
+        Ok(ZhuyinChoice::Sentence { columns }) => {
+            c_int::try_from(columns).map_or(c_int::MAX, |c| c - 1)
+        }
         // The row's own `guint16` bound.
         Ok(ZhuyinChoice::Cursor(answer)) => c_int::try_from(answer.get()).unwrap_or(c_int::MAX),
         Err(_) => -1,
@@ -241,7 +242,7 @@ pub unsafe extern "C" fn zhuyin_clear_constraint(
 ) -> bool {
     let mut inst = borrow_or_return!(instance, instance_mut, false);
     inst.core
-        .clear_abi_constraint(oxpinyin::input::Column::from_abi(offset))
+        .clear_constraint(oxpinyin::input::Column::new(offset))
 }
 
 /// Train the current sentence.

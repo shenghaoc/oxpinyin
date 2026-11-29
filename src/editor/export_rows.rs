@@ -10,7 +10,7 @@ use crate::editor::runtime::{PhraseItemView, RuntimeDict};
 use crate::input::parser::ChewingKey;
 #[cfg(test)]
 use crate::marshal::phrase_text_bytes;
-use crate::marshal::{for_each_stored_word_utf8, stored_words_utf8_len};
+use crate::marshal::{for_each_stored_word_bytes, stored_words_text_len};
 
 use std::collections::VecDeque;
 
@@ -54,35 +54,21 @@ struct Memo {
 /// (`:680-682`, `:761-763`); a present item that is malformed is selected,
 /// and the read dies at one of these. With asserts enabled, `check_result`
 /// is `assert` (`pinyin_utils.h:30`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ExportAssert {
-    /// `assert(ERROR_OK == retval)` after `get_phrase_item` (`:709`): no
-    /// item under the probed token, or no probed token at all.
-    Item,
-    /// `assert(nth_pronun < n_pronuns)` (`:721`): the item no longer holds
-    /// the pronunciation the previous call left the cursor at.
-    Pronunciation,
-    /// `assert(m_tone < CHEWING_NUMBER_OF_TONES)` in `get_pinyin_string`
-    /// (`chewing_key.cpp:48`, reached from `:728` for each key in turn): a
-    /// reading carries a tone past `MAX_KEY_TONE`.
-    KeyTone,
-    /// The initial, middle and final asserts of `get_table_index`
-    /// (`chewing_key.cpp:30-32`, reached from `:49` after the tone assert): a
-    /// key's field lies outside the table dimensions.
-    KeyFields,
-}
-
-impl ExportAssert {
-    /// The pin assert.
-    const fn pin_site(self) -> &'static str {
-        match self {
-            Self::Item => "pinyin.cpp:709",
-            Self::Pronunciation => "pinyin.cpp:721",
-            Self::KeyTone => "chewing_key.cpp:48",
-            Self::KeyFields => "chewing_key.cpp:30-32",
-        }
-    }
-}
+///
+/// `assert(ERROR_OK == retval)` after `get_phrase_item`: no item under the
+/// probed token, or no probed token at all.
+const ITEM_SITE: &str = "pinyin.cpp:709";
+/// `assert(nth_pronun < n_pronuns)`: the item no longer holds the
+/// pronunciation the previous call left the cursor at.
+const PRONUNCIATION_SITE: &str = "pinyin.cpp:721";
+/// `assert(m_tone < CHEWING_NUMBER_OF_TONES)` in `get_pinyin_string`
+/// (reached from `pinyin.cpp:728` for each key in turn): a reading carries
+/// a tone past `MAX_KEY_TONE`.
+const KEY_TONE_SITE: &str = "chewing_key.cpp:48";
+/// The initial, middle and final asserts of `get_table_index` (reached from
+/// `chewing_key.cpp:49` after the tone assert): a key's field lies outside
+/// the table dimensions.
+const KEY_FIELDS_SITE: &str = "chewing_key.cpp:30-32";
 
 /// Why the bigram export walk has no answer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
@@ -91,41 +77,6 @@ pub enum BigramExportError {
     /// `retrieve_all` reads past (`ngram.cpp:133-143`). The walk ends there.
     #[error("a user bigram value has a partial item tail")]
     PartialTail,
-}
-
-/// The public answer of a probe.
-///
-/// # Panics
-///
-/// Panics where the pin asserts: a predecessor value shorter than its total
-/// (`memory_chunk.h:390`), and a stored key outside the tables (`chewing_key.cpp:48`,
-/// `:30-32`).
-#[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
-fn probe_answer(probe: Result<bool, BigramProbeFault>) -> Result<bool, BigramExportError> {
-    assert!(
-        !matches!(
-            probe,
-            Err(BigramProbeFault::Gram(GramLoadFault::ShortTotal { .. }))
-        ),
-        "the pin asserts at memory_chunk.h:390"
-    );
-    if let Err(BigramProbeFault::Key(assert)) = probe {
-        let site = assert.pin_site();
-        assert!(site.is_empty(), "the pin asserts at {site}");
-    }
-    probe.map_err(|_| BigramExportError::PartialTail)
-}
-
-/// What one [`PhraseExportCursor::get_next_with`] call produced: a row, or
-/// the assert site the pin dies at. There is no third outcome: the pin's
-/// sub-index read cannot fail, and neither can the session's.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ExportStep<R> {
-    /// A row.
-    Row(R),
-    /// One of the pin's assert sites; the cursor stays where it is, so a
-    /// repeated call answers the same.
-    Assert(ExportAssert),
 }
 
 /// One row the cursor is reading, borrowed from its item: the phrase, one
@@ -166,12 +117,12 @@ fn packed_keys(keys: &[u8]) -> impl Iterator<Item = ChewingKey> + Clone + '_ {
 /// its initial, middle and final (`:30-32`, from `:49`). The phrase export
 /// (`pinyin.cpp:726-728`) and the bigram export (`:846`, `:859`) render
 /// through the same call.
-fn reading_assert(mut keys: impl Iterator<Item = ChewingKey>) -> Option<ExportAssert> {
+fn reading_assert(mut keys: impl Iterator<Item = ChewingKey>) -> Option<&'static str> {
     keys.find_map(|key| {
         if key.tone > MAX_KEY_TONE {
-            Some(ExportAssert::KeyTone)
+            Some(KEY_TONE_SITE)
         } else if !key.elements_in_dims() {
-            Some(ExportAssert::KeyFields)
+            Some(KEY_FIELDS_SITE)
         } else {
             None
         }
@@ -180,7 +131,7 @@ fn reading_assert(mut keys: impl Iterator<Item = ChewingKey>) -> Option<ExportAs
 
 impl ExportRow<'_> {
     /// The row's stored phrase text. The C encoding is applied only in
-    /// `Self::with_text_bytes`; [`Self::for_each_text_utf8`] hands out the
+    /// `Self::with_text_bytes`; [`Self::for_each_text_bytes`] hands out the
     /// same bytes without this text.
     #[cfg(test)]
     fn phrase_text(&self) -> Option<PhraseText> {
@@ -200,15 +151,15 @@ impl ExportRow<'_> {
     /// stored words with no intermediate text, or `None` where the pin's
     /// `g_ucs4_to_utf8` hands the caller a NULL phrase (`pinyin.cpp:715-716`).
     #[must_use]
-    pub fn text_utf8_len(&self) -> Option<usize> {
-        stored_words_utf8_len(self.item.phrase_codes())
+    pub fn text_len(&self) -> Option<usize> {
+        stored_words_text_len(self.item.phrase_codes())
     }
 
     /// Hands `Self::with_text_bytes`'s bytes to `emit` straight from the
     /// item's stored words, one word at a time. Together they are
-    /// [`Self::text_utf8_len`] bytes.
-    pub fn for_each_text_utf8(&self, emit: impl FnMut(&[u8])) {
-        for_each_stored_word_utf8(self.item.phrase_codes(), emit)
+    /// [`Self::text_len`] bytes.
+    pub fn for_each_text_bytes(&self, emit: impl FnMut(&[u8])) {
+        for_each_stored_word_bytes(self.item.phrase_codes(), emit)
     }
 
     /// The `get_pinyin_string` assert the pin dies at while rendering this
@@ -219,7 +170,7 @@ impl ExportRow<'_> {
     /// inside the dimensions with no table row is not a site: its index is
     /// zero and the content-table assert (`:50`) holds.
     #[must_use]
-    pub(crate) fn key_assert(&self) -> Option<ExportAssert> {
+    pub(crate) fn key_assert(&self) -> Option<&'static str> {
         reading_assert(packed_keys(self.keys))
     }
 
@@ -309,15 +260,7 @@ impl PhraseExportCursor {
         context: &Context<F>,
         read: impl FnOnce(&ExportRow<'_>) -> R,
     ) -> R {
-        match self.read(context).get_next_with(read) {
-            ExportStep::Row(row) => row,
-            ExportStep::Assert(assert) => {
-                let site = assert.pin_site();
-                assert!(site.is_empty(), "the pin asserts at {site}");
-                // Not reached: the assert above.
-                std::process::abort()
-            }
-        }
+        self.read(context).get_next_with(read)
     }
 
     /// `pinyin_iterator_has_next_phrase` (`pinyin.cpp:690-695`): whether
@@ -334,16 +277,11 @@ impl PhraseExportRead<'_> {
     /// moves to the item's next pronunciation or, when there is none,
     /// re-reads the range and probes the next token with a pronunciation
     /// (`:742-767`). The call meets the pin's assert sites in the pin's
-    /// order ([`ExportAssert`]) and answers the first one it hits with the
-    /// cursor unmoved. The reads cannot fail, as the pin's cannot.
-    pub(crate) fn get_next_with<R>(
-        &mut self,
-        read: impl FnOnce(&ExportRow<'_>) -> R,
-    ) -> ExportStep<R> {
+    /// order and asserts at the first one it hits, with the cursor unmoved.
+    /// The reads cannot fail, as the pin's cannot.
+    pub(crate) fn get_next_with<R>(&mut self, read: impl FnOnce(&ExportRow<'_>) -> R) -> R {
         let token = self.next_token;
-        if token == NULL_TOKEN {
-            return ExportStep::Assert(ExportAssert::Item);
-        }
+        assert!(token != NULL_TOKEN, "the pin asserts at {ITEM_SITE}");
         let nth = self.next_pronunciation;
         let step = self.with_item(token, |item| {
             // An item holds every reading below its count: its view is
@@ -351,17 +289,18 @@ impl PhraseExportRead<'_> {
             // is (`phrase_index.cpp:199-203` at 074a2219). The row is
             // missing only past the count, the pin's `:721` assert; its
             // `:724` read cannot fail after that (`phrase_index.cpp:33-44`).
-            let row = export_row(&item, nth).ok_or(ExportAssert::Pronunciation)?;
+            let row = export_row(&item, nth);
+            assert!(row.is_some(), "the pin asserts at {PRONUNCIATION_SITE}");
+            // Not reached when there is no row: the assert above.
+            let row = row.unwrap_or_else(|| std::process::abort());
             if let Some(site) = row.key_assert() {
-                return Err(site);
+                assert!(site.is_empty(), "the pin asserts at {site}");
             }
-            Ok((read(&row), next_pronunciation(&item, nth + 1)))
+            (read(&row), next_pronunciation(&item, nth + 1))
         });
-        let (out, following) = match step {
-            Some(Err(site)) => return ExportStep::Assert(site),
-            None => return ExportStep::Assert(ExportAssert::Item),
-            Some(Ok(pair)) => pair,
-        };
+        assert!(step.is_some(), "the pin asserts at {ITEM_SITE}");
+        // Not reached when there is no item: the assert above.
+        let (out, following) = step.unwrap_or_else(|| std::process::abort());
         match following {
             Some(next) => self.next_pronunciation = next,
             None => {
@@ -369,7 +308,7 @@ impl PhraseExportRead<'_> {
                 self.probe_from(token + 1);
             }
         }
-        ExportStep::Row(out)
+        out
     }
 
     /// Re-reads the store-derived answers when the store's write generation
@@ -562,7 +501,7 @@ struct RenderedItem {
     pinyins: Vec<String>,
     /// One entry for each stored reading, in stored order: the assert the
     /// pin dies at when it renders that reading ([`reading_assert`]).
-    sites: Vec<Option<ExportAssert>>,
+    sites: Vec<Option<&'static str>>,
 }
 
 impl RenderedItem {
@@ -572,7 +511,7 @@ impl RenderedItem {
     fn new(
         text: Option<PhraseText>,
         pinyins: Vec<String>,
-        sites: Vec<Option<ExportAssert>>,
+        sites: Vec<Option<&'static str>>,
     ) -> Self {
         match text {
             Some(text) if !pinyins.is_empty() => Self {
@@ -593,9 +532,9 @@ impl RenderedItem {
 /// item's reading `i`, then every reading of the second item, for each `i`
 /// in turn. A first item with no reading renders nothing.
 fn pair_assert(
-    first: &[Option<ExportAssert>],
-    second: &[Option<ExportAssert>],
-) -> Option<ExportAssert> {
+    first: &[Option<&'static str>],
+    second: &[Option<&'static str>],
+) -> Option<&'static str> {
     let (head, rest) = first.split_first()?;
     head.or_else(|| second.iter().copied().flatten().next())
         .or_else(|| rest.iter().copied().flatten().next())
@@ -612,14 +551,18 @@ struct ExportSource<'a> {
 impl ExportSource<'_> {
     /// `load(token, gram, true)` then `retrieve_all` (`pinyin.cpp:889-890`):
     /// the gram's whole items in stored order, duplicates included, or the
-    /// fault where `retrieve_all`'s `get_total_freq` asserts on a value too
-    /// short for its total (`ngram.cpp:141`, `memory_chunk.h:390`).
-    fn gram(&self, token: u32) -> Result<Vec<(u32, u32)>, GramLoadFault> {
-        if self.user.has_short_bigram_value_for(token) {
-            return Err(GramLoadFault::ShortTotal { token });
-        }
+    /// error for a partial item tail, which `retrieve_all`'s `cur != end`
+    /// walk reads past. Asserts where `retrieve_all`'s `get_total_freq`
+    /// asserts on a value too short for its total (`ngram.cpp:141`,
+    /// `memory_chunk.h:390`).
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
+    fn gram(&self, token: u32) -> Result<Vec<(u32, u32)>, BigramExportError> {
+        assert!(
+            !self.user.has_short_bigram_value_for(token),
+            "the pin asserts at memory_chunk.h:390"
+        );
         if self.user.has_oob_bigram_value_for(token) {
-            return Err(GramLoadFault::PartialTail { token });
+            return Err(BigramExportError::PartialTail);
         }
         Ok(self
             .user
@@ -700,43 +643,6 @@ pub struct ExportedBigramRow {
     pub count: i64,
 }
 
-/// A predecessor's stored user-bigram value the pin's `retrieve_all`
-/// cannot read, met where the bigram export walk loads it
-/// (`pinyin.cpp:888-889`, `ngram.cpp:133-143`), after the rows of the
-/// predecessors before it were handed out.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum GramLoadFault {
-    /// Shorter than its `guint32` total: `get_total_freq`'s assert
-    /// (`memory_chunk.h:390`). The C adapter aborts.
-    ShortTotal {
-        /// The predecessor whose gram the walk loaded.
-        token: u32,
-    },
-    /// A partial item tail, which `retrieve_all`'s `cur != end` walk reads
-    /// past. The walk ends there.
-    PartialTail {
-        /// The predecessor whose gram the walk loaded.
-        token: u32,
-    },
-}
-
-/// What stops a `has_next` of the bigram export walk
-/// ([`BigramExportWalk::has_next`]) where the pin's
-/// `pinyin_bigram_iterator_has_next_phrase` does not return normally.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum BigramProbeFault {
-    /// The gram of the predecessor the walk loaded cannot be read.
-    Gram(GramLoadFault),
-    /// A stored key of the pair the walk loaded lies outside the table: the
-    /// `get_pinyin_string` assert the pin dies at while it renders the
-    /// pair's readings (`pinyin.cpp:846`, `:859` at 074a2219), the tone
-    /// (`chewing_key.cpp:48`) before the fields (`:30-32`, from `:49`). The
-    /// site is [`ExportAssert::KeyTone`] or [`ExportAssert::KeyFields`].
-    /// The C adapter aborts. The walk stays at the pair, so a repeated
-    /// `has_next` answers the same.
-    Key(ExportAssert),
-}
-
 /// The first-seed threshold the export filters on: a pair is exported
 /// when its count is above `initial_seed - 1` (`pinyin.cpp:792-793`).
 const EXPORT_THRESHOLD: u32 = 23 * 3 - 1;
@@ -809,10 +715,6 @@ impl BigramExportWalk {
     /// outside the table (`pinyin.cpp:846`, `:859`; `chewing_key.cpp:48`, `:30-32`). Earlier
     /// rows have already been handed out.
     pub fn has_next<F: Flavor>(&mut self, context: &Context<F>) -> Result<bool, BigramExportError> {
-        probe_answer(self.probe(context))
-    }
-
-    fn probe<F: Flavor>(&mut self, context: &Context<F>) -> Result<bool, BigramProbeFault> {
         let source = ExportSource {
             user: context.runtime.user_store(),
             dict: context.runtime.dict(),
@@ -825,9 +727,9 @@ impl BigramExportWalk {
     /// loaded, as the pin re-reads both items then (`pinyin.cpp:812-815`).
     fn advance(
         &mut self,
-        load_gram: impl Fn(u32) -> Result<Vec<(u32, u32)>, GramLoadFault>,
+        load_gram: impl Fn(u32) -> Result<Vec<(u32, u32)>, BigramExportError>,
         render: impl Fn(u32) -> RenderedItem,
-    ) -> Result<bool, BigramProbeFault> {
+    ) -> Result<bool, BigramExportError> {
         if self.pair.is_some() && self.pinyin_index < self.pinyins.len() {
             return Ok(true);
         }
@@ -842,8 +744,7 @@ impl BigramExportWalk {
                     if count > EXPORT_THRESHOLD {
                         // The pin dies inside this `has_next` (`:846`,
                         // `:859`), before it removes the item (`:874`).
-                        self.load_row(token, count, &render)
-                            .map_err(BigramProbeFault::Key)?;
+                        self.load_row(token, count, &render);
                         self.phrase_tokens.pop_front();
                         retval = true;
                         break;
@@ -865,7 +766,7 @@ impl BigramExportWalk {
                     // The walk ends here: no later predecessor is read.
                     self.items.clear();
                     self.phrase_tokens.clear();
-                    return Err(BigramProbeFault::Gram(fault));
+                    return Err(fault);
                 }
             };
             self.phrase_tokens.extend(gram);
@@ -895,13 +796,13 @@ impl BigramExportWalk {
         context: &Context<F>,
         emit: impl FnOnce(ExportedBigramRow) -> R,
     ) -> BigramStep<R> {
-        self.next_row(emit, |walk| walk.probe(context))
+        self.next_row(emit, |walk| walk.has_next(context))
     }
 
     fn next_row<R>(
         &mut self,
         emit: impl FnOnce(ExportedBigramRow) -> R,
-        advance: impl FnOnce(&mut Self) -> Result<bool, BigramProbeFault>,
+        advance: impl FnOnce(&mut Self) -> Result<bool, BigramExportError>,
     ) -> BigramStep<R> {
         assert!(
             self.index_token != NULL_TOKEN && self.index_token != SENTENCE_START,
@@ -916,7 +817,7 @@ impl BigramExportWalk {
         };
         self.pinyin_index += 1;
         let row = emit(row);
-        let more = probe_answer(advance(self));
+        let more = advance(self);
         BigramStep::Row(row, more)
     }
 
@@ -944,19 +845,14 @@ impl BigramExportWalk {
     /// token the phrase index does not resolve reads as the pin's empty
     /// `PhraseItem` — no text, no pronunciation.
     ///
-    /// Answers the assert site, with the walk unchanged, where a stored key
-    /// of the pair is outside the table ([`pair_assert`]): the pin dies
-    /// there (`pinyin.cpp:846`, `:859`).
-    fn load_row(
-        &mut self,
-        token: u32,
-        count: u32,
-        render: &impl Fn(u32) -> RenderedItem,
-    ) -> Result<(), ExportAssert> {
+    /// Asserts, with the walk unchanged, where a stored key of the pair is
+    /// outside the table ([`pair_assert`]): the pin dies there
+    /// (`pinyin.cpp:846`, `:859`).
+    fn load_row(&mut self, token: u32, count: u32, render: &impl Fn(u32) -> RenderedItem) {
         let first = render(self.index_token);
         let second = render(token);
         if let Some(site) = pair_assert(&first.sites, &second.sites) {
-            return Err(site);
+            assert!(site.is_empty(), "the pin asserts at {site}");
         }
         self.pinyins = first
             .pinyins
@@ -971,7 +867,6 @@ impl BigramExportWalk {
         self.pair = Some((first.text, second.text));
         self.fresh = true;
         self.count = count;
-        Ok(())
     }
 }
 

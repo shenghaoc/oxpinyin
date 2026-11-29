@@ -212,6 +212,30 @@ pub(crate) fn load(
     load_checked(dir, originals, &check)
 }
 
+/// Writes a failed rename of a save to stderr, one line for each, so that the stderr of
+/// a child holds the renames in order with the lines that the library writes itself.
+pub(crate) fn print_rename_failed(tmp: &Path, final_path: &Path) {
+    // Not `eprintln!`: the test harness captures it, and a parent reads the stream.
+    use std::io::Write as _;
+    std::io::stderr()
+        .write_all(format!("{}\n", rename_failed_line(tmp, final_path)).as_bytes())
+        .expect("stderr");
+}
+
+/// A save of `store` whose failed renames go to stderr ([`print_rename_failed`]).
+pub(crate) fn save_printing(store: &mut UserStore) -> Result<(), UserStoreError> {
+    store.save_reporting_compacted(&[], &mut print_rename_failed)
+}
+
+/// The line that [`print_rename_failed`] writes.
+pub(crate) fn rename_failed_line(tmp: &Path, final_path: &Path) -> String {
+    format!(
+        "rename failed: {} -> {}",
+        tmp.display(),
+        final_path.display()
+    )
+}
+
 /// The library loop's read of the profile in `dir`, which `check` judged.
 pub(crate) fn load_profile_checked(
     dir: &Path,
@@ -223,14 +247,10 @@ pub(crate) fn load_profile_checked(
         crate::dictionary::user::LibraryTable::new(),
         originals.layout().clone(),
     );
-    let (mut profile, stop) =
+    let (profile, stop) =
         crate::dictionary::user::load_session_in_loop(dir, &mut mapped, &rows.rows(), check);
-    match stop {
-        Ok(()) => {}
-        Err(crate::dictionary::user::library_loop::LibraryLoopStop::Journal(fault)) => {
-            profile.loaded.journal_fault = Some(fault);
-        }
-        Err(stop) => panic!("the library loop stopped: {stop}"),
+    if let Err(stop) = stop {
+        panic!("the library loop stopped: {stop}");
     }
     profile
 }

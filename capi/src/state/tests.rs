@@ -1,6 +1,5 @@
 use super::*;
 use crate::test_support::{TempUserDir, candidate, finalize_public_context, open_at};
-use oxpinyin::__internal::readers::ContextCoreStorage as _;
 use oxpinyin::input::OptionBits;
 
 #[test]
@@ -36,9 +35,9 @@ fn handles_retain_context_and_borrow_the_live_backing() {
         instance_mut(instance).core.clear_candidates();
         assert!(instance_ref(instance).core.candidates().is_empty());
         let owner = Rc::clone(instance_ref(instance).owner);
-        assert!(!owner_ref(&owner).core.user_store().is_modified());
+        assert!(!oxpinyin::__internal::is_modified(&owner_ref(&owner).core));
         assert!(crate::candidates::pinyin_train(instance, 0));
-        assert!(owner_ref(&owner).core.user_store().is_modified());
+        assert!(oxpinyin::__internal::is_modified(&owner_ref(&owner).core));
         drop(owner);
         crate::instance::pinyin_free_instance(instance);
     }

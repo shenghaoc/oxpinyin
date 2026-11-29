@@ -2,10 +2,10 @@
 use std::ffi::CString;
 use std::path::{Path, PathBuf};
 
-use oxpinyin::__internal::data::{BigramTables, PhraseLibraries, SystemTables};
+use oxpinyin::__internal::data::{BigramTables, PhraseLibraries, SystemTables, TableConf};
 use oxpinyin::__internal::input::SyllableKey;
 use oxpinyin::__internal::reachable::EngineError;
-use oxpinyin::dictionary::{PhraseText, PhraseToken, TableConf};
+use oxpinyin::dictionary::{PhraseText, PhraseToken};
 use oxpinyin::input::ChewingKey;
 use oxpinyin::input::OptionBits;
 use oxpinyin_tool_support::input::{self as tool, lookup_tests as output};
@@ -138,7 +138,7 @@ pub fn pinyin_main(data: &Path) {
             }
             output::newline();
             let text = present(tool::ucs4_to_utf8(
-                &row.text.outward_words().collect::<Vec<_>>(),
+                &oxpinyin::__internal::outward_words(&row.text).collect::<Vec<_>>(),
             ));
             output::sentence(&present(CString::new(text).ok()));
         }
@@ -175,7 +175,7 @@ pub fn phrase_main(data: &Path) {
         for token in tokens.into_iter().filter(|token| *token != 0) {
             let phrase = present(data.text(token));
             let text = present(tool::ucs4_to_utf8(
-                &phrase.outward_words().collect::<Vec<_>>(),
+                &oxpinyin::__internal::outward_words(&phrase).collect::<Vec<_>>(),
             ));
             let mut entry = format!("{} ", token).into_bytes();
             entry.extend(text);

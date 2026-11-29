@@ -52,26 +52,8 @@ unsafe fn import_readings(
     unsafe { user_token(instance, phrase) }.expect("the import gave the phrase a token")
 }
 
-/// The readings of the item the dictionary resolves for `token`, as packed
-/// keys and frequencies in stored order.
-fn item_readings(
-    dict: &oxpinyin::__internal::runtime::RuntimeDict<'_>,
-    token: u32,
-) -> Option<Vec<(Vec<u16>, u32)>> {
-    oxpinyin::__internal::model::Dictionary::read_phrase_item(dict, token, |item| {
-        item.pronunciations()
-            .map(|reading| {
-                let keys = reading.keys.as_chunks::<2>().0;
-                (
-                    keys.iter().map(|pair| u16::from_le_bytes(*pair)).collect(),
-                    reading.freq,
-                )
-            })
-            .collect()
-    })
-}
-
-/// The stored readings of `token` as `(packed first key, frequency)`.
+/// The stored readings of `token` as `(pinyin, frequency)` in stored order, read
+/// through the phrase export of the token's library (`pinyin.cpp:698-768`).
 ///
 /// # Safety
 ///
@@ -81,12 +63,15 @@ fn item_readings(
 /// Calls are serial across the context, its sibling instances and its iterators: no other call
 /// through any of them, and no borrow of their state, overlaps this call (the crate's Serial calls
 /// rule).
-unsafe fn stored_readings(instance: *mut PinyinInstance, token: u32) -> Vec<(u16, u32)> {
+unsafe fn stored_readings(instance: *mut PinyinInstance, token: u32) -> Vec<(String, i32)> {
     // SAFETY: `instance` meets this function's `# Safety` contract; only this thread calls into it.
-    (unsafe { crate::test_support::with_dict(instance, |dict| item_readings(dict, token)) })
-        .expect("an item")
-        .iter()
-        .map(|(keys, freq)| (keys[0], *freq))
+    let text = unsafe { crate::test_support::token_text(instance, token) };
+    let context = unsafe { crate::instance::pinyin_get_context(instance) };
+    // SAFETY: the context of a live instance is live; only this thread calls into it.
+    unsafe { crate::test_support::export_of(context, token >> 24) }
+        .into_iter()
+        .filter(|(phrase, _, _)| *phrase == text)
+        .map(|(_, pinyin, count)| (pinyin, count))
         .collect()
 }
 
@@ -98,11 +83,6 @@ fn remember_user_input_keeps_the_double_pinyin_tone() {
     use crate::config::pinyin_set_double_pinyin_scheme;
     use crate::parse::pinyin_parse_more_double_pinyins;
 
-    let ni3 = oxpinyin::input::ChewingKey {
-        tone: 3,
-        ..oxpinyin::__internal::chewing_key_from_pinyin("ni").expect("ni is a key")
-    }
-    .to_packed();
     for (input, remembered) in [("ni3", true), ("ni2", false)] {
         let user_dir = TempUserDir::new("remember-double-tone");
         let (context, instance) = open(user_dir.path.to_str().expect("UTF-8 path"));
@@ -125,7 +105,7 @@ fn remember_user_input_keeps_the_double_pinyin_tone() {
             // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into
             // it.
             unsafe { stored_readings(instance, token) },
-            [(ni3, expected)],
+            [("ni3".to_owned(), expected)],
             "{input}"
         );
     }
@@ -251,7 +231,7 @@ fn parsed_nong_under_l_n(
     *mut crate::types::PinyinContext,
     *mut PinyinInstance,
     u32,
-    Vec<(u16, u32)>,
+    Vec<(String, i32)>,
 ) {
     use crate::config::pinyin_set_double_pinyin_scheme;
     use crate::parse::pinyin_parse_more_double_pinyins;
@@ -285,7 +265,7 @@ fn parsed_nong_under_l_n(
 unsafe fn assert_both_readings_rose(
     instance: *mut PinyinInstance,
     token: u32,
-    before: &[(u16, u32)],
+    before: &[(String, i32)],
 ) {
     // SAFETY: `instance` meets this function's `# Safety` contract; only this thread calls into it.
     let after = unsafe { stored_readings(instance, token) };
@@ -325,14 +305,8 @@ fn remember_user_input_adds_along_every_complete_path() {
     unsafe { pinyin_end_add_phrases(import) };
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
     let token = unsafe { user_token(instance, "弄") }.expect("the import gave 弄 a token");
-    let readings = |instance| {
-        // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
-        (unsafe { crate::test_support::with_dict(instance, |dict| item_readings(dict, token)) })
-            .expect("an item")
-            .iter()
-            .map(|(keys, freq)| (keys.len(), *freq))
-            .collect::<Vec<_>>()
-    };
+    // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
+    let readings = |instance| unsafe { stored_readings(instance, token) };
     let before = readings(instance);
     assert_eq!(before.len(), 2, "two imported readings");
 

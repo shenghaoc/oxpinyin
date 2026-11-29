@@ -5,7 +5,7 @@
 
 use std::io::Write;
 
-use oxpinyin::dictionary::TableConf;
+use oxpinyin::__internal::data::TableConf;
 
 /// Inputs per child: AFL++'s suggested start
 /// (`instrumentation/README.persistent_mode.md`), which bounds a child's
@@ -30,8 +30,8 @@ fn run(data: &[u8]) {
     file.write_all(data).expect("scratch write");
     file.flush().expect("scratch flush");
     let path = file.path();
-    let first = TableConf::load_path(path);
-    let second = TableConf::load_path(path);
+    let first = TableConf::load_or_stop(path);
+    let second = TableConf::load_or_stop(path);
     // Compared through `Debug`: a NaN λ is not equal to itself.
     assert_eq!(
         format!("{first:?}"),

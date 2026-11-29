@@ -206,7 +206,6 @@ use crate::dictionary::user::contract_data;
 #[path = "../../../tests/common/sentence_fixture.rs"]
 mod sentence_fixture;
 #[cfg(feature = "tkrzw")]
-#[path = "../../../tests/common/sentence_tail.rs"]
 mod sentence_tail;
 
 use std::path::PathBuf;
@@ -431,7 +430,10 @@ mod backend_files {
                 .exists()
         );
         match Runtime::open(tmp.path(), None) {
-            Err(OpenError::TableConf(TableConfError::Unopenable)) => {}
+            Err(OpenError::TableConf {
+                cause: TableConfError::Unopenable,
+                ..
+            }) => {}
             Err(other) => panic!("expected an unopenable table.conf, got {other}"),
             Ok(_) => panic!("a directory without table.conf must not open"),
         }
@@ -841,18 +843,16 @@ mod backend_files {
         );
         std::fs::write(dir.join("table.conf"), conf).expect("write table.conf");
         let mut reported = Vec::new();
-        let opened = Runtime::open_with_law_reporting(
-            &dir,
-            None,
-            crate::dictionary::user::DictionaryLaw::Pinyin,
-            &mut |path| reported.push(path.to_path_buf()),
-        );
-        assert!(matches!(
-            opened,
-            Err(OpenError::TableConf(TableConfError::Abort(
-                crate::editor::runtime::TableConfSite::DefaultDictionary
-            )))
-        ));
+        let opened = crate::conversion::error::pin_site_of(|| {
+            Runtime::open_with_law_reporting(
+                &dir,
+                None,
+                crate::dictionary::user::DictionaryLaw::Pinyin,
+                &mut |path| reported.push(path.to_path_buf()),
+            )
+            .map(drop)
+        });
+        assert_eq!(opened.err().as_deref(), Some("pinyin.cpp:388"));
         assert_eq!(
             reported,
             [dir.join("gb_char.bin"), dir.join("gbk_char.bin")]
@@ -890,13 +890,16 @@ mod backend_files {
         )
         .expect("opengram.dbin");
         let mut reported = Vec::new();
-        let opened = Runtime::open_with_law_reporting(
-            &system,
-            Some(&user),
-            crate::dictionary::user::DictionaryLaw::Pinyin,
-            &mut |path| reported.push(path.to_path_buf()),
-        );
-        assert!(matches!(opened, Err(OpenError::Journal(fault)) if fault.library() == 3));
+        let opened = crate::conversion::error::pin_site_of(|| {
+            Runtime::open_with_law_reporting(
+                &system,
+                Some(&user),
+                crate::dictionary::user::DictionaryLaw::Pinyin,
+                &mut |path| reported.push(path.to_path_buf()),
+            )
+            .map(drop)
+        });
+        assert_eq!(opened.err().as_deref(), Some("phrase_index_logger.h:202"));
         assert_eq!(reported, [system.join("gbk_char.bin")]);
     }
 

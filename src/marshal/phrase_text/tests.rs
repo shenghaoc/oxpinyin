@@ -1,4 +1,6 @@
-use super::{for_each_stored_word_utf8, phrase_text_bytes, phrase_text_len, stored_words_utf8_len};
+use super::{
+    for_each_stored_word_bytes, phrase_text_bytes, phrase_text_len, stored_words_text_len,
+};
 use crate::dictionary::vocab::PhraseText;
 
 // Rust encoding borrows scalar bytes and owns stored encoding, cutting at the first zero as lookup.cpp:39–68 does.
@@ -85,11 +87,11 @@ fn stored_words_are_written_as_their_text_encodes() {
     ] {
         let expected = PhraseText::from_stored_words(words.iter().copied())
             .map(|text| phrase_text_bytes(&text).into_owned());
-        let len = stored_words_utf8_len(words.iter().copied());
+        let len = stored_words_text_len(words.iter().copied());
         assert_eq!(len, expected.as_ref().map(Vec::len), "{words:?}");
         if len.is_some() {
             let mut bytes = Vec::new();
-            for_each_stored_word_utf8(words.iter().copied(), |word| {
+            for_each_stored_word_bytes(words.iter().copied(), |word| {
                 assert!(!word.is_empty() && !word.contains(&0), "{words:?}");
                 bytes.extend_from_slice(word);
             });
@@ -98,8 +100,8 @@ fn stored_words_are_written_as_their_text_encodes() {
     }
     // A refused word ends the emission before it.
     let refused = [Some(0x41), Some(0x8000_0000), Some(0x42)];
-    assert_eq!(stored_words_utf8_len(refused), None);
+    assert_eq!(stored_words_text_len(refused), None);
     let mut bytes = Vec::new();
-    for_each_stored_word_utf8(refused, |word| bytes.extend_from_slice(word));
+    for_each_stored_word_bytes(refused, |word| bytes.extend_from_slice(word));
     assert_eq!(bytes, b"A");
 }

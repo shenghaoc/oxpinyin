@@ -111,7 +111,7 @@ pub unsafe extern "C" fn zhuyin_iterator_add_phrase(
     // The library asserts where the pin does: the `reduce_tokens` count
     // (`phrase_large_table3.h:95`) and `_add_phrase`'s asserts
     // (`zhuyin.cpp:440`, `:454`, `:457`), before either add call.
-    match context.core.import_zhuyin(index, phrase, &pinyin, count) {
+    match context.core.import_zhuyin(index, phrase, pinyin, count) {
         Ok(added) => added,
         Err(ImportError::LookupFailed) => {
             crate::ffi::log_warning("zhuyin_iterator_add_phrase: phrase-table lookup failed");
@@ -127,22 +127,21 @@ pub unsafe extern "C" fn zhuyin_iterator_add_phrase(
 /// # Safety
 ///
 /// Under the crate-level rules, Strings: both pointers are NULL or live
-/// NUL-terminated strings, unchanged for this call.
-unsafe fn import_pair(
+/// NUL-terminated strings, unchanged for this call. The reading borrows the caller's
+/// string for `'a`, which must not outlast the call.
+unsafe fn import_pair<'a>(
     phrase: *const c_char,
     pinyin: *const c_char,
-) -> (oxpinyin::dictionary::PhraseText, String) {
-    let phrase = oxpinyin::abi::utf8_to_ucs4(
+) -> (oxpinyin::dictionary::PhraseText, &'a [u8]) {
+    let phrase = crate::ffi::utf8_to_ucs4(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(phrase) },
     )
     .unwrap_or_default();
-    let pinyin = oxpinyin::abi::direct_zhuyin_reading(
-        // SAFETY: Strings guarantees valid, unchanged storage.
-        // The borrow ends in this statement.
-        unsafe { crate::ffi::borrow_c_string(pinyin) },
-    );
+    // SAFETY: Strings guarantees valid, unchanged storage for the call.
+    let pinyin =
+        unsafe { crate::ffi::borrow_c_string(pinyin) }.map_or(&[][..], std::ffi::CStr::to_bytes);
     (phrase, pinyin)
 }
 

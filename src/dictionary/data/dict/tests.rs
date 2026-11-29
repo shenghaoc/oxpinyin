@@ -25,13 +25,13 @@ pub(crate) fn open_dictionary_parts(
 // 074a2219 pinyin.cpp:477-494 reaches the missing system filename at 284-290.
 #[test]
 fn addon_without_chunk_reports_null_chunk_name() {
-    use crate::dictionary::data::phrase_library::{LibraryError, RowFault};
+    use crate::dictionary::data::phrase_library::LibraryError;
     use std::path::Path;
     let mut addon = AddonDictionary::empty();
     addon.rows[4].system = None;
     assert!(matches!(
         addon.load_reporting(4, Path::new("unused")),
-        Err(LibraryError::Row(RowFault::NullChunkName))
+        Err(LibraryError::NullChunk)
     ));
 }
 

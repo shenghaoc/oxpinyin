@@ -500,8 +500,8 @@ mod user_bigram {
         /// # Errors
         ///
         /// Returns [`StoreError`] for a linked library this backend does not
-        /// support. A container the pin cannot create ends the process, as the
-        /// pin's assert or uncaught `std::bad_alloc` does.
+        /// support. Where the pin asserts that the container was created
+        /// (`ngram_bdb.cpp:52`), so does this.
         fn empty() -> Result<Self, StoreError>;
 
         /// `Bigram::load_db`: a fresh in-memory container, then the file's
@@ -579,16 +579,19 @@ mod user_bigram {
         /// Returns [`StoreError`] when the container cannot be read.
         fn is_empty(&self) -> Result<bool, StoreError>;
 
-        /// Whether this backend has a failed container at all: only Berkeley
-        /// DB's `load_db` carries on after its in-memory `DB->open` fails
-        /// (`ngram_bdb.cpp:54-57` at 074a2219). The other backends cannot fail
-        /// to create the container and carry on, so a caller's check of
-        /// [`Self::is_failed`] behind this constant is a constant `false` there.
+        /// Whether this backend has a failed container at all. The `load_db` of
+        /// Berkeley DB returns false after its in-memory `DB->open` fails
+        /// (`ngram_bdb.cpp:54-57` at 074a2219), and the `load_db` of Kyoto
+        /// Cabinet after its `StashDB` does not open (`ngram_kyotodb.cpp:60-61`);
+        /// `pinyin_init` ignores the answer and carries on. tkrzw makes its
+        /// `TinyDBM` with no check (`ngram_tkrzwdb.cpp:52`), so a caller's check
+        /// of [`Self::is_failed`] behind this constant is a constant `false`
+        /// there.
         const CAN_FAIL: bool = false;
 
-        /// Whether this is the failed container a Berkeley DB `load_db` leaves
-        /// when its in-memory `DB->open` fails: reads miss, walks are empty,
-        /// and `store` fails. It never changes after creation.
+        /// Whether this is the failed container that `load_db` leaves when its
+        /// in-memory database does not open: reads miss, walks are empty, and
+        /// `store` fails. It never changes after creation.
         fn is_failed(&self) -> bool {
             false
         }

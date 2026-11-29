@@ -61,6 +61,10 @@ pub(crate) fn open_system(
 }
 
 impl KcStore {
+    /// The file extension of this backend's native tables. The store forces its database
+    /// type through open parameters, so the extension is naming, not detection.
+    pub const FILE_EXTENSION: &str = "kct";
+
     /// Allocates one native tree or hash object without opening a file.
     ///
     /// # Errors
@@ -377,35 +381,50 @@ impl WriteStore for KcStore {
 /// (`ngram_kyotodb.cpp:54-64`), so its bucket walk is the pin's.
 pub struct KcUserBigramDb {
     db: Db,
+    /// Whether the in-memory `StashDB` opened. When it did not, `load_db`
+    /// returned false with the object in place (`ngram_kyotodb.cpp:60-61`),
+    /// and every later call goes to that unopened object.
+    opened: bool,
+}
+
+impl KcUserBigramDb {
+    /// The container over `db`, the `StashDB` of `load_db` after its open.
+    fn over(db: Db, opened: bool) -> Self {
+        Self {
+            db: db.with_reset_sync(),
+            opened,
+        }
+    }
 }
 
 impl crate::dictionary::store::UserBigramDb for KcUserBigramDb {
     fn empty() -> Result<Self, StoreError> {
         // `m_db = new StashDB; m_db->open("-", …)`; `reset()` synchronizes
-        // before it closes (`ngram_kyotodb.cpp:43-61`). The pin's `return
-        // false` after that open cannot be reached: a fresh `StashDB` refuses
-        // an open only when it is already open (`kcstashdb.h:640-661`), and
-        // its bucket allocation throws `std::bad_alloc` (`kcutil.cc:165`),
-        // which no pin frame catches, so the process ends. A refused open is
-        // that impossible case, and it ends here too.
+        // before it closes (`ngram_kyotodb.cpp:43-61`). An open that fails is
+        // the pin's `return false` (`:60-61`): the object stays, not opened,
+        // and `pinyin_init` ignores the answer (`pinyin.cpp:401`).
         let (db, opened) = Db::open_native(Path::new("-"), DbType::Stash, false, true)?;
-        if !opened {
-            std::process::abort();
-        }
-        Ok(Self {
-            db: db.with_reset_sync(),
-        })
+        Ok(Self::over(db, opened))
     }
 
     fn load_db(path: &Path) -> Result<Self, StoreError> {
-        // Then `load_snapshot(dbfile)`; a snapshot that does not load
-        // leaves the stash as far as it got — empty for an absent file.
         let this = Self::empty()?;
-        let _ = this.db.load_snapshot(path);
+        // The pin returns before `load_snapshot` when the open failed.
+        if this.opened {
+            // Then `load_snapshot(dbfile)`; a snapshot that does not load
+            // leaves the stash as far as it got — empty for an absent file.
+            let _ = this.db.load_snapshot(path);
+        }
         Ok(this)
     }
 
     fn get(&self, key: &[u8], value: &mut Vec<u8>) -> Result<bool, StoreError> {
+        if !self.opened {
+            // `Bigram::load`: `check` answers -1 on the unopened object, and
+            // `load` answers no gram (`ngram_kyotodb.cpp:126-129`).
+            value.clear();
+            return Ok(false);
+        }
         self.db.get(key, value)
     }
 
@@ -420,14 +439,31 @@ impl crate::dictionary::store::UserBigramDb for KcUserBigramDb {
     fn keys(&self) -> Result<Vec<Option<[u8; 4]>>, StoreError> {
         // `get_all_items`' own call: `iterate` with a key-collecting
         // visitor (`ngram_kyotodb.cpp:163-196`), the stash's bucket order.
+        if !self.opened {
+            // `get_all_items` empties the array and ignores the answer of
+            // `iterate`, which visits nothing on the unopened object
+            // (`:186-195`).
+            return Ok(Vec::new());
+        }
         self.db.keys()
     }
 
     fn is_empty(&self) -> Result<bool, StoreError> {
+        if !self.opened {
+            return Ok(true);
+        }
         Ok(self.db.count()? == 0)
     }
 
+    const CAN_FAIL: bool = true;
+
+    fn is_failed(&self) -> bool {
+        !self.opened
+    }
+
     fn save_db(&self, path: &Path) -> Result<(), StoreError> {
+        // On the unopened object the unlink still runs, and `dump_snapshot`
+        // answers false (`ngram_kyotodb.cpp:86-91`).
         save_bigram_db(&self.db, path)
     }
 }

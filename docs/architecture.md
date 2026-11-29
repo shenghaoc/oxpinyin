@@ -57,7 +57,7 @@ The two text-table modes also stage the authored `fixtures/datagen-toned` text t
 ## Library modules
 
 The library is one crate. Three public modules at the crate root divide the behaviour: `editor`, `input` and `dictionary`. The crate root re-exports nothing. Each public module holds its implementation in private submodules, and visibility is set item by item.
-`__internal` is public and hidden from Rustdoc. `abi` exists only with the `unstable-abi` feature: it serves the two C crates and is not public API. `conversion`, `marshal` and `util` are private.
+`__internal` is public and hidden from Rustdoc. `conversion`, `marshal` and `util` are private; `editor` and `dictionary` export their public items. The library has no feature for the C crates and no C code: each C crate holds its own C-side code, as each glue file of the pin does.
 Each row names what the submodules own.
 The next section states which modules they may depend on.
 
@@ -78,9 +78,9 @@ The next section states which modules they may depend on.
 | `editor` | `runtime` | The engine assembly: it opens a system data directory and a user store, and hands out sessions over the merged models. |
 | `editor` | `flavor`, `context`, `instance`, `session` | The core types. `Flavor` is sealed, with the uninhabited markers `Pinyin` and `Zhuyin`. `Context<F>` owns the runtime, the option word and the schemes. `Instance<F>` holds the composition state and the candidates of the last guess. `Session<'a, F>` borrows both for one operation, and every instance operation is one of its methods. A method that one library has alone is inherent on that flavour. The engine reads the flavour through one internal `Law` value, which a constant on the sealed trait sets. |
 | `editor` | `error` | One error enum for each session operation that can fail: `ParseError`, `SegmentError`, `GuessError`, `CandidatesError`, `ChooseError`, `ChoosePredictedError`, `RemoveError`, `RememberError`, `TrainError` and `CharacterOffsetError`. `SaveError`, `MaskOutError`, `AddonLoadError` and `BigramExportError` are with their operations in `context` and `export_rows`. An enum holds only the failures that the pin returns and the registered refusals. |
-| `editor` | `candidates` | `Candidates<F>`: the rows of one guess, with the text of every row in one buffer. A guess clears the list and fills it again, so a guess of the same size allocates nothing. A row gives its kind (`F::CandidateKind`) and a `Copy` `CandidateKey`: the token, the span and the n-best rank that a choose reads. The C crates return pointers to these rows. |
+| `editor` | `candidates` | `Candidates<F>`: the rows of one guess, with the text of every row in one buffer. A guess clears the list and fills it again, so a guess of the same size allocates nothing. A row gives its kind (`F::CandidateKind`) and a `Copy` `CandidateKey`: the token, the span and the n-best rank that a choose reads. The C crates return pointers to these rows. A row keeps the address of its text, so it gives its text from the row alone: `Candidate::text_c_str` gives the C string, and `Candidate::text` reads that string as `&str`. `text_c_str` is in `candidates::c_text`, the one C-facing item of `editor` and its one module with unsafe code. |
 | `editor` | `cursor`, `parse`, `offsets`, `lookup`, `publish`, `predict`, `choose`, `remember`, `aux_text`, `import`, `export_rows` | The operations behind the session and context methods: the parse modes, the candidate lookup and the fill of the candidate list, the cursor and offset laws, prediction, the remember walk, the choose methods and their store writes, the auxiliary text, and phrase import and export. |
-| (private) | `marshal` | Safe conversions between C-facing bytes and Rust values. |
+| (private) | `marshal` | The two byte encodings of phrase text that GLib defines, `g_utf8_to_ucs4` and `g_ucs4_to_utf8`, as public methods of `PhraseText` and of the sentence item. Both glue files of the pin call GLib for them. |
 | (private) | `util` | The stable sort body and the generated string tables. |
 
 `fixture_doubles` and `parser_rows` are test-only modules.
@@ -106,7 +106,7 @@ The table states the rule for production code.
 The rules that follow from the table:
 
 - `input` names no other layer. `dictionary` names `input`. `conversion` names `input` and `dictionary`. `editor` names all three.
-- The C crates import from the three public modules and from `abi`. `abi` names the items that only the C boundary needs: C string and filename decoding and the `table.conf` failure line. The library decides each failure itself: it panics where the pin asserts and returns the error enum of the operation where the pin returns failure ([failure behaviour](findings/compatibility-policy.md#failure-behaviour)), so a C entry point maps an `Err` to the pin's failure result and classifies nothing. A C entry point calls a method for each operation; the engine logic behind it stays in `oxpinyin`.
+- The non-test code of the C crates uses only the public API of the three public modules; only their fuzz probes (`cfg(fuzzing)`) name `__internal`. Each C crate has its own copy of the glue logic that it needs: C string and file-name decoding, the binding of C `stderr`, and the text of each line that the pin's glue writes there. The library reports each such event as typed data at the point where it happens: `OpenError` carries the cause and the path, and an event that does not end the call goes to the sink that the operation borrows (`editor::Event`). The lines that the pin's engine writes stay in the library. The library decides each failure itself: it panics where the pin asserts and returns the error enum of the operation where the pin returns failure ([failure behaviour](findings/compatibility-policy.md#failure-behaviour)), so a C entry point maps an `Err` to the pin's failure result and classifies nothing. A C entry point calls a method for each operation; the engine logic behind it stays in `oxpinyin`.
 - No module below `editor::runtime` depends on it.
 - `editor::engine` depends on no storage module: not on `store`, `data`, `user` or `runtime`.
 - Only `data` and `user` name `store` directly. `runtime` and the rest of `editor` reach the backend through them, and the C crates reach it through `editor`.
@@ -119,7 +119,7 @@ They use `dictionary::data::row_format` for DBM keys and index and punctuation v
 They reach these modules through `oxpinyin::__internal`, which re-exports each item under its owning module's path.
 Readers and writers share one layout definition per format.
 
-Items are `pub(crate)` or private by default, and the crate warns on `unreachable_pub`. An item is `pub` only when a public module, `abi` or `__internal` exports it. The workspace warns on `unnameable_types`: each type that a public signature can reach has a public name. A method whose signature uses an `abi` type, and the code that only such methods use, is behind `unstable-abi`, so a build without the feature has no dead code. `unreachable_pub` is checked in the builds that have the `abi` module. Owners re-export the items that other modules need. A struct field is public only on a plain value that outside callers build or read by field.
+Items are `pub(crate)` or private by default, and the crate warns on `unreachable_pub`. An item is `pub` only when a public module or `__internal` exports it. The workspace warns on `unnameable_types`: each type that a public signature can reach has a public name. Owners re-export the items that other modules need. A struct field is public only on a plain value that outside callers build or read by field.
 
 The tools, the fuzz targets and the test fixtures call shared engine, storage and native I/O operations through `oxpinyin::__internal`; they take an item from a public module when one exports it. Rustdoc hides this unsupported workspace interface. Any Rust crate can still import it. The split follows libpinyin’s separation of internal archives and utility code. Code that only the tools use and that needs no library internals belongs in `oxpinyin-tool-support`.
 
@@ -140,11 +140,11 @@ This is a rule, not a build option:
 Unsafe code is confined by module:
 
 - The crate root denies `unsafe_code`.
-- Each top-level module that needs no unsafe code carries `#[forbid(unsafe_code)]` on its `mod` line in the crate root. Only `input` and `store` do not.
+- Each top-level module that needs no unsafe code carries `#[forbid(unsafe_code)]` on its `mod` line in the crate root. `dictionary` (the native bindings in its `io` and `store` modules) and `editor` do not.
 - In `input`'s production code, only the `native` module carries a scoped `#[expect(unsafe_code)]`. The one test-only exception is `input::config::tests::numeric_locale`, which queries and restores the process numeric locale.
 - In `store`, only each backend's binding modules carry one: `bdb::ffi`, `kyotocabinet::bridge`, `kyotocabinet::ffi` and `tkrzw::bridge`.
 - Every unsafe block carries a `// SAFETY:` comment. The private tool I/O module shares the core FILE and CRT primitives.
-- Each C crate defines its own unsafe ABI marshalling helpers. Clippy checks their blocks for safety comments, and review checks the reasons. The core `marshal` module forbids unsafe code.
+- Each C crate defines its own unsafe ABI marshalling helpers. Clippy checks their blocks for safety comments, and review checks the reasons. The core `marshal` module forbids unsafe code. In the library, only `dictionary` (the native bindings) and `editor::candidates::c_text` (one method, under a scoped `#[expect(unsafe_code)]`) have unsafe code. A safe form of that method needs each row to own or share its text, which costs an allocation or a reference count for each row of each guess.
 
 ### Chewing keys
 

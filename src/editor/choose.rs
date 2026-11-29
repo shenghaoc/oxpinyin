@@ -15,8 +15,13 @@ use crate::input::Column;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PinyinChoice {
     /// The differences between the chosen sentence and the best sentence are now
-    /// constraints. The pin answers the last column of the matrix.
-    Sentence,
+    /// constraints. The pin answers the last column of the matrix, `columns - 1`.
+    Sentence {
+        /// The columns of the pin's key matrix after the choose: `parsed_len + 1` once the
+        /// parse placed a key, the last a reserved slot, and 0 while it is empty
+        /// (`phonetic_key_matrix.cpp:34-38`).
+        columns: usize,
+    },
     /// The call trained only the unigram of the row. The value is false for a frequency
     /// overflow.
     Unigram(bool),
@@ -29,8 +34,13 @@ pub enum PinyinChoice {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ZhuyinChoice {
     /// The best sentence: no constraint changes. The pin answers the last column of the
-    /// matrix.
-    Sentence,
+    /// matrix, `columns - 1`.
+    Sentence {
+        /// The columns of the pin's key matrix after the choose: `parsed_len + 1` once the
+        /// parse placed a key, the last a reserved slot, and 0 while it is empty
+        /// (`phonetic_key_matrix.cpp:34-38`).
+        columns: usize,
+    },
     /// A phrase row: the pin answers this column, the end of an after-cursor row or the
     /// begin of a before-cursor row, whether the constraint was written or refused.
     Cursor(Column),

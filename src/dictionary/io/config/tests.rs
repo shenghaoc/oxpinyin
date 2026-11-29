@@ -1,6 +1,10 @@
 use super::*;
 use std::ffi::CString;
 
+/// The newline a native text-mode `fopen("w")` writes: CRLF on Windows, LF on Unix.
+/// The pin's `user.conf` and generated text tables inherit it.
+const TEXT_NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+
 fn file(bytes: &[u8]) -> (tempfile::TempDir, CString) {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("table.conf");
@@ -110,7 +114,7 @@ fn the_writer_prints_the_four_lines() {
         open_counter: 3,
     };
     assert!(save_user_table_info(&name, &fields));
-    let newline = crate::__internal::TEXT_NEWLINE;
+    let newline = TEXT_NEWLINE;
     let expected = format!(
         "binary format version:-1{newline}model data version:14{newline}database format:KyotoCabinet{newline}open counter:3{newline}"
     );

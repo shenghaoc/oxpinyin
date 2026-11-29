@@ -115,7 +115,6 @@ impl PhraseItemView<'_> {
     /// The item's stored words, as `get_phrase_string` copies them into the
     /// caller's buffer (074a2219 `phrase_index.h:105-110`). `None` where the
     /// bytes end before a declared word.
-    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn stored_words(
         &self,
     ) -> Option<smallvec::SmallVec<[u32; crate::dictionary::vocab::MAX_PHRASE_LENGTH]>> {

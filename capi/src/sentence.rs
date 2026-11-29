@@ -82,7 +82,7 @@ pub unsafe extern "C" fn pinyin_guess_sentence_with_prefix(
     let mut inst = borrow_or_return!(instance, instance_mut, false);
     // `m_prefixes` becomes `[sentence_start]` and the prefix adds what it
     // converts to (`pinyin.cpp:1431-1434`); `None` adds nothing.
-    let prefix = oxpinyin::abi::prefix_text(
+    let prefix = crate::ffi::prefix_text(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(prefix) },
@@ -135,7 +135,7 @@ pub unsafe extern "C" fn pinyin_guess_predicted_candidates_with_punctuations(
     if crate::predict::clear_borrowed_prefix(&mut inst, prefix) {
         return true;
     }
-    let prefix = oxpinyin::abi::prefix_text(
+    let prefix = crate::ffi::prefix_text(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(prefix) },
@@ -229,7 +229,7 @@ pub unsafe extern "C" fn pinyin_get_character_offset(
     length: *mut usize,
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false);
-    let text = oxpinyin::abi::utf8_to_ucs4(
+    let text = crate::ffi::utf8_to_ucs4(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(phrase) },
@@ -237,7 +237,7 @@ pub unsafe extern "C" fn pinyin_get_character_offset(
     .unwrap_or_default();
     let char_count = match inst
         .core
-        .character_offset(&text, oxpinyin::input::Column::from_abi(offset))
+        .character_offset(&text, oxpinyin::input::Column::new(offset))
     {
         Ok(char_count) => char_count,
         // The walk's own `false` still stores the length it reached
@@ -311,7 +311,7 @@ pub unsafe extern "C" fn pinyin_guess_candidates(
     // `m_begin` and `m_end` off the row.
     match inst
         .core
-        .guess_candidates(oxpinyin::input::Column::from_abi(offset), sort_option)
+        .guess_candidates(oxpinyin::input::Column::new(offset), sort_option)
     {
         Ok(answer) => answer,
         // Register row 98: the DYNAMIC_ADJUST merge or read of the previous

@@ -31,23 +31,19 @@ fn lookup_offset_validation_follows_the_active_mode() {
         context.bind_instance(&mut inst).parse_full_more("nihao"),
         Ok(5)
     );
-    assert!(
-        context
-            .bind_instance(&mut inst)
-            .validate_lookup_offset(0)
-            .is_ok()
+    assert_eq!(
+        context.bind_instance(&mut inst).validate_lookup_offset(0),
+        0
     );
-    assert!(
-        context
-            .bind_instance(&mut inst)
-            .validate_lookup_offset(5)
-            .is_ok()
+    assert_eq!(
+        context.bind_instance(&mut inst).validate_lookup_offset(5),
+        5
     );
-    assert!(
-        context
+    assert_eq!(
+        crate::conversion::error::pin_site_of(|| context
             .bind_instance(&mut inst)
-            .validate_lookup_offset(6)
-            .is_err(),
+            .validate_lookup_offset(6)),
+        Err("phonetic_key_matrix.h:103".to_owned()),
         "past one-past-end"
     );
 
@@ -61,22 +57,20 @@ fn lookup_offset_validation_follows_the_active_mode() {
     assert_eq!(
         zhuyin_context
             .bind_instance(&mut zhuyin)
-            .validate_lookup_offset(3)
-            .expect("in range"),
+            .validate_lookup_offset(3),
         3
     );
     assert_eq!(
         zhuyin_context
             .bind_instance(&mut zhuyin)
-            .validate_lookup_offset(6)
-            .expect("terminal"),
+            .validate_lookup_offset(6),
         6
     );
-    assert!(
-        zhuyin_context
+    assert_eq!(
+        crate::conversion::error::pin_site_of(|| zhuyin_context
             .bind_instance(&mut zhuyin)
-            .validate_lookup_offset(7)
-            .is_err()
+            .validate_lookup_offset(7)),
+        Err("phonetic_key_matrix.h:103".to_owned())
     );
 }
 
@@ -272,8 +266,8 @@ mod native {
                 .parse_full_more("nihaoshijie"),
             Ok(11)
         );
-        assert!(context.bind_instance(&mut instance).clear_abi_constraint(0));
-        assert!(!context.bind_instance(&mut instance).clear_abi_constraint(0));
+        assert!(context.bind_instance(&mut instance).clear_constraint(0));
+        assert!(!context.bind_instance(&mut instance).clear_constraint(0));
         assert_eq!(
             context
                 .bind_instance(&mut instance)
@@ -888,7 +882,6 @@ mod native_full_data {
                                 crate::editor::engine::Law::Pinyin
                             },
                         )
-                        .unwrap()
                         .map(|item| (item.packed, item.begin, item.end))
                 })
                 .collect::<Vec<_>>(),

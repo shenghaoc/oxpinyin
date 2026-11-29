@@ -57,14 +57,13 @@ fn reload_preserves_the_delta_no_subindex_accepted() {
         originals(),
         crate::dictionary::data::user_files::SystemVersions::for_this_build(7, 14),
         DictionaryLaw::Pinyin,
-    )
-    .unwrap();
+    );
     assert_eq!(
         store.add_unigram_outcome(0x0100_0001, 7),
         UnigramAdd::Refused
     );
     assert_eq!(store.unigram_total(), 7);
-    store.load_system_libraries(originals()).unwrap();
+    store.load_system_libraries(originals());
     assert_eq!(
         Some(crate::dictionary::user::test_session::library_total(
             &store, 1
@@ -122,7 +121,7 @@ mod session {
     }
 
     fn transient() -> UserStore {
-        UserStore::open_transient(no_originals(), versions(), DictionaryLaw::Pinyin).unwrap()
+        UserStore::open_transient(no_originals(), versions(), DictionaryLaw::Pinyin)
     }
 
     /// A session over a user directory, for the tests that save.
@@ -999,7 +998,7 @@ fn reporting_save_guards_preserve_unigram_overflow() {
             let mut store = if has_dir {
                 crate::dictionary::user::test_session::open(dir, originals(), versions(), law)
             } else {
-                UserStore::open_transient(originals(), versions(), law)
+                Ok(UserStore::open_transient(originals(), versions(), law))
             }
             .expect("open");
             store.inner.system_items.set_library_total(1, u32::MAX - 4);
@@ -1016,8 +1015,12 @@ fn reporting_save_guards_preserve_unigram_overflow() {
             );
             match entry {
                 0 => store.save_reporting(),
-                1 => store.save_reporting_compacted(&[]),
-                _ => store.save_reporting_with_baseline(&[], |_, _| panic!("guarded baseline")),
+                1 => store.save_reporting_compacted(&[], &mut |_, _| {}),
+                _ => store.save_reporting_with_baseline(
+                    &[],
+                    |_, _| panic!("guarded baseline"),
+                    &mut crate::dictionary::user::test_session::print_rename_failed,
+                ),
             }
             .expect("guarded save");
             assert_eq!(
@@ -1068,8 +1071,7 @@ fn repeated_increments_move_the_live_unigram_and_total() {
         originals(),
         SystemVersions::for_this_build(7, 14),
         DictionaryLaw::Pinyin,
-    )
-    .unwrap();
+    );
     let token = 0x0100_0001;
     let mut last = 0;
     for _ in 0..2 {
@@ -1130,7 +1132,7 @@ mod backend_files {
     }
 
     fn session() -> UserStore {
-        UserStore::open_transient(no_originals(), versions(), DictionaryLaw::Pinyin).unwrap()
+        UserStore::open_transient(no_originals(), versions(), DictionaryLaw::Pinyin)
     }
 
     /// A session over `dir` with the stock layout's three user libraries only.

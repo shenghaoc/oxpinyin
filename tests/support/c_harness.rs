@@ -222,13 +222,26 @@ pub(crate) fn files_of(dir: &Path) -> std::collections::BTreeMap<String, Vec<u8>
         .collect()
 }
 
+/// Whether the directory `dir` reads as a chunk: `lseek(SEEK_END)` on it answers at
+/// least the 8-byte chunk header, so the pin's `MemoryChunk::load` and `::mmap` get past
+/// `file_size < header` and assert on the read of the length word
+/// (`memory_chunk.h:427-434`, `:486-493`). Where the seek fails or answers less (tmpfs
+/// refuses `SEEK_END` on a directory), the load is an ordinary `false`.
+#[cfg(unix)]
+pub(crate) fn directory_reads_as_a_chunk(dir: &std::path::Path) -> bool {
+    use std::io::Seek as _;
+    std::fs::File::open(dir)
+        .and_then(|mut file| file.seek(std::io::SeekFrom::End(0)))
+        .is_ok_and(|end| end >= 8)
+}
+
 /// Whether a directory reads as a chunk on this host's temporary file
 /// system; where it does not, the directory library cannot be mapped.
 #[cfg(unix)]
 pub(crate) fn directory_reads_as_a_chunk_here() -> bool {
     let probe = tempfile::tempdir().expect("probe dir");
     std::fs::write(probe.path().join("e".repeat(25)), b"x").expect("fill the probe");
-    oxpinyin::__internal::data::phrase_library::directory_reads_as_a_chunk(probe.path())
+    directory_reads_as_a_chunk(probe.path())
 }
 
 /// The descriptors this process holds on files under `dir`.

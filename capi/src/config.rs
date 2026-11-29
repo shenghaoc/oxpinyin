@@ -267,7 +267,8 @@ pub unsafe extern "C" fn pinyin_load_phrase_library(
     // The facade checks the row before it maps or logs anything.
     // The library asserts where the reloaded library's saved `.dbin` merge
     // reaches a pin assertion (register rows 91 and 108).
-    ctx.core.load_phrase_library(index)
+    ctx.core
+        .load_phrase_library(index, &mut crate::ffi::stderr_event)
 }
 
 // pinyin.cpp:464-472.
@@ -359,7 +360,10 @@ pub unsafe extern "C" fn pinyin_mask_out(
     let ctx = borrow_or_return!(context, context_mut, false);
     // The library asserts or aborts where the pin does (register rows 84 to 87,
     // 91, 92, 94, 96, 97 and 108).
-    match ctx.core.mask_out(mask, value) {
+    match ctx
+        .core
+        .mask_out(mask, value, &mut crate::ffi::stderr_event)
+    {
         Ok(answer) => answer,
         // Class (b), register row 98: a partial item tail makes
         // `SingleGram::mask_out` over-read (`ngram.cpp:76-86`). One

@@ -1,5 +1,9 @@
 use super::*;
 
+/// The newline a native text-mode `fopen("w")` writes: CRLF on Windows, LF on Unix.
+/// The pin's `user.conf` and generated text tables inherit it.
+const TEXT_NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+
 // 074a2219 pinyin_internal.h:58-63 and data/table.conf.in define the user filenames.
 #[test]
 fn user_dbm_names_are_libpinyins_own() {
@@ -70,7 +74,7 @@ fn user_conf_round_trips_and_conforms() {
     let filename =
         std::ffi::CString::new(crate::dictionary::io::path_to_bytes(&path)).expect("c path");
     assert!(conform.save(&filename));
-    let newline = crate::__internal::TEXT_NEWLINE;
+    let newline = TEXT_NEWLINE;
     let expected = format!(
         "binary format version:7{newline}model data version:14{newline}database format:{DEFAULT_STORE_DB_FORMAT}{newline}open counter:0{newline}"
     );
@@ -210,7 +214,7 @@ fn an_out_of_int_version_is_written_signed() {
     let versions = SystemVersions::for_this_build(u32::MAX, 0x8000_0000);
     let info = UserTableInfo::conform_to(&versions);
     let text = save_and_read(&info);
-    let newline = crate::__internal::TEXT_NEWLINE;
+    let newline = TEXT_NEWLINE;
     assert!(
         text.starts_with(&format!(
             "binary format version:-1{newline}model data version:-2147483648{newline}"

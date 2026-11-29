@@ -2,7 +2,7 @@ use crate::input::OptionBits;
 use crate::input::graph::SegmentGraph;
 
 use super::*;
-use crate::conversion::error::OffsetFault;
+use crate::conversion::error::pin_site_of;
 use crate::editor::engine::session::build_scan_matrix;
 use crate::input::matrix::ScanMatrix;
 
@@ -28,8 +28,8 @@ fn matrix_keys(input: &[u8], options: OptionBits) -> (Vec<MatrixKey>, usize) {
 fn over_matrix<T>(
     input: &[u8],
     options: OptionBits,
-    law: impl FnOnce(&[u8], usize, &[(usize, usize)], bool) -> Result<T, OffsetFault>,
-) -> Result<T, OffsetFault> {
+    law: impl FnOnce(&[u8], usize, &[(usize, usize)], bool) -> T,
+) -> T {
     let (keys, parsed) = matrix_keys(input, options);
     let spans: Vec<(usize, usize)> = keys
         .iter()
@@ -64,10 +64,11 @@ fn nihaoshijie_matches_the_pin_tables() {
         (b"''", 0, [0, 0, -1]),
         (b"''", 1, [-1, -1, -1]),
     ];
+    // -1 is a pin assert on the answer of `_check_offset`, and -2 is no key.
     let expected = |answer| match answer {
-        -2 => Ok(None),
-        -1 => Err(OffsetFault::ZeroKey),
-        position => Ok(Some(usize::try_from(position).unwrap())),
+        -2 => Some(None),
+        -1 => None,
+        position => Some(Some(usize::try_from(position).unwrap())),
     };
     for &(input, offset, [lookup, left, right]) in cases {
         let (keys, parsed) = matrix_keys(input, PARITY);
@@ -77,17 +78,32 @@ fn nihaoshijie_matches_the_pin_tables() {
             .collect();
         let input_label = String::from_utf8_lossy(input);
         assert_eq!(
-            lookup_offset_over_spans(input, parsed, &spans[..], true, offset).map(Some),
+            pin_site_of(|| Some(lookup_offset_over_spans(
+                input,
+                parsed,
+                &spans[..],
+                true,
+                offset
+            )))
+            .ok(),
             expected(lookup),
             "{input_label} lookup at {offset}"
         );
         assert_eq!(
-            left_word_offset_over_spans(input, parsed, &spans[..], true, offset).map(Some),
+            pin_site_of(|| Some(left_word_offset_over_spans(
+                input,
+                parsed,
+                &spans[..],
+                true,
+                offset
+            )))
+            .ok(),
             expected(left),
             "{input_label} left at {offset}"
         );
         assert_eq!(
-            right_word_offset_over_spans(input, parsed, &spans[..], true, offset),
+            pin_site_of(|| right_word_offset_over_spans(input, parsed, &spans[..], true, offset))
+                .ok(),
             expected(right),
             "{input_label} right at {offset}"
         );
@@ -99,21 +115,18 @@ fn nihaoshijie_matches_the_pin_tables() {
 fn span_law_without_separators_steps_keys_only() {
     let input = b"abcd";
     let spans = [(0usize, 2usize), (2, 4)];
-    assert_eq!(
-        lookup_offset_over_spans(input, 4, &spans[..], false, 3),
-        Ok(2)
-    );
+    assert_eq!(lookup_offset_over_spans(input, 4, &spans[..], false, 3), 2);
     assert_eq!(
         left_word_offset_over_spans(input, 4, &spans[..], false, 4),
-        Ok(2)
+        2
     );
     assert_eq!(
         right_word_offset_over_spans(input, 4, &spans[..], false, 0),
-        Ok(Some(2))
+        Some(2)
     );
     assert_eq!(
         right_word_offset_over_spans(input, 4, &spans[..], false, 1),
-        Ok(None)
+        None
     );
 }
 
@@ -124,25 +137,25 @@ fn an_empty_buffer_is_an_empty_matrix() {
         over_matrix(b"", PARITY, |i, p, s, sep| lookup_offset_over_spans(
             i, p, s, sep, 3
         )),
-        Ok(0)
+        0
     );
     assert_eq!(
         over_matrix(b"", PARITY, |i, p, s, sep| left_word_offset_over_spans(
             i, p, s, sep, 0
         )),
-        Ok(0)
+        0
     );
     assert_eq!(
-        over_matrix(b"", PARITY, |i, p, s, sep| left_word_offset_over_spans(
-            i, p, s, sep, 1
-        )),
-        Err(OffsetFault::OutOfRange { offset: 1, len: 0 })
+        pin_site_of(|| over_matrix(b"", PARITY, |i, p, s, sep| {
+            left_word_offset_over_spans(i, p, s, sep, 1)
+        })),
+        Err("phonetic_key_matrix.h:103".to_owned())
     );
     assert_eq!(
         over_matrix(b"", PARITY, |i, p, s, sep| right_word_offset_over_spans(
             i, p, s, sep, 0
         )),
-        Ok(None)
+        None
     );
 }
 
@@ -151,15 +164,15 @@ fn an_empty_buffer_is_an_empty_matrix() {
 fn offsets_past_one_past_end_are_refused() {
     let input = b"nihao";
     assert_eq!(
-        over_matrix(input, PARITY, |i, p, s, sep| left_word_offset_over_spans(
-            i, p, s, sep, 6
-        )),
-        Err(OffsetFault::OutOfRange { offset: 6, len: 5 })
+        pin_site_of(|| over_matrix(input, PARITY, |i, p, s, sep| {
+            left_word_offset_over_spans(i, p, s, sep, 6)
+        })),
+        Err("phonetic_key_matrix.h:103".to_owned())
     );
     assert_eq!(
-        over_matrix(input, PARITY, |i, p, s, sep| right_word_offset_over_spans(
-            i, p, s, sep, 9
-        )),
-        Err(OffsetFault::OutOfRange { offset: 9, len: 5 })
+        pin_site_of(|| over_matrix(input, PARITY, |i, p, s, sep| {
+            right_word_offset_over_spans(i, p, s, sep, 9)
+        })),
+        Err("phonetic_key_matrix.h:103".to_owned())
     );
 }

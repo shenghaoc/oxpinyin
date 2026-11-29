@@ -2,6 +2,10 @@ use super::attached;
 use oxpinyin::__internal::store::StoreError;
 use oxpinyin_tool_support::flexible_ngram::LoadError;
 
+/// The newline a native text-mode `fopen("w")` writes: CRLF on Windows, LF on Unix.
+/// The pin's `user.conf` and generated text tables inherit it.
+const TEXT_NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+
 /// Set in the child: route a store error instead of the test body.
 const CHILD: &str = "OXPINYIN_KMM_ATTACH_ERROR_CHILD";
 
@@ -100,11 +104,7 @@ pub(crate) fn assert_short_single_gram_exit(name: &str) {
     assert_eq!(output.status.code(), Some(1), "{name}: {output:?}");
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
-        format!(
-            "{}{}",
-            LoadError::ShortArrayHeader,
-            oxpinyin::__internal::TEXT_NEWLINE
-        ),
+        format!("{}{}", LoadError::ShortArrayHeader, TEXT_NEWLINE),
         "{name}"
     );
 }

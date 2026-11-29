@@ -1,7 +1,7 @@
 //! Data adapters for the standalone lookup, table, and training commands.
 
 use oxpinyin::__internal::data::chunk_format::chunk_checksum;
-use oxpinyin::__internal::data::phrase_library::{LibraryError, PhraseLibrary, RowFault};
+use oxpinyin::__internal::data::phrase_library::{LibraryError, PhraseLibrary};
 use oxpinyin::__internal::data::{
     BigramTable, DictError, PhraseLibraries, SystemTables, TableError,
 };
@@ -211,10 +211,16 @@ pub fn attach_bigram(path: &Path, access: AccessMode) -> Result<Option<DefaultSt
 /// Read and validate a utility chunk through `MemoryChunk::load`'s calls.
 ///
 /// # Errors
-/// Returns a read, checksum, or layout error.
+/// Returns a read, checksum, or layout error: the pin's `false`, which includes a file
+/// shorter than its header (`memory_chunk.h:426-429` at 074a2219).
+///
+/// # Panics
+/// Panics where the pin asserts: a failed read of a header word (`memory_chunk.h:434`,
+/// `:438`), as for a directory.
 pub fn load_heap(path: &Path) -> Result<PhraseLibrary, LibraryError> {
     let loaded = load_chunk(path).map_err(|error| match error {
-        ChunkLoadError::Header => LibraryError::Row(RowFault::ChunkHeaderRead),
+        // Not reached: this load asserts at the failed read of a header word.
+        ChunkLoadError::Header => std::process::abort(),
         ChunkLoadError::Io(error) => LibraryError::Io(error),
         ChunkLoadError::ShortHeader => LibraryError::Format("chunk shorter than its header".into()),
     })?;

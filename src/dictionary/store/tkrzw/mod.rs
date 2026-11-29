@@ -815,6 +815,9 @@ impl WriteStore for TkrzwStore {
 }
 
 impl TkrzwStore {
+    /// The file extension of this backend's native tables (tkrzw `TreeDBM`).
+    pub const FILE_EXTENSION: &str = "tkt";
+
     /// Allocates one native tree or hash object without opening a file.
     #[must_use]
     #[doc(hidden)]

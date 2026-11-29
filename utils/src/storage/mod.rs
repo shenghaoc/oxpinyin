@@ -29,8 +29,8 @@
 
 use std::ffi::CString;
 
-use oxpinyin::__internal::data::TableConfError;
-use oxpinyin::dictionary::TableConf;
+use oxpinyin::__internal::data::TableConf;
+use oxpinyin::dictionary::TableConfError;
 use oxpinyin_tool_support::input as tool;
 use oxpinyin_tool_support::input::{OptionArg, OptionEntry};
 
@@ -71,12 +71,12 @@ pub(crate) fn gen_punct_entry() -> OptionEntry {
 }
 
 /// `SystemTableInfo2::load("table.conf")` followed by each utility's
-/// `load table.conf failed.` line and `exit(ENOENT)`; the pin's `abort()`
-/// sites are the same aborts.
+/// `load table.conf failed.` line and `exit(ENOENT)`. The load itself ends at
+/// the pin's `abort()` and assert sites.
 pub(crate) fn load_table_conf() -> TableConf {
     match TableConf::load(c"table.conf") {
         Ok(conf) => conf,
-        Err(TableConfError::Abort(_) | TableConfError::UninitialisedSourceFormat) => tool::abort(),
+        Err(TableConfError::UninitialisedSourceFormat) => tool::abort(),
         Err(TableConfError::Unopenable | TableConfError::Header) => {
             tool::storage::report_table_conf_failed();
             tool::exit(tool::ENOENT);

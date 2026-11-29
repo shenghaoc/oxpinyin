@@ -51,7 +51,7 @@ fn walk(library: &PhraseLibrary) -> Vec<ItemRow> {
         let _ = library.item(token);
         let text = item
             .phrase_text()
-            .map(|text| text.outward_words().collect::<Vec<u32>>());
+            .map(|text| oxpinyin::__internal::outward_words(&text).collect::<Vec<u32>>());
         rows.push((token, text, item.phrase_length(), n, freq_sum));
     }
     rows

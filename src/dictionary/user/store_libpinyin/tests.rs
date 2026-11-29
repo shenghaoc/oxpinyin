@@ -283,10 +283,14 @@ fn the_actual_baseline_decides_the_journal_threshold() {
     let sizes = |changed: bool| {
         let (dir, mut store) = trained("save-limit-baseline-probe", DictionaryLaw::Pinyin);
         store
-            .save_reporting_with_baseline(&[], |nibble, _| match (changed, nibble) {
-                (true, 1) => SaveBaseline::Changed(live()),
-                _ => SaveBaseline::Keep,
-            })
+            .save_reporting_with_baseline(
+                &[],
+                |nibble, _| match (changed, nibble) {
+                    (true, 1) => SaveBaseline::Changed(live()),
+                    _ => SaveBaseline::Keep,
+                },
+                &mut crate::dictionary::user::test_session::print_rename_failed,
+            )
             .unwrap();
         let size = largest_journal(&dir);
         drop(store);
@@ -303,10 +307,14 @@ fn the_actual_baseline_decides_the_journal_threshold() {
     let (dir, mut store) = trained("save-limit-baseline", DictionaryLaw::Pinyin);
     let _limits = TestLimits::set(against_original);
     store
-        .save_reporting_with_baseline(&[], |nibble, _| match nibble {
-            1 => SaveBaseline::Changed(live()),
-            _ => SaveBaseline::Keep,
-        })
+        .save_reporting_with_baseline(
+            &[],
+            |nibble, _| match nibble {
+                1 => SaveBaseline::Changed(live()),
+                _ => SaveBaseline::Keep,
+            },
+            &mut crate::dictionary::user::test_session::print_rename_failed,
+        )
         .unwrap();
     assert!(!store.is_modified());
     drop(store);
@@ -616,7 +624,7 @@ fn unloaded_training_keeps_bigram_but_never_materializes_an_item() {
         assert!(!store.has_system_items());
         assert_eq!(store.count_delta(Some(1), token).unwrap().bigram_count, 69);
         assert!(store.is_modified());
-        store.load_system_libraries(originals()).unwrap();
+        store.load_system_libraries(originals());
         assert!(store.add_system_unigram_frequency(token, 7));
         assert_eq!(store.system_unigram(token), Some(107));
         drop(store);
@@ -646,17 +654,14 @@ fn failed_system_reload_keeps_the_unloaded_guard() {
     .unwrap();
     log[4..8].copy_from_slice(&1_u32.to_le_bytes());
     std::fs::write(dir.join("gb_char.dbin"), build_memory_chunk(&log).unwrap()).unwrap();
-    assert!(matches!(
-        store.load_system_libraries(originals()),
-        Err(crate::dictionary::user::JournalFault::HeaderToken {
-            library: 1,
-            token: 1
-        })
-    ));
+    assert_eq!(
+        crate::conversion::error::pin_site_of(|| store.load_system_libraries(originals())),
+        Err("phrase_index_logger.h:202".to_owned())
+    );
     assert!(!store.add_system_unigram_frequency(0x0100_0001, 7));
     assert!(!store.has_system_items());
     std::fs::remove_file(dir.join("gb_char.dbin")).unwrap();
-    store.load_system_libraries(originals()).unwrap();
+    store.load_system_libraries(originals());
     assert!(store.add_system_unigram_frequency(0x0100_0001, 7));
     drop(store);
     std::fs::remove_dir_all(dir).unwrap();
@@ -774,7 +779,7 @@ fn header_only_count_survives_session_transfer() {
     let originals: SystemOriginals =
         crate::dictionary::user::LibraryTable::from([(1, SystemLibrary::from_library(mapped))])
             .into();
-    let store = UserStore::open_transient(originals, versions(), DictionaryLaw::Pinyin).unwrap();
+    let store = UserStore::open_transient(originals, versions(), DictionaryLaw::Pinyin);
     let live = LiveSystemItems::unmasked(store.originals().phrase_libraries(), &store);
     assert_eq!(live.pronunciation_count(0x0100_0001), Lookup::Found(17));
     assert!(live.read(0x0100_0001, |_| ()).found().is_none());
@@ -800,7 +805,7 @@ fn layout_failed_sparse_library_keeps_and_releases_whole_mapping() {
     let originals: SystemOriginals =
         crate::dictionary::user::LibraryTable::from([(1, SystemLibrary::from_library(mapped))])
             .into();
-    let store = UserStore::open_transient(originals, versions(), DictionaryLaw::Pinyin).unwrap();
+    let store = UserStore::open_transient(originals, versions(), DictionaryLaw::Pinyin);
     // Linux only: /proc/self/maps.
     #[cfg(target_os = "linux")]
     {
@@ -905,8 +910,7 @@ fn three_item_originals() -> SystemOriginals {
 #[test]
 fn transient_reload_replaces_the_unloaded_system_baseline() {
     let mut store =
-        UserStore::open_transient(three_item_originals(), versions(), DictionaryLaw::Pinyin)
-            .expect("transient session");
+        UserStore::open_transient(three_item_originals(), versions(), DictionaryLaw::Pinyin);
     let token = crate::dictionary::vocab::phrase_index_make_token(1, 2);
     assert_eq!(store.system_unigram(token), Some(50));
     let mut items = three_items();
@@ -924,9 +928,7 @@ fn transient_reload_replaces_the_unloaded_system_baseline() {
                 .collect(),
         },
     )]);
-    store
-        .load_system_libraries(replacement.into())
-        .expect("reload");
+    store.load_system_libraries(replacement.into());
     assert_eq!(store.system_unigram(token), Some(57));
     assert_eq!(
         Some(crate::dictionary::user::test_session::library_total(
@@ -940,8 +942,7 @@ fn transient_reload_replaces_the_unloaded_system_baseline() {
 #[test]
 fn an_import_after_a_transient_reload_merges_into_the_replacement() {
     let mut store =
-        UserStore::open_transient(three_item_originals(), versions(), DictionaryLaw::Pinyin)
-            .expect("transient session");
+        UserStore::open_transient(three_item_originals(), versions(), DictionaryLaw::Pinyin);
     let token = crate::dictionary::vocab::phrase_index_make_token(1, 2);
     let ni3 = ChewingKey::new(23, 0, 1, 0).with_tone(3).to_packed();
     let mut items = three_items();
@@ -959,9 +960,7 @@ fn an_import_after_a_transient_reload_merges_into_the_replacement() {
                 .collect(),
         },
     )]);
-    store
-        .load_system_libraries(replacement.into())
-        .expect("reload");
+    store.load_system_libraries(replacement.into());
     let keys = packed_to_pinyin_keys(&[ni3]).expect("keys");
     store
         .add_system_phrase_in(1, Some(token), &"好".into(), &keys, Some(1))
@@ -1370,9 +1369,7 @@ fn grams_stay_readable_after_a_system_reload_empties_the_tables() {
         .expect("train a system token");
     let gram = store.bigram_row(1).expect("row");
     assert!(gram.is_some());
-    store
-        .reload_system_libraries(originals(), 0xffff_ffff, 0x0100_0002)
-        .expect("reload");
+    store.reload_system_libraries(originals(), 0xffff_ffff, 0x0100_0002);
     assert_eq!(store.system_unigram(0x0100_0001), Some(100));
     assert_eq!(store.bigram_row(1).expect("row"), gram);
     assert_eq!(store.bigram_count(1, 0x0100_0001).expect("count"), 69);
@@ -1675,7 +1672,6 @@ fn mask_out_replays_the_log_it_reads_and_returns_its_faults() {
     use crate::dictionary::data::chunk_format::build_memory_chunk;
     use crate::dictionary::data::phrase_library::encode_phrase_item;
     use crate::dictionary::data::user_files::{LogRecord, encode_log_records};
-    use crate::dictionary::user::JournalFault;
 
     let dir = tempdir("mask-faults");
     let original = originals();
@@ -1735,37 +1731,24 @@ fn mask_out_replays_the_log_it_reads_and_returns_its_faults() {
     )
     .expect("open");
     let path = dir.join("gb_char.dbin");
-    let library = 1;
-    for (log, fault) in [
-        (
-            non_null_header,
-            JournalFault::HeaderToken { library, token: 1 },
-        ),
-        (duplicate_headers, JournalFault::MultipleHeaders { library }),
-        (
-            surviving_add,
-            JournalFault::SurvivingRecord { library, token: 2 },
-        ),
-        (
-            surviving_remove,
-            JournalFault::SurvivingRecord { library, token: 1 },
-        ),
-        (
-            short_kept,
-            JournalFault::ShortMaskedItem { library, token: 3 },
-        ),
+    for (log, site) in [
+        (non_null_header, "phrase_index_logger.h:202"),
+        (duplicate_headers, "phrase_index.cpp:745"),
+        (surviving_add, "phrase_index_logger.h:245, :257"),
+        (surviving_remove, "phrase_index_logger.h:245, :257"),
+        (short_kept, "memory_chunk.h:390"),
     ] {
         std::fs::write(&path, build_memory_chunk(&log).expect("frame")).expect("log");
-        assert!(matches!(
-            store.reload_system_libraries(original.fixture_copy(), 0x00ff_ffff, 0),
-            Err(found) if found == fault
-        ));
+        assert_eq!(
+            crate::conversion::error::pin_site_of(|| {
+                store.reload_system_libraries(original.fixture_copy(), 0x00ff_ffff, 0);
+            }),
+            Err(site.to_owned())
+        );
     }
     std::fs::write(&path, build_memory_chunk(&valid).expect("frame")).expect("log");
     store.mask_out(0x00ff_ffff, 0).expect("mask tables");
-    store
-        .reload_system_libraries(original.fixture_copy(), 0x00ff_ffff, 0)
-        .expect("replay");
+    store.reload_system_libraries(original.fixture_copy(), 0x00ff_ffff, 0);
     assert_eq!(
         store.system_item_override(0x0100_0001).expect("override"),
         new,
@@ -1825,9 +1808,7 @@ fn a_masked_log_with_no_header_replays_nothing() {
     )
     .expect("open");
     std::fs::write(dir.join("gb_char.dbin"), add_and_modify_log(false)).expect("log");
-    store
-        .reload_system_libraries(originals(), 0x00ff_ffff, 0)
-        .expect("no fault");
+    store.reload_system_libraries(originals(), 0x00ff_ffff, 0);
     assert_eq!(slot_state(&store), (None, None));
     drop(store);
     std::fs::remove_dir_all(dir).expect("cleanup");
@@ -1845,9 +1826,7 @@ fn a_mask_on_an_add_token_drops_the_add_and_keeps_the_records_after_it() {
     )
     .expect("open");
     std::fs::write(dir.join("gb_char.dbin"), add_and_modify_log(true)).expect("log");
-    store
-        .reload_system_libraries(originals(), 0x00ff_ffff, 2)
-        .expect("the ADD is dropped");
+    store.reload_system_libraries(originals(), 0x00ff_ffff, 2);
     assert_eq!(slot_state(&store), (Some(vec![0x9f98]), None));
     drop(store);
     std::fs::remove_dir_all(dir).expect("cleanup");
@@ -1865,11 +1844,9 @@ fn a_library_the_mask_does_not_select_reloads_without_its_log() {
     )
     .expect("open");
     std::fs::write(dir.join("gb_char.dbin"), add_and_modify_log(true)).expect("log");
-    store.load_system_libraries(originals()).expect("merge");
+    store.load_system_libraries(originals());
     assert_eq!(slot_state(&store), (Some(vec![0x9f98]), Some(100)));
-    store
-        .reload_system_libraries(originals(), 0xffff_ffff, 0)
-        .expect("the log is not read");
+    store.reload_system_libraries(originals(), 0xffff_ffff, 0);
     assert_eq!(slot_state(&store), (None, None));
     assert_eq!(
         store.add_unigram_outcome(0x0100_0002, 7),
@@ -2088,15 +2065,11 @@ fn reloading_a_system_library_drops_the_unsaved_session() {
         .expect("unsaved reading");
     let saved = counts(&store);
     assert_eq!(saved.len(), 3, "the unsaved reading is live");
-    store
-        .load_system_libraries(base.fixture_copy())
-        .expect("reload from the saved log");
+    store.load_system_libraries(base.fixture_copy());
     assert_eq!(counts(&store).len(), 2);
     store.unload_system_libraries(base.fixture_copy());
     assert!(store.system_item_override(0x0100_0001).is_none());
-    store
-        .load_system_libraries(base)
-        .expect("reload after unload");
+    store.load_system_libraries(base);
     assert_eq!(counts(&store).len(), 2);
     drop(store);
     std::fs::remove_dir_all(dir).expect("cleanup");
@@ -2163,7 +2136,7 @@ fn persisted_empty_add_survives_reload_save_and_reopen() {
         store.unload_system_libraries(originals());
         assert!(store.with_user_item(token, |_| ()).is_none());
         assert!(store.system_item_override(token).is_none());
-        store.load_system_libraries(originals()).unwrap();
+        store.load_system_libraries(originals());
         observe(&store);
         assert_eq!(facade(&store), 174);
         store.mark_modified();
@@ -3408,7 +3381,7 @@ fn masking_system_imports_restores_originals_and_removes_appended_items() {
         .collect();
     let baselines =
         crate::dictionary::user::SystemOriginals::new(libraries, store.originals.layout().clone());
-    store.reload_system_libraries(baselines, 0, 0).unwrap();
+    store.reload_system_libraries(baselines, 0, 0);
     store.compact_libraries();
 
     assert_eq!(native_exports(&store, 1), original);

@@ -3,20 +3,18 @@
     reason = "each call passes handles and buffers from this test's own fixture, under the contract in the function's # Safety section"
 )]
 
+#[cfg(unix)]
+use crate::candidates::{pinyin_choose_candidate, pinyin_train};
 use crate::test_support::token_of;
 #[cfg(unix)]
 use crate::test_support::{directory_reads_as_a_chunk_here, init_private};
-#[cfg(unix)]
-use oxpinyin::__internal::readers::ContextCoreStorage as _;
-
-use crate::candidates::{pinyin_choose_candidate, pinyin_train};
 
 #[cfg(unix)]
 use crate::config::pinyin_mask_out;
 
 use crate::context::pinyin_save;
 
-use crate::test_support::with_store;
+use crate::test_support::{is_modified, unigram, unigram_total};
 
 use crate::instance::pinyin_reset;
 
@@ -42,7 +40,9 @@ fn remap_a_directory_library(site: &str) -> bool {
             // SAFETY: `context` is a live `pinyin_init` handle, borrowed
             // uniquely for this statement.
             let ctx = unsafe { crate::state::context_mut(context) };
-            ctx.core.user_store_mut().mark_modified();
+            // An import that adds nothing still makes the profile modified
+            // (`pinyin.cpp:658`).
+            ctx.core.end_import();
             crate::test_support::directory_library(&system, "merged.bin");
             unsafe { pinyin_save(context) }
         }
@@ -177,10 +177,10 @@ fn save_gates_on_dirty_and_roundtrips_through_the_abi() {
         (
             // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into
             // it.
-            unsafe { with_store(instance, |store| store.system_unigram(t1)) },
+            unsafe { unigram(instance, t1) },
             // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into
             // it.
-            unsafe { with_store(instance, |store| store.unigram_total()) },
+            unsafe { unigram_total(instance) },
         )
     };
 
@@ -205,19 +205,19 @@ fn save_gates_on_dirty_and_roundtrips_through_the_abi() {
         assert!(
             // SAFETY: `instance2` was opened above and is not yet freed; only this thread calls
             // into it.
-            !unsafe { with_store(instance2, |store| store.is_modified()) },
+            !unsafe { is_modified(instance2) },
             "a reopen starts clean"
         );
         assert_eq!(
             // SAFETY: `instance2` was opened above and is not yet freed; only this thread calls
             // into it.
-            unsafe { with_store(instance2, |store| store.system_unigram(t1)) },
+            unsafe { unigram(instance2, t1) },
             counts.0
         );
         assert_eq!(
             // SAFETY: `instance2` was opened above and is not yet freed; only this thread calls
             // into it.
-            unsafe { with_store(instance2, |store| store.unigram_total()) },
+            unsafe { unigram_total(instance2) },
             counts.1
         );
     }

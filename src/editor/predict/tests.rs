@@ -10,7 +10,12 @@ fn prediction_reads_imports_after_its_first_query() {
     let system = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("fixtures/w3")
         .join(crate::__internal::DEFAULT_STORE_EXT);
-    let mut ctx = Context::<Pinyin>::open(&system, Some(user.path())).unwrap();
+    let mut ctx = Context::<Pinyin>::open(
+        &system,
+        Some(user.path()),
+        &mut crate::editor::test_fixture::print_event,
+    )
+    .unwrap();
     let prefix = PhraseText::from("龘");
     let dict = ctx.runtime.dict();
     assert!(merged_suggestions(&dict, ctx.runtime.user_store(), &prefix).is_empty());

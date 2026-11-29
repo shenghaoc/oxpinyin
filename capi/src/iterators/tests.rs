@@ -6,11 +6,9 @@
 use crate::context::pinyin_save;
 use crate::test_support::drain_phrases;
 #[cfg(unix)]
-use crate::test_support::take_exported_row;
+use crate::test_support::is_modified;
 #[cfg(unix)]
-use oxpinyin::__internal::readers::ContextCoreStorage as _;
-
-use crate::test_support::with_store;
+use crate::test_support::take_exported_row;
 
 use crate::iterators::{
     pinyin_begin_add_phrases, pinyin_begin_get_phrases, pinyin_end_add_phrases,
@@ -19,13 +17,10 @@ use crate::iterators::{
 
 use crate::test_support::{TempUserDir, cstr, open};
 
-#[cfg(unix)]
-use oxpinyin::dictionary::USER_DICTIONARY;
-
 use std::ptr;
 
-/// Exports the user dictionary after planting a reading one tone past
-/// `MAX_KEY_TONE` behind a spellable one; the aborting read writes its
+/// Exports a library that holds a reading one tone past the last tone
+/// behind a spellable one; the aborting read writes its
 /// out-params into `page` (phrase, pinyin, then count).
 // Unix only: the out-params live in a page shared through `mmap(MAP_SHARED)` (`assert_aborts_sharing`).
 /// # Safety
@@ -34,34 +29,26 @@ use std::ptr;
 /// The base is aligned for both a string pointer and a `c_int`.
 #[cfg(unix)]
 unsafe fn export_an_unspellable_reading(page: *mut u8) {
+    // Library 1 holds 你 under `ni` and 好 under `hao` one tone past the last tone.
+    let scratch = tempfile::tempdir().expect("scratch");
+    let system = crate::test_support::items_system(
+        &crate::test_support::system_dir(),
+        scratch.path(),
+        &[
+            (&[0x4f60], &[crate::test_support::packed_key("ni", 0)], 5),
+            // Tone 6: the tone field is bits 12 to 14 of a packed key.
+            (
+                &[0x597d],
+                &[crate::test_support::packed_key("hao", 0) | 0x6000],
+                3,
+            ),
+        ],
+        8,
+    );
     let user_dir = TempUserDir::new("export-unspellable");
-    let (context, _instance) = open(user_dir.path.to_str().expect("UTF-8 path"));
-    {
-        // SAFETY: `context` is a live `pinyin_init` handle, borrowed
-        // uniquely for this block.
-        let ctx = unsafe { crate::state::context_mut(context) };
-        let store = ctx.core.user_store_mut();
-        let syllable = |text: &str| {
-            oxpinyin::__internal::input::SyllableKey::from_text(text)
-                .expect("syllable")
-                .index()
-        };
-        let ni = oxpinyin::__internal::user::toned_key(syllable("ni"), 0).expect("key");
-        store
-            .add_phrase_in(USER_DICTIONARY, &"你".into(), &[ni], Some(5))
-            .expect("a reading the engine spells");
-        // One past `MAX_KEY_TONE`: the add checks lengths only.
-        let past_the_tones = oxpinyin::__internal::user::toned_key(
-            syllable("hao"),
-            oxpinyin::__internal::user::MAX_KEY_TONE,
-        )
-        .expect("key")
-            + (1 << oxpinyin::__internal::user::KEY_TONE_SHIFT);
-        store
-            .add_phrase_in(USER_DICTIONARY, &"好".into(), &[past_the_tones], Some(3))
-            .expect("stored unchecked");
-    }
-    let iter = unsafe { crate::iterators::pinyin_begin_get_phrases(context, 7) };
+    let context = crate::test_support::init_at(&system, &user_dir.path);
+    assert!(!context.is_null());
+    let iter = unsafe { crate::iterators::pinyin_begin_get_phrases(context, 1) };
     assert!(!iter.is_null());
     let mut phrase: *mut crate::types::GChar = ptr::null_mut();
     let mut pinyin: *mut crate::types::GChar = ptr::null_mut();
@@ -77,7 +64,7 @@ unsafe fn export_an_unspellable_reading(page: *mut u8) {
     assert_eq!(
         // SAFETY: both slots hold the iterator outputs, owned by this caller.
         unsafe { take_exported_row(phrase, pinyin, count) },
-        ("你".to_owned(), "ni".to_owned(), 5)
+        ("你".to_owned(), "ni".to_owned(), 10)
     );
     // The probe selected the second item: it has a pronunciation.
     assert!(unsafe { crate::iterators::pinyin_iterator_has_next_phrase(iter) });
@@ -97,7 +84,7 @@ unsafe fn export_an_unspellable_reading(page: *mut u8) {
     };
 }
 
-/// a `USER_FILE` reading the probe counts
+/// A reading the probe counts
 /// (`pinyin.cpp:682`) but `get_pinyin_string` cannot spell (`:728` →
 /// `chewing_key.cpp:48`) is read, not skipped, and the pin's assert aborts
 /// the process. No recorded contract diff harness fixture can plant the reading in the
@@ -183,16 +170,16 @@ fn import_iterators_add_per_phrase_and_arm_modified_at_end() {
     // the unmodified no-op.
     assert!(!unsafe { pinyin_save(context) });
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
-    assert!(!unsafe { with_store(instance, |store| store.is_modified()) });
+    assert!(!unsafe { is_modified(instance) });
 
     unsafe { pinyin_end_add_phrases(iter) };
 
     // End armed the shared dirty flag; the next save compacts and clears it.
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
-    assert!(unsafe { with_store(instance, |store| store.is_modified()) });
+    assert!(unsafe { is_modified(instance) });
     assert!(unsafe { pinyin_save(context) });
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
-    assert!(!unsafe { with_store(instance, |store| store.is_modified()) });
+    assert!(!unsafe { is_modified(instance) });
 
     let export = unsafe { pinyin_begin_get_phrases(context, 7) };
     assert_eq!(
@@ -231,10 +218,10 @@ fn empty_import_batch_arms_modified_and_saves() {
     // Upstream sets m_modified unconditionally at end (:657-658), even with
     // no add calls, so the next save is a write cycle, not a no-op.
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
-    assert!(unsafe { with_store(instance, |store| store.is_modified()) });
+    assert!(unsafe { is_modified(instance) });
     assert!(unsafe { pinyin_save(context) });
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
-    assert!(!unsafe { with_store(instance, |store| store.is_modified()) });
+    assert!(!unsafe { is_modified(instance) });
 
     let export = unsafe { pinyin_begin_get_phrases(context, 7) };
     assert!(!unsafe { pinyin_iterator_has_next_phrase(export) });

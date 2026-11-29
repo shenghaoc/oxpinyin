@@ -124,7 +124,7 @@ fn adding_a_user_phrase_again_after_a_reload_refuses_the_missing_item() {
         [true]
     );
     assert!(context.unload_phrase_library(7));
-    assert!(context.load_phrase_library(7));
+    assert!(context.load_phrase_library(7, &mut crate::editor::test_fixture::print_event));
     let _ = plan(&context, 7, "好你", "ㄏㄠˇ ㄋㄧˇ");
 }
 
@@ -149,7 +149,10 @@ fn an_index_token_with_another_item_refuses_import(
         .token_for_phrase(other)
         .unwrap()
         .unwrap();
-    assert_eq!(context.save_user(), Ok(()));
+    assert_eq!(
+        context.save_user(&mut crate::editor::test_fixture::print_event),
+        Ok(())
+    );
     context.finish();
     drop(context);
     set_phrase_table_row(&user.path, "你好", &[token]);
