@@ -7,7 +7,7 @@ use crate::test_support::token_of;
 #[cfg(unix)]
 use crate::test_support::{directory_reads_as_a_chunk_here, init_private};
 #[cfg(unix)]
-use oxpinyin::__internal::facade::ContextCoreStorage as _;
+use oxpinyin::__internal::readers::ContextCoreStorage as _;
 
 use crate::candidates::{pinyin_choose_candidate, pinyin_train};
 
@@ -106,8 +106,8 @@ unsafe fn phrase_snapshot(instance: *mut PinyinInstance) -> Vec<(u32, String)> {
             let mut candidate = ptr::null_mut();
             assert!(unsafe { pinyin_get_candidate(instance, index, &raw mut candidate) });
             let token = unsafe { crate::state::candidate_ref(candidate) }
-                .token
-                .get()?;
+                .key()
+                .token?;
             let mut text = ptr::null();
             assert!(unsafe { pinyin_get_candidate_string(instance, candidate, &raw mut text) });
             let text = unsafe { CStr::from_ptr(text) }

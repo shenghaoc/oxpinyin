@@ -21,7 +21,7 @@ use crate::conversion::error::EngineError;
 
 /// What choosing a candidate left behind.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Selection {
+pub(crate) enum Selection {
     /// The retained span overruns the current constraint array. No selection
     /// was recorded; the C facade supplies its own refusal cursor.
     Refused,
@@ -211,8 +211,7 @@ mod lookup;
 mod offsets;
 mod selection;
 
-#[cfg(any(test, feature = "unstable-abi"))]
-pub use selection::{BEFORE_CURSOR_ANCHOR, RowText};
+pub(crate) use selection::{BEFORE_CURSOR_ANCHOR, RowText};
 mod state;
 
 #[cfg(test)]

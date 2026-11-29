@@ -1578,14 +1578,13 @@ mod native_files {
                 context.runtime.dict().token_text(token),
                 Some("你好".into())
             );
-            let bytes = context
-                .runtime
-                .dict()
-                .with_user_nth_pronunciation_words(token, 0, |length, keys| {
-                    assert_eq!(length, 2);
-                    keys.unwrap().to_vec()
-                })
-                .unwrap();
+            let (length, keys) = context.runtime.dict().token_nth_keys(token, 0).unwrap();
+            assert_eq!(length, 2);
+            let bytes: Vec<u8> = keys
+                .unwrap()
+                .into_iter()
+                .flat_map(u16::to_le_bytes)
+                .collect();
             assert_eq!(bytes, [0x2b, 0x30, 0x86, 0x32]);
         };
         shown(&context);
@@ -1596,13 +1595,7 @@ mod native_files {
             None
         );
         assert_eq!(context.runtime.dict().token_text(token), None);
-        assert_eq!(
-            context
-                .runtime
-                .dict()
-                .with_user_nth_pronunciation_words(token, 0, |_, keys| keys.map(<[u8]>::to_vec)),
-            None
-        );
+        assert_eq!(context.runtime.dict().token_nth_keys(token, 0), None);
         assert_eq!(context.load_phrase_library(7), Ok(true));
         shown(&context);
     }

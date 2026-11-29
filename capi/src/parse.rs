@@ -2,12 +2,10 @@
 //!
 //! The shared [`oxpinyin::editor::Instance`] applies the continue-or-restart
 //! rule, selects the scheme, and parses the exact input. It also handles the
-//! LUOMA and `SECONDARY_ZHUYIN` index schemes for both C libraries. Chewing parses use [`ChewingCorrections::Masked`]
-//! to clear the caller's Zhuyin correction flags.
+//! LUOMA and `SECONDARY_ZHUYIN` index schemes for both C libraries. Chewing parses clear
+//! the caller's Zhuyin correction flags (`pinyin.cpp:1573,1589`).
 
 use std::os::raw::c_char;
-
-use oxpinyin::input::ChewingCorrections;
 
 use crate::ffi::borrow_or_return;
 use crate::state::{instance_mut, instance_ref};
@@ -37,14 +35,15 @@ pub unsafe extern "C" fn pinyin_parse_more_full_pinyins(
     let mut inst = borrow_or_return!(instance, instance_mut, 0);
     // The pin parses the raw bytes: what follows an invalid sequence is
     // never reached (`input::parser_prefix`).
-    let text = oxpinyin::abi::parser_prefix(
+    let keys =
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
-        unsafe { crate::ffi::borrow_c_string(pinyins) },
-    );
+        unsafe { crate::ffi::borrow_c_string(pinyins) }
+        .map_or(&[][..], std::ffi::CStr::to_bytes);
     // The pin preserves candidate rows and strings across parsing; only a
     // candidate guess, reset or instance destruction invalidates them.
-    inst.core.parse_full_more(&text)
+    inst.core
+        .parse(oxpinyin::editor::PinyinInputMode::FullPinyin, keys)
 }
 
 /// Parse multiple double pinyins.
@@ -69,12 +68,13 @@ pub unsafe extern "C" fn pinyin_parse_more_double_pinyins(
     pinyins: *const c_char,
 ) -> usize {
     let mut inst = borrow_or_return!(instance, instance_mut, 0);
-    let text = oxpinyin::abi::parser_prefix(
+    let keys =
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
-        unsafe { crate::ffi::borrow_c_string(pinyins) },
-    );
-    inst.core.parse_double_more(&text)
+        unsafe { crate::ffi::borrow_c_string(pinyins) }
+        .map_or(&[][..], std::ffi::CStr::to_bytes);
+    inst.core
+        .parse(oxpinyin::editor::PinyinInputMode::DoublePinyin, keys)
 }
 
 /// Parse multiple chewing (bopomofo) inputs.
@@ -99,13 +99,13 @@ pub unsafe extern "C" fn pinyin_parse_more_chewings(
     chewings: *const c_char,
 ) -> usize {
     let mut inst = borrow_or_return!(instance, instance_mut, 0);
-    let text = oxpinyin::abi::parser_prefix(
+    let keys =
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
-        unsafe { crate::ffi::borrow_c_string(chewings) },
-    );
+        unsafe { crate::ffi::borrow_c_string(chewings) }
+        .map_or(&[][..], std::ffi::CStr::to_bytes);
     inst.core
-        .parse_chewing_more(&text, ChewingCorrections::Masked)
+        .parse(oxpinyin::editor::PinyinInputMode::Chewing, keys)
 }
 
 /// Get the parsed length of the input.
@@ -152,7 +152,9 @@ pub unsafe extern "C" fn pinyin_in_chewing_keyboard(
     key: c_char,
     symbols: *mut *mut *mut GChar,
 ) -> bool {
-    let inst = borrow_or_return!(instance, instance_ref, false);
+    let inst = borrow_or_return!(instance, instance_mut, false);
+    let mapped = &mut inst.state.scratch.symbols;
+    mapped.clear();
     // `c_char` is `i8` on some targets and `u8` on others (aarch64
     // Linux among them); `as u8` is a lossless reinterpret on both,
     // and the cast is not "unnecessary" on the targets where it is
@@ -162,7 +164,7 @@ pub unsafe extern "C" fn pinyin_in_chewing_keyboard(
         clippy::cast_sign_loss,
         reason = "c_char is u8 on aarch64 Linux and i8 elsewhere, so a                   TryFrom conversion would fail to compile on one of them;                   the i8-to-u8 wrap is byte identity, and wrapped negatives                   (>= 0x80) match no keyboard table entry"
     )]
-    let mapped = inst.core.in_keyboard(key as u8);
+    inst.core.in_keyboard(key as u8, mapped);
     if symbols.is_null() {
         return !mapped.is_empty();
     }
@@ -170,7 +172,7 @@ pub unsafe extern "C" fn pinyin_in_chewing_keyboard(
     // `:798-851`): the symbols NULL, then the `GPtrArray` built with the
     // pin's GLib calls, handed out for `g_strfreev`; NULL with `false`
     // where no symbol matched.
-    let vector = crate::ffi::symbol_vector(&mapped);
+    let vector = crate::ffi::symbol_vector(mapped);
     // SAFETY: Null-checked above.
     unsafe {
         *symbols = vector;

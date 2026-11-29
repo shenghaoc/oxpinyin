@@ -264,7 +264,7 @@ stores this arithmetic in `UserStore::observe_predicted` (§6.5).
 
 | Upstream | oxpinyin |
 |---|---|
-| `lookup_candidate_type_t` per candidate | `CapiCandidate::candidate_type` (`capi/src/state.rs`) |
+| `lookup_candidate_type_t` per candidate | `Candidate::kind` (`src/editor/candidates.rs`), mapped by `From<PinyinCandidateKind>` (`capi/src/types.rs`) |
 | `pinyin_load_addon_phrase_library` | `capi/src/config.rs`, `RuntimeDict::load_addon_reporting` |
 | Prediction and punctuation prepend | `capi/src/predict.rs`, `src/editor/predict.rs` |
 
@@ -357,8 +357,8 @@ generic `Session`, because it needs the phrase table and the user bigram:
 
 ### 6.6 C ABI candidate typing
 
-`CapiCandidate` carries its `lookup_candidate_type_t` (a one-byte tag),
-populated when the candidate is built, rather than inferring the type from
+A candidate row carries its kind (`PinyinCandidateKind`, one byte),
+set when the row is built, rather than inferring the type from
 `CandidateKind` alone:
 
 - default window-scan phrase → `NORMAL_CANDIDATE`;

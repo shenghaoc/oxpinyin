@@ -370,12 +370,9 @@ mod backend_files {
             .tokens_for_text("你")
             .expect("lookup")[0];
         let packed = |runtime: &Runtime, token, nth| {
-            let reading = runtime
-                .dict()
-                .token_nth_pronunciation(token, nth)
-                .expect("item");
-            assert_eq!(reading.phrase_length, 1);
-            reading.keys
+            let (length, keys) = runtime.dict().token_nth_keys(token, nth).expect("item");
+            assert_eq!(length, 1);
+            keys
         };
         let original = packed(&runtime, system, 0).expect("system reading");
         assert!(runtime.dict().token_exists(system));
@@ -398,23 +395,7 @@ mod backend_files {
             .add_phrase(&"词".into(), &second, Some(9))
             .unwrap();
 
-        let user_packed = |runtime: &Runtime, nth| {
-            runtime
-                .dict()
-                .with_user_nth_pronunciation_words(user, nth, |length, words| {
-                    assert_eq!(length, 1);
-                    words.map(|words| {
-                        words
-                            .as_chunks::<2>()
-                            .0
-                            .iter()
-                            .map(|bytes| u16::from_le_bytes(*bytes))
-                            .collect::<Vec<u16>>()
-                    })
-                })
-                .expect("item")
-        };
-        assert!(runtime.dict().token_nth_pronunciation(user, 0).is_none());
+        let user_packed = |runtime: &Runtime, nth| packed(runtime, user, nth);
         for (nth, tone) in [(0, 3), (1, 1)] {
             assert_eq!(
                 user_packed(&runtime, nth),
@@ -435,7 +416,7 @@ mod backend_files {
         for token in [0x01ff_ffff, 0x07ff_ffff] {
             assert!(!runtime.dict().token_exists(token));
             assert_eq!(runtime.dict().phrase_length_for_token(token), None);
-            assert!(runtime.dict().token_nth_pronunciation(token, 0).is_none());
+            assert!(runtime.dict().token_nth_keys(token, 0).is_none());
         }
     }
 
@@ -2013,32 +1994,16 @@ fn the_phrase_and_reading_getters_ignore_the_high_bits_of_a_token() {
             dict.token_pronunciation_count(token | 0x8000_0000),
             Some(count)
         );
-        assert_eq!(dict.token_phrase(token).unwrap().text.unwrap(), text);
+        assert_eq!(dict.token_phrase_text(token).unwrap().unwrap(), text);
         assert_eq!(
-            dict.token_phrase(token | 0x8000_0000)
+            dict.token_phrase_text(token | 0x8000_0000)
                 .unwrap()
-                .text
                 .unwrap(),
             text
         );
         let reading = |token| {
-            dict.with_user_nth_pronunciation_words(token, 0, |length, words| {
-                (length, words.unwrap().to_vec())
-            })
-            .or_else(|| {
-                dict.token_nth_pronunciation(token, 0).map(|reading| {
-                    (
-                        reading.phrase_length,
-                        reading
-                            .keys
-                            .unwrap()
-                            .into_iter()
-                            .flat_map(u16::to_le_bytes)
-                            .collect(),
-                    )
-                })
-            })
-            .unwrap()
+            let (length, keys) = dict.token_nth_keys(token, 0).unwrap();
+            (length, keys.unwrap())
         };
         assert_eq!(reading(token | 0x8000_0000), reading(token));
     }
@@ -2243,7 +2208,7 @@ fn a_journal_removed_item_adds_no_candidate() {
     let user = TempUserDir::new("removed-candidate");
 
     let runtime = Runtime::open(&contract_data::contract_data_dir(), Some(&user.path)).unwrap();
-    let phrase = runtime.dict().token_phrase(token).unwrap().text.unwrap();
+    let phrase = runtime.dict().token_phrase_text(token).unwrap().unwrap();
     let reading: String = item_readings(item)[0]
         .as_chunks::<2>()
         .0
@@ -2268,7 +2233,7 @@ fn a_journal_removed_item_adds_no_candidate() {
     .expect("write the journal");
 
     let runtime = Runtime::open(&contract_data::contract_data_dir(), Some(&user.path)).unwrap();
-    assert!(runtime.dict().token_phrase(token).is_none());
+    assert!(runtime.dict().token_phrase_text(token).is_none());
     let mut state = native_session(OptionBits::USE_TONE);
     state.bind(&runtime).replace_raw(&reading).unwrap();
     assert_eq!(state.bind(&runtime).full_parsed_len(), reading.len());
@@ -2506,7 +2471,7 @@ fn a_raw_user_key_predicts_its_live_item() {
         .unwrap();
     assert!(merge_suggestion_rows(&system, &user_rows).contains(&token));
     assert_eq!(
-        runtime.dict().token_phrase(token).unwrap().text.unwrap(),
+        runtime.dict().token_phrase_text(token).unwrap().unwrap(),
         "龘龘"
     );
 }

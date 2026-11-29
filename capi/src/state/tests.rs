@@ -1,6 +1,6 @@
 use super::*;
 use crate::test_support::{TempUserDir, candidate, finalize_public_context, open_at};
-use oxpinyin::__internal::facade::ContextCoreStorage as _;
+use oxpinyin::__internal::readers::ContextCoreStorage as _;
 use oxpinyin::input::OptionBits;
 
 #[test]
@@ -14,7 +14,7 @@ fn handles_retain_context_and_borrow_the_live_backing() {
         context_mut(context).core.set_options(OptionBits::USE_TONE);
         let row = candidate(instance, "nihao", 0);
         let view = instance_ref(instance);
-        let first = view.state.candidates.iter().next().unwrap();
+        let first = view.core.candidates().iter().next().unwrap();
         assert_eq!(candidate_ptr(first), row);
         assert!(std::ptr::eq(candidate_ref(row), first));
         assert!(crate::sentence::pinyin_guess_sentence(instance));
@@ -30,25 +30,11 @@ fn handles_retain_context_and_borrow_the_live_backing() {
             weak.upgrade()
                 .is_some_and(|owner| Rc::ptr_eq(&owner, instance_ref(instance).owner))
         );
-        // A write through the mutable view of the instance state is what the
-        // next shared view reads.
-        assert!(
-            instance_ref(instance)
-                .state
-                .candidates
-                .iter()
-                .next()
-                .is_some()
-        );
-        instance_mut(instance).state.candidates.clear();
-        assert!(
-            instance_ref(instance)
-                .state
-                .candidates
-                .iter()
-                .next()
-                .is_none()
-        );
+        // A write through the mutable view of the instance is what the next
+        // shared view reads.
+        assert!(!instance_ref(instance).core.candidates().is_empty());
+        instance_mut(instance).core.clear_candidates();
+        assert!(instance_ref(instance).core.candidates().is_empty());
         let owner = Rc::clone(instance_ref(instance).owner);
         assert!(!owner_ref(&owner).core.user_store().is_modified());
         assert!(crate::candidates::pinyin_train(instance, 0));

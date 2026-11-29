@@ -139,15 +139,25 @@ pub(crate) enum RemapStep {
 
 pub(crate) use crate::dictionary::model::TokenPhrase;
 
-/// One token reading, without the text or any other reading's keys.
+/// What the token getters read of an item, apart from its text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TokenPhraseInfo {
+    /// The stored character count.
+    pub phrase_length: usize,
+    /// Whether the stored words convert to text. Where they do not, the pin's
+    /// `g_ucs4_to_utf8` answers NULL and no text is written.
+    pub converts: bool,
+}
+
+/// What the token getters read of one reading, apart from its keys.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TokenPronunciation {
     /// Stored character count, also used for the out-of-range C result.
     pub phrase_length: usize,
-    /// The reading's stored packed `ChewingKey` words, which the pin's
-    /// `get_nth_pronunciation` copies verbatim (`phrase_index.cpp:33-50`)
-    /// for system and USER_FILE items alike. `None` when the item exists but
-    /// the requested reading does not.
-    pub keys: Option<Vec<u16>>,
+    /// Whether the item has the requested reading. Its stored packed `ChewingKey`
+    /// words, which the pin's `get_nth_pronunciation` copies verbatim
+    /// (`phrase_index.cpp:33-50`), are written only then.
+    pub found: bool,
 }
 
 /// The pin's query keys for `syllables`.
@@ -678,17 +688,30 @@ impl<'a> RuntimeDict<'a> {
         })
     }
 
-    /// The stored length and text of the token's item, as the C token
-    /// getters read them (`_token_get_phrase`, 074a2219 `pinyin.cpp:1627-1646`,
-    /// `zhuyin.cpp:1096-1114`). `None` only when `get_phrase_item` fails, or
-    /// for a shipped item whose text passes the content end instead. A shipped item is read through its header-bounded
-    /// view, so readings that pass the content end do not hide its text.
-    #[must_use]
-    pub(crate) fn token_phrase(&self, token: u32) -> Option<TokenPhrase> {
+    /// The stored length of the token's item, as the C token getters read it
+    /// (`_token_get_phrase`, 074a2219 `pinyin.cpp:1627-1646`, `zhuyin.cpp:1096-1114`),
+    /// with the bytes of its text appended to `out`: the words before the first zero in
+    /// `g_unichar_to_utf8`'s form, none of them NUL. Nothing is appended where the words
+    /// do not convert. `None` only when `get_phrase_item` fails, or for a shipped item
+    /// whose text passes the content end instead. A shipped item is read through its
+    /// header-bounded view, so readings that pass the content end do not hide its text.
+    pub(crate) fn token_phrase(
+        &self,
+        token: u32,
+        out: &mut impl Extend<u8>,
+    ) -> Option<TokenPhraseInfo> {
         self.with_token_item(token, |item| {
-            item.phrase_words_present().then(|| TokenPhrase {
-                phrase_length: item.phrase_length(),
-                text: item.phrase_text(),
+            item.phrase_words_present().then(|| {
+                let converts = item.phrase_text_converts();
+                if converts {
+                    crate::marshal::for_each_stored_word_utf8(item.phrase_codes(), |bytes| {
+                        out.extend(bytes.iter().copied());
+                    });
+                }
+                TokenPhraseInfo {
+                    phrase_length: item.phrase_length(),
+                    converts,
+                }
             })
         })
     }
@@ -763,18 +786,17 @@ impl<'a> RuntimeDict<'a> {
         self.library_visible(phrase_index_library_index(token)) && self.user.phrase_exists(token)
     }
 
-    /// Read only the nth insertion-ordered key list and the stored length of
-    /// a system item. `None` means a missing item/library; a present item
-    /// with no nth reading retains its length, and the C getter answers
-    /// zero keys (074a2219 `pinyin.cpp:2801-2818`,
-    /// `zhuyin.cpp:1793-1810`). A `USER_FILE` item is read in place with
-    /// [`Self::with_user_nth_pronunciation_words`]; this answers `None` for
-    /// it.
-    #[must_use]
+    /// Reads the stored length of the token's item and appends the packed key words
+    /// of its nth insertion-ordered reading to `out`. `None` means a missing item or
+    /// library. A present item with no nth reading retains its length, and the C
+    /// getter answers zeroed keys (074a2219 `pinyin.cpp:2801-2818`,
+    /// `zhuyin.cpp:1793-1810`). A `USER_FILE` reading is read in place in the session
+    /// arena.
     pub(crate) fn token_nth_pronunciation(
         &self,
         token: u32,
         nth: usize,
+        out: &mut impl Extend<u16>,
     ) -> Option<TokenPronunciation> {
         if self.is_system_library(phrase_index_library_index(token)) {
             // A reading at or past the count is the zero-key result; one
@@ -783,46 +805,76 @@ impl<'a> RuntimeDict<'a> {
             return self
                 .live_items()
                 .read_fields(token, |item| {
-                    let keys = item
-                        .pronunciation(nth)
-                        .map(|reading| reading.keys.iter().collect());
-                    (keys.is_some() || nth >= item.n_pronunciations()).then(|| TokenPronunciation {
+                    let reading = item.pronunciation(nth);
+                    let found = reading.is_some();
+                    if let Some(reading) = reading {
+                        out.extend(reading.keys.iter());
+                    }
+                    (found || nth >= item.n_pronunciations()).then(|| TokenPronunciation {
                         phrase_length: item.phrase_length(),
-                        keys,
+                        found,
                     })
                 })
                 .found()
                 .flatten();
         }
-        None
-    }
-
-    /// Read one `USER_FILE` reading's stored key words without copying them
-    /// out of the session arena.
-    ///
-    /// The callback receives the stored phrase length and the reading's
-    /// packed little-endian words, or `None` when the item has no such
-    /// reading (the pin's zeroed past-the-end result). `None` is returned
-    /// when no visible `USER_FILE` item backs the token, so a caller falls
-    /// back to [`Self::token_nth_pronunciation`], which serves a system item.
-    pub(crate) fn with_user_nth_pronunciation_words<R>(
-        &self,
-        token: u32,
-        nth: usize,
-        read: impl FnOnce(usize, Option<&[u8]>) -> R,
-    ) -> Option<R> {
-        if self.is_system_library(phrase_index_library_index(token))
-            || !self.library_visible(phrase_index_library_index(token))
-        {
+        if !self.library_visible(phrase_index_library_index(token)) {
             return None;
         }
-        self.user.with_nth_pronunciation_words(token, nth, read)
+        self.user
+            .with_nth_pronunciation_words(token, nth, |phrase_length, words| {
+                if let Some(words) = words {
+                    // The stored words, as the bytes lie.
+                    out.extend(
+                        words
+                            .as_chunks::<2>()
+                            .0
+                            .iter()
+                            .map(|word| u16::from_ne_bytes(*word)),
+                    );
+                }
+                TokenPronunciation {
+                    phrase_length,
+                    found: words.is_some(),
+                }
+            })
     }
 
     /// The addon phrase item behind `token`, for the choose-promotion path.
     #[must_use]
     pub fn addon_phrase_item(&self, token: u32) -> Option<Vec<u8>> {
         self.addons.phrase_item(token)
+    }
+}
+
+#[cfg(test)]
+impl RuntimeDict<'_> {
+    /// [`Self::token_phrase`] with the text built: the inner `None` is a text that
+    /// does not convert.
+    #[expect(
+        clippy::option_option,
+        reason = "the outer level is the item and the inner level is its text, as the getter reports them"
+    )]
+    pub(crate) fn token_phrase_text(&self, token: u32) -> Option<Option<PhraseText>> {
+        let mut bytes = Vec::new();
+        let phrase = self.token_phrase(token, &mut bytes)?;
+        Some(
+            phrase.converts.then(|| {
+                PhraseText::from(std::str::from_utf8(&bytes).expect("a scalar test phrase"))
+            }),
+        )
+    }
+
+    /// [`Self::token_nth_pronunciation`] with the keys collected: the stored length,
+    /// and the key words where the item has the reading.
+    pub(crate) fn token_nth_keys(
+        &self,
+        token: u32,
+        nth: usize,
+    ) -> Option<(usize, Option<Vec<u16>>)> {
+        let mut keys = Vec::new();
+        let reading = self.token_nth_pronunciation(token, nth, &mut keys)?;
+        Some((reading.phrase_length, reading.found.then_some(keys)))
     }
 }
 

@@ -6,7 +6,7 @@ use crate::input::parser::DoublePinyinScheme;
 
 /// How the facade forwards the option word for one-key and batch chewing parses.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ChewingCorrections {
+pub(crate) enum ChewingCorrections {
     /// Pinyin clears `ZHUYIN_CORRECT_ALL` (`pinyin.cpp:1573,1589`).
     Masked,
     /// Zhuyin forwards the full option word (`zhuyin.cpp:1049-1054,1061-1070`).
@@ -29,7 +29,7 @@ impl ChewingCorrections {
 /// which the libzhuyin facade applies (`zhuyin.cpp:1013` at the pin)
 /// and the pinyin facade does not (`pinyin.cpp:1484`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PinyinCorrections {
+pub(crate) enum PinyinCorrections {
     /// The pinyin facade's law: the probe reads the live option word
     /// unchanged.
     FromOptions,

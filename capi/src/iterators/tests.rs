@@ -8,7 +8,7 @@ use crate::test_support::drain_phrases;
 #[cfg(unix)]
 use crate::test_support::take_exported_row;
 #[cfg(unix)]
-use oxpinyin::__internal::facade::ContextCoreStorage as _;
+use oxpinyin::__internal::readers::ContextCoreStorage as _;
 
 use crate::test_support::with_store;
 

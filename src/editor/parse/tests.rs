@@ -20,7 +20,7 @@ fn exact_input_joins_keys_with_apostrophes_and_spans_each_one() {
 }
 
 // From the facade-orchestration laws (see instance/tests.rs).
-use crate::input::PinyinCorrections;
+use crate::input::corrections::PinyinCorrections;
 
 use crate::editor::test_fixture::{pinyin_instance, zhuyin_instance};
 
@@ -82,13 +82,12 @@ fn one_key_probes_follow_the_live_schemes() {
             .parse_one_full_pinyin("xyz", PinyinCorrections::FromOptions)
             .is_none()
     );
-    let (zhuyin_context, mut zhuyin) = zhuyin_instance();
-    assert!(
-        !zhuyin_context
-            .bind_instance(&mut zhuyin)
-            .in_keyboard(b's')
-            .is_empty()
-    );
+    let (mut zhuyin_context, mut zhuyin) = zhuyin_instance();
+    let mut symbols = Vec::new();
+    zhuyin_context
+        .session(&mut zhuyin)
+        .in_keyboard(b's', &mut symbols);
+    assert!(!symbols.is_empty());
     assert!(
         zhuyin_context
             .bind_instance(&mut zhuyin)
@@ -109,8 +108,8 @@ mod native {
     #[cfg(feature = "tkrzw")]
     use crate::editor::test_fixture::native_fixture::*;
     use crate::editor::test_fixture::*;
-    use crate::input::ChewingCorrections;
     use crate::input::OptionBits;
+    use crate::input::corrections::ChewingCorrections;
 
     // 074a2219 phonetic_key_matrix.cpp:30–84 consumes separator columns.
     #[test]

@@ -677,7 +677,7 @@ fn zhuyin_parse_matches_the_frozen_oracle_pin() {
         let zhuyin: Vec<String> = parsed
             .keys()
             .iter()
-            .map(crate::input::parser::ZhuyinKey::display)
+            .map(|key| key.display_text().to_string())
             .collect();
         let expected_zhuyin = if line.zhuyin == "-" {
             String::new()

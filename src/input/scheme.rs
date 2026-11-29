@@ -515,12 +515,8 @@ impl ZhuyinKey {
     /// Renders the canonical Zhuyin spelling. Tones zero and one have no mark. See
     /// [`ChewingKey::zhuyin_text`].
     #[must_use]
-    pub(crate) fn display(&self) -> String {
-        self.key
-            .chewing_key()
-            .with_tone(self.tone)
-            .zhuyin_text()
-            .to_string()
+    pub(crate) fn display_text(&self) -> crate::input::chewing_key::KeyText {
+        self.key.chewing_key().with_tone(self.tone).zhuyin_text()
     }
 }
 
@@ -953,48 +949,52 @@ impl ZhuyinParser {
     /// keys contribute both rows), so up to three symbols plus the tone
     /// mark come back — exactly `ZhuyinDiscreteParser2::
     /// in_chewing_scheme`'s vector (`zhuyin_parser2.cpp:496-545`).
-    #[must_use]
-    pub(crate) fn symbols_for(&self, key: u8, use_tone: bool) -> Vec<&'static str> {
+    pub(crate) fn symbols_into(
+        &self,
+        key: u8,
+        use_tone: bool,
+        symbols: &mut impl Extend<&'static str>,
+    ) {
         match self.scheme.keyboard() {
             Some(Keyboard::Simple(tables)) => {
-                let mut symbols = Vec::new();
-                if let Some(symbol) = tables.symbol(key) {
-                    symbols.push(symbol);
+                symbols.extend(tables.symbol(key));
+                if use_tone {
+                    symbols.extend(tables.tone(key).map(tone_symbol));
                 }
-                if use_tone && let Some(tone) = tables.tone(key) {
-                    symbols.push(tone_symbol(tone));
-                }
-                symbols
             }
             Some(Keyboard::Discrete(tables)) => {
-                let mut symbols = Vec::new();
                 for table in [tables.initials, tables.middles, tables.finals] {
                     symbols.extend(DiscreteTables::all_symbols(table, key));
                 }
-                if use_tone && let Some(tone) = tables.tone(key) {
-                    symbols.push(tone_symbol(tone));
+                if use_tone {
+                    symbols.extend(tables.tone(key).map(tone_symbol));
                 }
-                symbols
             }
             Some(Keyboard::Cp26(tables)) => {
                 // ZhuyinDaChenCP26Parser2::in_chewing_scheme
                 // (`zhuyin_parser2.cpp:796-844`): initial, middle, and
                 // final hits (both rows of a dual key), the display-only
                 // "ㄧㄚ" extra for 'i', then the tone mark.
-                let mut symbols = Vec::new();
                 for table in [tables.initials, tables.middles, tables.finals] {
                     symbols.extend(DiscreteTables::all_symbols(table, key));
                 }
                 if key == b'i' {
-                    symbols.push("ㄧㄚ");
+                    symbols.extend(["ㄧㄚ"]);
                 }
-                if use_tone && let Some(tone) = tables.tone(key) {
-                    symbols.push(tone_symbol(tone));
+                if use_tone {
+                    symbols.extend(tables.tone(key).map(tone_symbol));
                 }
-                symbols
             }
-            None => Vec::new(),
+            None => {}
         }
+    }
+
+    /// The symbols [`Self::symbols_into`] appends.
+    #[cfg(test)]
+    fn symbols_for(&self, key: u8, use_tone: bool) -> Vec<&'static str> {
+        let mut symbols = Vec::new();
+        self.symbols_into(key, use_tone, &mut symbols);
+        symbols
     }
 
     // ZhuyinSimpleParser2::parse, ZhuyinDiscreteParser2::parse and

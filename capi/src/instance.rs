@@ -104,6 +104,5 @@ pub unsafe extern "C" fn pinyin_free_instance(instance: *mut PinyinInstance) {
 pub unsafe extern "C" fn pinyin_reset(instance: *mut PinyinInstance) -> bool {
     let mut inst = borrow_or_return!(instance, instance_mut, false);
     inst.core.full_reset();
-    inst.state.candidates.clear();
     true
 }

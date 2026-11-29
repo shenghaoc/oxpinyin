@@ -122,7 +122,8 @@ pub unsafe extern "C" fn zhuyin_get_sentence(
         return false;
     }
     inst.core
-        .with_sentence_phrases(0, |phrases| {
+        .sentence_phrases(0)
+        .map(|phrases| {
             // The allocator's result, NULL where the pin's would be; the
             // answer is `true` (`lookup.cpp:69`).
             // SAFETY: The entry point guarantees Out-parameters: a non-NULL sentence destination is aligned
@@ -180,7 +181,10 @@ pub unsafe extern "C" fn zhuyin_get_character_offset(
         unsafe { crate::ffi::borrow_c_string(phrase) },
     )
     .unwrap_or_default();
-    let char_count = match inst.core.character_offset(&text, offset) {
+    let char_count = match inst
+        .core
+        .character_offset(&text, oxpinyin::input::Column::from_abi(offset))
+    {
         Ok(CharacterOffset::Found(char_count)) => char_count,
         // The walk's own `false` still stores the length it reached
         // (`*plength = length`, `zhuyin.cpp:2192`); the earlier returns (no
@@ -289,15 +293,15 @@ fn guess_candidates(
 
 /// The candidate window of one guess, searched on this call: the spans
 /// ending at `session_offset` before the cursor, the spans starting at it
-/// after the cursor. A refused lookup clears the published rows; an error
+/// after the cursor, each row with its own span. A refused lookup adds no row; an error
 /// the pin asserts on aborts.
 fn lookup_window(
     inst: &mut crate::state::CapiInstanceMut<'_>,
-    normalized: usize,
+    normalized: oxpinyin::input::Column,
     before_cursor: bool,
-) -> Result<oxpinyin::editor::CandidateLookup, CandidateGuessRefusal> {
-    let lookup = match inst.core.lookup_candidates(normalized, before_cursor) {
-        Ok(lookup) => lookup,
+) -> Result<(), CandidateGuessRefusal> {
+    match inst.core.lookup_candidates(normalized, before_cursor) {
+        Ok(()) => Ok(()),
         // The engine terminates where the pin's toned-initial and
         // short-total asserts fire during the guess; the Kyoto Cabinet
         // read that fails after its size check still arrives here.
@@ -311,12 +315,8 @@ fn lookup_window(
             | oxpinyin::conversion::EngineError::TrainingAbort
             | oxpinyin::conversion::EngineError::UnsafeLookupPredecessor
             | oxpinyin::conversion::EngineError::UserModel),
-        ) => {
-            inst.state.candidates.clear();
-            return Err(CandidateGuessRefusal::Lookup(error));
-        }
-    };
-    Ok(lookup)
+        ) => Err(CandidateGuessRefusal::Lookup(error)),
+    }
 }
 
 fn guess_candidates_result(
@@ -327,7 +327,7 @@ fn guess_candidates_result(
     // Both candidate exports free their rows before any check, leaving
     // sentence results intact (074a2219, zhuyin.cpp:1468-1471,1548-1551),
     // so every refusal below leaves an empty list.
-    inst.state.candidates.clear();
+    inst.core.clear_candidates();
     if !inst.core.matrix_has_keys() {
         return Ok(false);
     }
@@ -340,34 +340,11 @@ fn guess_candidates_result(
     // register row 66).
     let normalized = inst
         .core
-        .abi_candidate_offset(offset)
+        .abi_candidate_offset(oxpinyin::input::Column::from_abi(offset))
         .unwrap_or_else(|_| std::process::abort());
-    let lookup = lookup_window(inst, normalized, before_cursor)?;
-    let session_offset = lookup.session_offset;
-    let sentence_rows_only = lookup.sentence_rows_only;
-    let window_owned = lookup.window;
-    // Every snapshot row below carries its own span in this window, which a
-    // later `zhuyin_choose_candidate` selects; the window's storage then
-    // goes back to the session.
-    let window_anchor = if before_cursor {
-        oxpinyin::abi::BEFORE_CURSOR_ANCHOR
-    } else {
-        session_offset
-    };
-    let before_end = if before_cursor {
-        Some(normalized)
-    } else {
-        None
-    };
-    crate::candidates::snapshot_candidates(
-        inst,
-        &window_owned,
-        before_cursor,
-        before_end,
-        window_anchor,
-        sentence_rows_only,
-    );
-    inst.core.publish_window(window_owned);
+    // Every row carries its own span, which a later `zhuyin_choose_candidate`
+    // selects.
+    lookup_window(inst, normalized, before_cursor)?;
     // The pin answers `true` for a valid lookup into a non-empty matrix
     // even when no candidate spans the offset (074a2219,
     // zhuyin.cpp:1460-1551). The empty matrix was refused above.

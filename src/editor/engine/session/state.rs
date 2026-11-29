@@ -102,23 +102,6 @@ where
         self.sentence.active()
     }
 
-    /// The phrases of n-best row `index`, best-first, one part per phrase
-    /// as the pin's result vector holds them for `convert_to_utf8`
-    /// (`pinyin_get_sentence`'s payload, `pinyin.cpp:1464-1482`,
-    /// `lookup/lookup.cpp:27-69`). The caller resolves each
-    /// [`SentencePart::Token`] through the live phrase index when it reads
-    /// the sentence. `None` when fewer rows exist. A NULL or empty string
-    /// still has a row (`lookup/lookup.cpp:27-70`).
-    #[must_use]
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub(crate) fn sentence_phrases(
-        &self,
-        index: u8,
-    ) -> Option<impl Iterator<Item = SentencePart> + '_> {
-        let row = self.sentence.rows.get(usize::from(index))?;
-        Some(SentenceState::parts(row))
-    }
-
     /// Whether the decoded results hold row 0 and row `rank`: the two
     /// `check_result(results.get_result(...))` asserts of the pin's NBEST
     /// choose (074a2219 `pinyin.cpp:2517-2518`).
@@ -368,7 +351,32 @@ where
     }
 }
 
+#[cfg(any(test, feature = "unstable-abi"))]
+impl<'a, D, L> Session<D, L, &'a SessionState> {
+    /// The borrowed state, for a reader that outlives this operation's view.
+    pub(crate) const fn state(&self) -> &'a SessionState {
+        self.state
+    }
+}
+
 impl SessionState {
+    /// The phrases of n-best row `index`, best-first, one part per phrase
+    /// as the pin's result vector holds them for `convert_to_utf8`
+    /// (`pinyin_get_sentence`'s payload, `pinyin.cpp:1464-1482`,
+    /// `lookup/lookup.cpp:27-69`). The caller resolves each
+    /// [`SentencePart::Token`] through the live phrase index when it reads
+    /// the sentence. `None` when fewer rows exist. A NULL or empty string
+    /// still has a row (`lookup/lookup.cpp:27-70`).
+    #[must_use]
+    #[cfg(any(test, feature = "unstable-abi"))]
+    pub(crate) fn sentence_phrases(
+        &self,
+        index: u8,
+    ) -> Option<impl Iterator<Item = SentencePart> + Clone + '_> {
+        let row = self.sentence.rows.get(usize::from(index))?;
+        Some(SentenceState::parts(row))
+    }
+
     /// Sets the surface's law ([`Law`]). [`Law::Pinyin`] by default.
     ///
     /// Under [`Law::Zhuyin`] the prepended sentence rows collapse onto the

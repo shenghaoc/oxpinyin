@@ -3,10 +3,73 @@
 
 use crate::dictionary::user::{INITIAL_SEED, UnigramAdd, UserStoreError, unigram_delta};
 use crate::dictionary::vocab::PhraseToken;
+use crate::editor::candidates::CandidateRewrite;
 use crate::editor::context::Context;
 use crate::editor::flavor::Pinyin;
 use crate::editor::instance::Instance;
 use crate::editor::predict::PredictedSource;
+use crate::input::Column;
+
+/// Why a choose did not answer.
+#[derive(Debug)]
+pub enum ChooseError {
+    /// The pin asserts on this call: a row of a kind that the entry point does not
+    /// take, an n-best row whose result the instance does not hold, or a nonzero offset
+    /// on the path that trains only the unigram.
+    PinAssert,
+    /// The constraint walk failed, or the row has no token where the path needs one.
+    Failed,
+    /// The user store refused the change.
+    Store(UserStoreError),
+}
+
+/// What `pinyin_remove_user_candidate` did (`pinyin.cpp:3726-3768`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UserCandidateRemoval {
+    /// The item, its pronunciations and its frequency data are gone.
+    Removed,
+    /// The row has no token. Nothing was removed.
+    NoToken,
+    /// The item, its phrase-table row or an indexed reading is missing. The pin asserts
+    /// there (`pinyin.cpp:3743`, `:3750`, `:3759`).
+    MissingItem,
+}
+
+/// What `pinyin_choose_candidate` did (`pinyin.cpp:2501-2588`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PinyinChoice {
+    /// The differences between the chosen sentence and the best sentence are now
+    /// constraints. The pin answers the last column of the matrix.
+    Sentence,
+    /// The call trained only the unigram of the row. The value is false for a frequency
+    /// overflow.
+    Unigram(bool),
+    /// The call wrote a constraint of this many columns, or none for 0. The pin answers
+    /// the caller's offset plus this length.
+    Span(usize),
+}
+
+/// What `zhuyin_choose_candidate` did (`zhuyin.cpp:1635-1666`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ZhuyinChoice {
+    /// The best sentence: no constraint changes. The pin answers the last column of the
+    /// matrix.
+    Sentence,
+    /// A phrase row: the pin answers this column, the end of an after-cursor row or the
+    /// begin of a before-cursor row, whether the constraint was written or refused.
+    Cursor(Column),
+}
+
+/// The result of `pinyin_choose_candidate` and the change that it makes to the row.
+#[derive(Debug)]
+pub struct PinyinChosen {
+    /// What the call did.
+    pub choice: Result<PinyinChoice, ChooseError>,
+    /// What the pin writes to the chosen row: an addon row that the call promoted
+    /// becomes a normal row with the new token (`pinyin.cpp:2559-2562`). The pin writes
+    /// it before the steps that can fail.
+    pub rewrite: Option<CandidateRewrite<Pinyin>>,
+}
 
 impl Context<Pinyin> {
     /// A choose leg that only trains the unigram of `token` with the first-selection
@@ -14,7 +77,7 @@ impl Context<Pinyin> {
     /// `ERROR_INTEGER_OVERFLOW` alone and `true` for every other answer: a library with
     /// no sub-index (`ERROR_NO_SUB_PHRASE_INDEX`) and a missing item (`ERROR_NO_ITEM`)
     /// among them.
-    pub fn choose_unigram_leg(&mut self, token: u32) -> bool {
+    pub(crate) fn choose_unigram_leg(&mut self, token: u32) -> bool {
         !matches!(
             self.runtime
                 .add_unigram_outcome(token, unigram_delta(INITIAL_SEED)),
@@ -29,7 +92,7 @@ impl Context<Pinyin> {
     /// # Errors
     ///
     /// Returns [`UserStoreError`] from the user bigram mask-out.
-    pub fn remove_user_phrase(&mut self, token: u32) -> Result<bool, UserStoreError> {
+    pub(crate) fn remove_user_phrase(&mut self, token: u32) -> Result<bool, UserStoreError> {
         self.runtime.user_store_mut().remove_user_phrase(token)
     }
 

@@ -41,12 +41,11 @@ pub unsafe extern "C" fn zhuyin_parse_full_pinyin(
     onekey: *mut ChewingKey,
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false, onepinyin, onekey);
-    let text = oxpinyin::abi::scalar_text(
+    let text =
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
-        unsafe { crate::ffi::borrow_c_string(onepinyin) },
-    )
-    .unwrap_or_default();
+        unsafe { crate::ffi::borrow_c_string(onepinyin) }
+        .map_or(&[][..], std::ffi::CStr::to_bytes);
     // Register row 21, `pinyin_parser2.cpp:170` via `zhuyin.cpp:1012`: the
     // shared `parse_one_key` asserts the text holds no `'`, before it
     // touches `*onekey`, and the process aborts.
@@ -62,13 +61,11 @@ pub unsafe extern "C" fn zhuyin_parse_full_pinyin(
     unsafe {
         *onekey = ChewingKey::ZERO;
     }
-    inst.core
-        .parse_one_full_pinyin(&text, oxpinyin::input::PinyinCorrections::Masked)
-        .is_some_and(|key| {
-            // SAFETY: Null-checked above.
-            unsafe { *onekey = ChewingKey::from_core(key) };
-            true
-        })
+    inst.core.parse_one_full_pinyin(text).is_some_and(|key| {
+        // SAFETY: Null-checked above.
+        unsafe { *onekey = ChewingKey::from_core(key) };
+        true
+    })
 }
 
 /// Parse one chewing (bopomofo) keystroke string into a key.
@@ -94,19 +91,16 @@ pub unsafe extern "C" fn zhuyin_parse_chewing(
     onekey: *mut ChewingKey,
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false, onechewing, onekey);
-    let text = oxpinyin::abi::scalar_text(
+    let text =
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
-        unsafe { crate::ffi::borrow_c_string(onechewing) },
-    )
-    .unwrap_or_default();
-    inst.core
-        .parse_one_chewing(&text, oxpinyin::input::ChewingCorrections::FromOptions)
-        .is_some_and(|key| {
-            // SAFETY: Null-checked above.
-            unsafe { *onekey = ChewingKey::from_core(key) };
-            true
-        })
+        unsafe { crate::ffi::borrow_c_string(onechewing) }
+        .map_or(&[][..], std::ffi::CStr::to_bytes);
+    inst.core.parse_one_chewing(text).is_some_and(|key| {
+        // SAFETY: Null-checked above.
+        unsafe { *onekey = ChewingKey::from_core(key) };
+        true
+    })
 }
 
 // zhuyin.cpp:1732-1741.

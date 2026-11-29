@@ -6,8 +6,5 @@ pub(crate) mod constraint;
 pub(crate) mod error;
 pub(crate) mod nbest;
 pub(crate) mod phrase;
-pub(crate) mod snapshot;
 
-pub use candidate::{Candidate, CandidateKind, CandidateList};
 pub use error::EngineError;
-pub use snapshot::{CandidateSnapshot, SnapshotRow, TextSpan};

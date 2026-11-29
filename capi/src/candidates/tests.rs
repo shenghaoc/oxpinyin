@@ -3,13 +3,13 @@
     reason = "each call passes handles and buffers from this test's own fixture, under the contract in the function's # Safety section"
 )]
 
+use crate::state::CandidateRow as _;
 use crate::test_support::{
     IBUS_DEFAULT_SORT, NORMAL, PREDICTED_PUNCTUATION, Pair, user_row_of_dada,
 };
-use oxpinyin::__internal::facade::ContextCoreStorage as _;
-use oxpinyin::__internal::facade::InstanceViewReaders as _;
 use oxpinyin::__internal::model::Dictionary as _;
-use oxpinyin::conversion::TextSpan;
+use oxpinyin::__internal::readers::ContextCoreStorage as _;
+use oxpinyin::__internal::readers::InstanceViewReaders as _;
 
 use crate::test_support::packed_key;
 use crate::test_support::{alloc, close, init_at, open_at, parse, token_of};
@@ -40,7 +40,7 @@ use crate::sentence::{
     pinyin_guess_predicted_candidates_with_punctuations, pinyin_guess_sentence,
 };
 
-use crate::state::{CapiCandidate, instance_mut, instance_ref};
+use crate::state::{instance_mut, instance_ref};
 
 use crate::test_support::{
     DEFAULT_SORT, TempSystemDir, TempUserDir, candidate, cstr, lookup, open, system_dir,
@@ -49,8 +49,6 @@ use crate::test_support::{
 use crate::types::{LookupCandidate, PinyinContext, PinyinInstance, lookup_candidate_type_t};
 
 use crate::test_support::promotion_system;
-
-use std::cell::Cell;
 
 use std::ffi::c_char;
 
@@ -304,12 +302,12 @@ impl Open {
         let (index, token) = {
             // SAFETY: live instance immediately after the guess.
             let inst = unsafe { instance_ref(self.instance) };
-            inst.state
-                .candidates
+            inst.core
+                .candidates()
                 .iter()
                 .enumerate()
                 .find_map(|(index, row)| {
-                    let token = row.token.get()?;
+                    let token = row.key().token?;
                     wanted(row.candidate_type(), token).then_some((index, token))
                 })
                 .expect("the fixture holds a row of this kind")
@@ -531,25 +529,27 @@ fn choosing_an_existing_prefix_row_after_item_removal_advances_the_facade_total(
         unsafe { crate::test_support::finalize_public_context(context, instance) };
     }
     // SAFETY: `instance` is a live `pinyin_alloc_instance` handle.
-    let inst = unsafe { instance_mut(instance) };
+    let mut inst = unsafe { instance_mut(instance) };
     // Library 1 is loaded; this slot is absent from the mini fixture, so the
     // item read fails exactly as a journal-removed phrase item does.
     let token = 0x0100_FFFE;
     assert!(inst.core.dict().phrase_table_token_enabled(token));
     assert!(!inst.core.dict().token_exists(token));
-    inst.state.candidates.push(CapiCandidate {
-        text: TextSpan::NULL,
-        text_ptr: ptr::null(),
-        type_tag: Cell::new(lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE.tag()),
-        nbest_index: 0,
-        token: Cell::new(Some(token)),
-        begin: 0,
-        end: 0,
-    });
-    let candidate = crate::state::candidate_ptr(&inst.state.candidates[0]);
     let before = inst.core.lm().amplified_total();
-    assert!(unsafe { pinyin_choose_predicted_candidate(instance, candidate) });
-    // SAFETY: the C operation completed; re-borrow its live instance.
+    // The session method that `pinyin_choose_predicted_candidate` calls, with the values
+    // of a row that the fixture cannot publish.
+    let key = oxpinyin::editor::CandidateKey {
+        token: Some(token),
+        begin: oxpinyin::input::Column::START,
+        end: oxpinyin::input::Column::START,
+        nbest_index: 0,
+    };
+    let kind = oxpinyin::editor::PinyinCandidateKind::PredictedPrefix;
+    assert!(matches!(
+        inst.core.choose_predicted_candidate(key, kind),
+        Ok(true)
+    ));
+    // SAFETY: the session call completed; re-borrow the live instance.
     let inst = unsafe { instance_ref(instance) };
     let after = inst.core.lm().amplified_total();
     assert_eq!(
@@ -575,10 +575,13 @@ fn choosing_an_existing_prefix_row_after_item_removal_advances_the_facade_total(
             .unload_library(1)
     );
     // SAFETY: re-borrow the live instance after the owner write.
-    let inst = unsafe { instance_ref(instance) };
+    let mut inst = unsafe { instance_mut(instance) };
     let before = inst.core.lm().amplified_total();
-    assert!(unsafe { pinyin_choose_predicted_candidate(instance, candidate) });
-    // SAFETY: the C operation completed; re-borrow its live instance.
+    assert!(matches!(
+        inst.core.choose_predicted_candidate(key, kind),
+        Ok(true)
+    ));
+    // SAFETY: the session call completed; re-borrow the live instance.
     let inst = unsafe { instance_ref(instance) };
     assert_eq!(
         inst.core.lm().amplified_total(),
@@ -617,8 +620,8 @@ fn choosing_from_a_reanchored_window_uses_the_anchored_span(
         let index = {
             // SAFETY: the guess completed; the instance remains live.
             let inst = unsafe { instance_ref(instance) };
-            inst.state
-                .candidates
+            inst.core
+                .candidates()
                 .iter()
                 .position(|row| row.text_bytes() == "你".as_bytes())
                 .expect("你 candidate")
@@ -641,8 +644,8 @@ fn choosing_from_a_reanchored_window_uses_the_anchored_span(
         // SAFETY: live instance immediately after the guess.
         let inst = unsafe { instance_ref(instance) };
         let index = inst
-            .state
-            .candidates
+            .core
+            .candidates()
             .iter()
             .position(|cd| cd.text_bytes() == "号".as_bytes())
             .expect("号 is offered at offset 2");
@@ -853,8 +856,8 @@ fn chosen_addon_candidate_is_promoted_into_default_nibble_5(
         // SAFETY: live instance; snapshot valid until the next guess.
         let inst = unsafe { instance_ref(instance) };
         let (index, cand) = inst
-            .state
-            .candidates
+            .core
+            .candidates()
             .iter()
             .enumerate()
             .find(|(_, c)| c.candidate_type() == lookup_candidate_type_t::ADDON_CANDIDATE)
@@ -894,15 +897,15 @@ fn chosen_addon_candidate_is_promoted_into_default_nibble_5(
     let promoted = {
         // SAFETY: snapshot untouched since the choose (no intervening guess).
         let inst = unsafe { instance_ref(instance) };
-        let snapshot = &inst.state.candidates[index];
+        let snapshot = &inst.core.candidates()[index];
         assert_eq!(
             snapshot.candidate_type(),
             lookup_candidate_type_t::NORMAL_CANDIDATE,
             "the chosen addon candidate becomes NORMAL"
         );
         let token = snapshot
+            .key()
             .token
-            .get()
             .expect("promoted candidate carries a token");
         assert_eq!(
             oxpinyin::__internal::vocab::phrase_index_library_index(token),
@@ -990,12 +993,12 @@ fn a_repeat_choose_of_a_refused_promoted_row_forces_the_promoted_token() {
     let index = {
         // SAFETY: live instance; snapshot valid until the next guess.
         let inst = unsafe { instance_ref(instance) };
-        inst.state
-            .candidates
+        inst.core
+            .candidates()
             .iter()
             .position(|c| {
                 c.candidate_type() == lookup_candidate_type_t::ADDON_CANDIDATE
-                    && c.token.get() == Some(ADDON)
+                    && c.key().token == Some(ADDON)
             })
             .expect("the 二簧 ADDON row")
     };
@@ -1014,9 +1017,9 @@ fn a_repeat_choose_of_a_refused_promoted_row_forces_the_promoted_token() {
     );
     assert_eq!(unsafe { pinyin_choose_candidate(instance, 0, cand) }, 0);
     // SAFETY: as above.
-    let promoted = unsafe { instance_ref(instance) }.state.candidates[index]
-        .token
-        .get();
+    let promoted = unsafe { instance_ref(instance) }.core.candidates()[index]
+        .key()
+        .token;
     assert_eq!(promoted, Some(PROMOTED));
     assert_eq!(
         unsafe { pinyin_parse_more_full_pinyins(instance, input.as_ptr()) },
@@ -1088,13 +1091,13 @@ fn choosing_an_addon_without_sub_index_5_skips_promotion() {
         let store = inst.core.user();
         assert_eq!(store.addon_promotion_range_end(), None);
         let (index, cand) = inst
-            .state
-            .candidates
+            .core
+            .candidates()
             .iter()
             .enumerate()
             .find(|(_, c)| c.candidate_type() == lookup_candidate_type_t::ADDON_CANDIDATE)
             .expect("art addon offers an ADDON candidate for erhuang");
-        let token = cand.token.get().expect("addon token");
+        let token = cand.key().token.expect("addon token");
         let item = inst
             .core
             .dict()
@@ -1143,7 +1146,7 @@ fn choosing_an_addon_without_sub_index_5_skips_promotion() {
     {
         // SAFETY: the live instance still owns this snapshot.
         let inst = unsafe { instance_ref(instance) };
-        assert_eq!(inst.state.candidates[index].token.get(), Some(token));
+        assert_eq!(inst.core.candidates()[index].key().token, Some(token));
         let store = inst.core.user();
         assert_eq!(store.addon_promotion_range_end(), None);
         assert!(store.lookup().lookup(&keys).is_empty());
@@ -1183,12 +1186,12 @@ unsafe fn force_a_stale_phrase(instance: *mut PinyinInstance) -> u32 {
     let index = {
         // SAFETY: `instance` is a live `pinyin_alloc_instance` handle.
         let inst = unsafe { instance_ref(instance) };
-        inst.state
-            .candidates
+        inst.core
+            .candidates()
             .iter()
             .rposition(|c| {
                 c.candidate_type() == lookup_candidate_type_t::NORMAL_CANDIDATE
-                    && c.token.get().is_some()
+                    && c.key().token.is_some()
             })
             .expect("a word candidate")
     };
@@ -1261,9 +1264,9 @@ fn longer_choose_trains_the_row_unigram_and_answers_cursor_one() {
         // SAFETY: `instance` is non-null and was produced by
         // `pinyin_alloc_instance`; the borrow ends with this block.
         let inst = unsafe { instance_ref(instance) };
-        inst.state.candidates[longer_index]
+        inst.core.candidates()[longer_index]
+            .key()
             .token
-            .get()
             .expect("a LONGER row carries its token")
     };
 
@@ -1369,8 +1372,8 @@ fn choose_addon_row(
     let index = {
         // SAFETY: live instance; the snapshot is valid until the next guess.
         let inst = unsafe { instance_ref(instance) };
-        inst.state
-            .candidates
+        inst.core
+            .candidates()
             .iter()
             .position(|c| c.candidate_type() == lookup_candidate_type_t::ADDON_CANDIDATE)
             .expect("the crafted addon offers an ADDON candidate")
@@ -1391,9 +1394,9 @@ fn choose_addon_row(
     let promoted = {
         // SAFETY: no guess since the choose.
         let inst = unsafe { instance_ref(instance) };
-        inst.state.candidates[index]
+        inst.core.candidates()[index]
+            .key()
             .token
-            .get()
             .expect("the rewritten candidate has a token")
     };
     (context, instance, promoted)

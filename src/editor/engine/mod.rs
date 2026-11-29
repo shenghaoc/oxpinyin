@@ -27,13 +27,12 @@ pub(crate) use cursor::lookup_offset_over_spans;
 pub(crate) use cursor::{
     KeySpans, MatrixKeys, left_word_offset_over_spans, right_word_offset_over_spans,
 };
-#[cfg(any(test, feature = "unstable-abi"))]
-pub use session::BEFORE_CURSOR_ANCHOR;
-#[cfg(any(test, feature = "unstable-abi"))]
-pub use session::RowText;
+pub(crate) use session::BEFORE_CURSOR_ANCHOR;
+pub(crate) use session::RowText;
+pub(crate) use session::Selection;
 #[cfg(any(test, feature = "unstable-abi"))]
 pub(crate) use session::SentencePart;
-pub use session::{Law, Selection, Session, SessionState};
+pub use session::{Law, Session, SessionState};
 pub(crate) use session::{SORT_WITHOUT_SENTENCE_CANDIDATE, amplified_frequency};
 
 #[cfg(any(test, feature = "unstable-abi"))]

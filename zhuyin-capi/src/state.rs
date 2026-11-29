@@ -9,8 +9,8 @@
 //! the re-anchored window — lives in [`oxpinyin::editor`]'s
 //! `Context`/`Instance`, shared with the pinyin facade; this file
 //! keeps only the zhuyin-facing shell: the ABI
-//! key slots, the `CString` candidate snapshot (with the zhuyin-local
-//! 4-value candidate-type enum), and this facade's distinguishing
+//! key slots, the getters' buffers, the mapping to the zhuyin-local
+//! 4-value candidate-type enum, and this facade's distinguishing
 //! seeds and sentence-row display law.
 
 use oxpinyin::editor::{Context, Instance, OpenError, Session, Zhuyin};
@@ -46,7 +46,7 @@ impl CapiContext {
             owner,
             core: Instance::default(),
             state: CapiInstanceState {
-                candidates: oxpinyin::conversion::CandidateSnapshot::new(),
+                scratch: Scratch::default(),
             },
         }
     }
@@ -54,61 +54,33 @@ impl CapiContext {
 
 // ── Instance ────────────────────────────────────────────────────────────
 
-/// One snapshotted candidate, stored inside `CapiInstance` so that
-/// `lookup_candidate_t *` can borrow into it across C calls.
+/// A row behind `lookup_candidate_t *`: a row of an instance's candidate list.
 ///
-/// Sized to need, as the pinyin facade's row is: the text lives in the
-/// instance's [`CandidateSnapshot`](oxpinyin::conversion::CandidateSnapshot)
-/// buffer and the counts are `u32`. It carries only what this facade's
-/// getters and its choose read: the pin's choose reads the row's own
-/// `m_begin`, `m_end` and `m_token` (`zhuyin.cpp:1646-1666` at 074a2219),
-/// on whichever instance a caller passes it to.
-pub(crate) struct CapiCandidate {
-    /// The row's string in the snapshot's packed text buffer.
-    pub(crate) text: oxpinyin::conversion::TextSpan,
-    /// The pointer `zhuyin_get_candidate_string` answers — from the row
-    /// alone, as the pin reads only the candidate there — kept current by
-    /// the snapshot.
-    pub(crate) text_ptr: *const std::ffi::c_char,
-    pub(crate) candidate_type: crate::types::lookup_candidate_type_t,
-    /// Where the candidate's span starts, in original input coordinates —
-    /// upstream's `guint16 m_begin` (`zhuyin.cpp:83` at the pin), which
-    /// `zhuyin_choose_candidate` answers as the new cursor for a
-    /// before-cursor row (`:1660`).
-    pub(crate) span_begin: u16,
-    /// Original `guint16 m_end` (`zhuyin.cpp:84`), the after-cursor answer,
-    /// also returned when reparsing makes the span refuse.
-    pub(crate) span_end: u16,
-    /// The row's scoring token, `m_token`, which a choose forces.
-    pub(crate) token: Option<oxpinyin::dictionary::PhraseToken>,
-}
+/// The pin's choose reads the row's own `m_begin`, `m_end` and `m_token`
+/// (`zhuyin.cpp:1646-1666` at 074a2219), on whichever instance a caller
+/// passes it to.
+pub(crate) type CapiCandidate = oxpinyin::editor::Candidate<Zhuyin>;
 
-// The row width the doc above claims; a field that grows it shows up here.
-#[cfg(target_pointer_width = "64")]
-const _: () = assert!(core::mem::size_of::<CapiCandidate>() == 32);
+/// What the entry points and the tests read off a row.
+pub(crate) trait CandidateRow {
+    /// The row's `lookup_candidate_type_t`.
+    fn candidate_type(&self) -> crate::types::lookup_candidate_type_t;
 
-#[cfg(test)]
-impl CapiCandidate {
     /// The row's string, for the in-crate tests.
-    pub(crate) fn text_str(&self) -> Result<&str, std::str::Utf8Error> {
-        if self.text_ptr.is_null() {
-            return Ok("");
-        }
-        // SAFETY: a pushed row's pointer addresses its NUL-terminated string
-        // inside the owning snapshot's buffer, which outlives the row and
-        // is re-pointed whenever that buffer moves.
-        unsafe { std::ffi::CStr::from_ptr(self.text_ptr) }.to_str()
-    }
+    #[cfg(test)]
+    fn text_str(&self) -> Result<&str, std::str::Utf8Error>;
 }
 
-impl oxpinyin::conversion::SnapshotRow for CapiCandidate {
-    fn text_span(&self) -> oxpinyin::conversion::TextSpan {
-        self.text
+impl CandidateRow for CapiCandidate {
+    fn candidate_type(&self) -> crate::types::lookup_candidate_type_t {
+        self.kind().into()
     }
 
-    fn set_text(&mut self, span: oxpinyin::conversion::TextSpan, ptr: *const std::ffi::c_char) {
-        self.text = span;
-        self.text_ptr = ptr;
+    #[cfg(test)]
+    fn text_str(&self) -> Result<&str, std::str::Utf8Error> {
+        // SAFETY: the row's pointer addresses its NUL-terminated string
+        // inside the owning list's buffer, which outlives the row.
+        unsafe { std::ffi::CStr::from_ptr(self.text_ptr()) }.to_str()
     }
 }
 
@@ -125,10 +97,21 @@ pub(crate) struct CapiInstance<C = Instance<Zhuyin>, S = CapiInstanceState, O = 
 
 /// ABI presentation state retained independently of phrase storage.
 pub(crate) struct CapiInstanceState {
-    /// Snapshotted candidates, rebuilt by `zhuyin_guess_candidates_*`:
-    /// the rows `lookup_candidate_t *` pointers address and the packed
-    /// strings they read.
-    pub(crate) candidates: oxpinyin::conversion::CandidateSnapshot<CapiCandidate>,
+    pub(crate) scratch: Scratch,
+}
+
+/// The buffers that the getters fill and then copy into the caller's storage. An
+/// instance keeps them for their capacity; no call reads what an earlier call left.
+#[derive(Default)]
+pub(crate) struct Scratch {
+    /// The bytes of a phrase text.
+    pub(crate) bytes: Vec<u8>,
+    /// The packed key words of a pronunciation.
+    pub(crate) keys: Vec<u16>,
+    /// The tokens of a phrase.
+    pub(crate) tokens: Vec<u32>,
+    /// The symbols of a keyboard key.
+    pub(crate) symbols: Vec<&'static str>,
 }
 
 pub(crate) type CapiInstanceRead<'a> =

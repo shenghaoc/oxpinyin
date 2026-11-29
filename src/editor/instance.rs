@@ -26,8 +26,7 @@ use crate::editor::flavor::{Flavor, Live};
 /// the choosing instance's current parse. The row's display text takes no
 /// part.
 #[derive(Clone, Copy, Debug)]
-#[cfg(any(test, feature = "unstable-abi"))]
-pub struct PublishedRow {
+pub(crate) struct PublishedRow {
     /// `m_begin`.
     pub begin: u16,
     /// `m_end`.
@@ -39,18 +38,16 @@ pub struct PublishedRow {
     pub text: crate::editor::engine::RowText,
 }
 
-/// State behind a facade's instance handle, minus the C parts: the state
-/// both C crates keep for an instance in the same shape.
+/// The state of one instance: the composition and the candidates of the last guess.
 ///
-/// The C
-/// layers hold one of these plus their ABI-only fields (the context
-/// back-pointer, the `#[repr(C)]` key slots, the `CString` candidate
-/// snapshot).
+/// The C layers hold one of these plus their ABI-only fields (the context
+/// back-pointer and the buffers of the getters).
 pub struct Instance<F: Flavor> {
     /// Retained composition, with no dictionary or model owner.
     pub(crate) session: crate::editor::engine::SessionState,
     pub(crate) state: InstanceState,
-    flavor: core::marker::PhantomData<F>,
+    /// The rows of the last guess, as the pin's `instance->m_candidates`.
+    pub(crate) candidates: crate::editor::candidates::Candidates<F>,
 }
 
 /// The parse a scheme parse call keeps: one per parse entry point that
@@ -194,6 +191,57 @@ pub(crate) type InstanceMut<'a> =
 pub(crate) type InstanceRead<'a> =
     InstanceView<'a, &'a InstanceState, &'a crate::editor::engine::SessionState>;
 
+#[cfg(any(test, feature = "unstable-abi"))]
+impl<'a> InstanceRead<'a> {
+    /// The decoded phrases of n-best row `index`, while a lookup is active,
+    /// each token resolved through the live phrase index now, as the pin's
+    /// `convert_to_utf8` does when the caller reads the sentence
+    /// (`src/lookup/lookup.cpp:37-48` at 074a2219). A resolved token's part
+    /// is its item's stored words.
+    ///
+    /// The pin ignores the result of `get_phrase_item` (`:45`), and a failed
+    /// read leaves the item as it was (`SubPhraseIndex::get_phrase_item`,
+    /// `storage/phrase_index.cpp:180-206`). A token that does not resolve
+    /// thus repeats the last phrase that resolved in the same read, or adds
+    /// "" when none has: the default item has length 0
+    /// (`storage/phrase_index.h:81-84`). That item is a local of each
+    /// `convert_to_utf8` call (`lookup.cpp:37`), as `last` is of each call
+    /// here, so the repeat never reaches past one read.
+    ///
+    /// A part whose [`SentencePhrase::utf8_len`] is `None` is one where
+    /// `g_ucs4_to_utf8` answers NULL for the item's words
+    /// (`src/lookup/lookup.cpp:58`), which `convert_to_utf8` then leaves out.
+    ///
+    /// The iterator holds the readers of this view, not the view.
+    pub(crate) fn sentence_phrases(
+        &self,
+        index: u8,
+    ) -> Option<impl Iterator<Item = SentencePhrase> + Clone + use<'a>> {
+        let dict = self.dict;
+        // The last token that resolved in this read. No write can reach the
+        // index while the readers are borrowed, so reading it again answers
+        // the phrase it answered.
+        let mut last = None;
+        Some(
+            self.session
+                .state()
+                .sentence_phrases(index)?
+                .map(move |part| match part {
+                    SentencePart::Token(token) => match dict.words_for_token(token) {
+                        Some(words) => {
+                            last = Some(token);
+                            SentencePhrase::Words(words)
+                        }
+                        None => last
+                            .and_then(|last| dict.token_words(last))
+                            .unwrap_or_else(|| SentencePhrase::Text(PhraseText::default())),
+                    },
+                    SentencePart::Raw(text) => SentencePhrase::Text(text),
+                }),
+        )
+    }
+}
+
 impl<S: std::borrow::Borrow<InstanceState>, E> std::ops::Deref for InstanceView<'_, S, E> {
     type Target = InstanceState;
     fn deref(&self) -> &Self::Target {
@@ -257,7 +305,7 @@ impl<F: Flavor> Default for Instance<F> {
                 parse_matrix: Vec::new(),
                 validated: ValidatedLayout::default(),
             },
-            flavor: core::marker::PhantomData,
+            candidates: crate::editor::candidates::Candidates::new(),
         }
     }
 }
@@ -275,6 +323,28 @@ impl<F: Flavor> Instance<F> {
             state: &self.state,
             live,
         }
+    }
+
+    /// [`Self::bind`], with the candidate list apart for the operation to fill.
+    pub(crate) fn bind_candidates<'a>(
+        &'a mut self,
+        runtime: &'a Runtime,
+        live: Live,
+    ) -> (
+        InstanceMut<'a>,
+        &'a mut crate::editor::candidates::Candidates<F>,
+    ) {
+        (
+            InstanceView {
+                session: runtime.session(&mut self.session, live.options),
+                user: runtime.user_store(),
+                dict: runtime.dict(),
+                lm: runtime.lm(),
+                state: &mut self.state,
+                live,
+            },
+            &mut self.candidates,
+        )
     }
 
     /// Re-borrow storage while changing only this instance's composition state.
@@ -345,10 +415,17 @@ impl<
     }
 
     /// The phrase-table tokens stored for `phrase`, in library order.
-    #[must_use]
-    pub(crate) fn phrase_tokens(&self, phrase: &PhraseText) -> Vec<u32> {
-        self.dict
-            .tokens_for_ucs4(&phrase.outward_words().collect::<Vec<_>>())
+    pub(crate) fn phrase_tokens(&self, phrase: &PhraseText, out: &mut impl Extend<u32>) {
+        // The stored words are read where they are. Scalar text of a phrase the tables
+        // can hold fits the inline buffer.
+        let scalars: smallvec::SmallVec<[u32; crate::dictionary::vocab::MAX_PHRASE_LENGTH]>;
+        let words = if let Some(words) = phrase.stored_words() {
+            words
+        } else {
+            scalars = phrase.outward_words().collect();
+            &scalars
+        };
+        out.extend(self.dict.tokens_for_ucs4(words));
     }
 
     /// The number of phrase libraries whose phrase table is enabled: the arrays the
@@ -364,11 +441,13 @@ impl<
             .count()
     }
 
-    /// The stored length and text of `token`'s item, as the C token getters
-    /// read them.
-    #[must_use]
-    pub(crate) fn token_phrase(&self, token: u32) -> Option<crate::editor::runtime::TokenPhrase> {
-        self.dict.token_phrase(token)
+    /// The stored length of `token`'s item, with the bytes of its text appended to `out`.
+    pub(crate) fn token_phrase(
+        &self,
+        token: u32,
+        out: &mut impl Extend<u8>,
+    ) -> Option<crate::editor::runtime::TokenPhraseInfo> {
+        self.dict.token_phrase(token, out)
     }
 
     /// The stored pronunciation count of `token`.
@@ -377,26 +456,15 @@ impl<
         self.dict.token_pronunciation_count(token)
     }
 
-    /// The `nth` stored pronunciation of `token`, for a system library item.
-    #[must_use]
+    /// The stored length of `token`'s item, with the key words of its `nth`
+    /// pronunciation appended to `out`.
     pub(crate) fn token_nth_pronunciation(
         &self,
         token: u32,
         nth: usize,
+        out: &mut impl Extend<u16>,
     ) -> Option<crate::editor::runtime::TokenPronunciation> {
-        self.dict.token_nth_pronunciation(token, nth)
-    }
-
-    /// Lends the stored words of the `nth` pronunciation of a `USER_FILE` item to `read`.
-    /// Returns `None` when the item or the pronunciation does not exist.
-    pub(crate) fn with_user_nth_pronunciation_words<R>(
-        &self,
-        token: u32,
-        nth: usize,
-        read: impl FnOnce(usize, Option<&[u8]>) -> R,
-    ) -> Option<R> {
-        self.dict
-            .with_user_nth_pronunciation_words(token, nth, read)
+        self.dict.token_nth_pronunciation(token, nth, out)
     }
 
     /// The active parse's consumed input length, in its own coordinates.
@@ -409,49 +477,6 @@ impl<
     #[must_use]
     pub(crate) fn sentence_lookup_active(&self) -> bool {
         self.session.sentence_lookup_active()
-    }
-
-    /// The decoded phrases of n-best row `index`, while a lookup is active,
-    /// each token resolved through the live phrase index now, as the pin's
-    /// `convert_to_utf8` does when the caller reads the sentence
-    /// (`src/lookup/lookup.cpp:37-48` at 074a2219). A resolved token's part
-    /// is its item's stored words.
-    ///
-    /// The pin ignores the result of `get_phrase_item` (`:45`), and a failed
-    /// read leaves the item as it was (`SubPhraseIndex::get_phrase_item`,
-    /// `storage/phrase_index.cpp:180-206`). A token that does not resolve
-    /// thus repeats the last phrase that resolved in the same read, or adds
-    /// "" when none has: the default item has length 0
-    /// (`storage/phrase_index.h:81-84`). That item is a local of each
-    /// `convert_to_utf8` call (`lookup.cpp:37`), as `last` is of each call
-    /// here, so the repeat never reaches past one read.
-    ///
-    /// A part whose [`SentencePhrase::utf8_len`] is `None` is one where
-    /// `g_ucs4_to_utf8` answers NULL for the item's words
-    /// (`src/lookup/lookup.cpp:58`), which `convert_to_utf8` then leaves out.
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub(crate) fn sentence_phrases(
-        &self,
-        index: u8,
-    ) -> Option<impl Iterator<Item = SentencePhrase> + '_> {
-        // The last token that resolved in this read. No write can reach the
-        // index while `&self` is borrowed, so reading it again answers the
-        // phrase it answered.
-        let mut last = None;
-        Some(self.session.sentence_phrases(index)?.map(move |part| {
-            match part {
-                SentencePart::Token(token) => match self.dict.words_for_token(token) {
-                    Some(words) => {
-                        last = Some(token);
-                        SentencePhrase::Words(words)
-                    }
-                    None => last
-                        .and_then(|last| self.dict.token_words(last))
-                        .unwrap_or_else(|| SentencePhrase::Text(PhraseText::default())),
-                },
-                SentencePart::Raw(text) => SentencePhrase::Text(text),
-            }
-        }))
     }
 
     /// Whether this instance's decoded results hold rank `rank` and row 0,
@@ -579,7 +604,6 @@ impl<
     /// # Errors
     ///
     /// Returns [`EngineError`] from the engine's selection.
-    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn select_published(
         &mut self,
         row: &PublishedRow,

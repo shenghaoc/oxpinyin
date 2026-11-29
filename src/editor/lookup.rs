@@ -10,7 +10,7 @@ use crate::editor::offsets::{
 
 /// The candidate window of one guess, with the place the lookup read it.
 #[derive(Debug)]
-pub struct CandidateLookup {
+pub(crate) struct CandidateLookup {
     /// The matrix column the lookup searched, in the session's coordinates.
     pub session_offset: usize,
     /// The lookup is strictly inside a key: only the prepended sentence rows are kept.

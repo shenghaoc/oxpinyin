@@ -162,8 +162,48 @@ impl sealed::Sealed for Pinyin {
     }
 }
 
+/// The kind of a libpinyin candidate: each value of the pin's `lookup_candidate_type_t`
+/// that a caller can read from a row (`pinyin.cpp:86-95` at 074a2219).
+///
+/// The pin's enum also has `ZOMBIE_CANDIDATE`. The pin gives that value to a duplicate
+/// row and removes the row in the same call (`pinyin.cpp:2093-2152`), so no row that a
+/// caller reads has it.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum PinyinCandidateKind {
+    /// A sentence from the n-best results (`NBEST_MATCH_CANDIDATE`).
+    NbestMatch,
+    /// A phrase at the lookup offset (`NORMAL_CANDIDATE`).
+    Normal,
+    /// A successor of the prefix in the user bigram (`PREDICTED_BIGRAM_CANDIDATE`).
+    PredictedBigram,
+    /// A phrase that starts with the prefix (`PREDICTED_PREFIX_CANDIDATE`).
+    PredictedPrefix,
+    /// A phrase from an addon library (`ADDON_CANDIDATE`).
+    Addon,
+    /// A phrase longer than the input (`LONGER_CANDIDATE`).
+    Longer,
+    /// A punctuation after the prefix (`PREDICTED_PUNCTUATION_CANDIDATE`).
+    PredictedPunctuation,
+}
+
+/// The kind of a libzhuyin candidate: each value of the pin's `lookup_candidate_type_t`
+/// that a caller can read from a row (`zhuyin.cpp:70-75` at 074a2219).
+///
+/// The pin's enum also has `ZOMBIE_CANDIDATE`. The pin gives that value to a duplicate
+/// row and removes the row in the same call (`zhuyin.cpp:1396-1430`), so no row that a
+/// caller reads has it.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum ZhuyinCandidateKind {
+    /// The best sentence (`BEST_MATCH_CANDIDATE`).
+    BestMatch,
+    /// A phrase that starts at the lookup offset (`NORMAL_CANDIDATE_AFTER_CURSOR`).
+    NormalAfterCursor,
+    /// A phrase that ends at the lookup offset (`NORMAL_CANDIDATE_BEFORE_CURSOR`).
+    NormalBeforeCursor,
+}
+
 impl Flavor for Pinyin {
-    type CandidateKind = crate::conversion::CandidateKind;
+    type CandidateKind = PinyinCandidateKind;
 }
 
 impl sealed::Sealed for Zhuyin {
@@ -198,5 +238,5 @@ impl sealed::Sealed for Zhuyin {
 }
 
 impl Flavor for Zhuyin {
-    type CandidateKind = crate::conversion::CandidateKind;
+    type CandidateKind = ZhuyinCandidateKind;
 }

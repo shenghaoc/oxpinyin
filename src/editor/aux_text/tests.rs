@@ -2,9 +2,11 @@ use crate::input::OptionBits;
 
 /// The rendered text, as the final `g_strconcat` joins its parts.
 fn full_aux_text(raw: &str, parsed_len: usize, cursor: usize, options: OptionBits) -> String {
-    super::full_aux_text(raw, parsed_len, cursor, options)
-        .expect("a non-empty key path")
-        .to_string()
+    let mut text = String::new();
+    let mut out = super::Out::new(&mut text);
+    super::full_aux_text(raw, parsed_len, cursor, options, &mut out).expect("a non-empty key path");
+    out.finish().expect("a String sink does not fail");
+    text
 }
 
 #[test]

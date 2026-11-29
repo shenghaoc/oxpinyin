@@ -4,8 +4,9 @@
 )]
 
 // Nextest isolates the process-wide read-fault key by running each test in its own process.
+use crate::state::CandidateRow as _;
 use crate::test_support::{PREDICTED_BIGRAM, PREDICTED_PREFIX, predicted_texts};
-use oxpinyin::__internal::facade::InstanceViewReaders as _;
+use oxpinyin::__internal::readers::InstanceViewReaders as _;
 
 use crate::test_support::{close, open_at, wrap_facade_total_to_zero};
 
@@ -96,10 +97,10 @@ fn prediction_replaces_every_row_with_a_spanless_one(
     assert!(unsafe { crate::sentence::pinyin_guess_candidates(instance, 2, DEFAULT_SORT) });
     // SAFETY: the live instance is read between serialized ABI calls.
     let prior_spans = unsafe { crate::state::instance_ref(instance) }
-        .state
-        .candidates
+        .core
+        .candidates()
         .iter()
-        .any(|row| (row.begin, row.end) != (0, 0));
+        .any(|row| (row.key().begin.get(), row.key().end.get()) != (0, 0));
     assert!(prior_spans);
     let owned = cstr(prefix);
     let prefix = if borrowed {
@@ -130,10 +131,10 @@ fn prediction_replaces_every_row_with_a_spanless_one(
     // snapshot is left empty.
     // SAFETY: the live instance is read between serialized ABI calls.
     let spanless = unsafe { crate::state::instance_ref(instance) }
-        .state
-        .candidates
+        .core
+        .candidates()
         .iter()
-        .all(|row| (row.begin, row.end) == (0, 0));
+        .all(|row| (row.key().begin.get(), row.key().end.get()) == (0, 0));
     assert!(spanless);
     unsafe { crate::instance::pinyin_free_instance(instance) };
     unsafe { crate::context::pinyin_fini(context) };
@@ -279,8 +280,8 @@ fn predicted_bigram_filter_drops_9_keeps_10() {
     // SAFETY: live instance after guess_predicted.
     let inst = unsafe { instance_ref(instance) };
     let bigrams: Vec<&str> = inst
-        .state
-        .candidates
+        .core
+        .candidates()
         .iter()
         .filter(|c| c.candidate_type() == lookup_candidate_type_t::PREDICTED_BIGRAM_CANDIDATE)
         .map(|c| c.text_str().unwrap_or(""))
@@ -337,22 +338,22 @@ fn tier_c_overlay_delta_flips_predicted_order_on_fixture_scale() {
     // SAFETY: live instance after guess_predicted.
     let inst = unsafe { instance_ref(instance) };
     assert!(
-        inst.state.candidates.len() >= 2,
+        inst.core.candidates().len() >= 2,
         "both suggestion rows present"
     );
     let before: Vec<String> = inst
-        .state
-        .candidates
+        .core
+        .candidates()
         .iter()
         .map(|row| String::from_utf8_lossy(row.text_bytes()).into_owned())
         .collect();
     let leader_before = before[0].clone();
     let trailing_token = inst
-        .state
-        .candidates
+        .core
+        .candidates()
         .iter()
         .skip(1)
-        .find_map(|row| row.token.get())
+        .find_map(|row| row.key().token)
         .expect("no trailing row carries a token");
 
     // The huge engineered delta through the ABI write path.
@@ -366,8 +367,8 @@ fn tier_c_overlay_delta_flips_predicted_order_on_fixture_scale() {
     // SAFETY: live instance after guess_predicted.
     let inst = unsafe { instance_ref(instance) };
     let after: Vec<String> = inst
-        .state
-        .candidates
+        .core
+        .candidates()
         .iter()
         .map(|row| String::from_utf8_lossy(row.text_bytes()).into_owned())
         .collect();
@@ -392,18 +393,18 @@ fn predicted_candidates_prepend_punctuation_for_hao() {
     // SAFETY: live instance after guess_predicted.
     let inst = unsafe { instance_ref(instance) };
     let puncts: Vec<&str> = inst
-        .state
-        .candidates
+        .core
+        .candidates()
         .iter()
         .filter(|c| c.candidate_type() == lookup_candidate_type_t::PREDICTED_PUNCTUATION_CANDIDATE)
         .map(|c| c.text_str().unwrap_or(""))
         .collect();
     assert_eq!(puncts, ["，", "。"]);
     assert_eq!(
-        inst.state.candidates[0].candidate_type(),
+        inst.core.candidates()[0].candidate_type(),
         lookup_candidate_type_t::PREDICTED_PUNCTUATION_CANDIDATE
     );
-    assert!(inst.state.candidates[0].token.get().is_none());
+    assert!(inst.core.candidates()[0].key().token.is_none());
 
     unsafe { crate::instance::pinyin_free_instance(instance) };
     unsafe { crate::context::pinyin_fini(context) };
@@ -604,12 +605,12 @@ fn predicted_tie_groups_keep_library_then_key_order_including_user_rows() {
     let total = inst.core.lm().amplified_total();
     // (text, length, amplified frequency, library, stored-text key)
     let rows: Vec<(String, usize, u64, usize, Vec<u8>)> = inst
-        .state
-        .candidates
+        .core
+        .candidates()
         .iter()
         .filter(|c| c.candidate_type() == lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE)
         .map(|c| {
-            let token = c.token.get().expect("a predicted row has a token");
+            let token = c.key().token.expect("a predicted row has a token");
             let baked = inst
                 .core
                 .dict()

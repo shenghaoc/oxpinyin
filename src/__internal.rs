@@ -163,6 +163,16 @@ pub fn nbest_choose_aborts<F: crate::editor::Flavor>(
     session.nbest_choose_aborts(rank)
 }
 
+/// Whether the last guess sorted without the sentence candidate
+/// (`SORT_WITHOUT_SENTENCE_CANDIDATE`, `pinyin.h:56`). For the C crate's fuzz probe.
+#[cfg(fuzzing)]
+#[must_use]
+pub fn sorts_without_sentence_candidate<F: crate::editor::Flavor>(
+    session: &crate::editor::Session<'_, F>,
+) -> bool {
+    session.sorts_without_sentence_candidate()
+}
+
 /// Whether an import of `phrase` with the full-pinyin reading `pinyin` into library
 /// `index` reaches one of the pin's asserts ([`crate::editor::ImportError::Abort`]).
 /// Reads only. For the C crate's fuzz probe.
@@ -184,8 +194,8 @@ pub fn import_pinyin_aborts(
 /// LF on Unix. The pin's `user.conf` and generated text tables inherit it.
 pub const TEXT_NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
 
-/// The storage that the C crates' own tests read behind the facade types.
-pub mod facade {
+/// The storage that the C crates' own tests read behind the context and the session.
+pub mod readers {
     use crate::dictionary::user::UserStore;
     use crate::editor::flavor::Flavor;
     use crate::editor::runtime::{Runtime, RuntimeDict, RuntimeLm};
@@ -251,7 +261,7 @@ pub mod reachable {
     pub use crate::dictionary::io::chunk::read::LoadedChunk;
     pub use crate::dictionary::model::{
         MergedGram, NbestStepCosts, NbestStepRow, NbestSuccessors, NbestTokenCosts,
-        PhraseIndexRanges, TrellisItem, TrellisPathMemo, UnreadableRows,
+        PhraseIndexRanges, TokenPhrase, TrellisItem, TrellisPathMemo, UnreadableRows,
     };
     pub use crate::dictionary::phrase_item::PronunciationView;
     pub use crate::dictionary::single_gram::GramFault;

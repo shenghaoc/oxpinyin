@@ -32,12 +32,13 @@ pub unsafe extern "C" fn zhuyin_parse_more_full_pinyins(
     pinyins: *const c_char,
 ) -> usize {
     let mut inst = borrow_or_return!(instance, instance_mut, 0);
-    let text = oxpinyin::abi::parser_prefix(
+    let keys =
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
-        unsafe { crate::ffi::borrow_c_string(pinyins) },
-    );
-    inst.core.parse_full_more(&text)
+        unsafe { crate::ffi::borrow_c_string(pinyins) }
+        .map_or(&[][..], std::ffi::CStr::to_bytes);
+    inst.core
+        .parse(oxpinyin::editor::ZhuyinInputMode::FullPinyin, keys)
 }
 
 /// Parse multiple chewing (bopomofo) inputs.
@@ -62,15 +63,15 @@ pub unsafe extern "C" fn zhuyin_parse_more_chewings(
     chewings: *const c_char,
 ) -> usize {
     let mut inst = borrow_or_return!(instance, instance_mut, 0);
-    let text = oxpinyin::abi::parser_prefix(
+    let keys =
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
-        unsafe { crate::ffi::borrow_c_string(chewings) },
-    );
+        unsafe { crate::ffi::borrow_c_string(chewings) }
+        .map_or(&[][..], std::ffi::CStr::to_bytes);
     // The pin preserves candidate rows and strings across parsing; only a
     // candidate guess, reset or instance destruction invalidates them.
     inst.core
-        .parse_chewing_more(&text, oxpinyin::input::ChewingCorrections::FromOptions)
+        .parse(oxpinyin::editor::ZhuyinInputMode::Chewing, keys)
 }
 
 /// Get the parsed length of the input.
@@ -116,7 +117,9 @@ pub unsafe extern "C" fn zhuyin_in_chewing_keyboard(
     key: std::os::raw::c_char,
     symbols: *mut *mut *mut GChar,
 ) -> bool {
-    let inst = borrow_or_return!(instance, instance_ref, false);
+    let inst = borrow_or_return!(instance, instance_mut, false);
+    let mapped = &mut inst.state.scratch.symbols;
+    mapped.clear();
     // `c_char` is `i8` on some targets and `u8` on others (aarch64
     // Linux among them); `as u8` is a lossless reinterpret on both,
     // and the cast is not "unnecessary" on the targets where it is
@@ -126,7 +129,7 @@ pub unsafe extern "C" fn zhuyin_in_chewing_keyboard(
         clippy::cast_sign_loss,
         reason = "c_char is u8 on aarch64 Linux and i8 elsewhere, so a                   TryFrom conversion would fail to compile on one of them;                   the i8-to-u8 wrap is byte identity, and wrapped negatives                   (>= 0x80) match no keyboard table entry"
     )]
-    let mapped = inst.core.in_keyboard(key as u8);
+    inst.core.in_keyboard(key as u8, mapped);
     if symbols.is_null() {
         return !mapped.is_empty();
     }
@@ -134,7 +137,7 @@ pub unsafe extern "C" fn zhuyin_in_chewing_keyboard(
     // `:798-851`): the symbols NULL, then the `GPtrArray` built with the
     // pin's GLib calls, handed out for `g_strfreev`; NULL with `false`
     // where no symbol matched.
-    let vector = crate::ffi::symbol_vector(&mapped);
+    let vector = crate::ffi::symbol_vector(mapped);
     // SAFETY: Null-checked above.
     unsafe {
         *symbols = vector;

@@ -7,49 +7,12 @@
 //! and the punctuation prefix of
 //! `pinyin_guess_predicted_candidates_with_punctuations` (`:2454-2498`).
 
-use oxpinyin::abi::phrase_text_bytes;
-use oxpinyin::dictionary::PhraseText;
-use oxpinyin::editor::{PredictedSource, PredictionFault};
-use std::cell::Cell;
+use oxpinyin::editor::PredictionFault;
 use std::os::raw::c_char;
 
 use crate::ffi::borrow_or_return;
-use crate::state::{CapiCandidate, instance_mut};
-use crate::types::{PinyinInstance, lookup_candidate_type_t};
-
-/// Fill the candidate snapshot, returning false for a missing prefix.
-///
-/// A refused gram walk returns a warning for the entry point to
-/// emit after releasing the instance view.
-fn guess_predicted_result(
-    inst: &mut crate::state::CapiInstanceMut<'_>,
-    prefix: Option<&PhraseText>,
-) -> Result<bool, PredictionFault> {
-    // Prediction frees the previous list first (074a2219 pinyin.cpp:2420).
-    // Its rows carry the pin's default span, `m_begin = m_end = 0`
-    // (`pinyin.cpp:114`).
-    inst.state.candidates.clear();
-    let candidates = &mut inst.state.candidates;
-    inst.core.guess_predicted(prefix, |row| {
-        let bytes = phrase_text_bytes(row.text);
-        let Some(text) = candidates.intern(&bytes) else {
-            return;
-        };
-        let candidate_type = match row.source {
-            PredictedSource::Bigram => lookup_candidate_type_t::PREDICTED_BIGRAM_CANDIDATE,
-            PredictedSource::Prefix => lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE,
-        };
-        candidates.push(CapiCandidate {
-            text,
-            text_ptr: std::ptr::null(),
-            type_tag: Cell::new(candidate_type.tag()),
-            nbest_index: 0,
-            token: Cell::new(Some(row.token)),
-            begin: 0,
-            end: 0,
-        });
-    })
-}
+use crate::state::instance_mut;
+use crate::types::PinyinInstance;
 
 /// Whether `prefix` is one of the instance's own candidate strings; if so,
 /// empties the candidates and prediction prefixes without reading it.
@@ -66,13 +29,14 @@ pub(crate) fn clear_borrowed_prefix(
 ) -> bool {
     let borrowed = !prefix.is_null()
         && inst
-            .state
-            .candidates
+            .core
+            .candidates()
             .iter()
-            .any(|candidate| std::ptr::eq(candidate.text_ptr, prefix));
+            .any(|candidate| std::ptr::eq(candidate.text_ptr(), prefix));
     if borrowed {
-        inst.state.candidates.clear();
-        inst.core.clear_candidate_prefixes();
+        // The no-prefix prediction empties both and adds no row.
+        let outcome = inst.core.guess_predicted(None);
+        debug_assert!(matches!(outcome, Ok(false)));
     }
     borrowed
 }
@@ -114,22 +78,8 @@ pub unsafe extern "C" fn pinyin_guess_predicted_candidates(
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(prefix) },
     );
-    let outcome = guess_predicted_result(&mut inst, prefix.as_ref());
+    let outcome = inst.core.guess_predicted(prefix.as_ref());
     prediction_answer(outcome)
-}
-
-///
-/// Upstream returns `true` after the prepend, even when the prefix matched
-/// no phrase-table suffix. The scorer's zero-total assert aborts before
-/// prepending, as the pin's does.
-pub(crate) fn guess_predicted_with_punctuations(
-    inst: &mut crate::state::CapiInstanceMut<'_>,
-    prefix: Option<&PhraseText>,
-) -> Result<bool, PredictionFault> {
-    guess_predicted_result(inst, prefix)?;
-    // The pin walks `m_prefixes` as the prediction left it (`pinyin.cpp:2463`).
-    prepend_punctuations(inst);
-    Ok(true)
 }
 
 /// Finish prediction after the instance view's last use.
@@ -141,35 +91,6 @@ pub(crate) fn prediction_answer(outcome: Result<bool, PredictionFault>) -> bool 
             false
         }
     }
-}
-
-/// Prepends the punctuations of each prefix token, in prefix order then
-/// table order, keeping the first of equal strings (`pinyin.cpp:2468-2494`
-/// at 074a2219). The pin's `g_strv_contains` compares C strings with
-/// `g_str_equal`; `phrase_text_bytes` is that string, so equal bytes are
-/// the test. Existing candidates take no part, and the reverse
-/// `g_array_prepend_val` leaves the punctuations first in this order.
-fn prepend_punctuations(inst: &mut crate::state::CapiInstanceMut<'_>) {
-    let puncts = inst.core.prefix_punctuations();
-    if puncts.is_empty() {
-        return;
-    }
-    let rest = inst.state.candidates.take();
-    for text in puncts {
-        let Some(text) = inst.state.candidates.intern(&text) else {
-            continue;
-        };
-        inst.state.candidates.push(CapiCandidate {
-            text,
-            text_ptr: std::ptr::null(),
-            type_tag: Cell::new(lookup_candidate_type_t::PREDICTED_PUNCTUATION_CANDIDATE.tag()),
-            nbest_index: 0,
-            token: Cell::new(None),
-            begin: 0,
-            end: 0,
-        });
-    }
-    inst.state.candidates.append(rest);
 }
 
 #[cfg(test)]

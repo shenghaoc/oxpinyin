@@ -34,6 +34,7 @@
 #![warn(missing_docs)]
 
 pub(crate) mod aux_text;
+pub(crate) mod candidates;
 pub(crate) mod choose;
 pub(crate) mod context;
 pub(crate) mod cursor;
@@ -46,6 +47,7 @@ pub(crate) mod lookup;
 pub(crate) mod offsets;
 pub(crate) mod parse;
 pub(crate) mod predict;
+pub(crate) mod publish;
 pub(crate) mod remember;
 pub(crate) mod runtime;
 pub(crate) mod session;
@@ -56,21 +58,25 @@ pub(crate) mod test_fixture;
 #[cfg(test)]
 mod tests;
 
-pub use aux_text::AuxText;
+pub use candidates::{Candidate, CandidateKey, CandidateRewrite, Candidates};
+pub use choose::{ChooseError, PinyinChoice, PinyinChosen, UserCandidateRemoval, ZhuyinChoice};
 pub use context::{
     Context, LibraryLoadFault, LibraryRowAssert, MaskOutOutcome, SaveOutcome, null_chunk_asserts,
 };
-pub use engine::{CharacterOffset, Selection};
+pub use cursor::KeySpan;
+pub use engine::CharacterOffset;
 pub use export_rows::{
     BigramExportWalk, BigramProbeFault, BigramStep, ExportAssert, ExportRow, ExportStep,
     ExportedBigramRow, GramLoadFault, PhraseExportCursor,
 };
-pub use flavor::{Flavor, Pinyin, PinyinInputMode, Zhuyin, ZhuyinInputMode};
+pub use flavor::{
+    Flavor, Pinyin, PinyinCandidateKind, PinyinInputMode, Zhuyin, ZhuyinCandidateKind,
+    ZhuyinInputMode,
+};
 pub use import::ImportError;
 pub use instance::Instance;
-pub use lookup::CandidateLookup;
-pub use predict::{PredictedRow, PredictedSource, PredictionFault};
-pub use runtime::{OpenError, TokenPronunciation};
+pub use predict::PredictionFault;
+pub use runtime::{OpenError, TokenPhraseInfo, TokenPronunciation};
 pub use session::Session;
 
 #[cfg(test)]
