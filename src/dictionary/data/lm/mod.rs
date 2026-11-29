@@ -428,13 +428,13 @@ impl LanguageModel for BigramLanguageModel<'_> {
         self.lambda_f32
     }
 
-    fn unigram_freq(&self, token: &PhraseToken) -> Result<Option<u64>, Self::Error> {
+    fn unigram_freq(&self, token: &PhraseToken) -> Option<u64> {
         // The chunk items are the phrase index's real frequency table.
-        Ok(Some(self.unigram_count(*token).unwrap_or(0)))
+        Some(self.unigram_count(*token).unwrap_or(0))
     }
 
-    fn unigram_total(&self) -> Result<Option<u64>, Self::Error> {
-        Ok(Some(u64::from(self.unigram_total())))
+    fn unigram_total(&self) -> Option<u64> {
+        Some(u64::from(self.unigram_total()))
     }
 
     fn nbest_step_costs(

@@ -218,7 +218,7 @@ pub(crate) unsafe fn instance_mut<'a>(ptr: *mut ZhuyinInstance) -> CapiInstanceM
 pub(crate) unsafe fn train_instance(
     ptr: *mut ZhuyinInstance,
     index: u8,
-) -> Result<bool, oxpinyin::conversion::EngineError> {
+) -> Result<bool, oxpinyin::editor::TrainError> {
     // SAFETY: the caller grants this operation exclusive access to the live instance.
     let instance = unsafe { handles::instance_mut(ptr) };
     // SAFETY: the owner retains the allocation; serialized C calls exclude other readers.

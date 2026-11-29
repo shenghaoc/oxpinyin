@@ -30,7 +30,12 @@ pub fn main(args: impl IntoIterator<Item = OsString>) {
 
     // `phrase_table.attach(SYSTEM_PHRASE_INDEX, ATTACH_READONLY)`: opened,
     // its answer checked, and never otherwise used.
-    if crate::storage::Tree::open_read_only(std::path::Path::new("phrase_index.bin")).is_err() {
+    if crate::storage::Tree::open_read_only(
+        std::path::Path::new("phrase_index.bin"),
+        "phrase_large_table3_bdb.cpp:103",
+    )
+    .is_err()
+    {
         tool::storage::report_open_failed(c"phrase_index.bin");
         tool::exit(tool::ENOENT);
     }

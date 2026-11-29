@@ -291,6 +291,11 @@ impl KeySink<'_> {
 pub(crate) struct Db {
     dbm: UniquePtr<ffi::DBM>,
     file_open: bool,
+    /// Whether the open file is writable. `Close` then writes: a `HashDBM`
+    /// its header, a `TreeDBM` its cached pages and its header
+    /// (tkrzw 1.0.34 `tkrzw_dbm_hash.cc`, `tkrzw_dbm_tree.cc`). A read-only
+    /// file and the on-memory classes write nothing at `Close`.
+    writable_file: bool,
     /// Whether the owner's `reset()` calls `Synchronize(false)` before
     /// `Close`. Set only for a successfully opened system `TreeDBM`
     /// ([`open_system`]); every other holder closes without it, as its
@@ -312,6 +317,7 @@ impl Db {
         Self {
             dbm,
             file_open: false,
+            writable_file: false,
             sync_before_close: false,
         }
     }
@@ -339,6 +345,7 @@ impl Db {
             options,
         );
         self.file_open |= status.code == STATUS_SUCCESS;
+        self.writable_file |= writable && status.code == STATUS_SUCCESS;
         Ok(status)
     }
 
@@ -440,6 +447,15 @@ thread_local! {
 
 impl Drop for Db {
     fn drop(&mut self) {
+        // A pin assert writes nothing after it. A caller that unwinds from the
+        // panic of one drops the handle here. `Close` of a writable file
+        // writes, and the destructor of an open object closes it, so the
+        // object is left as the pin's `assert` leaves it: not closed and not
+        // destroyed.
+        if self.writable_file && std::thread::panicking() {
+            std::mem::forget(std::mem::replace(&mut self.dbm, UniquePtr::null()));
+            return;
+        }
         if self.file_open {
             if self.sync_before_close {
                 self.reset_synchronize();
@@ -840,6 +856,7 @@ pub struct TkrzwUserBigramDb {
 /// not made is the pin's soft `return false` (`:52-54`), its own error. A
 /// failed `Set` or a `Get` that ends in anything but `NOT_FOUND_ERROR` is
 /// an abort, where the copy asserts (`:65`, `:72`).
+#[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
 fn copy_tkrzwdb(
     src: &Db,
     set: impl FnMut(&[u8], &[u8]) -> Result<(), StoreError>,
@@ -859,9 +876,10 @@ fn copy_tkrzwdb(
                 if status.code == STATUS_NOT_FOUND_ERROR {
                     break;
                 }
-                if status.code != STATUS_SUCCESS {
-                    std::process::abort();
-                }
+                assert!(
+                    status.code == STATUS_SUCCESS,
+                    "the pin asserts at tkrzwdb_utils.h:65"
+                );
                 visit(key.as_bytes(), value.as_bytes())?;
                 let _ = cursor.next();
             }

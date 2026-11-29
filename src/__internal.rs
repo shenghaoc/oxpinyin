@@ -17,6 +17,7 @@ pub use crate::dictionary::single_gram::layout::is_complete;
 pub use crate::dictionary::user::persistence::journal_item_bytes;
 pub use crate::dictionary::user::replay::ReplayedLibrary;
 pub use crate::dictionary::vocab::fuzzy::{fuzzy_chewing_finals, fuzzy_chewing_initials};
+pub use crate::editor::context::null_chunk_asserts;
 pub use crate::editor::engine::session::{apostrophe_extended, build_scan_matrix_over};
 pub use crate::input::direct::parse as scan_direct;
 pub use crate::input::matrix::{ParsedMatrix, ScanMatrix};
@@ -174,20 +175,17 @@ pub fn sorts_without_sentence_candidate<F: crate::editor::Flavor>(
 }
 
 /// Whether an import of `phrase` with the full-pinyin reading `pinyin` into library
-/// `index` reaches one of the pin's asserts ([`crate::editor::ImportError::Abort`]).
-/// Reads only. For the C crate's fuzz probe.
+/// `index` panics at one of the pin's asserts. Reads only. For the C crate's fuzz probe,
+/// which skips such a call.
 #[cfg(fuzzing)]
 #[must_use]
-pub fn import_pinyin_aborts(
-    core: &crate::editor::Context<crate::editor::Pinyin>,
+pub fn import_pinyin_asserts(
+    context: &crate::editor::Context<crate::editor::Pinyin>,
     index: u8,
     phrase: crate::dictionary::PhraseText,
     pinyin: &str,
 ) -> bool {
-    matches!(
-        core.plan_import_pinyin(index, phrase, pinyin),
-        crate::editor::import::ImportPlan::Abort
-    )
+    context.import_pinyin_asserts(index, phrase, pinyin)
 }
 
 /// The newline a native text-mode `fopen("w")` writes: CRLF on Windows,
@@ -253,6 +251,7 @@ pub mod readers {
 /// Types that the interfaces above return or accept.
 pub mod reachable {
     pub use crate::conversion::constraint::{ConstraintStore, PhraseSpan};
+    pub use crate::conversion::error::EngineError;
     pub use crate::conversion::nbest::NbestRow;
     pub use crate::dictionary::data::dict::SystemDictionary;
     pub use crate::dictionary::data::lm::{BigramLanguageModel, LmError};

@@ -47,7 +47,7 @@ fn search_keeps_matching_tokens_in_stored_order() {
         (&[hao], &[]),
         (&[], &[]),
     ] {
-        assert_eq!(table.search(query).unwrap(), expected);
+        assert_eq!(table.search(query), expected);
     }
 }
 
@@ -74,10 +74,10 @@ fn an_incomplete_query_uses_the_initial_only_key_and_filters_by_the_query() {
     .unwrap();
     let table = ChewingTable::new(DefaultDbm::new(dbm));
 
-    let items = table.search(&[b]).unwrap();
+    let items = table.search(&[b]);
     assert_eq!(items.len(), 2);
 
-    let items = table.search(&[ba]).unwrap();
+    let items = table.search(&[ba]);
     assert!(items.is_empty());
 }
 
@@ -105,7 +105,7 @@ fn a_mixed_query_filters_the_complete_syllables_inside_the_incomplete_space() {
     )
     .unwrap();
     let table = ChewingTable::new(DefaultDbm::new(dbm));
-    let items = table.search(&[ni, h]).unwrap();
+    let items = table.search(&[ni, h]);
     assert_eq!(items.len(), 1);
     assert_eq!(items[0], 0x0100_0099);
 }
@@ -131,9 +131,7 @@ fn has_overlong_extension_reads_keys_past_sixteen_words_under_the_query() {
         dbm.set_raw(&encode_complete_key(&[ni]), &[]).unwrap();
         dbm.set_raw(&row, &[]).unwrap();
         assert_eq!(
-            ChewingTable::new(DefaultDbm::new(dbm))
-                .has_overlong_extension(query)
-                .unwrap(),
+            ChewingTable::new(DefaultDbm::new(dbm)).has_overlong_extension(query),
             overlong
         );
     }
@@ -173,20 +171,18 @@ fn suggestion_walk_matches_the_separate_probes() {
         }
         let table = ChewingTable::new(DefaultDbm::new(dbm));
         let mut fused = Vec::new();
-        let fused_overlong = table
-            .walk_suggestions(&[ni], |len, items| {
-                let items: Vec<PinyinIndexItem> = items
-                    .map(|item| PinyinIndexItem {
-                        token: item.token,
-                        keys: item.keys().collect(),
-                    })
-                    .collect();
-                fused.push((len, items));
-                Ok(false)
-            })
-            .unwrap();
+        let fused_overlong = table.walk_suggestions(&[ni], |len, items| {
+            let items: Vec<PinyinIndexItem> = items
+                .map(|item| PinyinIndexItem {
+                    token: item.token,
+                    keys: item.keys().collect(),
+                })
+                .collect();
+            fused.push((len, items));
+            false
+        });
         let exists = table.key_exists(&[ni]);
-        let separate_overlong = exists && table.has_overlong_extension(&[ni]).unwrap();
+        let separate_overlong = exists && table.has_overlong_extension(&[ni]);
         assert_eq!(fused_overlong, separate_overlong, "case {case}");
         if !separate_overlong {
             let expected = if case == 1 {
@@ -224,23 +220,16 @@ fn raw_walk_stops_the_store_scan_and_keeps_errors_distinct() {
     let mut seen = Vec::new();
     dbm.walk(&[2], Some(&[8]), |key, _| {
         seen.push(key[0]);
-        Ok(seen.len() == 2)
-    })
-    .unwrap();
+        seen.len() == 2
+    });
     assert_eq!(seen, vec![2, 3]);
 
     let mut count = 0;
     dbm.walk(&[2], Some(&[8]), |_, _| {
         count += 1;
-        Ok(false)
-    })
-    .unwrap();
+        false
+    });
     assert_eq!(count, 6);
-
-    let err = dbm
-        .walk(&[2], Some(&[8]), |_, _| Err(DictError::Parse))
-        .unwrap_err();
-    assert!(matches!(err, DictError::Parse), "{err:?}");
 }
 
 fn native_table() -> ChewingTable {
@@ -248,6 +237,7 @@ fn native_table() -> ChewingTable {
         DefaultDbm::attach(
             &crate::dictionary::user::native_fixture::system_dir().join("pinyin_index.bin"),
             crate::dictionary::store::DbmKind::Tree,
+            "chewing_large_table2_bdb.cpp:88",
         )
         .unwrap(),
     )
@@ -261,9 +251,9 @@ fn a_failed_pinyin_table_read_is_a_miss() {
         ChewingKey::from_pinyin("ni").unwrap(),
         ChewingKey::from_pinyin("hao").unwrap(),
     ];
-    assert!(!table.search(&keys).unwrap().is_empty());
+    assert!(!table.search(&keys).is_empty());
     crate::dictionary::store::fail_point_read_of(&index_key(&keys), 0);
-    assert!(table.search(&keys).unwrap().is_empty());
+    assert!(table.search(&keys).is_empty());
 }
 
 // 074a2219 chewing_large_table2_tkrzwdb.cpp:511 skips the walk after a failed existence probe.
@@ -274,35 +264,16 @@ fn a_failed_pinyin_table_existence_read_is_a_miss() {
     assert!(table.key_exists(&keys));
     crate::dictionary::store::fail_point_read_of(&index_key(&keys), 0);
     assert!(!table.key_exists(&keys));
-    assert!(
-        !table
-            .walk_suggestions(&keys, |_, _| panic!("a miss must not walk"))
-            .unwrap()
-    );
+    assert!(!table.walk_suggestions(&keys, |_, _| panic!("a miss must not walk")));
 }
 
 #[cfg(feature = "kyotocabinet")]
 // 074a2219 chewing_large_table2_kyotodb.cpp:159-176 checks the body read after the size check.
 #[test]
+#[should_panic(expected = "the pin asserts at chewing_large_table2_kyotodb.cpp:170-174")]
 fn a_pinyin_table_body_read_failure_after_the_check_aborts() {
-    const NAME: &str = "dictionary::data::chewing_table::tests::a_pinyin_table_body_read_failure_after_the_check_aborts";
-    if std::env::var("OXPINYIN_DATA_CHILD").as_deref() == Ok(NAME) {
-        let table = native_table();
-        let key = ChewingKey::from_pinyin("ni").unwrap();
-        crate::dictionary::store::fail_point_read_of(&key.to_packed().to_le_bytes(), 1);
-        let _ = table.search(&[key]);
-        panic!("the checked body read must abort");
-    }
-    let output =
-        crate::dictionary::user::test_child::run_exact(NAME, [("OXPINYIN_DATA_CHILD", NAME)]);
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt as _;
-        assert_eq!(output.status.signal(), Some(6));
-    }
-    #[cfg(windows)]
-    assert_eq!(
-        output.status.code(),
-        Some(i32::from_ne_bytes(0xC000_0409_u32.to_ne_bytes()))
-    );
+    let table = native_table();
+    let key = ChewingKey::from_pinyin("ni").unwrap();
+    crate::dictionary::store::fail_point_read_of(&key.to_packed().to_le_bytes(), 1);
+    let _ = table.search(&[key]);
 }

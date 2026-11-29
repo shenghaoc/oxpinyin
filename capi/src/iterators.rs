@@ -8,9 +8,7 @@ use std::os::raw::{c_char, c_int};
 use std::ptr;
 
 use oxpinyin::abi::phrase_text_bytes;
-use oxpinyin::editor::{
-    BigramExportWalk, BigramProbeFault, BigramStep, ExportStep, GramLoadFault, ImportError,
-};
+use oxpinyin::editor::{BigramExportError, BigramExportWalk, BigramStep, ImportError};
 
 use crate::ffi::{
     backing_mut, backing_ref, borrow_or_return, malloc_cstr, malloc_cstr_chunks, strconcat_pair,
@@ -194,16 +192,15 @@ pub unsafe extern "C" fn pinyin_iterator_add_phrase(
     let (phrase, pinyin) = unsafe { import_pair(phrase, pinyin) };
     // SAFETY: the iterator retains the allocation; this call owns the context mutation.
     let context = unsafe { owner_mut(owner) };
+    // The library asserts where the pin does: the `reduce_tokens` count
+    // (`phrase_large_table3.h:95`) and `_add_phrase`'s asserts
+    // (`pinyin.cpp:554`, `:568`, `:571`), before either add call.
     match context.core.import_pinyin(index, phrase, &pinyin, count) {
         Ok(added) => added,
         Err(ImportError::LookupFailed) => {
             crate::ffi::log_warning("pinyin_iterator_add_phrase: phrase-table lookup failed");
             false
         }
-        // Register rows 74 and 93: the pin's `reduce_tokens` count assert
-        // (`phrase_large_table3.h:95`) and `_add_phrase`'s asserts
-        // (`pinyin.cpp:554`, `:568`, `:571`), before either add call.
-        Err(ImportError::Abort) => std::process::abort(),
     }
 }
 
@@ -355,7 +352,14 @@ pub unsafe extern "C" fn pinyin_iterator_get_next_phrase(
     let handle = borrow_or_return!(iter.cast::<ExportHandle>(), backing_mut, false);
     // SAFETY: the iterator retains the allocation; the C caller excludes concurrent mutation.
     let context = unsafe { owner_ref(&handle.owner) };
-    let step = handle.cursor.get_next_with(&context.core, |row| {
+    // Register row 62: the library asserts at the pin's site (`pinyin.cpp:709`,
+    // `:721`, or `chewing_key.cpp:30-32`/`:48` from `:728`).
+    // The pin's first line: `*phrase = NULL; *pinyin = NULL; *count = -1;`
+    // (`pinyin.cpp:703`), before its asserts.
+    write_if_nonnull!(phrase, ptr::null_mut());
+    write_if_nonnull!(pinyin, ptr::null_mut());
+    write_if_nonnull!(count, -1);
+    let (text, reading, frequency) = handle.cursor.get_next_with(&context.core, |row| {
         // `pinyin.cpp:715-716`: the fallible `g_ucs4_to_utf8` conversion,
         // NULL on failure, unchecked.
         // The bytes go straight from the item's stored words into the
@@ -370,19 +374,6 @@ pub unsafe extern "C" fn pinyin_iterator_get_next_phrase(
         let reading = (!pinyin.is_null()).then(|| strjoinv(c"'", row.pinyin_strings()));
         (text, reading, export_count(row.count()))
     });
-    let (text, reading, frequency) = match step {
-        ExportStep::Row(row) => row,
-        // Register row 62: the pin `assert`s at the site (`pinyin.cpp:709`,
-        // `:721`, or `chewing_key.cpp:30-32`/`:48` from `:728`), and the
-        // process aborts, after its first line wrote
-        // `*phrase = NULL; *pinyin = NULL; *count = -1;` (`:703`).
-        ExportStep::Assert(_) => {
-            write_if_nonnull!(phrase, ptr::null_mut());
-            write_if_nonnull!(pinyin, ptr::null_mut());
-            write_if_nonnull!(count, -1);
-            std::process::abort()
-        }
-    };
     if let Some(text) = text {
         // SAFETY: `phrase` was null-checked when `text` was produced.
         unsafe {
@@ -458,14 +449,12 @@ pub unsafe extern "C" fn pinyin_begin_get_bigram_phrases(
     let ctx = borrow_or_return!(context, context_ref, ptr::null_mut());
     // Register row 86, `ngram_bdb.cpp:199` (kc `:173`, tkrzw `:150`): the
     // user bigram carries a key that is not a phrase_token_t and the pin's
-    // `get_all_items` assert dies inside the one walk that also collects
-    // the predecessors (`pinyin.cpp:779`).
+    // `get_all_items` asserts inside the one walk that also collects
+    // the predecessors (`pinyin.cpp:779`). The library asserts there.
     // Rows 85 and 98 are not decided here: the pin's begin reads no gram
     // (`pinyin.cpp:775-787`); `has_next` loads each predecessor in walk
     // order (`:888-889`), where the walk meets a short or partial value.
-    let Some(walk) = ctx.core.bigram_export_begin() else {
-        std::process::abort();
-    };
+    let walk = ctx.core.bigram_export_begin();
     // SAFETY: the public context is live for this serialized constructor call.
     let owner = unsafe { context_owner(context) };
     Box::into_raw(Box::new(BigramHandle {
@@ -510,22 +499,16 @@ pub unsafe extern "C" fn pinyin_bigram_iterator_has_next_phrase(
     walk_answer(more, "pinyin_bigram_iterator_has_next_phrase")
 }
 
-/// The answer of a `has_next` the walk ran:
-/// `pinyin.cpp:889` through `ngram.cpp:141` and `memory_chunk.h:390`, a
-/// predecessor too short for its total, where `retrieve_all`'s assert dies
-/// and so does the process; `ngram.cpp:133-143`,
-/// a partial item tail `retrieve_all` reads past, where the walk ends with
-/// one warning and `false`; and a stored key of the loaded pair outside the
-/// table, where `get_pinyin_string` asserts inside the pin's `has_next`
-/// (`pinyin.cpp:846`, `:859`; the tone at `chewing_key.cpp:48`, then the
-/// fields at `:30-32`) and the process dies.
-fn walk_answer(more: Result<bool, BigramProbeFault>, name: &str) -> bool {
+/// The answer of a `has_next` the walk ran. A partial item tail that
+/// `retrieve_all` reads past (`ngram.cpp:133-143`) ends the walk with one warning
+/// and `false`. The library asserts where the pin does: a predecessor too short
+/// for its total (`pinyin.cpp:889` through `memory_chunk.h:390`), and a stored key
+/// of the loaded pair outside the table (`pinyin.cpp:846`, `:859`;
+/// `chewing_key.cpp:48`, `:30-32`).
+fn walk_answer(more: Result<bool, BigramExportError>, name: &str) -> bool {
     match more {
         Ok(more) => more,
-        Err(
-            BigramProbeFault::Key(_) | BigramProbeFault::Gram(GramLoadFault::ShortTotal { .. }),
-        ) => std::process::abort(),
-        Err(BigramProbeFault::Gram(GramLoadFault::PartialTail { .. })) => {
+        Err(BigramExportError::PartialTail) => {
             crate::ffi::log_warning(&format!(
                 "{name}: a user bigram value has a partial item tail \
                  (upstream reads past it, ngram.cpp:133-143)"
@@ -570,25 +553,29 @@ pub unsafe extern "C" fn pinyin_bigram_iterator_get_next_phrase(
     let handle = borrow_or_return!(iter.cast::<BigramHandle>(), backing_mut, false);
     // SAFETY: the iterator retains the allocation; the C caller excludes concurrent mutation.
     let context = unsafe { owner_ref(&handle.owner) };
-    let (row, more) = match handle.walk.get_next(&context.core) {
-        BigramStep::Row(row, more) => (row, more),
-        // Register row 62, `pinyin.cpp:902`: the pin asserts and aborts.
-        BigramStep::Aborts => std::process::abort(),
+    // Register row 62, `pinyin.cpp:902`: the library asserts on a walk with no
+    // current predecessor.
+    let pair = handle.phrase;
+    // `pinyin.cpp:904-905`: `g_strdup` of the pair's `m_phrase` (NULL for
+    // NULL) and of the row's pinyin, both allocated by GLib, before the
+    // `has_next` that may load and convert the next pair (`:910`). The library
+    // hands the row over before that probe, which asserts where the pin does.
+    let step = handle.walk.get_next_with(&context.core, |row| {
+        write_if_nonnull!(phrase, {
+            // SAFETY: `pair` is NULL or the handle's NUL-terminated GLib string.
+            unsafe { strdup_raw(pair) }
+        });
+        write_if_nonnull!(pinyin, strdup(&row.pinyin));
+        write_if_nonnull!(count, c_int::try_from(row.count).unwrap_or(c_int::MAX));
+    });
+    let more = match step {
+        BigramStep::Row((), more) => more,
         // Class (b): the pin reads past its pinyin array.
         BigramStep::Undefined => return false,
     };
-    // `pinyin.cpp:904-905`: `g_strdup` of the pair's `m_phrase` (NULL for
-    // NULL) and of the row's pinyin, both allocated by GLib, before the
-    // `has_next` that may load and convert the next pair (`:910`).
-    write_if_nonnull!(phrase, {
-        // SAFETY: `handle.phrase` is NULL or the handle's NUL-terminated GLib string.
-        unsafe { strdup_raw(handle.phrase) }
-    });
-    write_if_nonnull!(pinyin, strdup(&row.pinyin));
-    write_if_nonnull!(count, c_int::try_from(row.count).unwrap_or(c_int::MAX));
     // The `has_next` the pin's `get_next` returns (`pinyin.cpp:910`), after
     // the row's out-params were written (`:904-906`); it converts the pair
-    // it loaded, unless it died loading it.
+    // it loaded.
     if more.is_ok() {
         handle.convert_loaded_pair();
     }
@@ -623,7 +610,7 @@ pub unsafe extern "C" fn pinyin_end_get_bigram_phrases(iter: *mut BigramExportIt
 mod tests;
 
 /// Whether [`pinyin_iterator_add_phrase`] of this pair reaches one of the
-/// pin's asserts ([`oxpinyin::editor::ImportError::Abort`]). Reads only. For the in-tree fuzz
+/// pin's asserts. Reads only. For the in-tree fuzz
 /// harness, which skips such a call: not in `pinyin.h`, a Rust function
 /// compiled only with `--cfg fuzzing` and never into the shipped artifact.
 ///
@@ -648,12 +635,10 @@ pub unsafe fn oxpinyin_import_aborts(
     let Some(owner) = handle.owner.as_ref() else {
         return false;
     };
-    {
-        // SAFETY: the iterator retains the allocation; the C caller excludes concurrent mutation.
-        let context = unsafe { owner_ref(owner) };
-        // SAFETY: This fuzz API guarantees Strings: both pointers name live
-        // NUL-terminated strings, unchanged for this call.
-        let (phrase, pinyin) = unsafe { import_pair(phrase, pinyin) };
-        oxpinyin::__internal::import_pinyin_aborts(&context.core, handle.index, phrase, &pinyin)
-    }
+    // SAFETY: the iterator retains the allocation; the C caller excludes concurrent mutation.
+    let context = unsafe { owner_ref(owner) };
+    // SAFETY: This fuzz API guarantees Strings: both pointers name live
+    // NUL-terminated strings, unchanged for this call.
+    let (phrase, pinyin) = unsafe { import_pair(phrase, pinyin) };
+    oxpinyin::__internal::import_pinyin_asserts(&context.core, handle.index, phrase, &pinyin)
 }

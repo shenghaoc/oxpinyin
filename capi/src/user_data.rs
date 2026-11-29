@@ -50,13 +50,7 @@ pub unsafe extern "C" fn pinyin_remember_user_input(
     // SAFETY: `instance` is non-null and was produced by `pinyin_alloc_instance`.
     // Serial calls grants exclusive access to its shared runtime for this call.
     let mut inst = unsafe { crate::state::instance_mut(instance) };
-    match inst.core.remember_user_input(&phrase, count) {
-        Ok(added) => added,
-        Err(_) => {
-            crate::ffi::log_warning("pinyin_remember_user_input: the lookup failed");
-            false
-        }
-    }
+    inst.core.remember_user_input(&phrase, count).is_ok()
 }
 
 #[cfg(test)]

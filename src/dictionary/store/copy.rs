@@ -23,17 +23,26 @@ pub(crate) fn copy(
     walk: impl FnOnce(&mut crate::dictionary::store::RecordSink<'_>) -> Result<(), StoreError>,
     mut set: impl FnMut(&[u8], &[u8]) -> Result<(), StoreError>,
 ) {
-    walk(&mut |key, value| {
+    let walked = walk(&mut |key, value| {
         #[cfg(test)]
-        faults::source_read().unwrap_or_else(|_| std::process::abort());
+        assert!(
+            faults::source_read().is_ok(),
+            "the pin asserts at bdb_utils.h:67, tkrzwdb_utils.h:72"
+        );
         #[cfg(test)]
         let written = faults::destination_write().and_then(|()| set(key, value));
         #[cfg(not(test))]
         let written = set(key, value);
-        written.unwrap_or_else(|_| std::process::abort());
+        assert!(
+            written.is_ok(),
+            "the pin asserts at bdb_utils.h:61, tkrzwdb_utils.h:65"
+        );
         Ok(())
-    })
-    .unwrap_or_else(|_| std::process::abort());
+    });
+    assert!(
+        walked.is_ok(),
+        "the pin asserts at bdb_utils.h:67, tkrzwdb_utils.h:72"
+    );
 }
 
 /// Fault injection for the tests that reach copy through the store.
@@ -124,7 +133,10 @@ mod tests {
                 );
             },
         );
-        assert_eq!(stderr, b"wrote one\nread two failed\n");
+        assert_eq!(
+            stderr,
+            b"wrote one\nread two failed\nthe pin asserts at bdb_utils.h:67, tkrzwdb_utils.h:72\n"
+        );
     }
 
     // 074a2219 bdb_utils.h:61 and tkrzwdb_utils.h:65 assert at the failed write.
@@ -152,6 +164,9 @@ mod tests {
                 );
             },
         );
-        assert_eq!(stderr, b"wrote one\nwrite two failed\n");
+        assert_eq!(
+            stderr,
+            b"wrote one\nwrite two failed\nthe pin asserts at bdb_utils.h:61, tkrzwdb_utils.h:65\n"
+        );
     }
 }

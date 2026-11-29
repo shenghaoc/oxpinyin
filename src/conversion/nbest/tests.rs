@@ -52,19 +52,16 @@ fn span_pricing_sums_each_slots_paths_and_preserves_its_path_and_key_count() {
 
     impl PhraseList for SpanDictionary {
         type Syllable = SyllableKey;
-        type Error = std::convert::Infallible;
 
-        fn lookup(&self, syllables: &[SyllableKey]) -> Result<Vec<PhraseEntry>, Self::Error> {
+        fn lookup(&self, syllables: &[SyllableKey]) -> Vec<PhraseEntry> {
             self.reads.set(self.reads.get() + 1);
             let (text, total) = match syllables {
                 [_] => ("西安", 5),
                 [key, _] if *key == self.short_item_key => ("先", 7),
                 [_, _] => ("西安", 3),
-                _ => return Ok(Vec::new()),
+                _ => return Vec::new(),
             };
-            Ok(vec![
-                PhraseEntry::new(1, text).with_pronunciation_possibility(1, total),
-            ])
+            vec![PhraseEntry::new(1, text).with_pronunciation_possibility(1, total)]
         }
     }
 
@@ -664,14 +661,13 @@ fn two_sub_epsilon_paths_admit_the_span_in_both_step_branches() {
     struct TinyReadings;
     impl PhraseList for TinyReadings {
         type Syllable = SyllableKey;
-        type Error = std::convert::Infallible;
 
-        fn lookup(&self, keys: &[SyllableKey]) -> Result<Vec<PhraseEntry>, Self::Error> {
-            Ok(if keys.len() == 1 {
+        fn lookup(&self, keys: &[SyllableKey]) -> Vec<PhraseEntry> {
+            if keys.len() == 1 {
                 vec![PhraseEntry::new(1, "你").with_pronunciation_possibility(1, 1 << 24)]
             } else {
                 vec![]
-            })
+            }
         }
     }
     let edge = |text| ScanKey {
@@ -984,7 +980,7 @@ fn expand_with_row(
 fn a_predecessor_row_the_pin_cannot_read_refuses_the_step() {
     use crate::dictionary::model::MergedGram;
 
-    let unsafe_read = EngineError::UnsafeLookupPredecessor;
+    let unsafe_read = EngineError::PartialBigram;
     let alone = || MergedGram::merge(None, Some(vec![0, 0]));
     assert_eq!(expand_with_row(alone(), Some(1)), Err(unsafe_read));
     let tailed = || MergedGram::merge(None, Some(gram_value(3, &[(1, 3)], &[9])));
@@ -999,29 +995,21 @@ fn a_predecessor_row_the_pin_cannot_read_refuses_the_step() {
 
 // Basis: phonetic_lookup.h:594–632 and ngram.cpp:165–173,231–248,303–349 at 074a2219.
 #[test]
+#[should_panic(expected = "the pin asserts at memory_chunk.h:390")]
 fn a_short_merge_aborts_the_step() {
-    crate::dictionary::store::death_test::assert_aborts(
-        "conversion::nbest::tests::a_short_merge_aborts_the_step",
-        || {
-            let row = crate::dictionary::model::MergedGram::merge(
-                Some(gram_value(1, &[(1, 1)], &[])),
-                Some(vec![0, 0]),
-            );
-            let _ = expand_with_row(row, None);
-        },
+    let row = crate::dictionary::model::MergedGram::merge(
+        Some(gram_value(1, &[(1, 1)], &[])),
+        Some(vec![0, 0]),
     );
+    let _ = expand_with_row(row, None);
 }
 
 // Basis: phonetic_lookup.h:594–632 and ngram.cpp:165–173,231–248,303–349 at 074a2219.
 #[test]
+#[should_panic(expected = "the pin asserts at memory_chunk.h:390")]
 fn a_short_lone_row_aborts_the_ranged_step() {
-    crate::dictionary::store::death_test::assert_aborts(
-        "conversion::nbest::tests::a_short_lone_row_aborts_the_ranged_step",
-        || {
-            let row = crate::dictionary::model::MergedGram::merge(None, Some(vec![0, 0]));
-            let _ = expand_with_row(row, None);
-        },
-    );
+    let row = crate::dictionary::model::MergedGram::merge(None, Some(vec![0, 0]));
+    let _ = expand_with_row(row, None);
 }
 
 // Basis: phonetic_lookup.h:594–632 and ngram.cpp:167–173 at 074a2219.

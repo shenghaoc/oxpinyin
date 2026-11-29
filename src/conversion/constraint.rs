@@ -242,11 +242,12 @@ impl ConstraintStore {
         if index == 0 {
             return false;
         }
-        if !self.clear_by_offset(0) {
-            // A continuation reached a head that no longer exists.
-            // This is also the clear inside add_constraint (:67-68).
-            std::process::abort();
-        }
+        // A continuation reached a head that no longer exists.
+        // This is also the clear inside add_constraint (:67-68).
+        assert!(
+            self.clear_by_offset(0),
+            "the pin asserts at phonetic_lookup.cpp:88-105"
+        );
         true
     }
 
@@ -361,9 +362,10 @@ impl ConstraintStore {
             changed = true;
             // check_result is an assert at the n-best choose's write
             // (phonetic_lookup.cpp:189-203 at 074a2219).
-            if self.add(span.start, next_pos, span.token) == 0 {
-                std::process::abort();
-            }
+            assert!(
+                self.add(span.start, next_pos, span.token) != 0,
+                "the pin asserts at phonetic_lookup.cpp:203"
+            );
         }
         changed
     }

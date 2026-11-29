@@ -38,21 +38,18 @@ use crate::{
 };
 
 use super::{Selection, Session};
-use crate::conversion::error::{EngineError, TrainingStop};
-use crate::fixture_doubles::{
-    FixtureDictionary, FixtureError, FixtureLanguageModel, FrequencyFixtureModel,
-};
+use crate::conversion::error::{EngineError, OffsetFault, TrainingStop};
+use crate::fixture_doubles::{FixtureDictionary, FixtureLanguageModel, FrequencyFixtureModel};
 
 /// A backend that answers nothing, so these tests measure the state
 /// machine and not a data set.
 struct Silent;
 
 impl PhraseList for Silent {
-    type Error = EngineError;
     type Syllable = SyllableKey;
 
-    fn lookup(&self, _syllables: &[SyllableKey]) -> Result<Vec<PhraseEntry>, EngineError> {
-        Ok(Vec::new())
+    fn lookup(&self, _syllables: &[SyllableKey]) -> Vec<PhraseEntry> {
+        Vec::new()
     }
 }
 
@@ -88,7 +85,7 @@ fn replace_raw_keeps_the_bytes_the_pin_stops_at() {
         ("'''", 3),
     ] {
         session.replace_raw(raw).expect("parse");
-        assert_eq!(session.raw_input(), raw);
+        assert_eq!(session.raw_text(), raw);
         assert_eq!(session.full_parsed_len(), consumed, "{raw}");
     }
 }
@@ -209,10 +206,9 @@ struct UnloadedToken {
 }
 
 impl PhraseList for UnloadedToken {
-    type Error = FixtureError;
     type Syllable = SyllableKey;
 
-    fn lookup(&self, syllables: &[SyllableKey]) -> Result<Vec<PhraseEntry>, Self::Error> {
+    fn lookup(&self, syllables: &[SyllableKey]) -> Vec<PhraseEntry> {
         self.inner.lookup(syllables)
     }
 
@@ -328,7 +324,7 @@ fn type_and_select(
     text: &str,
     token: u32,
 ) {
-    let mut typed = session.raw_input().to_owned();
+    let mut typed = session.raw_text().to_owned();
     for character in text.chars() {
         typed.push(character);
         session.replace_raw(&typed).expect("typing cannot fail");
@@ -455,14 +451,14 @@ fn train_after_a_reparse_and_a_choose_stops_the_walk_at_the_store_length() {
 fn an_earlier_steps_store_refusal_precedes_a_later_pin_abort() {
     struct Failing;
     impl UserModel for Failing {
-        type Error = EngineError;
+        type Error = ();
 
         fn observe(
             &mut self,
             _history: &[PhraseToken],
             _token: &PhraseToken,
         ) -> Result<(), Self::Error> {
-            Err(EngineError::UserModel)
+            Err(())
         }
     }
 
@@ -476,7 +472,7 @@ fn an_earlier_steps_store_refusal_precedes_a_later_pin_abort() {
     // takes the first.
     assert_eq!(
         train_prepared(&session, 0, &mut Failing),
-        Err(TrainingStop::User(EngineError::UserModel))
+        Err(TrainingStop::User(()))
     );
     let mut recorder = Recorder {
         observed: Vec::new(),
@@ -569,14 +565,14 @@ fn a_stored_phrase_trains_with_its_stored_length() {
 fn train_reports_a_failing_user_model() {
     struct Failing;
     impl UserModel for Failing {
-        type Error = EngineError;
+        type Error = ();
 
         fn observe(
             &mut self,
             _history: &[PhraseToken],
             _token: &PhraseToken,
         ) -> Result<(), Self::Error> {
-            Err(EngineError::UserModel)
+            Err(())
         }
     }
 
@@ -589,7 +585,7 @@ fn train_reports_a_failing_user_model() {
     }];
     assert_eq!(
         train_prepared(&session, 0, &mut Failing),
-        Err(TrainingStop::User(EngineError::UserModel)),
+        Err(TrainingStop::User(())),
         "a user-model failure is the model's own, not a pin abort"
     );
 }
@@ -712,7 +708,7 @@ fn normalized_lookup_offset_walks_only_physical_separator_runs() {
     }
     assert_eq!(
         session.normalized_lookup_offset(4),
-        Err(EngineError::LookupOffsetOutOfRange { offset: 4, len: 3 })
+        Err(OffsetFault::OutOfRange { offset: 4, len: 3 })
     );
 }
 
@@ -777,11 +773,10 @@ fn dynamic_adjust_folds_the_bigram_term_only_with_the_bit_and_a_gram() {
 struct SystemPhrases(Vec<PhraseEntry>);
 
 impl PhraseList for SystemPhrases {
-    type Error = EngineError;
     type Syllable = SyllableKey;
 
-    fn lookup(&self, _syllables: &[SyllableKey]) -> Result<Vec<PhraseEntry>, EngineError> {
-        Ok(self.0.clone())
+    fn lookup(&self, _syllables: &[SyllableKey]) -> Vec<PhraseEntry> {
+        self.0.clone()
     }
 }
 
@@ -807,19 +802,19 @@ impl LanguageModel for CountingBigrams {
 
     type Error = EngineError;
 
-    fn unigram_freq(&self, token: &PhraseToken) -> Result<Option<u64>, EngineError> {
+    fn unigram_freq(&self, token: &PhraseToken) -> Option<u64> {
         self.unigrams.unigram_freq(token)
     }
 
-    fn unigram_total(&self) -> Result<Option<u64>, EngineError> {
+    fn unigram_total(&self) -> Option<u64> {
         self.unigrams.unigram_total()
     }
 
-    fn addon_unigram_freq(&self, token: &PhraseToken) -> Result<Option<u64>, EngineError> {
+    fn addon_unigram_freq(&self, token: &PhraseToken) -> Option<u64> {
         self.unigrams.addon_unigram_freq(token)
     }
 
-    fn addon_unigram_total(&self) -> Result<Option<u64>, EngineError> {
+    fn addon_unigram_total(&self) -> Option<u64> {
         self.unigrams.addon_unigram_total()
     }
 
@@ -1071,20 +1066,20 @@ impl LanguageModel for FixedUnigrams {
 
     type Error = EngineError;
 
-    fn unigram_freq(&self, _token: &PhraseToken) -> Result<Option<u64>, EngineError> {
-        Ok(Some(self.system))
+    fn unigram_freq(&self, _token: &PhraseToken) -> Option<u64> {
+        Some(self.system)
     }
 
-    fn unigram_total(&self) -> Result<Option<u64>, EngineError> {
-        Ok(Some(self.total))
+    fn unigram_total(&self) -> Option<u64> {
+        Some(self.total)
     }
 
-    fn addon_unigram_freq(&self, _token: &PhraseToken) -> Result<Option<u64>, EngineError> {
-        Ok(Some(self.addon))
+    fn addon_unigram_freq(&self, _token: &PhraseToken) -> Option<u64> {
+        Some(self.addon)
     }
 
-    fn addon_unigram_total(&self) -> Result<Option<u64>, EngineError> {
-        Ok(Some(self.addon_total))
+    fn addon_unigram_total(&self) -> Option<u64> {
+        Some(self.addon_total)
     }
 }
 
@@ -1126,15 +1121,14 @@ struct TwoFacadeDict {
 }
 
 impl PhraseList for TwoFacadeDict {
-    type Error = EngineError;
     type Syllable = SyllableKey;
 
-    fn lookup(&self, _syllables: &[SyllableKey]) -> Result<Vec<PhraseEntry>, EngineError> {
-        Ok(vec![self.system.clone()])
+    fn lookup(&self, _syllables: &[SyllableKey]) -> Vec<PhraseEntry> {
+        vec![self.system.clone()]
     }
 
-    fn lookup_addon(&self, _syllables: &[SyllableKey]) -> Result<Vec<PhraseEntry>, EngineError> {
-        Ok(vec![self.addon.clone()])
+    fn lookup_addon(&self, _syllables: &[SyllableKey]) -> Vec<PhraseEntry> {
+        vec![self.addon.clone()]
     }
 }
 
@@ -1193,7 +1187,7 @@ fn a_refused_partial_predecessor_scan_leaves_the_next_window_as_a_fresh_one() {
 
         assert_eq!(
             guess(&mut session).expect_err("partial predecessor must refuse"),
-            EngineError::UnsafeLookupPredecessor,
+            EngineError::PartialBigram,
         );
 
         session.model.row = None;
@@ -1243,13 +1237,13 @@ impl LanguageModel for TrainedUnigrams {
 
     type Error = EngineError;
 
-    fn unigram_freq(&self, token: &PhraseToken) -> Result<Option<u64>, EngineError> {
+    fn unigram_freq(&self, token: &PhraseToken) -> Option<u64> {
         let (first, second) = self.counts.get();
-        Ok(Some(if *token == 0x0100_0001 { first } else { second }))
+        Some(if *token == 0x0100_0001 { first } else { second })
     }
 
-    fn unigram_total(&self) -> Result<Option<u64>, EngineError> {
-        Ok(Some(51_051_831))
+    fn unigram_total(&self) -> Option<u64> {
+        Some(51_051_831)
     }
 }
 
@@ -1466,7 +1460,7 @@ where
     M: LanguageModel,
     M::Error: std::fmt::Display,
 {
-    let mut typed = session.raw_input().to_owned();
+    let mut typed = session.raw_text().to_owned();
     for character in text.chars() {
         typed.push(character);
         session.replace_raw(&typed).expect("typing cannot fail");
@@ -1499,7 +1493,7 @@ fn a_selection_forces_its_span_in_the_sentence_walk() {
 fn a_terminal_selection_still_answers_the_full_matrix() {
     let mut session = trellis_session();
     type_and_select_over(&mut session, "ni", 1);
-    assert_eq!(session.raw_input(), "ni");
+    assert_eq!(session.raw_text(), "ni");
     assert!(
         session.guess_sentence().expect("guess cannot fail"),
         "the fully-consumed composition walks the full matrix"
@@ -1601,7 +1595,7 @@ fn a_shrinking_reparse_reconciles_a_constraint_free_row_selection() {
         "the composition re-opened at 0"
     );
 
-    assert_eq!(session.raw_input(), "ni");
+    assert_eq!(session.raw_text(), "ni");
 }
 
 // Basis: Rust session reconciliation and selection record contracts.
@@ -1628,7 +1622,7 @@ fn a_divergent_replacement_reconciles_the_committed_selection() {
         "the composition re-opened at 0"
     );
 
-    assert_eq!(session.raw_input(), "mixxo");
+    assert_eq!(session.raw_text(), "mixxo");
 }
 
 // Basis: pinyin.cpp:1362–1425,1497–1525,2515–2520 and phonetic_lookup.cpp:120–205 at 074a2219.
@@ -1681,7 +1675,7 @@ fn the_forcing_survives_the_shrinking_parse_and_retype() {
             .replace_raw(&"nihaoshijie"[..end])
             .expect("shrink cannot fail");
     }
-    assert_eq!(session.raw_input(), "ni");
+    assert_eq!(session.raw_text(), "ni");
     assert!(
         session.guess_sentence().expect("guess cannot fail"),
         "the floor still walks"
@@ -1818,26 +1812,6 @@ fn replace_raw_walks_consumed_back_to_a_char_boundary() {
     assert_eq!(session.composition_offset(), 2);
     session.replace_raw("\u{ff0c}").expect("cannot fail");
     assert_eq!(session.composition_offset(), 0);
-}
-
-// Basis: Rust raw-buffer and lookup offset UTF-8 boundary contracts.
-#[test]
-fn candidates_at_rejects_mid_character_offsets() {
-    let mut session = session();
-    session.replace_raw("\u{ff0c}nihao").expect("cannot fail");
-    for offset in [1, 2] {
-        assert!(
-            matches!(
-                session.candidates_at_for_abi(offset, false),
-                Err(EngineError::Failure)
-            ),
-            "offset {offset} is inside the character and must be refused"
-        );
-    }
-    assert!(
-        session.candidates_at_for_abi(3, false).is_ok(),
-        "offset 3 is a boundary"
-    );
 }
 
 // Basis: pinyin.cpp:2184–2308 at 074a2219 and the Rust fallback contract.
@@ -2140,7 +2114,7 @@ fn choosing_behind_the_composition_moves_the_record_back() {
     assert_eq!(runs.len(), 1, "你好 was overlapped and cleared: {runs:?}");
     assert_eq!(runs[0], (0, 2, row.token().expect("token row")));
     assert_eq!(session.selected_tokens(), [row.token().expect("token row")]);
-    assert_eq!(&session.raw_input()[session.composition_offset()..], "hao");
+    assert_eq!(&session.raw_text()[session.composition_offset()..], "hao");
 }
 
 /// One phrase stored as `ni3'hao3`:
@@ -2149,28 +2123,23 @@ fn choosing_behind_the_composition_moves_the_record_back() {
 struct StoredTone3;
 
 impl PhraseList for StoredTone3 {
-    type Error = EngineError;
     type Syllable = SyllableKey;
 
-    fn lookup(&self, syllables: &[SyllableKey]) -> Result<Vec<PhraseEntry>, EngineError> {
+    fn lookup(&self, syllables: &[SyllableKey]) -> Vec<PhraseEntry> {
         let texts: Vec<&str> = syllables.iter().map(|key| key.text()).collect();
-        Ok(if texts == ["ni", "hao"] {
+        if texts == ["ni", "hao"] {
             vec![PhraseEntry::new(0x0f00_0001, "你鎄".to_owned())]
         } else {
             Vec::new()
-        })
+        }
     }
 
-    fn trellis_records(
-        &self,
-        syllables: &[SyllableKey],
-        tones: &[u8],
-    ) -> Result<Vec<PhraseEntry>, EngineError> {
+    fn trellis_records(&self, syllables: &[SyllableKey], tones: &[u8]) -> Vec<PhraseEntry> {
         let matches_stored = tones.iter().all(|tone| matches!(*tone, 0 | 3));
         if matches_stored {
             self.lookup(syllables)
         } else {
-            Ok(Vec::new())
+            Vec::new()
         }
     }
 
@@ -2180,9 +2149,9 @@ impl PhraseList for StoredTone3 {
         tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         _row: &mut Vec<u8>,
-    ) -> Result<(crate::dictionary::model::UnreadableRows, bool), EngineError> {
-        *out = self.trellis_records(syllables, tones)?;
-        Ok((crate::dictionary::model::UnreadableRows::default(), true))
+    ) -> (crate::dictionary::model::UnreadableRows, bool) {
+        *out = self.trellis_records(syllables, tones);
+        (crate::dictionary::model::UnreadableRows::default(), true)
     }
 }
 
@@ -2340,7 +2309,7 @@ fn the_collapse_mode_reaches_the_split_windows_at_the_next_parse() {
             .expect("pinyin window");
         let row = rows.iter().find(|row| row.text() == wanted).expect(wanted);
         assert_eq!(row.consumed_bytes(), end - offset);
-        assert_eq!(session.raw_input(), raw);
+        assert_eq!(session.raw_text(), raw);
 
         session.set_law(crate::editor::engine::Law::Zhuyin);
         session.replace_raw(raw).expect("zhuyin parse");
@@ -2613,36 +2582,27 @@ fn the_matrix_keys_are_the_parse_in_column_order() {
 struct ItemDictionary {
     inner: FixtureDictionary,
     items: std::collections::HashMap<u32, Rows>,
-    /// Every item read fails, as a backend that cannot serve it would.
-    failing: bool,
 }
 
 impl PhraseList for ItemDictionary {
-    type Error = EngineError;
     type Syllable = SyllableKey;
 
-    fn lookup(&self, syllables: &[SyllableKey]) -> Result<Vec<PhraseEntry>, EngineError> {
-        Ok(self
-            .inner
-            .lookup(syllables)
-            .expect("fixture lookups cannot fail"))
+    fn lookup(&self, syllables: &[SyllableKey]) -> Vec<PhraseEntry> {
+        self.inner.lookup(syllables)
     }
 
     fn read_phrase_item<R>(
         &self,
         token: PhraseToken,
         read: impl FnOnce(crate::dictionary::data::phrase_library::PhraseItemView<'_>) -> R,
-    ) -> Result<Option<R>, EngineError> {
-        if self.failing {
-            return Err(EngineError::Failure);
-        }
-        Ok(self.items.get(&token).map(|rows| {
+    ) -> Option<R> {
+        self.items.get(&token).map(|rows| {
             let bytes = item_bytes(rows);
             read(
                 crate::dictionary::data::phrase_library::PhraseItemView::from_bytes(&bytes)
                     .expect("an item"),
             )
-        }))
+        })
     }
 }
 
@@ -2709,7 +2669,6 @@ fn wide_abbreviation_session(item: Option<Rows>) -> Session<ItemDictionary, Trel
         ItemDictionary {
             inner: FixtureDictionary::parse(TRAIN_VOCAB).expect("authored fixture"),
             items: item.into_iter().map(|rows| (7, rows)).collect(),
-            failing: false,
         },
         TrellisModel {
             blended: 0.5,
@@ -2730,7 +2689,7 @@ fn a_forcing_over_a_wide_abbreviation_survives_the_next_guess() {
     for replacing in [false, true] {
         let mut session = wide_abbreviation_session(Some(wide_abbreviation_item()));
         if replacing {
-            session.reconcile_replaced_selection().expect("reconcile");
+            session.reconcile_replaced_selection();
         } else {
             assert!(session.guess_sentence().expect("guess"));
         }
@@ -2753,26 +2712,8 @@ fn a_forcing_the_stored_pronunciations_do_not_spell_is_dropped() {
         session.guess_sentence().expect("guess cannot fail");
         assert!(!session.constraints.is_one_step_at(0));
         let mut session = wide_abbreviation_session(item);
-        session.reconcile_replaced_selection().expect("reconcile");
+        session.reconcile_replaced_selection();
         assert!(session.selected_tokens().is_empty());
-    }
-}
-
-// Basis: phonetic_lookup.cpp:142–163 and phonetic_key_matrix.cpp:534–600 at 074a2219.
-#[test]
-fn an_overrunning_forcing_whose_item_read_fails_is_cleared() {
-    for fits in [false, true] {
-        let mut session = wide_abbreviation_session(Some(wide_abbreviation_item()));
-        session.dictionary.failing = true;
-        if !fits {
-            session.replace_raw("zh").expect("shorten");
-        }
-        assert!(session.constraints.is_one_step_at(0));
-        let guess = session.guess_sentence();
-        assert_eq!(guess.is_err(), fits);
-        if !fits {
-            assert!(!session.constraints.is_one_step_at(0));
-        }
     }
 }
 
@@ -3027,7 +2968,6 @@ fn constraint_spelling_sums_duplicate_paths_at_the_f32_boundary() {
                 ],
             )]
             .into(),
-            failing: false,
         };
         let spelling = crate::conversion::nbest::ConstraintSpelling::new(&matrix);
         let mut constraints = crate::conversion::constraint::ConstraintStore::default();
@@ -3208,10 +3148,7 @@ pub(super) mod session_replay {
                 .map(|key| SyllableKey::from_text(key).expect("a frozen pinyin key"))
                 .collect();
             assert!(
-                !dictionary
-                    .lookup(&sequence)
-                    .expect("fixture lookups cannot fail")
-                    .is_empty(),
+                !dictionary.lookup(&sequence).is_empty(),
                 "fixtures/w4/mini-vocab.txt has no entry for {keys:?}, which a \
              replay scenario depends on"
             );
@@ -3229,9 +3166,9 @@ pub(super) mod session_replay {
             text.push(character);
             session.replace_raw(&text).expect("no input is an error");
         }
-        assert!(session.composition_offset() <= session.raw_input().len());
+        assert!(session.composition_offset() <= session.raw_text().len());
         session.reset();
-        assert!(session.raw_input().is_empty());
+        assert!(session.raw_text().is_empty());
         assert!(session.selected_tokens().is_empty());
     }
 }
@@ -3263,7 +3200,7 @@ token=2\tkeys=bing\ttext=并\tunigram=100
         );
 
         session.replace_raw("b#ing").expect("parse cannot fail");
-        assert_eq!(session.raw_input(), "b#ing");
+        assert_eq!(session.raw_text(), "b#ing");
 
         let list = super::window(&mut session);
         let top = list

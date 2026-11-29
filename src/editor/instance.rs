@@ -6,9 +6,7 @@ use crate::dictionary::user::UserStore;
 use crate::dictionary::vocab::{PhraseText, PhraseToken};
 #[cfg(any(test, feature = "unstable-abi"))]
 use crate::editor::engine::SentencePart;
-#[cfg(any(test, feature = "unstable-abi"))]
 use crate::editor::engine::check_lookup_offset_range;
-#[cfg(any(test, feature = "unstable-abi"))]
 use crate::editor::engine::normalize_lookup_offset;
 use crate::editor::engine::{CandidateList, EngineError, Selection};
 use crate::editor::runtime::{Runtime, RuntimeDict, RuntimeLm};
@@ -392,13 +390,17 @@ impl<
     ///
     /// Returns [`EngineError`] when `offset` exceeds the active parse's
     /// consumed input, per the range law above.
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub(crate) fn validate_lookup_offset(&self, offset: usize) -> Result<usize, EngineError> {
+    pub(crate) fn validate_lookup_offset(
+        &self,
+        offset: usize,
+    ) -> Result<usize, crate::conversion::error::OffsetFault> {
         self.validate_abi_lookup_offset(offset, crate::editor::engine::Law::Pinyin)
     }
 
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub(crate) fn validate_lookup_offset_impl(&self, offset: usize) -> Result<usize, EngineError> {
+    pub(crate) fn validate_lookup_offset_impl(
+        &self,
+        offset: usize,
+    ) -> Result<usize, crate::conversion::error::OffsetFault> {
         match &self.mode_parse {
             Some(ModeParse::Zhuyin(parse)) => check_lookup_offset_range(parse.consumed(), offset),
             Some(ModeParse::Double(parse)) => check_lookup_offset_range(parse.consumed(), offset),
@@ -812,9 +814,7 @@ impl<
         prefix: Option<&PhraseText>,
         matrix_has_keys: bool,
     ) -> Result<bool, EngineError> {
-        let Ok(prefixes) = crate::editor::predict::compute_prefixes(&self.dict, prefix) else {
-            std::process::abort();
-        };
+        let prefixes = crate::editor::predict::compute_prefixes(&self.dict, prefix);
         self.guess_sentence_with_prefix_and_matrix(&prefixes, matrix_has_keys)
     }
 
@@ -837,93 +837,6 @@ impl<
     pub(crate) fn begin_parse(&mut self) {
         self.reset_parse_state();
     }
-}
-
-/// How the C facade reports a shared training fault.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg(any(test, feature = "unstable-abi"))]
-pub enum TrainingRefusal {
-    /// The pin asserts during a training step's store operations.
-    Abort,
-    /// A user bigram has a partial item tail. The C facade warns and refuses.
-    PartialBigram,
-}
-
-/// Classifies the shared result of `train_result3`. The engine terminates
-/// at the pin's own training aborts; the ABI performs the terminal action
-/// for the store faults classified here.
-///
-/// # Errors
-///
-/// Returns the store's abort sites or the partial-item refusal. Earlier
-/// training steps have already made the same changes when this runs.
-#[cfg(any(test, feature = "unstable-abi"))]
-pub fn training_answer(result: Result<bool, EngineError>) -> Result<bool, TrainingRefusal> {
-    match result {
-        Ok(trained) => Ok(trained),
-        // The predecessor's total and set_freq/store checks are at
-        // phonetic_lookup.h:884, :903-904 (register rows 85 and 113).
-        Err(EngineError::TrainingAbort) => Err(TrainingRefusal::Abort),
-        // ngram.cpp:190, :241, :261 walks a partial item past its end.
-        Err(EngineError::UnsafeTrainingPredecessor) => Err(TrainingRefusal::PartialBigram),
-        Err(
-            EngineError::ReadAfterCheck
-            | EngineError::UnsafeLookupPredecessor
-            | EngineError::LookupOffsetOutOfRange { .. }
-            | EngineError::Failure
-            | EngineError::ZeroKeyOffsetCheck
-            | EngineError::PinAssert
-            | EngineError::UserModel,
-        ) => Ok(false),
-    }
-}
-
-/// Returns the plain or prefixed sentence guess. On a lookup error, apply
-/// the facade's diagnostic or abort, then return false if control returns.
-#[cfg(any(test, feature = "unstable-abi"))]
-pub fn guess_result(result: Result<bool, EngineError>, name: &str, log: impl FnOnce(&str)) -> bool {
-    match result {
-        Ok(found) => found,
-        Err(error) => {
-            refuse_lookup_gram(name, &error, log);
-            false
-        }
-    }
-}
-
-// The engine terminates where the pin asserts an incomplete toned key
-// (pinyin_phrase3.h:146–157) or a bigram value shorter than its total, system or user
-// (ngram.cpp:303–304, through memory_chunk.h:387–392).
-// A failed Kyoto Cabinet body read after its size check asserts at ngram_kyotodb.cpp:131–139.
-/// Handles a lookup failure at the C boundary. A read past the end of a predecessor's
-/// stored bigram value, from the system or the user gram, logs one warning and returns
-/// `true`. Returns `false` for other recoverable errors.
-///
-/// # Aborts
-///
-/// Terminates when called with [`EngineError::ReadAfterCheck`], a Kyoto Cabinet
-/// bigram read that fails after its size check. The engine aborts at the lookup
-/// site for a toned incomplete key or when the lookup needs to read a total
-/// from a predecessor value too short to hold it.
-#[cfg(any(test, feature = "unstable-abi"))]
-pub fn refuse_lookup_gram(name: &str, error: &EngineError, log: impl FnOnce(&str)) -> bool {
-    let message = match error {
-        EngineError::ReadAfterCheck => {
-            std::process::abort();
-        }
-        EngineError::UnsafeLookupPredecessor => {
-            "a bigram value would be read past its end (upstream reads past it)"
-        }
-        EngineError::LookupOffsetOutOfRange { .. }
-        | EngineError::Failure
-        | EngineError::ZeroKeyOffsetCheck
-        | EngineError::PinAssert
-        | EngineError::UnsafeTrainingPredecessor
-        | EngineError::TrainingAbort
-        | EngineError::UserModel => return false,
-    };
-    log(&format!("{name}: {message}"));
-    true
 }
 
 /// One base key of a transformed parse: its original span, the session

@@ -198,6 +198,7 @@ impl SystemTables {
                     std::ffi::OsStr::new(&SystemDbm::PinyinIndex.file_name()),
                 ),
                 crate::dictionary::store::DbmKind::Tree,
+                "chewing_large_table2_bdb.cpp:88",
             )?,
         ))
     }
@@ -216,6 +217,7 @@ impl SystemTables {
                     std::ffi::OsStr::new(&SystemDbm::PhraseIndex.file_name()),
                 ),
                 crate::dictionary::store::DbmKind::Tree,
+                "phrase_large_table3_bdb.cpp:103",
             )?),
             user_libraries(conf),
         ))
@@ -239,9 +241,6 @@ impl SystemDictionary<'_> {
     /// get, into `row`, the caller's buffer. The answer is whether a token
     /// of a loaded library had no readable item, and whether the query's
     /// index key exists (`SEARCH_CONTINUED`, from that get).
-    ///
-    /// # Errors
-    /// Returns a dictionary error when the system index cannot be searched.
     pub(crate) fn lookup_with_live(
         &self,
         syllables: &[SyllableKey],
@@ -250,11 +249,11 @@ impl SystemDictionary<'_> {
         row: &mut Vec<u8>,
         mut visible: impl FnMut(u32) -> bool,
         mut live: impl FnMut(u32) -> Option<PhraseEntry>,
-    ) -> Result<(crate::dictionary::model::UnreadableRows, bool), DictError> {
+    ) -> (crate::dictionary::model::UnreadableRows, bool) {
         out.clear();
         let mut unreadable = crate::dictionary::model::UnreadableRows::default();
         if syllables.is_empty() {
-            return Ok((unreadable, false));
+            return (unreadable, false);
         }
         let keys: SearchQuery = toned_query(syllables, tones);
         let present = self.pinyin.search_into(&keys, row, |token| {
@@ -277,8 +276,8 @@ impl SystemDictionary<'_> {
             } else if library_loaded(self.libraries(), self.user_libraries, token) {
                 unreadable.count += 1;
             }
-        })?;
-        Ok((unreadable, present))
+        });
+        (unreadable, present)
     }
 
     /// Whether `token`'s library is loaded in this facade — a system
@@ -347,16 +346,9 @@ impl SystemDictionary<'_> {
 
     /// The suggestion tokens and overlong-key classification from one
     /// system-index lookup and range walk. `None` is the pin's abort.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DictError`] when the DBM walk or a value decode fails.
-    pub(crate) fn checked_extension_tokens(
-        &self,
-        syllables: &[SyllableKey],
-    ) -> Result<Option<Vec<u32>>, DictError> {
+    pub(crate) fn checked_extension_tokens(&self, syllables: &[SyllableKey]) -> Option<Vec<u32>> {
         if syllables.is_empty() {
-            return Ok(Some(Vec::new()));
+            return Some(Vec::new());
         }
         let keys: SearchQuery = syllables.iter().map(|s| s.chewing_key()).collect();
         let mut tokens: Vec<u32> = Vec::new();
@@ -370,15 +362,15 @@ impl SystemDictionary<'_> {
                         .map(|item| item.token),
                 );
             }
-            Ok(false)
-        })?;
+            false
+        });
         if overlong {
-            return Ok(None);
+            return None;
         }
         // `reduce_tokens`'s library grouping: tokens filed by nibble
         // ascending, cursor order within a library.
         crate::dictionary::model::sort_tokens_by_library(&mut tokens);
-        Ok(Some(tokens))
+        Some(tokens)
     }
 
     /// `ChewingTableEntry::search` then `convert`
@@ -389,10 +381,6 @@ impl SystemDictionary<'_> {
     /// — is skipped without closing the open range, the pin's
     /// `NULL == head` skip. A loaded item keeps its place whether or not
     /// [`Self::trellis_item`] can read it.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DictError`] when the DBM read or a value decode fails.
     #[cfg(test)]
     pub(crate) fn trellis_ranges_with(
         &self,
@@ -400,14 +388,14 @@ impl SystemDictionary<'_> {
         tones: &[u8],
         ranges: &mut PhraseIndexRanges<()>,
         visible: impl Fn(u32) -> bool,
-    ) -> Result<(), DictError> {
+    ) {
         let keys: SearchQuery = syllables.iter().map(|s| s.chewing_key()).collect();
         let query: Vec<_> = keys
             .iter()
             .enumerate()
             .map(|(index, key)| key.with_tone(tones.get(index).copied().unwrap_or(0)))
             .collect();
-        let items = self.pinyin.search(&query)?;
+        let items = self.pinyin.search(&query);
         ranges.convert(
             items
                 .iter()
@@ -415,7 +403,6 @@ impl SystemDictionary<'_> {
                 .filter(|&token| self.library_loaded(token) && visible(token))
                 .map(|token| (token, Some(()))),
         );
-        Ok(())
     }
 
     /// The trellis ranges for `query` and the prefix probe, from one DBM get:
@@ -429,29 +416,25 @@ impl SystemDictionary<'_> {
     /// record's token goes straight to `convert` when `ranged` holds its
     /// library, the pin's one test of `ranges[PHRASE_INDEX_LIBRARY_INDEX(token)]`
     /// (`:107-109`). Other tokens are skipped without closing the open range.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DictError`] when the DBM read or a value decode fails.
     pub(crate) fn trellis_ranges_continued_with(
         &self,
         query: &[ChewingKey],
         ranges: &mut PhraseIndexRanges<()>,
         ranged: LibrarySet,
         scratch: &mut Vec<u8>,
-    ) -> Result<bool, DictError> {
+    ) -> bool {
         if query.is_empty() {
-            return Ok(true);
+            return true;
         }
-        let continued = self.pinyin().read_row(query, scratch)?;
+        let continued = self.pinyin().read_row(query, scratch);
         if continued {
             ranges.convert(
-                crate::dictionary::data::chewing_table::matching_items(query, scratch)?
+                crate::dictionary::data::chewing_table::matching_items(query, scratch)
                     .filter(|&token| ranged.contains(&phrase_index_library_index(token)))
                     .map(|token| (token, Some(()))),
             );
         }
-        Ok(continued)
+        continued
     }
 
     /// The libraries whose tokens a table search files: a loaded system
@@ -497,7 +480,7 @@ impl SystemDictionary<'_> {
         &self,
         syllables: &[SyllableKey],
         out: &mut Vec<PhraseEntry>,
-    ) -> Result<crate::dictionary::model::UnreadableRows, DictError> {
+    ) -> crate::dictionary::model::UnreadableRows {
         self.lookup_with_live(
             syllables,
             &[],
@@ -506,42 +489,34 @@ impl SystemDictionary<'_> {
             |_| true,
             |token| resolve_item(self.libraries(), None, token),
         )
-        .map(|(unreadable, _)| unreadable)
+        .0
     }
 }
 
 impl SystemDictionary<'_> {
     /// Looks up the entries matching `syllables` in the system table.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DictError`] when the dictionary backend cannot serve the lookup.
     #[cfg(test)]
-    pub(crate) fn lookup(&self, syllables: &[SyllableKey]) -> Result<Vec<PhraseEntry>, DictError> {
+    pub(crate) fn lookup(&self, syllables: &[SyllableKey]) -> Vec<PhraseEntry> {
         let mut entries = Vec::new();
-        self.fill_lookup(syllables, &mut entries)?;
-        Ok(entries)
+        self.fill_lookup(syllables, &mut entries);
+        entries
     }
 
     /// Every matching pronunciation index record in library, range and item
     /// order, each resolved to its entry. `tones` supplies the query tones.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DictError`] when the dictionary backend cannot serve the lookup.
     #[cfg(test)]
     pub(crate) fn trellis_records(
         &self,
         syllables: &[SyllableKey],
         tones: &[u8],
-    ) -> Result<Vec<PhraseEntry>, DictError> {
+    ) -> Vec<PhraseEntry> {
         let keys: SearchQuery = syllables.iter().map(|s| s.chewing_key()).collect();
         let mut ranges = PhraseIndexRanges::new();
-        self.trellis_ranges(syllables, tones, &mut ranges)?;
-        Ok(ranges
+        self.trellis_ranges(syllables, tones, &mut ranges);
+        ranges
             .walk_tokens()
             .filter_map(|(token, ())| resolve_item(self.libraries(), Some(&keys), token))
-            .collect())
+            .collect()
     }
 
     /// `ChewingTableEntry::search` then `convert` over the system table:
@@ -553,23 +528,19 @@ impl SystemDictionary<'_> {
         syllables: &[SyllableKey],
         tones: &[u8],
         ranges: &mut PhraseIndexRanges<()>,
-    ) -> Result<(), DictError> {
-        self.trellis_ranges_with(syllables, tones, ranges, |_| true)
+    ) {
+        self.trellis_ranges_with(syllables, tones, ranges, |_| true);
     }
 
     /// [`Self::lookup`] into a caller-owned buffer, also answering whether the
     /// lookup met a token of a loaded library whose item could not be read.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DictError`] when the dictionary backend cannot serve the lookup.
     #[cfg(test)]
     pub(crate) fn lookup_into_flagged(
         &self,
         syllables: &[SyllableKey],
         out: &mut Vec<PhraseEntry>,
-    ) -> Result<bool, DictError> {
-        self.fill_lookup(syllables, out).map(|rows| rows.count != 0)
+    ) -> bool {
+        self.fill_lookup(syllables, out).count != 0
     }
 
     /// `SEARCH_CONTINUED`: the query's index key exists in the DBM, as a
@@ -588,7 +559,6 @@ impl SystemDictionary<'_> {
 
 impl Dictionary for SystemDictionary<'_> {
     type Syllable = SyllableKey;
-    type Error = DictError;
     type PathMemo = ();
 
     fn trellis_ranges_continued(
@@ -597,7 +567,7 @@ impl Dictionary for SystemDictionary<'_> {
         tones: &[u8],
         ranges: &mut PhraseIndexRanges<()>,
         scratch: &mut Vec<u8>,
-    ) -> Result<bool, DictError> {
+    ) -> bool {
         let query: SearchQuery = toned_query(syllables, tones);
         self.trellis_ranges_continued_with(&query, ranges, self.loaded_libraries(), scratch)
     }
@@ -609,8 +579,8 @@ impl Dictionary for SystemDictionary<'_> {
         _tones: &[u8],
         token: u32,
         _memo: &(),
-    ) -> Result<Option<TrellisItem>, DictError> {
-        Ok(self.trellis_item(syllables, token))
+    ) -> Option<TrellisItem> {
+        self.trellis_item(syllables, token)
     }
 
     /// The stored length and text of the token in its loaded library.
@@ -619,8 +589,8 @@ impl Dictionary for SystemDictionary<'_> {
         _syllables: &[SyllableKey],
         _tones: &[u8],
         token: u32,
-    ) -> Result<Option<TokenPhrase>, DictError> {
-        Ok(self.libraries().token_phrase(token))
+    ) -> Option<TokenPhrase> {
+        self.libraries().token_phrase(token)
     }
 
     fn candidate_search_into(
@@ -629,7 +599,7 @@ impl Dictionary for SystemDictionary<'_> {
         tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         row: &mut Vec<u8>,
-    ) -> Result<(crate::dictionary::model::UnreadableRows, bool), Self::Error> {
+    ) -> (crate::dictionary::model::UnreadableRows, bool) {
         self.lookup_with_live(
             syllables,
             tones,
@@ -647,15 +617,12 @@ impl Dictionary for SystemDictionary<'_> {
         _syllables: &[SyllableKey],
         out: &mut Vec<PhraseEntry>,
         _row: &mut Vec<u8>,
-    ) -> Result<bool, DictError> {
+    ) -> bool {
         out.clear();
-        Ok(false)
+        false
     }
 
-    fn checked_extension_tokens(
-        &self,
-        syllables: &[SyllableKey],
-    ) -> Result<Option<Vec<PhraseToken>>, DictError> {
+    fn checked_extension_tokens(&self, syllables: &[SyllableKey]) -> Option<Vec<u32>> {
         SystemDictionary::checked_extension_tokens(self, syllables)
     }
 
@@ -692,12 +659,11 @@ impl Dictionary for SystemDictionary<'_> {
         &self,
         token: PhraseToken,
         read: impl FnOnce(PhraseItemView<'_>) -> R,
-    ) -> Result<Option<R>, DictError> {
-        Ok(self
-            .libraries()
+    ) -> Option<R> {
+        self.libraries()
             .library(token)
             .and_then(|library| library.item(token))
-            .map(read))
+            .map(read)
     }
 }
 
@@ -747,12 +713,14 @@ impl AddonDictionary {
                 crate::dictionary::data::chewing_table::DefaultDbm::attach(
                     &path(SystemDbm::AddonPinyinIndex),
                     crate::dictionary::store::DbmKind::Tree,
+                    "chewing_large_table2_bdb.cpp:88",
                 )?,
             )),
             phrase: Some(PhraseTable::new(
                 crate::dictionary::data::chewing_table::DefaultDbm::attach(
                     &path(SystemDbm::AddonPhraseIndex),
                     crate::dictionary::store::DbmKind::Tree,
+                    "phrase_large_table3_bdb.cpp:103",
                 )?,
             )),
             libraries: PhraseLibraries::empty(),
@@ -835,6 +803,7 @@ impl AddonDictionary {
     /// # Errors
     ///
     /// [`LibraryError`] when the file is absent or does not verify.
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
     pub(crate) fn load_reporting(&mut self, index: u8, dir: &Path) -> Result<bool, LibraryError> {
         // `pinyin_load_addon_phrase_library`: an unused row answers false
         // (`pinyin.cpp:487`); any other row that is not a DICTIONARY
@@ -842,13 +811,13 @@ impl AddonDictionary {
         let Some(row) = self.rows.get(usize::from(index)) else {
             return Ok(false);
         };
-        match row.file_type {
-            FileType::NotUsed => return Ok(false),
-            FileType::Dictionary => {}
-            FileType::SystemFile | FileType::UserFile => {
-                std::process::abort();
-            }
+        if row.file_type == FileType::NotUsed {
+            return Ok(false);
         }
+        assert!(
+            row.file_type == FileType::Dictionary,
+            "the pin asserts at pinyin.cpp:491"
+        );
         let file = row.system.as_ref();
         if self.libraries.is_loaded(index) {
             return Ok(false);
@@ -924,19 +893,15 @@ impl AddonDictionary {
     /// (`pinyin.cpp:2231-2256` at 074a2219). The row determines
     /// continuation even if its library is unloaded. The loaded-library
     /// filter applies to the returned candidates.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DictError`] when a value decode fails.
     pub(crate) fn search_into(
         &self,
         syllables: &[SyllableKey],
         out: &mut Vec<PhraseEntry>,
         row: &mut Vec<u8>,
-    ) -> Result<bool, DictError> {
+    ) -> bool {
         out.clear();
         let Some(pinyin) = self.pinyin.as_ref() else {
-            return Ok(false);
+            return false;
         };
         let keys: SearchQuery = syllables.iter().map(|s| s.chewing_key()).collect();
         pinyin.search_into(&keys, row, |token| {

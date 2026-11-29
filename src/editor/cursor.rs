@@ -14,8 +14,9 @@
 //! same separator); double pinyin and the zhuyin keyboards hold no
 //! zero-key columns, so the law steps their parse's key spans only.
 
+use crate::conversion::error::OffsetFault;
 use crate::editor::engine::Law;
-use crate::editor::engine::{EngineError, KeySpans, MatrixKey};
+use crate::editor::engine::{KeySpans, MatrixKey};
 
 use crate::editor::instance::{InstanceState, InstanceView, ModeParse};
 
@@ -42,64 +43,6 @@ pub struct KeySpan {
     pub begin: crate::input::InputPos,
     /// The position after the last byte of the key (`m_raw_end`).
     pub end: crate::input::InputPos,
-}
-
-/// The pin law that an [`EngineError`] of a cursor or lookup call comes
-/// from. Each law asserts at its own sites, so the same error can be an
-/// assert under one law and a refusal under another.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg(any(test, feature = "unstable-abi"))]
-pub(crate) enum CursorLaw {
-    /// The `_check_offset` laws: the left and right moves and the
-    /// candidate-lookup offset. The pin asserts in `_check_offset`
-    /// (`pinyin.cpp:3035`, `:3057`, `:3067`, `:3092`; `zhuyin.cpp:1453`
-    /// via `:1998`, `:2020`, `:2030`, `:2055`) and in `get_column_size`
-    /// past the matrix (`phonetic_key_matrix.h:103`).
-    CheckOffset,
-    /// The `get_character_offset` law. The pin also asserts in the
-    /// recursion and at the entry (`pinyin.cpp:3147`, `:3161`, `:3203`,
-    /// `:3204`; `zhuyin.cpp:2110`, `:2158`) and in `_pre_compute_tokens`'
-    /// `reduce_tokens` count (`pinyin.cpp:3117`, `zhuyin.cpp:2080`,
-    /// `phrase_large_table3.h:95`).
-    #[cfg(test)]
-    CharacterOffset,
-}
-
-/// How a C entry point answers an error of a cursor or lookup law. The C
-/// layer acts on it: it aborts the process or refuses the call.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg(any(test, feature = "unstable-abi"))]
-pub enum CursorFault {
-    /// One of the pin's asserts. The C layer aborts the process.
-    PinAssert,
-    /// A parse or dictionary failure that the pin has no counterpart
-    /// for. The C layer refuses the call.
-    Unreadable,
-}
-
-#[cfg(any(test, feature = "unstable-abi"))]
-impl CursorFault {
-    /// Classifies `error` under `law`.
-    #[must_use]
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub(crate) fn of(error: &EngineError, law: CursorLaw) -> Self {
-        match error {
-            EngineError::LookupOffsetOutOfRange { .. } | EngineError::ZeroKeyOffsetCheck => {
-                Self::PinAssert
-            }
-            EngineError::PinAssert => match law {
-                #[cfg(test)]
-                CursorLaw::CharacterOffset => Self::PinAssert,
-                CursorLaw::CheckOffset => Self::Unreadable,
-            },
-            EngineError::Failure
-            | EngineError::UnsafeTrainingPredecessor
-            | EngineError::TrainingAbort
-            | EngineError::UnsafeLookupPredecessor
-            | EngineError::ReadAfterCheck
-            | EngineError::UserModel => Self::Unreadable,
-        }
-    }
 }
 
 /// The active parse mode's span source: the coordinate input bytes, its
@@ -193,7 +136,6 @@ struct AbiColumns<'a> {
 
 impl AbiColumns<'_> {
     /// The table's length: the parsed length plus the reserved slot.
-    #[cfg(any(test, feature = "unstable-abi"))]
     const fn len(&self) -> usize {
         self.parsed_len + 1
     }
@@ -292,7 +234,7 @@ impl<
     /// # Errors
     ///
     /// Forwards [`EngineError`] where the pin aborts.
-    pub(crate) fn lookup_offset(&self, cursor: usize) -> Result<usize, EngineError> {
+    pub(crate) fn lookup_offset(&self, cursor: usize) -> Result<usize, OffsetFault> {
         match self.span_source() {
             Some(source) => crate::editor::engine::lookup_offset_over_spans(
                 source.input,
@@ -305,18 +247,7 @@ impl<
         }
     }
 
-    /// The word-level left-move law in the instance's active parse mode —
-    /// [`Self::lookup_offset`]'s mode dispatch applied to the engine's
-    /// `left_word_offset` law.
-    ///
-    /// # Errors
-    ///
-    /// Forwards [`EngineError`] where the pin aborts.
-    pub(crate) fn left_offset(&self, offset: usize) -> Result<usize, EngineError> {
-        self.abi_left_offset(offset, Law::Pinyin)
-    }
-
-    fn left_offset_impl(&self, offset: usize) -> Result<usize, EngineError> {
+    fn left_offset_impl(&self, offset: usize) -> Result<usize, OffsetFault> {
         match self.span_source() {
             Some(source) => crate::editor::engine::left_word_offset_over_spans(
                 source.input,
@@ -336,7 +267,7 @@ impl<
     /// # Errors
     ///
     /// Forwards [`EngineError`] where the pin aborts.
-    pub(crate) fn right_offset(&self, offset: usize) -> Result<Option<usize>, EngineError> {
+    pub(crate) fn right_offset(&self, offset: usize) -> Result<Option<usize>, OffsetFault> {
         match self.span_source() {
             Some(source) => crate::editor::engine::right_word_offset_over_spans(
                 source.input,
@@ -362,7 +293,7 @@ impl<
                 self.parse_input.as_bytes(),
                 matches!(parse, ModeParse::Full(_)),
             ),
-            None => (self.session.raw_input().as_bytes(), true),
+            None => (self.session.raw_input(), true),
         }
     }
 
@@ -440,7 +371,7 @@ impl<
         phrase: &crate::dictionary::vocab::PhraseText,
         offset: usize,
         law: Law,
-    ) -> Result<crate::editor::engine::CharacterOffset, EngineError> {
+    ) -> Result<crate::editor::engine::CharacterOffset, OffsetFault> {
         let Some(source) = self.span_source() else {
             return self.session.character_offset_with_walk(phrase, offset, law);
         };
@@ -507,22 +438,23 @@ impl<
     ///
     /// # Errors
     /// Returns the pin's zhuyin zero-column assertion as an error.
-    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn abi_key_at(
         &self,
         offset: usize,
         law: Law,
-    ) -> Result<Option<AbiItem>, EngineError> {
+    ) -> Result<Option<AbiItem>, OffsetFault> {
         let columns = self.abi_columns();
         if offset >= columns.len().saturating_sub(1) {
             return Ok(None);
         }
-        if law == Law::Zhuyin && offset > 0 && columns.packs_zero(offset - 1) {
-            return Err(EngineError::ZeroKeyOffsetCheck);
-        }
+        // An empty column answers before `_check_offset` (`zhuyin.cpp:1895-1898`,
+        // `:1917-1920`).
         let Some(mut item) = columns.get(offset) else {
             return Ok(None);
         };
+        if law == Law::Zhuyin && offset > 0 && columns.packs_zero(offset - 1) {
+            return Err(OffsetFault::ZeroKey);
+        }
         if law == Law::Pinyin {
             let mut at = offset;
             while item.packed == 0 && at + 1 < columns.len() {
@@ -540,27 +472,25 @@ impl<
     ///
     /// # Errors
     /// Returns out-of-range or the pin's zhuyin zero-column assertion.
-    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn validate_abi_lookup_offset(
         &self,
         offset: usize,
         law: Law,
-    ) -> Result<usize, EngineError> {
+    ) -> Result<usize, OffsetFault> {
         self.validate_abi_lookup_offset_in(self.mode_key_source(), offset, law)
     }
 
-    #[cfg(any(test, feature = "unstable-abi"))]
     fn validate_abi_lookup_offset_in(
         &self,
         keys: ModeKeys<'_>,
         offset: usize,
         law: Law,
-    ) -> Result<usize, EngineError> {
+    ) -> Result<usize, OffsetFault> {
         let columns = self.abi_columns_over(keys);
         crate::editor::engine::check_lookup_offset_range(self.parsed_len, offset)?;
         if law == Law::Zhuyin {
             if offset > 0 && columns.packs_zero(offset - 1) {
-                return Err(EngineError::ZeroKeyOffsetCheck);
+                return Err(OffsetFault::ZeroKey);
             }
             return Ok(offset);
         }
@@ -572,8 +502,7 @@ impl<
         self.validate_lookup_offset_impl(offset)
     }
 
-    /// The candidate-guess lookup offset of both facades, normalized, or
-    /// the fault for the C layer.
+    /// The lookup column of a candidate guess at the caller's `offset`.
     ///
     /// The pin's matrix holds `parsed_len + 1` columns, the last a
     /// reserved slot. `_check_offset` reads the column before the offset,
@@ -582,36 +511,44 @@ impl<
     ///
     /// - Pinyin ignores `_check_offset`'s answer (`pinyin.cpp:2226`). An
     ///   offset one past the reserved slot is an ordinary lookup that
-    ///   finds nothing, answered as the end-of-input lookup, and a
-    ///   zero-key column before the offset is refused.
+    ///   finds nothing, answered as the end-of-input lookup. A zero-key
+    ///   column before the offset changes nothing.
     /// - Zhuyin asserts `zero_key != key` there (`zhuyin.cpp:1441-1456`,
-    ///   via `:1495` and `:1558`), so both abort.
+    ///   via `:1495` and `:1558`).
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// [`CursorFault::PinAssert`] where the pin asserts, and
-    /// [`CursorFault::Unreadable`] where the lookup is refused.
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub(crate) fn abi_candidate_offset(
-        &self,
-        offset: usize,
-        law: Law,
-    ) -> Result<usize, CursorFault> {
-        if offset > self.pin_matrix_columns() {
-            return Err(CursorFault::PinAssert);
-        }
+    /// Panics for an offset past the reserved slot of the matrix, and under the
+    /// libzhuyin law for a column that follows a lone zero key.
+    // Out of line: it runs once for each guess. Inlined into the lookup, it changed the
+    // code of that hot caller, and the typing workload ran 0.07% more instructions.
+    #[inline(never)]
+    pub(crate) fn candidate_lookup_column(&self, offset: usize, law: Law) -> usize {
+        assert!(
+            offset <= self.pin_matrix_columns(),
+            "the pin asserts at phonetic_key_matrix.h:103"
+        );
         match self.validate_abi_lookup_offset(offset, law) {
-            Ok(normalized) => Ok(normalized),
-            Err(EngineError::LookupOffsetOutOfRange { offset, len })
+            Ok(normalized) => normalized,
+            Err(OffsetFault::OutOfRange { offset, len })
                 if law == Law::Pinyin && offset == len + 1 =>
             {
-                self.validate_lookup_offset(len)
-                    .map_err(|_| CursorFault::Unreadable)
+                // `len` is in range, and the libpinyin law has no other fault.
+                self.validate_lookup_offset(len).unwrap_or(len)
             }
-            Err(EngineError::ZeroKeyOffsetCheck) if law == Law::Pinyin => {
-                Err(CursorFault::Unreadable)
+            // Only the libzhuyin law gives `ZeroKey`.
+            Err(fault) => {
+                assert!(
+                    fault != OffsetFault::ZeroKey,
+                    "the pin asserts at zhuyin.cpp:1453"
+                );
+                assert!(
+                    !matches!(fault, OffsetFault::OutOfRange { .. }),
+                    "the pin asserts at phonetic_key_matrix.h:103"
+                );
+                // Not reached: the two asserts cover every fault.
+                std::process::abort()
             }
-            Err(error) => Err(CursorFault::of(&error, CursorLaw::CheckOffset)),
         }
     }
 
@@ -619,14 +556,14 @@ impl<
     ///
     /// # Errors
     /// Returns the pin's zero-column assertion as an error.
-    pub(crate) fn abi_left_offset(&self, offset: usize, law: Law) -> Result<usize, EngineError> {
+    pub(crate) fn abi_left_offset(&self, offset: usize, law: Law) -> Result<usize, OffsetFault> {
         if law == Law::Pinyin {
             return self.left_offset_impl(offset);
         }
         let columns = self.abi_columns();
         crate::editor::engine::check_lookup_offset_range(self.parsed_len, offset)?;
         if offset > 0 && columns.packs_zero(offset - 1) {
-            return Err(EngineError::ZeroKeyOffsetCheck);
+            return Err(OffsetFault::ZeroKey);
         }
         let mut left = offset.saturating_sub(1);
         while left > 0 && columns.get(left).is_none_or(|item| item.end != offset) {
@@ -634,7 +571,7 @@ impl<
         }
         // The pin normalizes offset, not left. Validate the unnormalized left.
         if left > 0 && columns.packs_zero(left - 1) {
-            return Err(EngineError::ZeroKeyOffsetCheck);
+            return Err(OffsetFault::ZeroKey);
         }
         Ok(left)
     }

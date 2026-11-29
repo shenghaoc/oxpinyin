@@ -1,17 +1,16 @@
 //! One operation's borrow of a context and an instance.
 
-use crate::conversion::error::EngineError;
+use crate::dictionary::user::UserStoreError;
 use crate::dictionary::vocab::PhraseText;
 use crate::editor::candidates::{CandidateKey, CandidateRewrite, Candidates};
-use crate::editor::choose::{
-    ChooseError, PinyinChoice, PinyinChosen, UserCandidateRemoval, ZhuyinChoice,
-};
+use crate::editor::choose::{PinyinChoice, PinyinChosen, ZhuyinChoice};
 use crate::editor::context::Context;
-#[cfg(any(test, feature = "unstable-abi"))]
-use crate::editor::cursor::CursorFault;
-#[cfg(any(test, feature = "unstable-abi"))]
 use crate::editor::cursor::KeySpan;
 use crate::editor::engine::{CharacterOffset, RowText, Selection};
+use crate::editor::error::{
+    CandidatesError, CharacterOffsetError, ChooseError, ChoosePredictedError, GuessError,
+    ParseError, RememberError, RemoveError, SegmentError, TrainError,
+};
 use crate::editor::flavor::Flavor;
 use crate::editor::flavor::{
     Pinyin, PinyinCandidateKind, PinyinInputMode, Zhuyin, ZhuyinCandidateKind, ZhuyinInputMode,
@@ -171,16 +170,23 @@ impl<F: Flavor> Session<'_, F> {
         self.read().token_unigram_frequency(token)
     }
 
-    /// Segment `text` and retain the result on the instance. Text that holds a NUL is
-    /// segmented over its stored words.
+    /// Segments `text` into phrases (`pinyin_phrase_segment`). Text that holds a NUL is
+    /// segmented over its stored words. Returns the pin's answer.
     ///
     /// # Errors
     ///
-    /// Returns [`EngineError`] from the engine's phrase span DP.
-    pub fn segment_phrases(&mut self, text: &PhraseText) -> Result<bool, EngineError> {
-        self.bind().segment_phrases(text)
+    /// Returns [`SegmentError`] when a bigram row cannot be read as the pin reads it.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: a bigram value shorter than its total
+    /// (`memory_chunk.h:390`), or a Kyoto Cabinet read that fails after its size check
+    /// (`ngram_kyotodb.cpp:138-139`).
+    pub fn segment_phrases(&mut self, text: &PhraseText) -> Result<bool, SegmentError> {
+        self.bind()
+            .segment_phrases(text)
+            .map_err(SegmentError::from_engine)
     }
-
     /// Clears the constraint at `offset`, a column of the pin's constraint
     /// array as the last validation laid it out. An offset at or past that
     /// array's length refuses (`phonetic_lookup.cpp:88-90`). Any other
@@ -198,48 +204,88 @@ impl<F: Flavor> Session<'_, F> {
         self.instance.candidates.clear();
     }
 
-    /// The cursor → lookup-offset law in the instance's active parse
-    /// mode.
+    /// The lookup column of the cursor position `cursor` in the instance's active parse
+    /// mode (`pinyin_get_pinyin_offset`, `pinyin.cpp:3008-3028`).
     ///
     /// Plain full pinyin walks the session's own scan matrix; the
     /// index-parsed schemes walk the index parse's key spans over the
     /// stored original input; double pinyin and zhuyin hold no zero-key
     /// columns and step the parse's key spans in original coordinates.
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// Forwards [`EngineError`] where the pin aborts.
-    pub fn lookup_offset(&self, cursor: InputPos) -> Result<Column, EngineError> {
-        self.read().lookup_offset(cursor.get()).map(Column::new)
+    /// Panics where the pin asserts: a parse that consumed bytes and placed no key,
+    /// with a cursor past the start (`phonetic_key_matrix.h:103`), and a result that
+    /// follows a lone zero key (`pinyin.cpp:3025`, `zhuyin.cpp:1453`).
+    #[must_use]
+    pub fn lookup_offset(&self, cursor: InputPos) -> Column {
+        let view = self.read();
+        assert!(
+            view.pin_matrix_columns() != 0 || cursor.get().min(view.pin_parsed_len()) == 0,
+            "the pin asserts at phonetic_key_matrix.h:103"
+        );
+        let offset = view.lookup_offset(cursor.get());
+        assert!(
+            offset.is_ok(),
+            "the pin asserts at pinyin.cpp:3025, zhuyin.cpp:1453"
+        );
+        Column::new(offset.unwrap_or_default())
     }
 
-    /// The word-level left-move law in the instance's active parse mode —
-    /// [`Self::lookup_offset`]'s mode dispatch applied to the engine's
-    /// `left_word_offset` law.
+    /// The column of the key to the left of `offset` (`pinyin_get_left_pinyin_offset`,
+    /// `pinyin.cpp:3029-3059`; `zhuyin_get_left_zhuyin_offset`, which keeps the pin's
+    /// `zhuyin.cpp:2019` typo).
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// Forwards [`EngineError`] where the pin aborts.
-    pub fn left_offset(&self, offset: Column) -> Result<Column, EngineError> {
-        self.read().left_offset(offset.get()).map(Column::new)
+    /// Panics where the pin asserts: an offset past the matrix
+    /// (`phonetic_key_matrix.h:103`), or an offset or a result that follows a lone zero
+    /// key (`pinyin.cpp:3035`, `:3057`, `zhuyin.cpp:1453`).
+    #[must_use]
+    pub fn left_offset(&self, offset: Column) -> Column {
+        let view = self.read();
+        // `_check_offset` reads column `offset - 1` first.
+        assert!(
+            offset.get() == 0 || offset.get() - 1 < view.pin_matrix_columns(),
+            "the pin asserts at phonetic_key_matrix.h:103"
+        );
+        let left = view.abi_left_offset(offset.get(), F::LAW);
+        assert!(
+            left.is_ok(),
+            "the pin asserts at pinyin.cpp:3035, :3057, zhuyin.cpp:1453"
+        );
+        Column::new(left.unwrap_or_default())
     }
 
-    /// The word-level right-move law in the instance's active parse mode.
-    /// `Ok(None)` is the pin's one graceful false: no key starts at the
-    /// (zero-run-skipped) position.
+    /// The column after the key that starts at `offset` (`pinyin_get_right_pinyin_offset`,
+    /// `pinyin.cpp:3061-3094`). `None` is the pin's one graceful false: no key starts at
+    /// the position, after its run of zero keys.
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// Forwards [`EngineError`] where the pin aborts.
-    pub fn right_offset(&self, offset: Column) -> Result<Option<Column>, EngineError> {
-        Ok(self.read().right_offset(offset.get())?.map(Column::new))
+    /// Panics where the pin asserts: an offset past the matrix
+    /// (`phonetic_key_matrix.h:103`), or an offset or a result that follows a lone zero
+    /// key (`pinyin.cpp:3067`, `:3092`, `zhuyin.cpp:1453`).
+    #[must_use]
+    pub fn right_offset(&self, offset: Column) -> Option<Column> {
+        let view = self.read();
+        assert!(
+            offset.get() < view.pin_matrix_columns(),
+            "the pin asserts at phonetic_key_matrix.h:103"
+        );
+        let right = view.right_offset(offset.get());
+        assert!(
+            right.is_ok(),
+            "the pin asserts at pinyin.cpp:3067, :3092, zhuyin.cpp:1453"
+        );
+        right.ok().flatten().map(Column::new)
     }
 
     /// Whether the active parse placed a key in a non-empty input — the
     /// pin's non-empty matrix (`fill_matrix`, `phonetic_key_matrix.cpp:34-38`),
     /// answered without copying the keys.
     #[must_use]
-    pub fn mode_has_keys(&self) -> bool {
+    pub(crate) fn mode_has_keys(&self) -> bool {
         self.read().mode_has_keys()
     }
 
@@ -262,85 +308,74 @@ impl<F: Flavor> Session<'_, F> {
         self.read().pin_matrix_columns()
     }
 
-    /// Lookup byte offset → character count within `phrase` in the
-    /// instance's active parse mode — the `pinyin_get_character_offset` /
-    /// `zhuyin_get_character_offset` law over
-    /// `Self::mode_input`'s dispatch: plain full pinyin walks the
-    /// session's own scan matrix; the other modes walk their parse's keys
-    /// over the stored original input. The first result is the character
-    /// count on success, or `None` on refusal. `law` selects the
-    /// calling facade's zero-key rule. The second result says whether
-    /// the walk ran and the C facade must write its output parameter.
+    /// The number of characters of `phrase` that the keys before the column `offset`
+    /// pronounce (`pinyin_get_character_offset`, `pinyin.cpp:3193-3241`;
+    /// `zhuyin_get_character_offset`).
     ///
     /// # Errors
     ///
-    /// Forwards [`EngineError`] where the pin asserts and the dictionary's
-    /// backend failure.
+    /// Returns [`CharacterOffsetError`] where the pin returns false.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: an offset at or past the matrix size
+    /// (`pinyin.cpp:3203`, `zhuyin.cpp:2158`), an offset that follows a lone zero key
+    /// (`pinyin.cpp:3204`, `zhuyin.cpp:1453`), a walk that meets an empty column or a zero
+    /// key that shares its column (`pinyin.cpp:3147`, `:3161`, `zhuyin.cpp:2110`), and a
+    /// character with more than four tokens (`phrase_large_table3.h:95`).
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
     pub fn character_offset(
         &self,
         phrase: &crate::dictionary::vocab::PhraseText,
         offset: Column,
-    ) -> Result<CharacterOffset, EngineError> {
-        self.read().character_offset(phrase, offset.get(), F::LAW)
+    ) -> Result<usize, CharacterOffsetError> {
+        let view = self.read();
+        let columns = view.pin_matrix_columns();
+        assert!(
+            columns == 0 || offset.get() < columns,
+            "the pin asserts at pinyin.cpp:3203, zhuyin.cpp:2158"
+        );
+        let answer = view.character_offset(phrase, offset.get(), F::LAW);
+        assert!(
+            answer.is_ok(),
+            "the pin asserts at pinyin.cpp:3204, zhuyin.cpp:1453"
+        );
+        match answer {
+            Ok(CharacterOffset::Found(count)) => Ok(count),
+            Ok(CharacterOffset::NoPath) => Err(CharacterOffsetError::NoPath),
+            Ok(CharacterOffset::Refused) | Err(_) => Err(CharacterOffsetError::Refused),
+        }
     }
 
     /// The first key of the column `offset` and the bytes of the input that it covers.
-    /// `Ok(None)` is a column with no key.
+    /// `None` is a column with no key.
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// Returns the pin's zhuyin zero-column assertion as an error.
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn key_at(&self, offset: Column) -> Result<Option<KeySpan>, EngineError> {
-        Ok(self
-            .read()
-            .abi_key_at(offset.get(), F::LAW)?
-            .map(|item| KeySpan {
-                key: ChewingKey::from_packed(item.packed),
-                begin: InputPos::new(item.begin),
-                end: InputPos::new(item.end),
-            }))
-    }
-
-    /// The candidate-guess lookup offset of both facades, normalized, or
-    /// the fault for the C layer.
-    ///
-    /// The pin's matrix holds `parsed_len + 1` columns, the last a
-    /// reserved slot. `_check_offset` reads the column before the offset,
-    /// and `get_column_size` asserts past the last column
-    /// (`phonetic_key_matrix.h:103`). The two pins differ on that read:
-    ///
-    /// - Pinyin ignores `_check_offset`'s answer (`pinyin.cpp:2226`). An
-    ///   offset one past the reserved slot is an ordinary lookup that
-    ///   finds nothing, answered as the end-of-input lookup, and a
-    ///   zero-key column before the offset is refused.
-    /// - Zhuyin asserts `zero_key != key` there (`zhuyin.cpp:1441-1456`,
-    ///   via `:1495` and `:1558`), so both abort.
-    ///
-    /// # Errors
-    ///
-    /// [`CursorFault::PinAssert`] where the pin asserts, and
-    /// [`CursorFault::Unreadable`] where the lookup is refused.
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn abi_candidate_offset(&self, offset: Column) -> Result<Column, CursorFault> {
-        self.read()
-            .abi_candidate_offset(offset.get(), F::LAW)
-            .map(Column::new)
-    }
-
-    /// Facade-specific left movement, retaining zhuyin.cpp:2019's typo.
-    ///
-    /// # Errors
-    /// Returns the pin's zero-column assertion as an error.
-    pub fn abi_left_offset(&self, offset: Column) -> Result<Column, EngineError> {
-        self.read()
-            .abi_left_offset(offset.get(), F::LAW)
-            .map(Column::new)
+    /// Panics where the pin asserts: a read on an empty matrix
+    /// (`phonetic_key_matrix.h:103`), and under the libzhuyin law a column that follows a
+    /// lone zero key (`zhuyin.cpp:1453`).
+    #[must_use]
+    pub fn key_at(&self, offset: Column) -> Option<KeySpan> {
+        let view = self.read();
+        // `matrix.size() - 1` wraps on an empty matrix, and only the largest
+        // offset is at or past it.
+        assert!(
+            offset.get() == usize::MAX || view.mode_has_keys(),
+            "the pin asserts at phonetic_key_matrix.h:103"
+        );
+        let item = view.abi_key_at(offset.get(), F::LAW);
+        assert!(item.is_ok(), "the pin asserts at zhuyin.cpp:1453");
+        item.ok().flatten().map(|item| KeySpan {
+            key: ChewingKey::from_packed(item.packed),
+            begin: InputPos::new(item.begin),
+            end: InputPos::new(item.end),
+        })
     }
 
     /// Whether the session holds a composition.
     #[must_use]
-    pub fn is_composing(&self) -> bool {
+    pub(crate) fn is_composing(&self) -> bool {
         self.read().is_composing()
     }
 
@@ -356,19 +391,25 @@ impl<F: Flavor> Session<'_, F> {
     /// the row does not exist. Each token resolves through the live
     /// phrase index now, as the pin's `convert_to_utf8` does when the caller reads the
     /// sentence (`src/lookup/lookup.cpp:37-48` at 074a2219).
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: an index past the rows, with rows present
+    /// (`pinyin.cpp:1474`).
     #[must_use]
     #[cfg(any(test, feature = "unstable-abi"))]
     pub fn sentence_phrases(
         &self,
         index: u8,
     ) -> Option<impl Iterator<Item = crate::marshal::SentencePhrase> + Clone + '_> {
-        self.read().sentence_phrases(index)
-    }
-
-    /// Bytes of raw input the most recent parse call consumed (`m_parsed_len`).
-    #[must_use]
-    pub const fn parsed_len(&self) -> InputPos {
-        InputPos::new(self.instance.state.parsed_len)
+        let view = self.read();
+        let phrases = view.sentence_phrases(index);
+        // With rows present, an index past them is `assert(index < results.size())`.
+        assert!(
+            phrases.is_some() || !view.has_nbest_rank(0),
+            "the pin asserts at pinyin.cpp:1474"
+        );
+        phrases
     }
 
     /// Appends the symbols of the zhuyin keyboard that `key` can start to `out`.
@@ -376,12 +417,21 @@ impl<F: Flavor> Session<'_, F> {
         self.read().in_keyboard(key, out);
     }
 
-    /// Trains the sentence row `index` into the user store.
+    /// Trains the sentence row `index` into the user store (`pinyin_train`).
     ///
     /// # Errors
     ///
-    /// Returns [`EngineError`] from the training walk or the store.
-    pub fn train(&mut self, index: u8) -> Result<bool, EngineError> {
+    /// Returns [`TrainError`] when the user store refuses a step. The steps before it
+    /// stay recorded.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: an index past the results (`pinyin.cpp:2684`), a
+    /// forced phrase that differs from the decoded one (`phonetic_lookup.h:868`), a span
+    /// outside the matrix (`phonetic_key_matrix.cpp:661-664`), a predecessor value
+    /// shorter than its total (`memory_chunk.h:390`), and the `set_freq` and store
+    /// checks (`phonetic_lookup.h:903-904`).
+    pub fn train(&mut self, index: u8) -> Result<bool, TrainError> {
         self.context.train(self.instance, index)
     }
 }
@@ -399,7 +449,12 @@ impl Session<'_, Pinyin> {
     ///   full option word.
     /// - [`PinyinInputMode::Chewing`]: the context's zhuyin scheme with the zhuyin
     ///   corrections masked.
-    pub fn parse(&mut self, mode: PinyinInputMode, keys: &[u8]) -> usize {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError::InputTooLong`] for keys longer than the segment graph can
+    /// hold. The parse of the instance is then empty.
+    pub fn parse(&mut self, mode: PinyinInputMode, keys: &[u8]) -> Result<usize, ParseError> {
         let text = utf8_prefix(keys);
         match mode {
             PinyinInputMode::FullPinyin => {
@@ -417,8 +472,17 @@ impl Session<'_, Pinyin> {
     /// The one-key full-pinyin probe (`pinyin_parse_full_pinyin`) under the context's
     /// option word. `None` is the pin's `false`. A key that is not UTF-8 parses as the
     /// empty key.
+    ///
+    /// # Panics
+    ///
+    /// Panics for a key that holds an apostrophe: the pin's `parse_one_key` asserts
+    /// (`pinyin_parser2.cpp:170`).
     #[must_use]
     pub fn parse_one_full_pinyin(&self, key: &[u8]) -> Option<ChewingKey> {
+        assert!(
+            !key.contains(&b'\''),
+            "the pin asserts at pinyin_parser2.cpp:170"
+        );
         self.read()
             .parse_one_full_pinyin(scalar_key(key), PinyinCorrections::FromOptions)
     }
@@ -448,10 +512,20 @@ impl Session<'_, Pinyin> {
     ///
     /// # Errors
     ///
-    /// Returns [`EngineError`] from the lookup.
-    pub fn guess_sentence(&mut self) -> Result<bool, EngineError> {
+    /// Returns [`GuessError`] when a bigram row cannot be read as the pin reads it.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts in the lookup: a toned first initial-only key on a
+    /// searched path (`pinyin_phrase3.h:152`), a gram shorter than its total
+    /// (`memory_chunk.h:390`), a continued constraint whose head is gone
+    /// (`phonetic_lookup.cpp:88-105`), and a Kyoto Cabinet read that fails after its size
+    /// check (`ngram_kyotodb.cpp:138-139`).
+    pub fn guess_sentence(&mut self) -> Result<bool, GuessError> {
         let matrix_has_keys = self.mode_has_keys();
-        self.bind().guess_sentence_with_matrix(matrix_has_keys)
+        self.bind()
+            .guess_sentence_with_matrix(matrix_has_keys)
+            .map_err(GuessError::from_engine)
     }
 
     // pinyin_guess_sentence_with_prefix, pinyin.cpp:1426-1442.
@@ -460,45 +534,110 @@ impl Session<'_, Pinyin> {
     ///
     /// # Errors
     ///
-    /// Returns [`EngineError`] from the lookup.
+    /// Returns [`GuessError`] when a bigram row cannot be read as the pin reads it.
     ///
-    /// # Aborts
+    /// # Panics
     ///
-    /// Aborts where the pin's `_compute_prefixes` asserts: more than four tokens for one
-    /// prefix suffix (`phrase_large_table3.h:95`).
+    /// Panics where [`Self::guess_sentence`] does, and where the pin's `_compute_prefixes`
+    /// asserts: more than four tokens for one prefix suffix (`phrase_large_table3.h:95`).
     pub fn guess_sentence_with_prefix(
         &mut self,
         prefix: Option<&PhraseText>,
-    ) -> Result<bool, EngineError> {
+    ) -> Result<bool, GuessError> {
         let matrix_has_keys = self.mode_has_keys();
         self.bind()
             .guess_sentence_with_prefix(prefix, matrix_has_keys)
+            .map_err(GuessError::from_engine)
+    }
+
+    /// Runs `pinyin_guess_candidates`: removes the candidates, then looks up the
+    /// candidates at the caller's `offset` under `sort_option` and adds their rows. Each
+    /// row has its span in the coordinates of `offset`.
+    ///
+    /// The offset can be one position past a run of `'` separators; the lookup then
+    /// reads the first column of that run.
+    ///
+    /// Returns false, with no row, when the parse matrix holds no key or the instance
+    /// holds no composition, and when the parse consumed no input and the lookup added
+    /// no row. A parse that consumed input returns true, also with no row.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CandidatesError`]. The list is then empty.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: an offset two or more past the reserved slot of
+    /// the matrix (`phonetic_key_matrix.h:103`), a toned first initial-only key on a
+    /// searched path (`pinyin_phrase3.h:152`), a gram shorter than its total
+    /// (`memory_chunk.h:390`), a zero unigram total at a searched row
+    /// (`pinyin.cpp:1859`), and a Kyoto Cabinet read that fails after its size check
+    /// (`ngram_kyotodb.cpp:138-139`).
+    ///
+    /// # Aborts
+    ///
+    /// Aborts where the pin calls `abort()`: a suggestion index key past sixteen
+    /// syllables (`chewing_large_table2_bdb.cpp:282`).
+    pub fn guess_candidates(
+        &mut self,
+        offset: Column,
+        sort_option: u32,
+    ) -> Result<bool, CandidatesError> {
+        // The pin frees the candidates before any check (`pinyin.cpp:2193`), so every
+        // `false` below leaves an empty list.
+        self.clear_candidates();
+        // The pin answers `false` for a matrix without a step before it stores the sort
+        // word (`pinyin.cpp:2195-2198`); a keyless parse is such a matrix.
+        // §9: the whole sort word, re-stored per call exactly as the pin's
+        // `instance->m_sort_option = sort_option` (`pinyin.cpp:2203`) — the engine's sort
+        // keys, the LONGER gate and the LONGER row of the candidates are all functions of
+        // it. The lookup below searches the live dictionary on every call and applies the
+        // over-long-index gate, which the pin reaches only inside
+        // `_prepend_longer_candidates` (`pinyin.cpp:2292-2293`).
+        if !self.begin_candidate_guess(sort_option) {
+            return Ok(false);
+        }
+        // `_check_offset` reads the column before the offset, unasserted
+        // (`pinyin.cpp:2226`), and `get_column_size` asserts past the matrix
+        // (`phonetic_key_matrix.h:103`; register row 66). The leading-separator refusal
+        // keeps its silent `false`.
+        self.lookup_candidates(offset)?;
+        // The pin's empty-matrix early return (`pinyin.cpp:2193`): a parse that produced
+        // no keys answers false, not an empty list. A non-empty parse with no candidates
+        // (apostrophe-only runs, unmatchable tails) answers true with zero rows.
+        Ok(!(self.instance.candidates.is_empty() && self.instance.state.parsed_len == 0))
     }
 
     /// Starts a libpinyin candidate guess: stores `sort_option` when the parse matrix
     /// holds a key. Returns whether the guess can look up, which needs a key and a
     /// composition.
-    pub fn begin_candidate_guess(&mut self, sort_option: u32) -> bool {
+    pub(crate) fn begin_candidate_guess(&mut self, sort_option: u32) -> bool {
         self.bind().begin_pinyin_candidate_guess(sort_option)
     }
 
-    /// Runs the libpinyin candidate lookup and adds its rows to the candidates.
-    /// `offset` is the caller's offset and `normalized` is that offset after
-    /// `Self::abi_candidate_offset`. Each row has its span in the coordinates of
-    /// `offset`.
+    /// Runs the libpinyin candidate lookup at the caller's `offset` and adds its rows to
+    /// the candidates. Each row has its span in the coordinates of `offset`.
     ///
     /// # Errors
     ///
-    /// Returns [`EngineError`] from the engine's lookup. No row is added.
-    pub fn lookup_candidates(
-        &mut self,
-        offset: Column,
-        normalized: Column,
-    ) -> Result<(), EngineError> {
+    /// Returns [`CandidatesError`]. No row is added.
+    ///
+    /// # Panics
+    ///
+    /// Panics where [`Self::guess_candidates`] does.
+    ///
+    /// # Aborts
+    ///
+    /// Aborts where [`Self::guess_candidates`] does.
+    pub(crate) fn lookup_candidates(&mut self, offset: Column) -> Result<(), CandidatesError> {
+        let normalized = self
+            .read()
+            .candidate_lookup_column(offset.get(), crate::editor::engine::Law::Pinyin);
         let (mut view, candidates) = self
             .instance
             .bind_candidates(&self.context.runtime, self.context.live());
-        view.publish_pinyin_candidates(offset.get(), normalized.get(), candidates)
+        view.publish_pinyin_candidates(offset.get(), normalized, candidates)
+            .map_err(CandidatesError::from_engine)
     }
 
     /// Runs `pinyin_guess_predicted_candidates` (`pinyin.cpp:2411-2451`): removes the
@@ -565,6 +704,13 @@ impl Session<'_, Pinyin> {
     ///
     /// The call does not change the candidates. Give [`PinyinChosen::rewrite`] to
     /// [`Candidate::apply`](crate::editor::Candidate::apply) on the chosen row.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: a predicted row (`pinyin.cpp:2507`), an n-best row
+    /// past the results (`:2517-2518`), a row at an offset other than the start after a
+    /// guess that sorted without the sentence candidate (`:2566`), and a difference from the best sentence
+    /// that the constraints refuse (`phonetic_lookup.cpp:203`).
     pub fn choose_candidate(
         &mut self,
         offset: Column,
@@ -576,6 +722,7 @@ impl Session<'_, Pinyin> {
         PinyinChosen { choice, rewrite }
     }
 
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
     fn choose_row(
         &mut self,
         offset: Column,
@@ -583,24 +730,30 @@ impl Session<'_, Pinyin> {
         kind: PinyinCandidateKind,
         rewrite: &mut Option<CandidateRewrite<Pinyin>>,
     ) -> Result<PinyinChoice, ChooseError> {
+        assert!(
+            !matches!(
+                kind,
+                PinyinCandidateKind::PredictedBigram | PinyinCandidateKind::PredictedPrefix
+            ),
+            "the pin asserts at pinyin.cpp:2507"
+        );
         match kind {
             // The pin asserts that the row is not a predicted bigram or prefix row
             // (`pinyin.cpp:2507`): those go to `pinyin_choose_predicted_candidate`.
-            PinyinCandidateKind::PredictedBigram | PinyinCandidateKind::PredictedPrefix => {
-                return Err(ChooseError::PinAssert);
-            }
+            PinyinCandidateKind::PredictedBigram | PinyinCandidateKind::PredictedPrefix => {}
             PinyinCandidateKind::NbestMatch => {
                 // `check_result(results.get_result(0, best))` and
                 // `check_result(results.get_result(m_nbest_index, other))`
                 // (`pinyin.cpp:2517-2518`): both are `assert`s.
-                if !self.read().has_nbest_rank(key.nbest_index) {
-                    return Err(ChooseError::PinAssert);
-                }
+                assert!(
+                    self.read().has_nbest_rank(key.nbest_index),
+                    "the pin asserts at pinyin.cpp:2517-2518"
+                );
                 self.bind().select_nbest_rank(key.nbest_index);
                 return Ok(PinyinChoice::Sentence);
             }
             PinyinCandidateKind::Longer => {
-                let token = key.token.ok_or(ChooseError::Failed)?;
+                let token = key.token.ok_or(ChooseError::NoToken)?;
                 return Ok(PinyinChoice::Unigram(
                     self.context.choose_unigram_leg(token),
                 ));
@@ -631,11 +784,11 @@ impl Session<'_, Pinyin> {
         // The `SORT_WITHOUT_SENTENCE_CANDIDATE` leg (`pinyin.cpp:2565-2576`), reached
         // after the addon promotion as the pin's dispatch falls through to it.
         if self.read().sorts_without_sentence_candidate() {
-            if offset != Column::START {
-                // The pin's `assert(0 == offset)` (`:2566`), after the addon promotion
-                // above, which is in memory.
-                return Err(ChooseError::PinAssert);
-            }
+            // After the addon promotion above, which is in memory.
+            assert!(
+                offset == Column::START,
+                "the pin asserts at pinyin.cpp:2566"
+            );
             // The row's `m_token`, the null token for a predicted punctuation row:
             // library 0 is reserved and never loaded, so the add meets no sub-index and
             // the pin answers `true` (`phrase_index.h:628-635`).
@@ -644,26 +797,29 @@ impl Session<'_, Pinyin> {
             ));
         }
         let Some(token) = token else {
-            return match self.bind().choose_tokenless() {
-                Ok(()) => Ok(PinyinChoice::Span(0)),
-                Err(_) => Err(ChooseError::Failed),
-            };
+            self.bind()
+                .choose_tokenless()
+                .map_err(ChooseError::from_engine)?;
+            return Ok(PinyinChoice::Span(0));
         };
         let (begin, end) = (key.begin.get() as u16, key.end.get() as u16);
-        match self.bind().select_published(&PublishedRow {
-            begin,
-            end,
-            token,
-            text,
-        }) {
+        match self
+            .bind()
+            .select_published(&PublishedRow {
+                begin,
+                end,
+                token,
+                text,
+            })
+            .map_err(ChooseError::from_engine)?
+        {
             // `add_constraint` refused the span: `len = 0` (`phonetic_lookup.cpp:64-65`).
-            Ok(Selection::Refused) => Ok(PinyinChoice::Span(0)),
+            Selection::Refused => Ok(PinyinChoice::Span(0)),
             // The length that `add_constraint` wrote: `m_end - m_begin` of the row's
             // own span (`pinyin.cpp:2582-2590`, `phonetic_lookup.cpp:61-86`).
-            Ok(Selection::Continued | Selection::Completed) => Ok(PinyinChoice::Span(
+            Selection::Continued | Selection::Completed => Ok(PinyinChoice::Span(
                 usize::from(end).wrapping_sub(usize::from(begin)),
             )),
-            Err(_) => Err(ChooseError::Failed),
         }
     }
 
@@ -675,29 +831,51 @@ impl Session<'_, Pinyin> {
     ///
     /// # Errors
     ///
-    /// Returns [`ChooseError::PinAssert`] for a row of another kind (`pinyin.cpp:2593`),
-    /// and [`ChooseError::Store`] from the store update of a bigram row.
+    /// Returns [`ChoosePredictedError`] from the store update of a bigram row.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: a row of another kind (`pinyin.cpp:2593`), and a
+    /// predecessor value shorter than its total (`memory_chunk.h:390`, from
+    /// `pinyin.cpp:2630`).
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
     pub fn choose_predicted_candidate(
         &mut self,
         key: CandidateKey,
         kind: PinyinCandidateKind,
-    ) -> Result<bool, ChooseError> {
+    ) -> Result<bool, ChoosePredictedError> {
+        assert!(
+            matches!(
+                kind,
+                PinyinCandidateKind::PredictedPrefix
+                    | PinyinCandidateKind::PredictedBigram
+                    | PinyinCandidateKind::PredictedPunctuation
+            ),
+            "the pin asserts at pinyin.cpp:2593"
+        );
         let source = match kind {
             PinyinCandidateKind::PredictedPrefix => PredictedSource::Prefix,
             PinyinCandidateKind::PredictedBigram => PredictedSource::Bigram,
             // "The punctuation candidate does not have the frequency."
             PinyinCandidateKind::PredictedPunctuation => return Ok(true),
+            // Not reached: the assert above.
             PinyinCandidateKind::NbestMatch
             | PinyinCandidateKind::Normal
             | PinyinCandidateKind::Addon
-            | PinyinCandidateKind::Longer => return Err(ChooseError::PinAssert),
+            | PinyinCandidateKind::Longer => std::process::abort(),
         };
         let Some(token) = key.token else {
             return Ok(false);
         };
-        self.context
-            .choose_predicted(self.instance, token, source)
-            .map_err(ChooseError::Store)
+        let trained = self.context.choose_predicted(self.instance, token, source);
+        assert!(
+            !matches!(trained, Err(UserStoreError::ShortUserBigramValue)),
+            "the pin asserts at memory_chunk.h:390"
+        );
+        trained.map_err(|error| match error {
+            UserStoreError::PartialUserBigramTail => ChoosePredictedError::PartialBigram,
+            _ => ChoosePredictedError::Store,
+        })
     }
 
     /// Runs `pinyin_remove_user_candidate` (`pinyin.cpp:3726-3768`) for a row with `key`
@@ -706,27 +884,51 @@ impl Session<'_, Pinyin> {
     ///
     /// # Errors
     ///
-    /// Returns [`ChooseError::PinAssert`] for a row that is not a normal row of the user
-    /// dictionary (`pinyin.cpp:3734`, `:3738`), and [`ChooseError::Store`] from the user
-    /// bigram mask-out.
+    /// Returns [`RemoveError`] for a row with no token and for a store refusal.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: a row that is not a normal row of the user
+    /// dictionary (`pinyin.cpp:3734`, `:3738`), a missing item, phrase-table row or
+    /// indexed reading (`:3743`, `:3750`, `:3759`), and the user bigram mask over a key
+    /// that is not a token (`ngram_bdb.cpp:199`), a gram shorter than its total
+    /// (`memory_chunk.h:390`) or a gram that keeps a residual total (`ngram.cpp:70`).
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
     pub fn remove_user_candidate(
         &mut self,
         key: CandidateKey,
         kind: PinyinCandidateKind,
-    ) -> Result<UserCandidateRemoval, ChooseError> {
-        if kind != PinyinCandidateKind::Normal {
-            return Err(ChooseError::PinAssert);
-        }
-        let Some(token) = key.token else {
-            return Ok(UserCandidateRemoval::NoToken);
-        };
-        if !crate::dictionary::is_user_token(token) {
-            return Err(ChooseError::PinAssert);
-        }
-        match self.context.remove_user_phrase(token) {
-            Ok(true) => Ok(UserCandidateRemoval::Removed),
-            Ok(false) => Ok(UserCandidateRemoval::MissingItem),
-            Err(error) => Err(ChooseError::Store(error)),
+    ) -> Result<(), RemoveError> {
+        assert!(
+            kind == PinyinCandidateKind::Normal,
+            "the pin asserts at pinyin.cpp:3734"
+        );
+        let token = key.token.ok_or(RemoveError::NoToken)?;
+        assert!(
+            crate::dictionary::is_user_token(token),
+            "the pin asserts at pinyin.cpp:3738"
+        );
+        let removed = self.context.remove_user_phrase(token);
+        assert!(
+            !matches!(removed, Ok(false) | Err(UserStoreError::UserReadingRemoval)),
+            "the pin asserts at pinyin.cpp:3743, :3750, :3759"
+        );
+        assert!(
+            !matches!(removed, Err(UserStoreError::NonTokenUserBigramKey)),
+            "the pin asserts at ngram_bdb.cpp:199"
+        );
+        assert!(
+            !matches!(removed, Err(UserStoreError::ShortUserBigramValue)),
+            "the pin asserts at memory_chunk.h:390"
+        );
+        assert!(
+            !matches!(removed, Err(UserStoreError::ResidualUserBigramGram)),
+            "the pin asserts at ngram.cpp:70"
+        );
+        match removed {
+            Ok(_) => Ok(()),
+            Err(UserStoreError::PartialUserBigramTail) => Err(RemoveError::PartialBigram),
+            Err(_) => Err(RemoveError::Store),
         }
     }
 
@@ -790,14 +992,25 @@ impl Session<'_, Pinyin> {
     /// Remembers `phrase` for each matching path through the current parse
     /// (`Context::remember_user_input`).
     ///
+    /// `Ok` means that at least one path was added or merged.
+    ///
     /// # Errors
     ///
-    /// Returns [`EngineError`] when a lookup of the walk fails.
+    /// Returns [`RememberError`] where the pin returns `false`: a phrase that is empty or
+    /// too long, a character with no token, and a walk that stored no path.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: a character that resolves to more than four tokens
+    /// (`phrase_large_table3.h:95`), an empty key matrix after all phrase characters
+    /// resolve (`phonetic_key_matrix.h:103`), and, after a complete matching path, the
+    /// asserts of `_add_phrase` (`phrase_large_table3.h:95`, `pinyin.cpp:554`, `:568`,
+    /// `:571`).
     pub fn remember_user_input(
         &mut self,
         phrase: &PhraseText,
         count: Option<u64>,
-    ) -> Result<bool, EngineError> {
+    ) -> Result<(), RememberError> {
         self.context
             .remember_user_input(self.instance, phrase, count)
     }
@@ -814,7 +1027,12 @@ impl Session<'_, Zhuyin> {
     ///   after the fill (`zhuyin.cpp:1036-1038` at 074a2219).
     /// - [`ZhuyinInputMode::Chewing`]: the context's zhuyin scheme with the corrections
     ///   of the option word.
-    pub fn parse(&mut self, mode: ZhuyinInputMode, keys: &[u8]) -> usize {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError::InputTooLong`] for keys longer than the segment graph can
+    /// hold. The parse of the instance is then empty.
+    pub fn parse(&mut self, mode: ZhuyinInputMode, keys: &[u8]) -> Result<usize, ParseError> {
         let text = utf8_prefix(keys);
         match mode {
             ZhuyinInputMode::FullPinyin => self.bind().parse_full_more_zhuyin(text),
@@ -826,8 +1044,17 @@ impl Session<'_, Zhuyin> {
 
     /// The one-key full-pinyin probe (`zhuyin_parse_full_pinyin`) with the pinyin
     /// corrections masked. `None` is the pin's `false`.
+    ///
+    /// # Panics
+    ///
+    /// Panics for a key that holds an apostrophe: the pin's `parse_one_key` asserts
+    /// (`pinyin_parser2.cpp:170`).
     #[must_use]
     pub fn parse_one_full_pinyin(&self, key: &[u8]) -> Option<ChewingKey> {
+        assert!(
+            !key.contains(&b'\''),
+            "the pin asserts at pinyin_parser2.cpp:170"
+        );
         self.read()
             .parse_one_full_pinyin(scalar_key(key), PinyinCorrections::Masked)
     }
@@ -850,10 +1077,20 @@ impl Session<'_, Zhuyin> {
     ///
     /// # Errors
     ///
-    /// Returns [`EngineError`] from the lookup.
-    pub fn guess_sentence(&mut self) -> Result<bool, EngineError> {
+    /// Returns [`GuessError`] when a bigram row cannot be read as the pin reads it.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts in the lookup: a toned first initial-only key on a
+    /// searched path (`pinyin_phrase3.h:152`), a gram shorter than its total
+    /// (`memory_chunk.h:390`), a continued constraint whose head is gone
+    /// (`phonetic_lookup.cpp:88-105`), and a Kyoto Cabinet read that fails after its size
+    /// check (`ngram_kyotodb.cpp:138-139`).
+    pub fn guess_sentence(&mut self) -> Result<bool, GuessError> {
         let matrix_has_keys = self.matrix_has_keys();
-        self.bind().guess_sentence_with_matrix(matrix_has_keys)
+        self.bind()
+            .guess_sentence_with_matrix(matrix_has_keys)
+            .map_err(GuessError::from_engine)
     }
 
     // zhuyin_guess_sentence_with_prefix, zhuyin.cpp:945-961.
@@ -862,43 +1099,92 @@ impl Session<'_, Zhuyin> {
     ///
     /// # Errors
     ///
-    /// Returns [`EngineError`] from the lookup.
+    /// Returns [`GuessError`] when a bigram row cannot be read as the pin reads it.
     ///
-    /// # Aborts
+    /// # Panics
     ///
-    /// Aborts where the pin's `_compute_prefixes` asserts: more than four tokens for one
-    /// prefix suffix (`phrase_large_table3.h:95`).
+    /// Panics where [`Self::guess_sentence`] does, and where the pin's `_compute_prefixes`
+    /// asserts: more than four tokens for one prefix suffix (`phrase_large_table3.h:95`).
     pub fn guess_sentence_with_prefix(
         &mut self,
         prefix: Option<&PhraseText>,
-    ) -> Result<bool, EngineError> {
+    ) -> Result<bool, GuessError> {
         let matrix_has_keys = self.matrix_has_keys();
         self.bind()
             .guess_sentence_with_prefix(prefix, matrix_has_keys)
+            .map_err(GuessError::from_engine)
     }
 
     /// Whether the libzhuyin parse matrix holds a key.
     #[must_use]
-    pub fn matrix_has_keys(&self) -> bool {
+    pub(crate) fn matrix_has_keys(&self) -> bool {
         self.read().zhuyin_matrix_has_keys()
     }
 
-    /// Runs the libzhuyin candidate lookup at `normalized`, the caller's offset after
-    /// `Self::abi_candidate_offset`, and adds its rows to the candidates: the spans that
-    /// end at the offset before the cursor, the spans that start at it after the cursor.
+    /// Runs the libzhuyin candidate guess at the caller's `offset`: removes the
+    /// candidates, then adds the rows of the lookup: the spans that end at the offset
+    /// before the cursor, the spans that start at it after the cursor. Each row carries
+    /// its own span.
+    ///
+    /// Returns false, with no row, when the parse matrix holds no key or the instance
+    /// holds no composition. A lookup into a matrix with a key returns true, also when
+    /// no candidate spans the offset.
     ///
     /// # Errors
     ///
-    /// Returns [`EngineError`] from the engine's lookup. No row is added.
-    pub fn lookup_candidates(
+    /// Returns [`CandidatesError`]. The list is then empty.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: an offset past the reserved slot of the matrix
+    /// (`phonetic_key_matrix.h:103`), an offset that follows a lone zero key
+    /// (`zhuyin.cpp:1453`), a toned first initial-only key on a searched path
+    /// (`pinyin_phrase3.h:152`), a gram shorter than its total (`memory_chunk.h:390`), a
+    /// zero unigram total at a searched row (`zhuyin.cpp:1261`), and a Kyoto Cabinet
+    /// read that fails after its size check (`ngram_kyotodb.cpp:138-139`).
+    pub fn guess_candidates(
         &mut self,
-        normalized: Column,
+        offset: Column,
         before_cursor: bool,
-    ) -> Result<(), EngineError> {
+    ) -> Result<bool, CandidatesError> {
+        // Both candidate exports free their rows before any check, leaving sentence
+        // results intact (074a2219, zhuyin.cpp:1468-1471,1548-1551), so every refusal
+        // below leaves an empty list.
+        self.clear_candidates();
+        if !self.matrix_has_keys() || !self.is_composing() {
+            return Ok(false);
+        }
+        self.lookup_candidates(offset, before_cursor)?;
+        // The pin answers `true` for a valid lookup into a non-empty matrix even when no
+        // candidate spans the offset (074a2219, zhuyin.cpp:1460-1551). The empty matrix
+        // was refused above.
+        Ok(true)
+    }
+
+    /// Runs the libzhuyin candidate lookup at the caller's `offset` and adds its rows to
+    /// the candidates: the spans that end at the offset before the cursor, the spans
+    /// that start at it after the cursor.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CandidatesError`]. No row is added.
+    ///
+    /// # Panics
+    ///
+    /// Panics where [`Self::guess_candidates`] does.
+    pub(crate) fn lookup_candidates(
+        &mut self,
+        offset: Column,
+        before_cursor: bool,
+    ) -> Result<(), CandidatesError> {
+        let normalized = self
+            .read()
+            .candidate_lookup_column(offset.get(), crate::editor::engine::Law::Zhuyin);
         let (mut view, candidates) = self
             .instance
             .bind_candidates(&self.context.runtime, self.context.live());
-        view.publish_zhuyin_candidates(normalized.get(), before_cursor, candidates)
+        view.publish_zhuyin_candidates(normalized, before_cursor, candidates)
+            .map_err(CandidatesError::from_engine)
     }
 
     /// Runs `zhuyin_choose_candidate` (`zhuyin.cpp:1635-1666`) for a row with `key` and
@@ -910,7 +1196,13 @@ impl Session<'_, Zhuyin> {
     ///
     /// # Errors
     ///
-    /// Returns [`ChooseError::Failed`] when the constraint walk fails.
+    /// Returns [`ChooseError`] when the constraint walk cannot read a bigram row as the
+    /// pin reads it.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: a continued constraint whose head is gone
+    /// (`phonetic_lookup.cpp:88-105`).
     pub fn choose_candidate(
         &mut self,
         key: CandidateKey,
@@ -934,10 +1226,8 @@ impl Session<'_, Zhuyin> {
             }),
             None => self.bind().refuse_selection(),
         };
-        match outcome {
-            Ok(_) => Ok(ZhuyinChoice::Cursor(answer)),
-            Err(_) => Err(ChooseError::Failed),
-        }
+        outcome.map_err(ChooseError::from_engine)?;
+        Ok(ZhuyinChoice::Cursor(answer))
     }
 }
 

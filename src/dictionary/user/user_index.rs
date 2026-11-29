@@ -442,32 +442,34 @@ impl UserIndex {
         });
         #[cfg(feature = "bdb")]
         let mut scratch = Vec::new();
-        self.records
-            .rewrite(&mut |key, record, kept| {
-                let len = key.len() / CHEWING_KEY_SIZE;
-                if len == 0 || len > MAX_PHRASE_LENGTH {
-                    kept.extend_from_slice(record);
-                    return;
+        let masked = self.records.rewrite(&mut |key, record, kept| {
+            let len = key.len() / CHEWING_KEY_SIZE;
+            if len == 0 || len > MAX_PHRASE_LENGTH {
+                kept.extend_from_slice(record);
+                return;
+            }
+            #[cfg(not(feature = "bdb"))]
+            {
+                let chunk = &mut chunks[len];
+                if chunk.len() < record.len() {
+                    chunk.resize(record.len(), 0);
                 }
-                #[cfg(not(feature = "bdb"))]
-                {
-                    let chunk = &mut chunks[len];
-                    if chunk.len() < record.len() {
-                        chunk.resize(record.len(), 0);
-                    }
-                    chunk[..record.len()].copy_from_slice(record);
-                    Entry::new(chunk, len).mask_out(mask, value);
-                    kept.extend_from_slice(chunk);
-                }
-                #[cfg(feature = "bdb")]
-                {
-                    scratch.clear();
-                    scratch.extend_from_slice(record);
-                    Entry::new(&mut scratch, len).mask_out(mask, value);
-                    kept.extend_from_slice(&scratch);
-                }
-            })
-            .unwrap_or_else(|_| std::process::abort());
+                chunk[..record.len()].copy_from_slice(record);
+                Entry::new(chunk, len).mask_out(mask, value);
+                kept.extend_from_slice(chunk);
+            }
+            #[cfg(feature = "bdb")]
+            {
+                scratch.clear();
+                scratch.extend_from_slice(record);
+                Entry::new(&mut scratch, len).mask_out(mask, value);
+                kept.extend_from_slice(&scratch);
+            }
+        });
+        assert!(
+            masked.is_ok(),
+            "the pin asserts at chewing_large_table2_tkrzwdb.cpp:419-491"
+        );
         #[cfg(not(feature = "bdb"))]
         for (len, chunk) in chunks.into_iter().enumerate().skip(1) {
             *self.slot_mut(len) = if chunk.is_empty() {
@@ -506,9 +508,9 @@ impl UserIndex {
                 if len == 0 || len > MAX_PHRASE_LENGTH {
                     return Ok(());
                 }
-                if let Ok(items) =
-                    crate::dictionary::data::row_format::pinyin_index::decode_items(value, len)
                 {
+                    let items =
+                        crate::dictionary::data::row_format::pinyin_index::decode_items(value, len);
                     for item in items {
                         set.insert((
                             item.token,

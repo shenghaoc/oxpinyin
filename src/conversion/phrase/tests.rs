@@ -24,10 +24,9 @@ impl Dict {
 
 impl PhraseList for Dict {
     type Syllable = SyllableKey;
-    type Error = core::convert::Infallible;
 
-    fn lookup(&self, _syllables: &[Self::Syllable]) -> Result<Vec<PhraseEntry>, Self::Error> {
-        Ok(Vec::new())
+    fn lookup(&self, _syllables: &[Self::Syllable]) -> Vec<PhraseEntry> {
+        Vec::new()
     }
 
     fn tokens_for_text(&self, text: &str) -> Vec<PhraseToken> {
@@ -46,10 +45,9 @@ struct RawDict {
 
 impl PhraseList for RawDict {
     type Syllable = SyllableKey;
-    type Error = core::convert::Infallible;
 
-    fn lookup(&self, _syllables: &[Self::Syllable]) -> Result<Vec<PhraseEntry>, Self::Error> {
-        Ok(Vec::new())
+    fn lookup(&self, _syllables: &[Self::Syllable]) -> Vec<PhraseEntry> {
+        Vec::new()
     }
 
     fn tokens_for_ucs4(&self, ucs4: &[u32]) -> Vec<PhraseToken> {
@@ -148,13 +146,10 @@ fn a_scalar_prefix_row_is_read_before_the_non_scalar() {
 
 // Basis: ngram_kyotodb.cpp:131–139 at 074a2219.
 #[test]
+#[should_panic(expected = "the pin asserts at ngram_kyotodb.cpp:138-139")]
 fn a_checked_read_failure_is_the_predecessors_read_after_check_fault() {
-    use crate::conversion::error::EngineError;
     let dictionary = Dict::parse(&[("你", 3)]);
-    assert_eq!(
-        phrase_segment(&dictionary, &CheckedModel, "你").unwrap_err(),
-        EngineError::ReadAfterCheck
-    );
+    let _ = phrase_segment(&dictionary, &CheckedModel, "你");
 }
 
 // Basis: phrase_lookup.cpp:119–157,255–305 at 074a2219.
@@ -205,7 +200,7 @@ fn prefix_faults_follow_spans_before_predecessors() {
         steps: RefCell::default(),
     };
     let error = phrase_segment(&dictionary, &model, "abc").unwrap_err();
-    assert_eq!(error, crate::editor::engine::EngineError::Failure);
+    assert_eq!(error, crate::editor::engine::EngineError::ModelRead);
     assert_eq!(*model.steps.borrow(), [(1, 3), (1, 4), (3, 5), (4, 5)]);
 }
 
@@ -314,7 +309,7 @@ fn a_predecessor_row_the_pin_cannot_read_refuses_the_segment() {
     };
     assert_eq!(
         phrase_segment(&dictionary, &short_alone, "你").unwrap_err(),
-        EngineError::UnsafeLookupPredecessor
+        EngineError::PartialBigram
     );
     let whole = Rows {
         row: MergedGram::merge(Some(segment_system_gram()), None).unwrap(),
@@ -335,21 +330,17 @@ fn segment_system_gram() -> Vec<u8> {
 
 // Basis: phrase_lookup.cpp:255–305 and ngram.cpp:231–248,303–349 at 074a2219.
 #[test]
+#[should_panic(expected = "the pin asserts at memory_chunk.h:390")]
 fn a_short_merge_aborts_the_segment() {
-    crate::dictionary::store::death_test::assert_aborts(
-        "conversion::phrase::tests::a_short_merge_aborts_the_segment",
-        || {
-            let dictionary = Dict::parse(&[("你", 3)]);
-            let short_merge = Rows {
-                row: crate::dictionary::model::MergedGram::merge(
-                    Some(segment_system_gram()),
-                    Some(vec![0, 0]),
-                )
-                .unwrap(),
-            };
-            let _ = phrase_segment(&dictionary, &short_merge, "你");
-        },
-    );
+    let dictionary = Dict::parse(&[("你", 3)]);
+    let short_merge = Rows {
+        row: crate::dictionary::model::MergedGram::merge(
+            Some(segment_system_gram()),
+            Some(vec![0, 0]),
+        )
+        .unwrap(),
+    };
+    let _ = phrase_segment(&dictionary, &short_merge, "你");
 }
 // Basis: phrase_lookup.cpp:348–405 at 074a2219.
 #[test]

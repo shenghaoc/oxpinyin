@@ -64,7 +64,6 @@ fn append_u32_le(buf: &mut Vec<u8>, words: impl Iterator<Item = u32>) {
 pub(crate) mod pinyin_index {
     use crate::input::parser::ChewingKey;
 
-    use crate::dictionary::data::DictError;
     use crate::dictionary::data::phrase_library::CHEWING_KEY_SIZE;
 
     /// The C++ `sizeof(PinyinIndexItem2<L>)` with tail padding to 4-byte
@@ -161,22 +160,17 @@ pub(crate) mod pinyin_index {
     pub(crate) fn item_views(
         value: &[u8],
         phrase_length: usize,
-    ) -> Result<impl ExactSizeIterator<Item = PinyinIndexItemView<'_>>, DictError> {
-        let (stride, key_bytes) = if value.is_empty() {
-            (1, 0)
-        } else {
-            if phrase_length == 0 {
-                return Err(DictError::Parse);
-            }
-            let key_bytes = CHEWING_KEY_SIZE * phrase_length;
-            (item2_stride(phrase_length), key_bytes)
-        };
-        Ok(value
-            .chunks_exact(stride)
+    ) -> impl ExactSizeIterator<Item = PinyinIndexItemView<'_>> {
+        // A row key holds at least one key, so a value with records has a phrase
+        // length of one or more. No record is read for a length of zero.
+        let value = if phrase_length == 0 { &[][..] } else { value };
+        let key_bytes = CHEWING_KEY_SIZE * phrase_length;
+        value
+            .chunks_exact(item2_stride(phrase_length.max(1)))
             .map(move |record| PinyinIndexItemView {
                 token: u32::from_le_bytes(record.as_chunks::<4>().0[0]),
                 keys: &record[4..4 + key_bytes],
-            }))
+            })
     }
 
     // PinyinIndexItem2<L>, chewing_large_table2.h:91–133. The row key determines L.
@@ -219,20 +213,15 @@ pub(crate) mod pinyin_index {
     /// Decodes complete records from one pinyin-index value. Each record has a little-endian
     /// token, `phrase_length` packed two-byte keys and padding to the record stride. An empty
     /// value marks a prefix. Supply a whole number of records for the selected stride.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DictError::Parse`] for a nonempty value with zero phrase length.
-    pub fn decode_items(
-        value: &[u8],
-        phrase_length: usize,
-    ) -> Result<Vec<PinyinIndexItem>, DictError> {
-        Ok(item_views(value, phrase_length)?
+    /// A value with zero phrase length has no record.
+    #[must_use]
+    pub fn decode_items(value: &[u8], phrase_length: usize) -> Vec<PinyinIndexItem> {
+        item_views(value, phrase_length)
             .map(|item| PinyinIndexItem {
                 token: item.token,
                 keys: item.keys().collect(),
             })
-            .collect())
+            .collect()
     }
 }
 
@@ -248,7 +237,6 @@ pub(crate) mod pinyin_index {
 /// `docs/findings/data-formats.md` §5,
 /// `phrase_large_table3_tkrzwdb.cpp`.
 pub(crate) mod phrase_index {
-    use crate::dictionary::data::DictError;
 
     use super::append_u32_le;
 
@@ -290,12 +278,12 @@ pub(crate) mod phrase_index {
     ///
     /// Returns `DictError::Parse` if the value length is not a multiple
     /// of 4.
-    pub fn decode_tokens(value: &[u8]) -> Result<Vec<u32>, DictError> {
+    pub fn decode_tokens(value: &[u8]) -> Result<Vec<u32>, crate::dictionary::data::DictError> {
         if value.is_empty() {
             return Ok(Vec::new());
         }
         if !value.len().is_multiple_of(4) {
-            return Err(DictError::Parse);
+            return Err(crate::dictionary::data::DictError::Parse);
         }
         Ok(value
             .as_chunks::<4>()

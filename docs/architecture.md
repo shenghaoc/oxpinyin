@@ -56,8 +56,8 @@ The two text-table modes also stage the authored `fixtures/datagen-toned` text t
 
 ## Library modules
 
-The library is one crate. Four public modules at the crate root divide the behaviour: `editor`, `conversion`, `input` and `dictionary`. The crate root re-exports nothing. Each public module holds its implementation in private submodules, and visibility is set item by item.
-`__internal` is public and hidden from Rustdoc. `abi` exists only with the `unstable-abi` feature: it serves the two C crates and is not public API. `marshal` and `util` are private.
+The library is one crate. Three public modules at the crate root divide the behaviour: `editor`, `input` and `dictionary`. The crate root re-exports nothing. Each public module holds its implementation in private submodules, and visibility is set item by item.
+`__internal` is public and hidden from Rustdoc. `abi` exists only with the `unstable-abi` feature: it serves the two C crates and is not public API. `conversion`, `marshal` and `util` are private.
 Each row names what the submodules own.
 The next section states which modules they may depend on.
 
@@ -73,10 +73,11 @@ The next section states which modules they may depend on.
 | `dictionary` | `data` | The shared on-disk formats and the system-data readers: the row and chunk formats, the pinyin and phrase tables, the phrase libraries, the bigram, punctuation, `table.conf` and the user-file names. |
 | `dictionary` | `user` | The user overlays, the learning state and the profile persistence of one session: the user phrase arenas, the user pinyin index and phrase table, the user bigram, the live system items and the save cycle. |
 | `dictionary` | `model` | The dictionary and language-model contracts that the system data and the user store implement and the decoder reads. |
-| `conversion` | `candidate`, `nbest`, `constraint`, `phrase`, `error` | Candidates and their ranking, the n-best sentence decoder with its constraint store, phrase segmentation and `EngineError`. |
+| `conversion` (private) | `candidate`, `nbest`, `constraint`, `phrase`, `error` | Candidates and their ranking, the n-best sentence decoder with its constraint store, phrase segmentation and `EngineError`, the error of the decoder. |
 | `editor` | `engine` | Session state, candidate construction, selection, constraints, the n-best decoder and training plans. It is storage-free: it reads the system and user models only through the `dictionary::model` traits. |
 | `editor` | `runtime` | The engine assembly: it opens a system data directory and a user store, and hands out sessions over the merged models. |
 | `editor` | `flavor`, `context`, `instance`, `session` | The core types. `Flavor` is sealed, with the uninhabited markers `Pinyin` and `Zhuyin`. `Context<F>` owns the runtime, the option word and the schemes. `Instance<F>` holds the composition state and the candidates of the last guess. `Session<'a, F>` borrows both for one operation, and every instance operation is one of its methods. A method that one library has alone is inherent on that flavour. The engine reads the flavour through one internal `Law` value, which a constant on the sealed trait sets. |
+| `editor` | `error` | One error enum for each session operation that can fail: `ParseError`, `SegmentError`, `GuessError`, `CandidatesError`, `ChooseError`, `ChoosePredictedError`, `RemoveError`, `RememberError`, `TrainError` and `CharacterOffsetError`. `SaveError`, `MaskOutError`, `AddonLoadError` and `BigramExportError` are with their operations in `context` and `export_rows`. An enum holds only the failures that the pin returns and the registered refusals. |
 | `editor` | `candidates` | `Candidates<F>`: the rows of one guess, with the text of every row in one buffer. A guess clears the list and fills it again, so a guess of the same size allocates nothing. A row gives its kind (`F::CandidateKind`) and a `Copy` `CandidateKey`: the token, the span and the n-best rank that a choose reads. The C crates return pointers to these rows. |
 | `editor` | `cursor`, `parse`, `offsets`, `lookup`, `publish`, `predict`, `choose`, `remember`, `aux_text`, `import`, `export_rows` | The operations behind the session and context methods: the parse modes, the candidate lookup and the fill of the candidate list, the cursor and offset laws, prediction, the remember walk, the choose methods and their store writes, the auxiliary text, and phrase import and export. |
 | (private) | `marshal` | Safe conversions between C-facing bytes and Rust values. |
@@ -98,14 +99,14 @@ The table states the rule for production code.
 | `dictionary::io` | No other module. |
 | `dictionary::data` | `store`, `io`, `model`, `vocab`, `single_gram`, `phrase_item`, `input::parser`. |
 | `dictionary::user` | `data`, `store`, `io`, `model`, `vocab`, `single_gram`, `phrase_item`, `packed_records`, `input::parser`. |
-| `editor::runtime` | `engine`, `user`, `data`, `io`, `model`, `vocab`, `input`, `marshal`. |
+| `editor::runtime` | `engine`, `error`, `user`, `data`, `io`, `model`, `vocab`, `input`, `marshal`. |
 | The other `editor` submodules | `runtime`, `engine`, `conversion`, `user`, `data`, `io`, `marshal`. |
 | `marshal` | `input` and `dictionary`. |
 
 The rules that follow from the table:
 
-- `input` names no other public module. `dictionary` names `input`. `conversion` names `input` and `dictionary`. `editor` names all three.
-- The C crates import from the four public modules and from `abi`. `abi` names the items that only the C boundary needs: the pin's abort-or-refuse classification and C string and filename decoding. A C entry point calls a method for each operation; the engine logic behind it stays in `oxpinyin`.
+- `input` names no other layer. `dictionary` names `input`. `conversion` names `input` and `dictionary`. `editor` names all three.
+- The C crates import from the three public modules and from `abi`. `abi` names the items that only the C boundary needs: C string and filename decoding and the `table.conf` failure line. The library decides each failure itself: it panics where the pin asserts and returns the error enum of the operation where the pin returns failure ([failure behaviour](findings/compatibility-policy.md#failure-behaviour)), so a C entry point maps an `Err` to the pin's failure result and classifies nothing. A C entry point calls a method for each operation; the engine logic behind it stays in `oxpinyin`.
 - No module below `editor::runtime` depends on it.
 - `editor::engine` depends on no storage module: not on `store`, `data`, `user` or `runtime`.
 - Only `data` and `user` name `store` directly. `runtime` and the rest of `editor` reach the backend through them, and the C crates reach it through `editor`.

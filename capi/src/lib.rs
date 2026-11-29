@@ -70,6 +70,8 @@
     reason = "the C ABI crate; every block carries a SAFETY comment (constitution §5)"
 )]
 #![warn(missing_docs)]
+// The C crates document under `# Aborts`, which this lint does not recognize.
+#![allow(clippy::missing_panics_doc)]
 
 mod ffi;
 

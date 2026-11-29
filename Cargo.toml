@@ -146,6 +146,8 @@ missing_safety_doc = "deny"
 # Grows #[must_use] coverage on value-returning queries; kept at zero hits —
 # new sites must annotate or consume.
 must_use_candidate = "warn"
+# Enforces the `# Panics` half of the failure-behaviour documentation rule.
+missing_panics_doc = "warn"
 # Keep these lints at zero diagnostics. Use local, reasoned expectations.
 option_option = "deny"
 unnecessary_wraps = "deny"

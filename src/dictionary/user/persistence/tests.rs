@@ -2952,59 +2952,70 @@ fn init_survives_a_copy_whose_source_iterator_is_not_made() {
     let _store = crate::dictionary::user::test_session::open_w3(user);
 }
 
-/// Runs a save whose first copy fails its second destination write, in a child that aborts
-/// there. The child first saves once and keeps those files in `before`, next to its user
-/// directory. Answers the files of `before` and the files that the abort left.
+/// The files of `dir` by name.
+#[cfg(any(feature = "tkrzw", feature = "bdb"))]
+fn files_by_name(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+    std::fs::read_dir(dir)
+        .expect("read the directory")
+        .map(|entry| {
+            let entry = entry.expect("an entry");
+            let name = entry.file_name().to_string_lossy().into_owned();
+            (name, std::fs::read(entry.path()).expect("read a file"))
+        })
+        .collect()
+}
+
+/// A profile in `scratch/user` whose user bigram holds two grams.
+#[cfg(any(feature = "tkrzw", feature = "bdb"))]
+fn plant_two_grams(scratch: &Path) {
+    let user = scratch.join("user");
+    std::fs::create_dir(&user).expect("the user directory");
+    crate::dictionary::user::native_fixture::plant_bigram(
+        &user,
+        &[
+            (0x0100_0001_u32.to_le_bytes().to_vec(), vec![0; 4]),
+            (0x0100_0002_u32.to_le_bytes().to_vec(), vec![0; 4]),
+        ],
+    );
+}
+
+/// Saves the profile of [`plant_two_grams`] once, keeps those files in `scratch/before`,
+/// then saves again with a first copy that fails its second destination write.
+#[cfg(any(feature = "tkrzw", feature = "bdb"))]
+fn save_with_a_failed_destination_write(scratch: &Path, law: DictionaryLaw) {
+    let user = scratch.join("user");
+    let system = crate::dictionary::user::native_fixture::system_dir();
+    let token = crate::dictionary::user::test_session::native_tokens(&system, "你好")[0];
+    let mut store = crate::dictionary::user::test_session::open_native(&user, &system, law);
+    store.observe_selection(1, token).unwrap();
+    store.save_reporting().unwrap();
+    let before = scratch.join("before");
+    std::fs::create_dir(&before).expect("the before directory");
+    for (name, bytes) in files_by_name(&user) {
+        std::fs::write(before.join(name), bytes).expect("keep a file");
+    }
+    store.observe_selection(1, token).unwrap();
+    // The first copy writes one record and fails the next.
+    crate::dictionary::store::fail_destination_write_after(1);
+    let _ = store.save_reporting();
+}
+
+/// Runs [`save_with_a_failed_destination_write`] in a child that aborts at the failed
+/// write. Answers the files of `before` and the files that the abort left.
 #[cfg(any(feature = "tkrzw", feature = "bdb"))]
 fn files_around_a_failed_destination_write(
     name: &str,
     law: DictionaryLaw,
 ) -> [BTreeMap<String, Vec<u8>>; 2] {
-    fn files_of(dir: &Path) -> BTreeMap<String, Vec<u8>> {
-        std::fs::read_dir(dir)
-            .expect("read the directory")
-            .map(|entry| {
-                let entry = entry.expect("an entry");
-                let name = entry.file_name().to_string_lossy().into_owned();
-                (name, std::fs::read(entry.path()).expect("read a file"))
-            })
-            .collect()
-    }
     let mut files = None;
     crate::dictionary::store::death_test::assert_aborts_in_tempdir(
         name,
-        |scratch| {
-            let user = scratch.join("user");
-            std::fs::create_dir(&user).expect("the user directory");
-            crate::dictionary::user::native_fixture::plant_bigram(
-                &user,
-                &[
-                    (0x0100_0001_u32.to_le_bytes().to_vec(), vec![0; 4]),
-                    (0x0100_0002_u32.to_le_bytes().to_vec(), vec![0; 4]),
-                ],
-            );
-        },
-        |scratch| {
-            let user = scratch.join("user");
-            let system = crate::dictionary::user::native_fixture::system_dir();
-            let token = crate::dictionary::user::test_session::native_tokens(&system, "你好")[0];
-            let mut store = crate::dictionary::user::test_session::open_native(&user, &system, law);
-            store.observe_selection(1, token).unwrap();
-            store.save_reporting().unwrap();
-            let before = scratch.join("before");
-            std::fs::create_dir(&before).expect("the before directory");
-            for (name, bytes) in files_of(&user) {
-                std::fs::write(before.join(name), bytes).expect("keep a file");
-            }
-            store.observe_selection(1, token).unwrap();
-            // The first copy writes one record and fails the next.
-            crate::dictionary::store::fail_destination_write_after(1);
-            let _ = store.save_reporting();
-        },
+        plant_two_grams,
+        |scratch| save_with_a_failed_destination_write(scratch, law),
         |scratch| {
             files = Some([
-                files_of(&scratch.join("before")),
-                files_of(&scratch.join("user")),
+                files_by_name(&scratch.join("before")),
+                files_by_name(&scratch.join("user")),
             ]);
         },
     );
@@ -3027,6 +3038,44 @@ fn a_pinyin_save_aborts_where_a_copy_fails_a_destination_write() {
         "the copy left no staged file: {:?}",
         after.keys()
     );
+    // Policy: a Rust caller that unwinds from the assert writes nothing more: the drop
+    // of the handle of the staged file does not sync or close it.
+    let scratch = tempfile::tempdir().unwrap();
+    plant_two_grams(scratch.path());
+    let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        save_with_a_failed_destination_write(scratch.path(), DictionaryLaw::Pinyin);
+    }));
+    let message = unwound.expect_err("the copy asserts");
+    assert_eq!(
+        message.downcast_ref::<&str>().copied(),
+        Some("the pin asserts at bdb_utils.h:61, tkrzwdb_utils.h:65")
+    );
+    let unwound = files_by_name(&scratch.path().join("user"));
+    // tkrzw: a `HashDBM` writes each record as it is set, and `Close` writes the
+    // record count and the closure flag of the header. The staged file is as the
+    // abort left it, byte for byte, but for the modification time that the open
+    // wrote (header bytes 48 to 55, tkrzw 1.0.34 `tkrzw_dbm_hash.cc`).
+    #[cfg(feature = "tkrzw")]
+    {
+        let staged = |files: &BTreeMap<String, Vec<u8>>| {
+            let mut bytes = files.get("user_bigram.db.tmp").expect("staged").clone();
+            bytes[48..56].fill(0);
+            bytes
+        };
+        assert_eq!(staged(&unwound), staged(&after));
+    }
+    // Berkeley DB: the staged file took one record before the failed write, and no
+    // sync or close wrote its page.
+    #[cfg(feature = "bdb")]
+    assert!(
+        crate::dictionary::user::native_fixture::store_rows(
+            &scratch.path().join("user").join("user_bigram.db.tmp"),
+            true
+        )
+        .is_empty()
+    );
+    #[cfg(not(feature = "tkrzw"))]
+    let _ = unwound;
 }
 
 /// Basis: `tkrzwdb_utils.h:65`, `bdb_utils.h:61` (the copy asserts), `zhuyin.cpp:646-691` (each file is renamed after its copy).

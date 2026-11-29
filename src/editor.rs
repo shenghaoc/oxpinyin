@@ -39,6 +39,7 @@ pub(crate) mod choose;
 pub(crate) mod context;
 pub(crate) mod cursor;
 pub(crate) mod engine;
+pub(crate) mod error;
 pub(crate) mod export_rows;
 pub(crate) mod flavor;
 pub(crate) mod import;
@@ -59,15 +60,16 @@ pub(crate) mod test_fixture;
 mod tests;
 
 pub use candidates::{Candidate, CandidateKey, CandidateRewrite, Candidates};
-pub use choose::{ChooseError, PinyinChoice, PinyinChosen, UserCandidateRemoval, ZhuyinChoice};
-pub use context::{
-    Context, LibraryLoadFault, LibraryRowAssert, MaskOutOutcome, SaveOutcome, null_chunk_asserts,
-};
+pub use choose::{PinyinChoice, PinyinChosen, ZhuyinChoice};
+pub use context::{AddonLoadError, Context, MaskOutError, SaveError};
 pub use cursor::KeySpan;
-pub use engine::CharacterOffset;
+pub use error::{
+    CandidatesError, CharacterOffsetError, ChooseError, ChoosePredictedError, GuessError,
+    ParseError, RememberError, RemoveError, SegmentError, TrainError,
+};
 pub use export_rows::{
-    BigramExportWalk, BigramProbeFault, BigramStep, ExportAssert, ExportRow, ExportStep,
-    ExportedBigramRow, GramLoadFault, PhraseExportCursor,
+    BigramExportError, BigramExportWalk, BigramStep, ExportRow, ExportedBigramRow,
+    PhraseExportCursor,
 };
 pub use flavor::{
     Flavor, Pinyin, PinyinCandidateKind, PinyinInputMode, Zhuyin, ZhuyinCandidateKind,

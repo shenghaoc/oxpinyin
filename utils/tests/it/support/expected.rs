@@ -9,6 +9,7 @@ use std::process::Output;
 
 pub use File::{Rows, Sha256};
 pub use Status::Exit;
+pub use Status::Panic;
 #[cfg(unix)]
 pub use Status::Signal;
 pub use Stdout::{Exact, GlibOption};
@@ -30,6 +31,11 @@ pub enum Status {
     /// Unix only: a wait status that names the signal; Windows has no signal statuses.
     #[cfg(unix)]
     Signal(i32),
+    /// The library's panic at a pin assert, which unwinds out of the tool's `main`: exit
+    /// status 101. `stderr` is the line that names the pin site, and the run must write it.
+    /// The rest of the panic output (thread, source location, backtrace note) changes between
+    /// runs and is not compared.
+    Panic,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -93,7 +99,7 @@ impl Run {
 }
 
 /// Compares a run with its expectation: the status, both streams byte for byte, and the whole
-/// tree. `files` is `inventory()` after the run; `before` is `snapshot_inputs()` before it.
+/// tree. For [`Status::Panic`], stderr must hold the expected line. `files` is `inventory()` after the run; `before` is `snapshot_inputs()` before it.
 pub fn check(output: Output, files: &str, before: &Snapshot, expected: &Run) {
     let stdout = expected.stdout.expected(&output.stdout);
     check_stdout(output, stdout, files, before, expected);
@@ -103,6 +109,21 @@ fn check_stdout(output: Output, stdout: Vec<u8>, files: &str, before: &Snapshot,
     let assertion = output.assert();
     let assertion = match expected.status {
         Exit(code) => assertion.code(code),
+        Panic => {
+            let assertion = assertion.code(101);
+            assert!(
+                assertion
+                    .get_output()
+                    .stderr
+                    .split_inclusive(|byte| *byte == b'\n')
+                    .any(|line| line == expected.stderr),
+                "stderr: {}",
+                String::from_utf8_lossy(&assertion.get_output().stderr)
+            );
+            assertion.stdout(stdout);
+            assert_eq!(files, expected.inventory(before), "files");
+            return;
+        }
         #[cfg(unix)]
         Signal(signal) => {
             let assertion = assertion.interrupted();

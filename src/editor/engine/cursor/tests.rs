@@ -2,7 +2,7 @@ use crate::input::OptionBits;
 use crate::input::graph::SegmentGraph;
 
 use super::*;
-use crate::conversion::error::EngineError;
+use crate::conversion::error::OffsetFault;
 use crate::editor::engine::session::build_scan_matrix;
 use crate::input::matrix::ScanMatrix;
 
@@ -15,11 +15,11 @@ const PARITY: OptionBits = OptionBits::from_bits_retain(0x18a);
 ///
 /// Keys appear in the matrix's column order, so the first key of a column
 /// is the pin's `matrix.get_item(column, 0, ...)`.
-fn matrix_keys(input: &[u8], options: OptionBits) -> Result<(Vec<MatrixKey>, usize), EngineError> {
-    let graph = SegmentGraph::build_with_options(input, options).ok_or(EngineError::Failure)?;
+fn matrix_keys(input: &[u8], options: OptionBits) -> (Vec<MatrixKey>, usize) {
+    let graph = SegmentGraph::build_with_options(input, options).expect("graph");
     let parsed = graph.consumed();
     let matrix = ScanMatrix::from_columns(build_scan_matrix(&graph, options, true));
-    Ok((MatrixKeys::new(matrix.keys()).iter().collect(), parsed))
+    (MatrixKeys::new(matrix.keys()).iter().collect(), parsed)
 }
 
 /// The setup the cursor laws' plain entry points did: the full-pinyin scan
@@ -28,9 +28,9 @@ fn matrix_keys(input: &[u8], options: OptionBits) -> Result<(Vec<MatrixKey>, usi
 fn over_matrix<T>(
     input: &[u8],
     options: OptionBits,
-    law: impl FnOnce(&[u8], usize, &[(usize, usize)], bool) -> Result<T, EngineError>,
-) -> Result<T, EngineError> {
-    let (keys, parsed) = matrix_keys(input, options)?;
+    law: impl FnOnce(&[u8], usize, &[(usize, usize)], bool) -> Result<T, OffsetFault>,
+) -> Result<T, OffsetFault> {
+    let (keys, parsed) = matrix_keys(input, options);
     let spans: Vec<(usize, usize)> = keys
         .iter()
         .map(|key| (key.syllable_start(), key.end()))
@@ -66,11 +66,11 @@ fn nihaoshijie_matches_the_pin_tables() {
     ];
     let expected = |answer| match answer {
         -2 => Ok(None),
-        -1 => Err(EngineError::ZeroKeyOffsetCheck),
+        -1 => Err(OffsetFault::ZeroKey),
         position => Ok(Some(usize::try_from(position).unwrap())),
     };
     for &(input, offset, [lookup, left, right]) in cases {
-        let (keys, parsed) = matrix_keys(input, PARITY).unwrap();
+        let (keys, parsed) = matrix_keys(input, PARITY);
         let spans: Vec<_> = keys
             .iter()
             .map(|key| (key.syllable_start(), key.end()))
@@ -136,7 +136,7 @@ fn an_empty_buffer_is_an_empty_matrix() {
         over_matrix(b"", PARITY, |i, p, s, sep| left_word_offset_over_spans(
             i, p, s, sep, 1
         )),
-        Err(EngineError::LookupOffsetOutOfRange { offset: 1, len: 0 })
+        Err(OffsetFault::OutOfRange { offset: 1, len: 0 })
     );
     assert_eq!(
         over_matrix(b"", PARITY, |i, p, s, sep| right_word_offset_over_spans(
@@ -154,12 +154,12 @@ fn offsets_past_one_past_end_are_refused() {
         over_matrix(input, PARITY, |i, p, s, sep| left_word_offset_over_spans(
             i, p, s, sep, 6
         )),
-        Err(EngineError::LookupOffsetOutOfRange { offset: 6, len: 5 })
+        Err(OffsetFault::OutOfRange { offset: 6, len: 5 })
     );
     assert_eq!(
         over_matrix(input, PARITY, |i, p, s, sep| right_word_offset_over_spans(
             i, p, s, sep, 9
         )),
-        Err(EngineError::LookupOffsetOutOfRange { offset: 9, len: 5 })
+        Err(OffsetFault::OutOfRange { offset: 9, len: 5 })
     );
 }

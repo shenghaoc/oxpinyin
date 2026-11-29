@@ -35,8 +35,7 @@ mod native {
         prefix: &str,
     ) -> bool {
         let prefixes =
-            crate::editor::predict::compute_prefixes(&context.runtime.dict(), Some(&prefix.into()))
-                .unwrap();
+            crate::editor::predict::compute_prefixes(&context.runtime.dict(), Some(&prefix.into()));
         let mut view = context.bind_instance(instance);
         let has_keys = view.mode_has_keys();
         view.guess_sentence_with_prefix_and_matrix(&prefixes, has_keys)
@@ -51,7 +50,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("nihao"),
-            5
+            Ok(5)
         );
         assert!(prefix_guess(&context, &mut instance, "你好"));
         assert!(sentence(&context, &instance, 0).unwrap().contains("你好"));
@@ -84,7 +83,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more_zhuyin("hao"),
-            3
+            Ok(3)
         );
         let rank = |context: &Context<crate::editor::Zhuyin>,
                     instance: &mut Instance<crate::editor::Zhuyin>| {
@@ -106,14 +105,14 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more_zhuyin(""),
-            0
+            Ok(0)
         );
         assert!(!guess(&context, &mut instance));
         assert_eq!(
             context
                 .bind_instance(&mut instance)
                 .parse_full_more_zhuyin("hao"),
-            3
+            Ok(3)
         );
         assert!(!rank(&context, &mut instance));
         assert!(prefix_guess(&context, &mut instance, "你好"));
@@ -122,7 +121,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more_zhuyin("hao"),
-            3
+            Ok(3)
         );
         assert!(!rank(&context, &mut instance));
     }

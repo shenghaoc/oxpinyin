@@ -113,6 +113,19 @@ pub enum JournalFault {
 }
 
 impl JournalFault {
+    /// The pin assert that the log reached.
+    #[must_use]
+    pub(crate) const fn pin_site(&self) -> &'static str {
+        match self {
+            Self::HeaderToken { .. } => "phrase_index_logger.h:202",
+            Self::ShortAdd { .. } | Self::ShortMaskedItem { .. } => "memory_chunk.h:390",
+            Self::MultipleHeaders { .. } => "phrase_index.cpp:745",
+            Self::SurvivingRecord { .. } => "phrase_index_logger.h:245, :257",
+        }
+    }
+}
+
+impl JournalFault {
     /// The library (sub-index) whose log reached the assertion.
     #[cfg(test)]
     #[must_use]

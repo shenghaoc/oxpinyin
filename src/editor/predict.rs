@@ -78,16 +78,13 @@ struct Predicted {
 /// system read contributes no system tokens for that suffix. The user table is still
 /// consulted.
 ///
-/// # Errors
+/// # Panics
 ///
-/// Returns [`crate::editor::engine::EngineError::PinAssert`] when more than four enabled
-/// tokens match a single suffix.
-pub(crate) fn compute_prefixes(
-    dict: &RuntimeDict,
-    prefix: Option<&PhraseText>,
-) -> Result<Vec<u32>, crate::editor::engine::EngineError> {
+/// Panics when more than four enabled tokens match a single suffix: the pin's
+/// `reduce_tokens` asserts (`phrase_large_table3.h:95`).
+pub(crate) fn compute_prefixes(dict: &RuntimeDict, prefix: Option<&PhraseText>) -> Vec<u32> {
     let Some(prefix) = prefix else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
     let prefix: Vec<u32> = prefix.outward_words().collect();
     let max = prefix
@@ -98,12 +95,13 @@ pub(crate) fn compute_prefixes(
         // The system and user tables' enabled tokens, sorted by library.
         let matches = dict.tokens_for_ucs4(&prefix[prefix.len() - length..]);
         // 074a2219 pinyin.cpp:1414-1420 reduces each suffix separately.
-        if matches.len() > 4 {
-            return Err(crate::editor::engine::EngineError::PinAssert);
-        }
+        assert!(
+            matches.len() <= 4,
+            "the pin asserts at phrase_large_table3.h:95"
+        );
         tokens.extend(matches);
     }
-    Ok(tokens)
+    tokens
 }
 
 /// The system and user phrase-table suggestion tokens for `prefix`,
@@ -164,6 +162,7 @@ pub(crate) fn merged_suggestions(
 ///
 /// Aborts on a gram too short for its total, and on a gram with no whole item and a
 /// non-zero total.
+#[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
 pub(crate) fn predicted_bigram_items(
     user: &UserStore,
     prefixes: &[PhraseToken],
@@ -178,10 +177,10 @@ pub(crate) fn predicted_bigram_items(
         if crate::dictionary::single_gram::get_length(&merged) != 0 {
             break;
         }
-        match crate::dictionary::single_gram::get_total_freq(&merged) {
-            Some(0) => {}
-            None | Some(_) => std::process::abort(),
-        }
+        assert!(
+            crate::dictionary::single_gram::get_total_freq(&merged) == Some(0),
+            "the pin asserts at ngram.cpp:70"
+        );
     }
     if crate::dictionary::single_gram::get_length(&merged) == 0 {
         return Ok(Vec::new());
@@ -276,9 +275,10 @@ fn score_predictions(
             .live_items()
             .effective_unigram(item.token)
             .unwrap_or_else(|| user.unigram_delta(item.token));
-        if total == 0 && item.source == PredictedSource::Bigram {
-            std::process::abort();
-        }
+        assert!(
+            total != 0 || item.source != PredictedSource::Bigram,
+            "the pin asserts at pinyin.cpp:1859"
+        );
         item.frequency = crate::editor::engine::amplified_frequency(unigram, total, lambda);
     }
 }
@@ -317,9 +317,7 @@ impl<
         // `_compute_prefixes`' validating `reduce_tokens` (`pinyin.cpp:2424`,
         // `:1415`; `phrase_large_table3.h:95`) asserts on a tail substring with
         // more than four tokens, before the empty check.
-        let Ok(prefixes) = compute_prefixes(&self.dict, prefix) else {
-            std::process::abort();
-        };
+        let prefixes = compute_prefixes(&self.dict, prefix);
         // `m_prefixes` is emptied and refilled before the empty check
         // (`pinyin.cpp:2423-2426`).
         self.session.set_candidate_prefixes(prefixes);

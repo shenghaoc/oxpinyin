@@ -243,10 +243,9 @@ fn mask_out_aborts_on_two_log_headers_and_leaves_the_files() {
             unsafe { pinyin_mask_out(context, 0, 0) };
         },
     );
-    assert!(
-        run.stderr.is_empty(),
-        "{}",
-        String::from_utf8_lossy(&run.stderr)
+    assert_eq!(
+        String::from_utf8_lossy(&run.stderr),
+        crate::support::pin_assert_line("phrase_index.cpp:745")
     );
     let before = run.user_dir.parent().expect("scratch").join("before");
     assert_eq!(files_of(&run.user_dir), files_of(&before));

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use oxpinyin::__internal::data::{BigramTables, PhraseLibraries, SystemTables};
 use oxpinyin::__internal::input::SyllableKey;
-use oxpinyin::conversion::EngineError;
+use oxpinyin::__internal::reachable::EngineError;
 use oxpinyin::dictionary::{PhraseText, PhraseToken, TableConf};
 use oxpinyin::input::ChewingKey;
 use oxpinyin::input::OptionBits;
@@ -308,7 +308,6 @@ impl Lookup {
     #[must_use]
     fn key_exists(&self, keys: &[ChewingKey]) -> bool {
         oxpinyin_tool_support::data::system_key_exists(&self.tables, keys)
-            .unwrap_or_else(|_| tool::abort())
     }
     /// Runs n-best lookup with no user overlay. Returns an empty result when
     /// the lookup was opened with bigrams disabled.

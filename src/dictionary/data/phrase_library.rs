@@ -244,6 +244,7 @@ pub(crate) fn null_chunk_writes_mmap_line(dir: &Path) -> bool {
     writes_null_chunk_line(dir, directory_reads_as_a_chunk)
 }
 
+#[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
 fn map_header(
     path: &Path,
     file_size: u64,
@@ -258,12 +259,13 @@ fn map_header(
             )),
         });
     }
-    let mut read = || match read_word() {
-        Ok(word) => Ok(word),
-        Err(_) if header_fault == HeaderFault::Defer => {
-            Err(LibraryError::Row(RowFault::ChunkHeaderRead))
-        }
-        Err(_) => std::process::abort(),
+    let mut read = || {
+        let word = read_word();
+        assert!(
+            word.is_ok() || header_fault == HeaderFault::Defer,
+            "the pin asserts at memory_chunk.h:493"
+        );
+        word.map_err(|_| LibraryError::Row(RowFault::ChunkHeaderRead))
     };
     let length = read()?;
     let checksum = read()?;

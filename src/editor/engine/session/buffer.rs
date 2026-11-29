@@ -42,8 +42,9 @@ pub(super) struct Parsed {
 /// The typed input and the scheme-parse chain over it.
 #[derive(Clone, Debug, Default)]
 pub(super) struct InputBuffer {
-    /// The raw characters typed so far.
-    raw: String,
+    /// The raw bytes typed so far, as the pin keeps them. An offset is a byte
+    /// position, and no offset law reads a character boundary.
+    raw: Vec<u8>,
     /// The last parse of `raw`. A mutation below leaves it as it was; the
     /// parse seam that made the mutation refills it.
     pub(super) parsed: Parsed,
@@ -60,15 +61,10 @@ pub(super) struct InputBuffer {
 }
 
 impl InputBuffer {
-    /// The raw input as a string slice.
-    pub(super) fn as_str(&self) -> &str {
-        &self.raw
-    }
-
     /// The raw input as bytes — the coordinate space every scan, matrix
     /// and offset law reads.
     pub(super) const fn as_bytes(&self) -> &[u8] {
-        self.raw.as_bytes()
+        self.raw.as_slice()
     }
 
     /// Bytes in the raw buffer.
@@ -79,11 +75,6 @@ impl InputBuffer {
     /// Whether no input has been typed.
     pub(super) const fn is_empty(&self) -> bool {
         self.raw.is_empty()
-    }
-
-    /// Whether `index` lands on a character boundary of the raw buffer.
-    pub(super) fn is_char_boundary(&self, index: usize) -> bool {
-        self.raw.is_char_boundary(index)
     }
 
     /// The pre-parsed scheme chain; empty in full-pinyin mode.
@@ -128,7 +119,8 @@ impl InputBuffer {
     /// plain seam has already cleared it and the scheme seam sets it
     /// afterwards through [`InputBuffer::set_exact`].
     pub(super) fn refill(&mut self, text: &str) {
-        text.clone_into(&mut self.raw);
+        self.raw.clear();
+        self.raw.extend_from_slice(text.as_bytes());
     }
 
     /// Installs the scheme chain, dropping any segment that reaches past

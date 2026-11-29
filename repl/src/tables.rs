@@ -69,8 +69,7 @@ impl Tables {
             tool::exit(tool::EINVAL);
         }
         let value = self.table.get(&index_key(keys));
-        let (continued, tokens) =
-            search_row(keys, value.as_deref()).unwrap_or_else(|_| tool::abort());
+        let (continued, tokens) = search_row(keys, value.as_deref());
         let mut cursor: Option<(usize, Range<u32>)> = None;
         for token in tokens {
             if !self.enabled(token) {

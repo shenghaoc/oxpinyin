@@ -129,12 +129,17 @@ impl BdbStore {
             } else {
                 row
             };
-            if row.unwrap_or_else(|_| std::process::abort()).is_none() {
+            assert!(
+                row.is_ok(),
+                "the pin asserts at phrase_large_table3_bdb.cpp:376-414"
+            );
+            if !matches!(row, Ok(Some(_))) {
                 break;
             }
-            cursor
-                .put_current(&[])
-                .unwrap_or_else(|_| std::process::abort());
+            assert!(
+                cursor.put_current(&[]).is_ok(),
+                "the pin asserts at phrase_large_table3_bdb.cpp:376-414"
+            );
         }
         drop(cursor);
         let _ = self.db.sync();
@@ -420,6 +425,7 @@ pub struct BdbUserBigramDb {
 /// that does not open is the pin's soft `return false` (`:49-52`): its own
 /// error. A failed `put` or a cursor walk that ends in an error is
 /// an abort, where the copy asserts (`:61`, `:67`).
+#[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
 fn copy_bdb(
     src: &Db,
     set: impl FnMut(&[u8], &[u8]) -> Result<(), StoreError>,
@@ -430,7 +436,12 @@ fn copy_bdb(
     crate::dictionary::store::copy::copy(
         |visit| {
             let mut seek = ffi::Seek::First;
-            while let Some(row) = cursor.get(seek).unwrap_or_else(|_| std::process::abort()) {
+            loop {
+                let row = cursor.get(seek);
+                assert!(row.is_ok(), "the pin asserts at bdb_utils.h:61");
+                let Ok(Some(row)) = row else {
+                    break;
+                };
                 visit(row.key, row.value)?;
                 seek = ffi::Seek::Next;
             }
@@ -461,7 +472,7 @@ impl BdbUserBigramDb {
         // `tmp_db->open(…, dbfile, NULL, DB_HASH, DB_RDONLY, 0600)` then
         // `copy_bdb(tmp_db, m_db)`; a file that does not open leaves the
         // container empty, as the pin's does.
-        if let Ok(file) = Db::open(path, ffi::DB_HASH, true, false, ffi::USER_FILE_MODE) {
+        if let Some(file) = Db::open_user_bigram_file(path) {
             // A cursor that does not open leaves the container as it is:
             // `load_db` returns false and its callers ignore the answer. A
             // failed copy is where the pin asserts.

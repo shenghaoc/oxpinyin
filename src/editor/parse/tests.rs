@@ -28,7 +28,10 @@ use crate::editor::test_fixture::{pinyin_instance, zhuyin_instance};
 #[test]
 fn full_pinyin_parse_consumes_and_keys_sit_at_their_syllable_starts() {
     let (context, mut inst) = pinyin_instance();
-    assert_eq!(context.bind_instance(&mut inst).parse_full_more("nihao"), 5);
+    assert_eq!(
+        context.bind_instance(&mut inst).parse_full_more("nihao"),
+        Ok(5)
+    );
     assert_eq!(context.bind_instance(&mut inst).parsed_len, 5);
     assert!(context.bind_instance(&mut inst).session.is_composing());
     let ni = context
@@ -57,7 +60,7 @@ fn full_pinyin_skips_a_consumed_separator_column() {
     let (context, mut inst) = pinyin_instance();
     assert_eq!(
         context.bind_instance(&mut inst).parse_full_more("ni'hao"),
-        6
+        Ok(6)
     );
     let hao = context
         .bind_instance(&mut inst)
@@ -115,7 +118,10 @@ mod native {
     #[test]
     fn an_apostrophe_only_parse_matches_the_pin() {
         let (context, mut instance) = pinyin_instance();
-        assert_eq!(context.bind_instance(&mut instance).parse_full_more("'"), 1);
+        assert_eq!(
+            context.bind_instance(&mut instance).parse_full_more("'"),
+            Ok(1)
+        );
         assert_eq!(context.read_instance(&instance).parsed_input_length(), 1);
     }
 
@@ -128,7 +134,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("nihao"),
-            5
+            Ok(5)
         );
         assert_eq!(context.read_instance(&instance).parsed_input_length(), 5);
         let first = native_window(&context, &mut instance, 0)
@@ -146,14 +152,18 @@ mod native {
         assert_eq!(context.read_instance(&instance).parsed_input_length(), 5);
         let consumed = context
             .bind_instance(&mut instance)
-            .parse_full_more("nihaoXYZ");
+            .parse_full_more("nihaoXYZ")
+            .unwrap();
         assert_eq!(
             context.read_instance(&instance).parsed_input_length(),
             consumed
         );
         context.bind_instance(&mut instance).full_reset();
         assert_eq!(context.read_instance(&instance).parsed_input_length(), 0);
-        assert_eq!(context.bind_instance(&mut instance).parse_full_more(""), 0);
+        assert_eq!(
+            context.bind_instance(&mut instance).parse_full_more(""),
+            Ok(0)
+        );
         assert_eq!(context.read_instance(&instance).parsed_input_length(), 0);
     }
 
@@ -172,7 +182,7 @@ mod native {
                 context
                     .bind_instance(&mut instance)
                     .parse_chewing_more(text, ChewingCorrections::Masked),
-                expected
+                Ok(expected)
             );
         }
     }
@@ -196,7 +206,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_chewing_more("vu0", ChewingCorrections::Masked),
-            3
+            Ok(3)
         );
         let zhuyin = texts(&context, &mut instance);
         for text in ["现", "先"] {
@@ -208,7 +218,7 @@ mod native {
         context.set_options(OptionBits::from_bits_retain(0x188));
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("xian"),
-            4
+            Ok(4)
         );
         assert!(
             texts(&context, &mut instance)
@@ -225,7 +235,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_chewing_more("2p", ChewingCorrections::Masked),
-            2
+            Ok(2)
         );
         assert!(
             texts(&context, &mut instance)
@@ -243,7 +253,7 @@ mod native {
         for text in ["jv", "zon"] {
             assert_eq!(
                 context.bind_instance(&mut instance).parse_full_more(text),
-                0
+                Ok(0)
             );
             assert!(!context.read_instance(&instance).mode_has_keys());
             assert!(texts(&context, &mut instance).is_empty());
@@ -253,7 +263,7 @@ mod native {
             context.set_options(OptionBits::from_bits_retain(options));
             assert_eq!(
                 context.bind_instance(&mut instance).parse_full_more("xian"),
-                4
+                Ok(4)
             );
             assert_eq!(
                 texts(&context, &mut instance)
@@ -273,7 +283,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_chewing_more("vu0", ChewingCorrections::Masked),
-            3
+            Ok(3)
         );
         assert!(guess(&context, &mut instance));
         assert!(!sentence(&context, &instance, 0).unwrap().is_empty());
@@ -294,7 +304,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more_zhuyin("xian"),
-            4
+            Ok(4)
         );
         let rows = texts(&context, &mut instance);
         assert_eq!(rows[..3], ["县", "见", "线"]);

@@ -6,8 +6,6 @@
 
 use std::os::raw::c_char;
 
-use oxpinyin::editor::CharacterOffset;
-
 use crate::ffi::{borrow_or_return, write_if_nonnull};
 use crate::state::{instance_mut, instance_ref};
 use crate::types::{GUint, PinyinInstance};
@@ -35,14 +33,24 @@ pub unsafe extern "C" fn pinyin_guess_sentence(instance: *mut PinyinInstance) ->
     // `fill_matrix` leaves the matrix empty for a parse without keys
     // (`phonetic_key_matrix.cpp:34-38`): `"'"` and `"!"` consume a byte or
     // none and place nothing.
-    let result = inst.core.guess_sentence();
-    oxpinyin::abi::guess_result(result, "pinyin_guess_sentence", crate::ffi::log_warning)
+    match inst.core.guess_sentence() {
+        Ok(found) => found,
+        Err(error) => refuse_lookup(
+            "pinyin_guess_sentence",
+            error == oxpinyin::editor::GuessError::PartialBigram,
+        ),
+    }
 }
 
-/// Logs one warning for a lookup that would read past a predecessor's system
-/// or user bigram value. Returns `true` when it logs the warning.
-pub(crate) fn refuse_lookup_gram(name: &str, error: &oxpinyin::conversion::EngineError) -> bool {
-    oxpinyin::abi::refuse_lookup_gram(name, error, crate::ffi::log_warning)
+/// Answers a refused lookup with `false`. A lookup that would read past a
+/// predecessor's system or user bigram value (`partial_bigram`) logs one warning first.
+pub(crate) fn refuse_lookup(name: &str, partial_bigram: bool) -> bool {
+    if partial_bigram {
+        crate::ffi::log_warning(&format!(
+            "{name}: a bigram value would be read past its end (upstream reads past it)"
+        ));
+    }
+    false
 }
 
 // pinyin.cpp:1389-1424, pinyin.cpp:1426-1441.
@@ -82,12 +90,13 @@ pub unsafe extern "C" fn pinyin_guess_sentence_with_prefix(
     // `_compute_prefixes` reduces each tail substring's search with the
     // validating `reduce_tokens` (`pinyin.cpp:1415`), which asserts on more
     // than four tokens (`phrase_large_table3.h:95`) before the guess.
-    let result = inst.core.guess_sentence_with_prefix(prefix.as_ref());
-    oxpinyin::abi::guess_result(
-        result,
-        "pinyin_guess_sentence_with_prefix",
-        crate::ffi::log_warning,
-    )
+    match inst.core.guess_sentence_with_prefix(prefix.as_ref()) {
+        Ok(found) => found,
+        Err(error) => refuse_lookup(
+            "pinyin_guess_sentence_with_prefix",
+            error == oxpinyin::editor::GuessError::PartialBigram,
+        ),
+    }
 }
 
 // pinyin.cpp:2454-2498.
@@ -175,27 +184,17 @@ pub unsafe extern "C" fn pinyin_get_sentence(
     if !inst.core.sentence_lookup_active() {
         return false;
     }
-    let written = inst.core.sentence_phrases(index).map(|phrases| {
+    // Register row 10: the library asserts at `pinyin.cpp:1474` on an index
+    // past the rows.
+    inst.core.sentence_phrases(index).is_some_and(|phrases| {
         // The allocator's result, NULL where the pin's would be; the
         // answer is `true` (`lookup.cpp:69`).
         // SAFETY: The entry point guarantees Out-parameters: a non-NULL sentence destination is aligned
         // and writable without conflicting with live borrows, including the phrase inputs. Its
         // contents need not be initialized.
         write_if_nonnull!(sentence, crate::ffi::sentence_text(phrases));
-    });
-    match written {
-        Some(()) => true,
-        None => {
-            // Register row 10, `pinyin.cpp:1474`: with rows present, an
-            // index past them is `assert(index < results.size())`, and the
-            // process aborts. No rows at all is the pin's own graceful
-            // `false` (`:1470-1471`).
-            if index > 0 && inst.core.has_nbest_rank(0) {
-                std::process::abort();
-            }
-            false
-        }
-    }
+        true
+    })
 }
 
 // pinyin.cpp:3193-3241, pinyin.cpp:3147.
@@ -230,12 +229,6 @@ pub unsafe extern "C" fn pinyin_get_character_offset(
     length: *mut usize,
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false);
-    // `assert(offset < matrix.size())` (`pinyin.cpp:3203`) follows the
-    // empty-matrix `false`, before the phrase is converted.
-    let columns = inst.core.pin_matrix_columns();
-    if columns > 0 && offset >= columns {
-        std::process::abort();
-    }
     let text = oxpinyin::abi::utf8_to_ucs4(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
@@ -246,70 +239,19 @@ pub unsafe extern "C" fn pinyin_get_character_offset(
         .core
         .character_offset(&text, oxpinyin::input::Column::from_abi(offset))
     {
-        Ok(CharacterOffset::Found(char_count)) => char_count,
+        Ok(char_count) => char_count,
         // The walk's own `false` still stores the length it reached
         // (`*plength = length`, `pinyin.cpp:3238`); the earlier returns (no
         // keys, empty phrase, a character without a token) leave it
         // untouched.
-        Ok(CharacterOffset::NoPath) => {
+        Err(oxpinyin::editor::CharacterOffsetError::NoPath) => {
             write_if_nonnull!(length, 0);
             return false;
         }
-        Ok(CharacterOffset::Refused) => return false,
-        // Register row 19: the pin's recursion and entry asserts
-        // (`pinyin.cpp:3147`, `:3161`, `:3203`, `:3204`).
-        // `_pre_compute_tokens`' `reduce_tokens` count assert
-        // (`pinyin.cpp:3117`, `phrase_large_table3.h:95`).
-        Err(_) => std::process::abort(),
+        Err(oxpinyin::editor::CharacterOffsetError::Refused) => return false,
     };
     write_if_nonnull!(length, char_count);
     true
-}
-
-/// The candidates of one guess: the engine's lookup at the offset's column,
-/// searched on this call, each row with its own span. False is a refused
-/// lookup, with no row; an error the pin asserts on aborts.
-fn lookup_window(
-    inst: &mut crate::state::CapiInstanceMut<'_>,
-    offset: oxpinyin::input::Column,
-    normalized: oxpinyin::input::Column,
-) -> bool {
-    match inst.core.lookup_candidates(offset, normalized) {
-        Ok(()) => true,
-        // The engine terminates where the pin's own asserts fire during the
-        // guess: the over-long suggestion index key (register rows 84 and
-        // 95, `chewing_large_table2_bdb.cpp:282`; kc `:269`, tkrzw `:252`),
-        // the toned first initial-only key on a searched path
-        // (pinyin_phrase3.h:152) and a short system or user gram total
-        // (ngram.cpp:303-304, pinyin.cpp:1848).
-        // A Kyoto Cabinet body read after its size check asserts at the load
-        // (pinyin.cpp:2212, ngram_kyotodb.cpp:138-139).
-        Err(oxpinyin::conversion::EngineError::ReadAfterCheck) => std::process::abort(),
-        // Register row 98: the DYNAMIC_ADJUST merge or read of the previous
-        // token's grams reads past a partial value (class (b), one warning;
-        // `pinyin.cpp:2214`, `:1848-1849`).
-        Err(error @ oxpinyin::conversion::EngineError::UnsafeLookupPredecessor) => {
-            refuse_lookup_gram("pinyin_guess_candidates", &error);
-            false
-        }
-        Err(
-            oxpinyin::conversion::EngineError::LookupOffsetOutOfRange { .. }
-            | oxpinyin::conversion::EngineError::Failure
-            | oxpinyin::conversion::EngineError::ZeroKeyOffsetCheck
-            | oxpinyin::conversion::EngineError::PinAssert
-            | oxpinyin::conversion::EngineError::UnsafeTrainingPredecessor
-            | oxpinyin::conversion::EngineError::TrainingAbort
-            | oxpinyin::conversion::EngineError::UserModel,
-        ) => {
-            // Unreachable for a well-formed lookup: the offset-shaped
-            // contracts are refused by `validate_lookup_offset` and
-            // `candidates_at`'s own range/char-boundary checks, and a
-            // mid-syllable byte is not an error — the window answers the
-            // pin's empty-column law. The arm remains for genuine backend
-            // failures during the re-anchored scan.
-            false
-        }
-    }
 }
 
 /// Guess candidates at the given offset with sort option.
@@ -364,43 +306,23 @@ pub unsafe extern "C" fn pinyin_guess_candidates(
     sort_option: GUint,
 ) -> bool {
     let mut inst = borrow_or_return!(instance, instance_mut, false);
-    // The pin frees the candidates before any check (`pinyin.cpp:2193`),
-    // so every `false` below leaves an empty list.
-    inst.core.clear_candidates();
-    // The pin answers `false` for a matrix without a step before it
-    // stores the sort word (`pinyin.cpp:2195-2198`); a keyless parse is
-    // such a matrix.
-    // §9: the whole sort word, re-stored per call exactly as the pin's
-    // `instance->m_sort_option = sort_option` (`pinyin.cpp:2203`) — the
-    // engine's sort keys, the LONGER gate and the LONGER row of the candidates
-    // are all functions of it. The lookup below searches the live
-    // dictionary on every call and applies the over-long-index gate, which
-    // the pin reaches only inside `_prepend_longer_candidates`
-    // (`pinyin.cpp:2292-2293`).
-    if !inst.core.begin_candidate_guess(sort_option) {
-        return false;
-    }
-    // `_check_offset` reads the column before the offset, unasserted
-    // (`pinyin.cpp:2226`), and `get_column_size` asserts past the matrix
-    // (`phonetic_key_matrix.h:103`; register row 66). The leading-separator
-    // refusal keeps its silent `false`.
-    let offset = oxpinyin::input::Column::from_abi(offset);
-    let normalized = match inst.core.abi_candidate_offset(offset) {
-        Ok(normalized) => normalized,
-        Err(oxpinyin::abi::CursorFault::PinAssert) => std::process::abort(),
-        Err(oxpinyin::abi::CursorFault::Unreadable) => return false,
-    };
     // Each row of the re-anchored window has its own span. A later
     // `pinyin_choose_candidate` selects the row's span, as the pin's reads
     // `m_begin` and `m_end` off the row.
-    if !lookup_window(&mut inst, offset, normalized) {
-        return false;
+    match inst
+        .core
+        .guess_candidates(oxpinyin::input::Column::from_abi(offset), sort_option)
+    {
+        Ok(answer) => answer,
+        // Register row 98: the DYNAMIC_ADJUST merge or read of the previous
+        // token's grams reads past a partial value (class (b), one warning;
+        // `pinyin.cpp:2214`, `:1848-1849`). The leading-separator refusal
+        // keeps its silent `false`.
+        Err(error) => refuse_lookup(
+            "pinyin_guess_candidates",
+            error == oxpinyin::editor::CandidatesError::PartialBigram,
+        ),
     }
-    // The pin's empty-matrix early return (`pinyin.cpp:2193`): a
-    // parse that produced no keys answers false, not an empty list.
-    // A non-empty parse with no candidates (apostrophe-only runs,
-    // unmatchable tails) answers true with zero rows.
-    !(inst.core.candidates().is_empty() && inst.core.parsed_len().get() == 0)
 }
 
 #[cfg(test)]

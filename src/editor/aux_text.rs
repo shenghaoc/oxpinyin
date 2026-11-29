@@ -349,7 +349,8 @@ impl SharedMatrix {
                     out.text(yunmu);
                     out.text("|");
                 }
-                _ => return None,
+                // `default: abort();` (`pinyin.cpp:3488`).
+                _ => std::process::abort(),
             }
             if let Some(digit) = tone_digit(key.key) {
                 out.text(digit.encode_utf8(&mut [0; 4]));
@@ -530,7 +531,7 @@ fn full_index_aux_text<W: core::fmt::Write>(
 /// or on the following key start both land on that key's `syllable_start`
 /// (`ni'hao` cursor 2 and 3 both render `ni |hao `).
 fn full_aux_text<W: core::fmt::Write>(
-    raw: &str,
+    raw: &[u8],
     parsed_len: usize,
     cursor: usize,
     options: OptionBits,
@@ -538,13 +539,14 @@ fn full_aux_text<W: core::fmt::Write>(
 ) -> Option<()> {
     let parsed = &raw[..parsed_len.min(raw.len())];
     let cursor = cursor.min(parsed.len());
-    let graph = SegmentGraph::build_with_options(parsed.as_bytes(), options)?;
+    let graph = SegmentGraph::build_with_options(parsed, options)?;
     let keys = graph.fewest_keys(options);
-    if keys.first()?.syllable_start() != 0 {
-        // A leading separator leaves the first column empty. The pin's
-        // prefix walk asserts there (074a2219 pinyin.cpp:3307-3311).
-        std::process::abort();
-    }
+    // A leading separator leaves the first column empty. The pin's
+    // prefix walk asserts there (074a2219 pinyin.cpp:3307-3311).
+    assert!(
+        keys.first()?.syllable_start() == 0,
+        "the pin asserts at pinyin.cpp:3311"
+    );
     // Carrying the tone digit keeps raw and canonical lengths equal on
     // HANYU under USE_TONE, which is the invariant that holds the #130 aux
     // over-read closed; the clamp in the cut is the belt, not the excuse.
@@ -637,9 +639,10 @@ impl<
         let Some(matrix) = SharedMatrix::of(self) else {
             return false;
         };
-        if render(&matrix, out).is_none() {
-            std::process::abort();
-        }
+        assert!(
+            render(&matrix, out).is_some(),
+            "the pin asserts at pinyin.cpp:3311"
+        );
         true
     }
 
@@ -647,11 +650,11 @@ impl<
     /// Check the corresponding parse-time matrix for the pin's aborts first
     /// (`pinyin.cpp:3311`).
     fn abort_on_full_walk(&self, cursor: usize) {
-        if SharedMatrix::of(self)
-            .is_some_and(|matrix| matrix.full(cursor, &mut Out::new(&mut Discard)).is_none())
-        {
-            std::process::abort();
-        }
+        assert!(
+            !SharedMatrix::of(self)
+                .is_some_and(|matrix| matrix.full(cursor, &mut Out::new(&mut Discard)).is_none()),
+            "the pin asserts at pinyin.cpp:3311"
+        );
     }
 
     /// Writes the text of `pinyin_get_full_pinyin_auxiliary_text` for `cursor`

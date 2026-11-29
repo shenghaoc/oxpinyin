@@ -26,7 +26,6 @@ The associated types are an exception in every trait: an implementor names each 
 ```rust
 pub trait Dictionary {
     type Syllable;
-    type Error;
     type PathMemo: Default;
     // 12 required methods; none has a default
 }
@@ -96,9 +95,8 @@ A forcing is then revalidated as the pin's `validate_constraint` does it (`phone
 ```rust
 pub trait PhraseList {
     type Syllable;
-    type Error;
 
-    fn lookup(&self, syllables: &[Self::Syllable]) -> Result<Vec<PhraseEntry>, Self::Error>;
+    fn lookup(&self, syllables: &[Self::Syllable]) -> Vec<PhraseEntry>;
     // every other method is a defaulted hook
 }
 
@@ -172,7 +170,7 @@ A model reports arithmetic or backend failure through `Result`.
 
 ## Cross-trait rules
 
-- Every fallible public method returns `Result`; no method panics on caller input.
+- A `Dictionary` or `PhraseList` method does not fail: a failed read is a miss, as it is at the pin. Every fallible method of the other traits returns `Result`. A method panics only where the pin asserts ([failure behaviour](compatibility-policy.md#failure-behaviour)).
 - The seam imposes no `Send`, `Sync`, `'static`, serialization or object-store requirement.
 - Associated types prevent `oxpinyin` from depending on the concrete data, user or platform implementations.
   The concrete types the engine seam names are in `src/dictionary/vocab.rs`.

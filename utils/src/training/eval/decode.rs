@@ -262,13 +262,13 @@ where
                 break;
             }
             let span = &keys[i..m];
-            let entries = priced_entries(dictionary, span)?;
+            let entries = priced_entries(dictionary, span);
             if !entries.is_empty() {
                 search_bigram2(&mut steps, i, m, &topresults, &entries, &ctx);
                 search_unigram2(&mut steps, i, m, &topresults[0], &entries, &ctx);
             }
             // SEARCH_CONTINUED: stop once no stored phrase extends the span.
-            let continued = dictionary.phrase_prefix_exists(span).ok()?;
+            let continued = dictionary.phrase_prefix_exists(span);
             if !continued {
                 break;
             }
@@ -280,15 +280,15 @@ where
 
 /// `search_matrix` for one key span: the phrases the span spells exactly, in
 /// token order, each priced with its pronunciation possibility.
-fn priced_entries<D>(dictionary: &D, span: &[ChewingKey]) -> Option<Vec<PhraseEntry>>
+fn priced_entries<D>(dictionary: &D, span: &[ChewingKey]) -> Vec<PhraseEntry>
 where
     D: PhraseList<Syllable = ChewingKey>,
 {
-    let mut entries = dictionary.lookup(span).ok()?;
+    let mut entries = dictionary.lookup(span);
     // Library-then-token order (`prepare_ranges` walk): token ascending, so
     // ties resolve as the pin's do.
     entries.sort_by_key(|entry| entry.token());
-    Some(entries)
+    entries
 }
 
 /// The token path ending at the last step's best node (`get_tails` and `extract_result`).

@@ -4,7 +4,8 @@ use crate::input::OptionBits;
 fn full_aux_text(raw: &str, parsed_len: usize, cursor: usize, options: OptionBits) -> String {
     let mut text = String::new();
     let mut out = super::Out::new(&mut text);
-    super::full_aux_text(raw, parsed_len, cursor, options, &mut out).expect("a non-empty key path");
+    super::full_aux_text(raw.as_bytes(), parsed_len, cursor, options, &mut out)
+        .expect("a non-empty key path");
     out.finish().expect("a String sink does not fail");
     text
 }

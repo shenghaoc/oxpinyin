@@ -10,6 +10,7 @@ fn abort_unreadable_ranking(gram: Option<&MergedGram>) -> Result<(), EngineError
     if let Some(row) = gram {
         row.total().map_err(EngineError::lookup_gram)?;
     }
+    // Not reached: the caller's assert at this row's scorer (`pinyin.cpp:1859`).
     std::process::abort();
 }
 
@@ -153,11 +154,7 @@ where
         let Some(text) = self.dictionary.phrase_text_for_token(token) else {
             return Ok(None);
         };
-        let total = self
-            .model
-            .unigram_total()
-            .map_err(|_| EngineError::Failure)?
-            .unwrap_or(0);
+        let total = self.model.unigram_total().unwrap_or(0);
         // LONGER has no bigram term (`pinyin.cpp:1916-1927`). Its zero
         // span marks the C-facing row as LONGER. The final dedup reads
         // its frequency even when the sort word suppresses sentence rows.
@@ -177,10 +174,6 @@ where
     /// Updates the LONGER winner for one DFS leaf. Dictionary and model
     /// reads retain path order; ties follow [`beats_longer_winner`].
     ///
-    /// # Errors
-    ///
-    /// The dictionary walk's or a model read's failure.
-    ///
     /// # Aborts
     ///
     /// Where the pin's suggestion walk dies: a toned
@@ -193,7 +186,7 @@ where
         path: &SuggestionPath,
         prefix_len: usize,
         winner: &mut Option<(PhraseToken, u64)>,
-    ) -> Result<(), EngineError> {
+    ) {
         let SuggestionPath { keys, tones } = path;
         // `search_suggestion` asserts on a toned first initial-only key
         // before its walk (`chewing_large_table2_bdb.cpp:560`, kc `:534`,
@@ -206,10 +199,7 @@ where
         // The pin reaches it only inside `_prepend_longer_candidates`
         // (`pinyin.cpp:2292-2293`), called from
         // `pinyin_guess_candidates`, as here.
-        let tokens = self
-            .dictionary
-            .checked_extension_tokens(keys.as_slice())
-            .map_err(|_| EngineError::Failure)?;
+        let tokens = self.dictionary.checked_extension_tokens(keys.as_slice());
         let Some(tokens) = tokens else {
             std::process::abort();
         };
@@ -241,11 +231,7 @@ where
             // every other token.
             let unigram = match item_unigram {
                 Some(unigram) => u64::from(unigram),
-                None => self
-                    .model
-                    .unigram_freq(&token)
-                    .map_err(|_| EngineError::Failure)?
-                    .unwrap_or(0),
+                None => self.model.unigram_freq(&token).unwrap_or(0),
             };
             if winner.as_ref().is_none_or(|(best_token, best)| {
                 beats_longer_winner(token, unigram, *best_token, *best)
@@ -253,7 +239,6 @@ where
                 *winner = Some((token, unigram));
             }
         }
-        Ok(())
     }
 
     /// Visits suggestion paths in DFS order, evaluating each leaf before
@@ -272,7 +257,7 @@ where
         };
         if node == end {
             if !path.keys.is_empty() {
-                self.update_longer_winner(path, prefix_len, winner)?;
+                self.update_longer_winner(path, prefix_len, winner);
             }
             return Ok(());
         }
@@ -408,6 +393,7 @@ where
     /// Only the first `Some` switches the construction on, so a model that
     /// mixes per-token answers degrades deterministically (missing tokens
     /// rank as zero).
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
     pub(super) fn candidate_frequencies(
         &self,
         collected: &[Candidate],
@@ -421,16 +407,8 @@ where
         // The facade total, `get_phrase_index_total_freq()`: the sum of
         // every item's stored unigram (`gen_unigram`'s +1 included).
         let lambda = self.model.amplification_lambda();
-        let default_total = self
-            .model
-            .unigram_total()
-            .map_err(|_| EngineError::Failure)?
-            .unwrap_or(0);
-        let addon_total = self
-            .model
-            .addon_unigram_total()
-            .map_err(|_| EngineError::Failure)?
-            .unwrap_or(0);
+        let default_total = self.model.unigram_total().unwrap_or(0);
+        let addon_total = self.model.addon_unigram_total().unwrap_or(0);
         for (index, candidate) in collected.iter().enumerate() {
             let Some(token) = candidate.token() else {
                 continue;
@@ -439,11 +417,7 @@ where
                 // The addon facade's own amplified scale (`pinyin.cpp:1829-
                 // 1843`): no `+1`, the addon index's items carry their own
                 // unigrams. An empty facade has no items and no candidates.
-                let raw = self
-                    .model
-                    .addon_unigram_freq(&token)
-                    .map_err(|_| EngineError::Failure)?
-                    .unwrap_or(0);
+                let raw = self.model.addon_unigram_freq(&token).unwrap_or(0);
                 Some(amplified_frequency(raw, addon_total, lambda))
             } else {
                 // Upstream's Gate 3: the bigram possibility joins the unigram
@@ -456,15 +430,10 @@ where
                         return Err(EngineError::lookup_gram(fault));
                     }
                 };
-                let count = self
-                    .model
-                    .unigram_freq(&token)
-                    .map_err(|_| EngineError::Failure)?;
+                let count = self.model.unigram_freq(&token);
                 // The zero total asserts at this row's scorer, after its
                 // dynamic adjustment and before any later row or span.
-                if abort_on_rank {
-                    std::process::abort();
-                }
+                assert!(!abort_on_rank, "the pin asserts at pinyin.cpp:1859");
                 count.map(|count| {
                     if self.law == Law::Zhuyin {
                         // zhuyin.cpp:1264-1268 has no libpinyin 0.1
@@ -587,7 +556,7 @@ where
             buf.path.push(key.key);
             buf.tones.push(key.tone);
             if key.to == end {
-                self.search_scan_path(buf, end)?;
+                self.search_scan_path(buf, end);
             } else if buf.path.len() < MAX_PHRASE_LENGTH {
                 self.scan_parsed_paths(matrix, key.to, end, buf)?;
             }
@@ -607,11 +576,7 @@ where
     /// way. The dictionary answers it from its incomplete-projected index:
     /// `ChewingTable::search` for the system path, `UserLookup::lookup` for
     /// the user overlay.
-    pub(super) fn search_scan_path(
-        &self,
-        buf: &mut ScanBuf<'_>,
-        end: usize,
-    ) -> Result<(), EngineError> {
+    pub(super) fn search_scan_path(&self, buf: &mut ScanBuf<'_>, end: usize) {
         let ScanBuf {
             span_base,
             path,
@@ -633,17 +598,12 @@ where
         // tone already filters the rows there (`pinyin_phrase3.h:97-105`).
         let (failed_item, extends) = self
             .dictionary
-            .candidate_search_into(path, tones, entries, row)
-            .map_err(|_| EngineError::Failure)?;
+            .candidate_search_into(path, tones, entries, row);
         **unreadable += failed_item.count;
         **continued |= extends;
         append_scan_entries(entries.drain(..), end, CandidateKind::Phrase, system);
-        **continued |= self
-            .dictionary
-            .search_addon_into(path, entries, row)
-            .map_err(|_| EngineError::Failure)?;
+        **continued |= self.dictionary.search_addon_into(path, entries, row);
         append_scan_entries(entries.drain(..), end, CandidateKind::Addon, addon);
-        Ok(())
     }
 }
 
@@ -662,7 +622,7 @@ where
     /// separate pooling step.
     ///
     /// The window is a pure function of `(raw, anchor, constraint-derived
-    /// state)`: the scan reads `&self.input.as_str()[anchor..]` and the
+    /// state)`: the scan reads `&self.input.as_bytes()[anchor..]` and the
     /// stored n-best rows prepend the same way regardless of the anchor. It
     /// mutates only the scan scratch and `out` — never the composition
     /// offset, the constraint store, or the history.
@@ -729,7 +689,7 @@ where
         } = scratch;
         let collected = out;
 
-        let remaining = &self.input.as_str()[anchor..];
+        let remaining = &self.input.as_bytes()[anchor..];
 
         // The pinned construction: the expanding-window scan, the
         // three-key order (text length, pinyin span, frequency),
@@ -751,7 +711,7 @@ where
                 row,
                 window_addon,
             };
-            self.collect_window_scan(remaining.as_bytes(), collected, &mut scratch)?;
+            self.collect_window_scan(remaining, collected, &mut scratch)?;
             if abort_on_rank && unreadable != 0 {
                 return abort_unreadable_ranking(gram.as_ref());
             }
@@ -806,9 +766,9 @@ where
         dedup_ranked_by_text(collected, rank_keys);
 
         if collected.is_empty() || empty_phrase_scan {
-            let remaining = &self.input.as_str()[anchor..];
+            let remaining = &self.input.as_bytes()[anchor..];
             collected.push(Candidate::new(
-                remaining,
+                String::from_utf8_lossy(remaining).as_ref(),
                 CandidateKind::Fallback,
                 remaining.len(),
                 None,
@@ -858,19 +818,20 @@ where
     ///
     /// When `abort_on_rank` is `true`, ranking any searched phrase row aborts,
     /// including a row with an unreadable item.
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
     pub(crate) fn candidates_at_for_abi(
         &mut self,
         offset: usize,
         abort_on_rank: bool,
     ) -> Result<CandidateList, EngineError> {
-        check_lookup_offset_range(self.input.len(), offset)?;
-        if !self.input.is_char_boundary(offset) {
-            return Err(EngineError::Failure);
-        }
+        assert!(
+            offset <= self.input.len(),
+            "the pin asserts at phonetic_key_matrix.h:103"
+        );
         self.build_window(|session, items| {
             if offset < session.input.len() && !session.spans_a_matrix_key(offset) {
                 items.push(Candidate::new(
-                    &session.input.as_str()[offset..],
+                    String::from_utf8_lossy(&session.input.as_bytes()[offset..]).as_ref(),
                     CandidateKind::Fallback,
                     session.input.len() - offset,
                     None,
@@ -935,15 +896,16 @@ where
     ///
     /// When `abort_on_rank` is `true`, ranking any searched phrase row aborts,
     /// including a row with an unreadable item.
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
     pub(crate) fn candidates_ending_at_for_abi(
         &mut self,
         offset: usize,
         abort_on_rank: bool,
     ) -> Result<CandidateList, EngineError> {
-        check_lookup_offset_range(self.input.len(), offset)?;
-        if !self.input.is_char_boundary(offset) {
-            return Err(EngineError::Failure);
-        }
+        assert!(
+            offset <= self.input.len(),
+            "the pin asserts at phonetic_key_matrix.h:103"
+        );
         self.build_window(|session, items| {
             // The start and apostrophe separators have no ending span.
             if offset == 0 || session.input.as_bytes().get(offset - 1) == Some(&b'\'') {

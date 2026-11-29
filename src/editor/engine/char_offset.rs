@@ -9,8 +9,8 @@
 //! 1. An empty matrix (no parse ran, or a parse that placed no key —
 //!    `fill_matrix` leaves it cleared) answers `false`.
 //! 2. `assert(offset < matrix.size())` and `_check_offset(matrix, offset)`
-//!    — abort shapes, answered as [`EngineError::LookupOffsetOutOfRange`]
-//!    and [`EngineError::ZeroKeyOffsetCheck`], which the C adapters abort on.
+//!    — abort shapes, answered as [`OffsetFault::OutOfRange`]
+//!    and [`OffsetFault::ZeroKey`], which the C adapters abort on.
 //! 3. A NULL or empty phrase answers `false` (`g_utf8_to_ucs4` also
 //!    answers NULL — length 0 — on invalid UTF-8).
 //! 4. `_pre_compute_tokens`: every character of the phrase is searched in
@@ -26,8 +26,7 @@
 //!
 //! Both walks assert on a reached empty column (`assert(size > 0)`).
 //! Pinyin also asserts when a zero key shares a column with real keys
-//! (`assert(1 == size)`). The C adapters abort on the corresponding
-//! [`EngineError::PinAssert`]. A missing
+//! (`assert(1 == size)`). The walk asserts at both. A missing
 //! cached token fails the pronunciation test.
 //!
 //! [`remember_walk`] is `_remember_phrase_recur` (`pinyin.cpp:3578-3666`)
@@ -35,11 +34,11 @@
 //! refusing, not asserting, on an empty column or a zero key that shares its
 //! column, and in calling the caller's `add` at every complete path.
 
+use crate::conversion::error::OffsetFault;
 use crate::dictionary::model::Dictionary;
 use crate::dictionary::vocab::{PhraseToken, SyllableKey};
 use crate::editor::engine::Law;
 
-use crate::conversion::error::EngineError;
 use crate::editor::engine::cursor::MatrixKey;
 
 /// One matrix column: the real keys placed at the position, in placement
@@ -98,20 +97,12 @@ fn build_columns(
 /// next cached token: `item.get_pronunciation_possibility(&key) >=
 /// FLT_EPSILON` over the item's stored pronunciations
 /// (`phrase_index.h:136-163`). A token with no readable item keeps nothing.
-///
-/// # Errors
-///
-/// The dictionary's backend failure as [`EngineError::Failure`].
-pub(crate) fn key_pronounced_by<D>(
-    dictionary: &D,
-    key: MatrixKey,
-    token: PhraseToken,
-) -> Result<bool, EngineError>
+pub(crate) fn key_pronounced_by<D>(dictionary: &D, key: MatrixKey, token: PhraseToken) -> bool
 where
     D: Dictionary<Syllable = SyllableKey>,
 {
     let query = [key.key()];
-    Ok(dictionary
+    dictionary
         .read_phrase_item(token, |item| {
             let total = item
                 .pronunciations()
@@ -124,8 +115,7 @@ where
             // division; the caller compares against FLT_EPSILON.
             total != 0 && matched as f32 / total as f32 >= f32::EPSILON
         })
-        .map_err(|_| EngineError::Failure)?
-        .unwrap_or(false))
+        .unwrap_or(false)
 }
 
 /// The pin's matrix columns for one parse, owned so a walk can alternate
@@ -232,6 +222,7 @@ fn remember_recur<E>(
 
 /// `_get_char_offset_recur` (`pinyin.cpp:3138-3191`, `zhuyin.cpp:2095-2145`): `Ok(Some(length))`
 /// is the pin's `true` with `*plength`, `Ok(None)` its `false`.
+#[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
 fn walk<D>(
     dictionary: &D,
     columns: &[Column],
@@ -240,7 +231,7 @@ fn walk<D>(
     offset: usize,
     length: usize,
     law: Law,
-) -> Result<Option<usize>, EngineError>
+) -> Result<Option<usize>, OffsetFault>
 where
     D: Dictionary<Syllable = SyllableKey>,
 {
@@ -248,21 +239,20 @@ where
         return Ok(Some(length));
     }
     let Some(column) = columns.get(start) else {
-        // Unreachable by construction: every raw end is at most the
-        // reserved slot, and the reserved slot's zero key ends past
-        // `offset`. Answered as the empty-column assert shape.
-        return Err(EngineError::PinAssert);
+        // Not reached: every raw end is at most the reserved slot, and the
+        // reserved slot's zero key ends past `offset`.
+        std::process::abort();
     };
-    if column.real.is_empty() && column.zero_end.is_none() {
-        return Err(EngineError::PinAssert);
-    }
+    // `assert(size > 0)`.
+    assert!(
+        !column.real.is_empty() || column.zero_end.is_some(),
+        "the pin asserts at pinyin.cpp:3147, zhuyin.cpp:2110"
+    );
     if law == Law::Pinyin
         && let Some(zero_end) = column.zero_end
     {
         // "assume only one key here for "'" or the last key."
-        if !column.real.is_empty() {
-            return Err(EngineError::PinAssert);
-        }
+        assert!(column.real.is_empty(), "the pin asserts at pinyin.cpp:3161");
         return walk(dictionary, columns, tokens, zero_end, offset, length, law);
     }
     let zero_key = column.zero_end.map(|end| {
@@ -286,7 +276,7 @@ fn walk_pronounced_key<D>(
     offset: usize,
     length: usize,
     law: Law,
-) -> Result<Option<usize>, EngineError>
+) -> Result<Option<usize>, OffsetFault>
 where
     D: Dictionary<Syllable = SyllableKey>,
 {
@@ -294,7 +284,7 @@ where
     let Some(&token) = tokens.get(length) else {
         return Ok(None);
     };
-    if !key_pronounced_by(dictionary, key, token)? {
+    if !key_pronounced_by(dictionary, key, token) {
         return Ok(None);
     }
     if key.end() > offset {
@@ -319,18 +309,21 @@ where
 ///
 /// # Errors
 ///
-/// [`EngineError::LookupOffsetOutOfRange`] past the reserved slot and
-/// [`EngineError::ZeroKeyOffsetCheck`] one past a lone zero-key column
-/// (the pin's asserts); [`EngineError::PinAssert`] for the two
-/// recursion asserts; the dictionary's backend failure as
-/// [`EngineError::Failure`].
+/// [`OffsetFault::OutOfRange`] past the reserved slot and
+/// [`OffsetFault::ZeroKey`] one past a lone zero-key column
+/// (the pin's asserts, which the caller makes).
+///
+/// # Panics
+///
+/// Panics at the two recursion asserts of the pin.
+#[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
 pub(crate) fn character_offset_walk<D>(
     columns: Option<&MatrixColumns>,
     dictionary: &D,
     phrase: &crate::dictionary::vocab::PhraseText,
     offset: usize,
     law: Law,
-) -> Result<CharacterOffset, EngineError>
+) -> Result<CharacterOffset, OffsetFault>
 where
     D: Dictionary<Syllable = SyllableKey>,
 {
@@ -343,7 +336,7 @@ where
     // The columns run from 0 to the input length inclusive.
     crate::editor::engine::check_lookup_offset_range(columns.len() - 1, offset)?;
     if offset > 0 && columns.get(offset - 1).is_some_and(Column::lone_zero) {
-        return Err(EngineError::ZeroKeyOffsetCheck);
+        return Err(OffsetFault::ZeroKey);
     }
     if phrase.is_empty() {
         return Ok(CharacterOffset::Refused);
@@ -356,9 +349,10 @@ where
     let mut tokens = Vec::with_capacity(phrase.phrase_length());
     for word in phrase.outward_words() {
         let found = dictionary.tokens_for_ucs4(&[word]);
-        if found.len() > 4 {
-            return Err(EngineError::PinAssert);
-        }
+        assert!(
+            found.len() <= 4,
+            "the pin asserts at phrase_large_table3.h:95"
+        );
         let Some(&token) = found.first() else {
             return Ok(CharacterOffset::Refused);
         };
@@ -371,7 +365,7 @@ where
 
 /// What a character-offset walk answered.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum CharacterOffset {
+pub(crate) enum CharacterOffset {
     /// The pin's early `false`, before its walk ran: the empty matrix, an
     /// empty phrase, or a character with no dictionary token. The caller's
     /// output stays untouched.

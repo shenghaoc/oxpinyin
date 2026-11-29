@@ -214,7 +214,7 @@ pub(crate) fn export_native<F: Flavor>(
     let mut cursor = context.phrase_export_cursor(library);
     let mut result = Vec::new();
     while cursor.has_next() {
-        let crate::editor::ExportStep::Row(row) = cursor.get_next_with(context, |row| {
+        let row = cursor.get_next_with(context, |row| {
             let text = row
                 .with_text_bytes(|bytes| String::from_utf8(bytes.to_vec()).unwrap())
                 .unwrap();
@@ -226,9 +226,7 @@ pub(crate) fn export_native<F: Flavor>(
                 .collect::<Vec<_>>()
                 .join("'");
             (text, pinyin, row.count())
-        }) else {
-            panic!("readable export")
-        };
+        });
         result.push(row);
     }
     result
@@ -241,7 +239,7 @@ pub(crate) fn saved_user_phrase(user: &std::path::Path) -> u32 {
         [true]
     );
     let token = tokens(&context, "龘龘")[0];
-    assert_eq!(context.save_user(), crate::editor::SaveOutcome::Saved);
+    assert_eq!(context.save_user(), Ok(()));
     context.finish();
     token
 }
@@ -253,7 +251,7 @@ pub(crate) fn train_once<F: Flavor>(context: &mut Context<F>) {
         context
             .bind_instance(&mut instance)
             .parse_full_more("nihao"),
-        5
+        Ok(5)
     );
     assert!(guess(context, &mut instance));
     assert!(context.train(&instance, 0).unwrap());

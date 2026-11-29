@@ -31,15 +31,26 @@ fn header_size_and_read_failure_follow_pin_load() {
     }
 }
 
-// 074a2219 memory_chunk.h:432–438 aborts on a failed header word.
+// 074a2219 memory_chunk.h:432–434 asserts on a failed read of the length word.
 #[test]
+#[should_panic(expected = "the pin asserts at memory_chunk.h:434")]
 fn length_read_aborts_at_load_header() {
-    crate::dictionary::store::death_test::assert_aborts(
-        "dictionary::io::chunk::tests::length_read_aborts_at_load_header",
-        || {
-            let _ = load_header(8, HeaderFault::Abort, || Err(io::ErrorKind::Other.into()));
-        },
-    );
+    let _ = load_header(8, HeaderFault::Abort, || Err(io::ErrorKind::Other.into()));
+}
+
+// 074a2219 memory_chunk.h:436–438 asserts on a failed read of the checksum word.
+#[test]
+#[should_panic(expected = "the pin asserts at memory_chunk.h:438")]
+fn checksum_read_aborts_at_load_header() {
+    let mut reads = 0;
+    let _ = load_header(8, HeaderFault::Abort, || {
+        reads += 1;
+        if reads == 1 {
+            Ok([0; 4])
+        } else {
+            Err(io::ErrorKind::Other.into())
+        }
+    });
 }
 
 // 074a2219 memory_chunk.h:452–462 checks the returned payload prefix without retry.
@@ -184,11 +195,7 @@ fn saving_over_a_read_only_file_is_permission_denied() {
 // 074a2219 memory_chunk.h:542–547 aborts on failed header writes; Linux /dev/full supplies the failure.
 #[cfg(target_os = "linux")]
 #[test]
+#[should_panic(expected = "the pin asserts at memory_chunk.h:536-537")]
 fn a_header_write_failure_is_the_abort_site() {
-    crate::dictionary::store::death_test::assert_aborts(
-        "dictionary::io::chunk::tests::a_header_write_failure_is_the_abort_site",
-        || {
-            let _ = save(Path::new("/dev/full"), &[0; 8]);
-        },
-    );
+    let _ = save(Path::new("/dev/full"), &[0; 8]);
 }

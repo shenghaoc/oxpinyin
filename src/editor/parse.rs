@@ -10,6 +10,7 @@ use crate::input::parser::{
 };
 
 use crate::editor::engine::MatrixKey;
+use crate::editor::error::ParseError;
 use crate::editor::instance::{InstanceState, InstanceView, ModeParse};
 
 /// The per-key view [`exact_input`] needs: the resolved syllable and its
@@ -164,8 +165,7 @@ impl<
     ///
     /// Returns the original-input bytes consumed, 0 on failure or empty
     /// input.
-    #[must_use]
-    pub(crate) fn parse_full_more(&mut self, text: &str) -> usize {
+    pub(crate) fn parse_full_more(&mut self, text: &str) -> Result<usize, ParseError> {
         self.parse_full_more_with_splits(text, true)
     }
 
@@ -174,19 +174,22 @@ impl<
     ///
     /// Returns the original-input bytes consumed, 0 on failure or empty
     /// input.
-    #[must_use]
-    pub(crate) fn parse_full_more_zhuyin(&mut self, text: &str) -> usize {
+    pub(crate) fn parse_full_more_zhuyin(&mut self, text: &str) -> Result<usize, ParseError> {
         self.parse_full_more_with_splits(text, false)
     }
 
-    fn parse_full_more_with_splits(&mut self, text: &str, divided: bool) -> usize {
+    fn parse_full_more_with_splits(
+        &mut self,
+        text: &str,
+        divided: bool,
+    ) -> Result<usize, ParseError> {
         self.begin_parse();
         if text.is_empty() {
             // fill_matrix clears the old matrix before testing keys->len
             // (074a2219, phonetic_key_matrix.cpp:34-38). Keep sentence
             // results until the next guess, but replace the session input.
             let _ = self.session.replace_raw("");
-            return 0;
+            return Ok(0);
         }
         if let Some(index) = self.live.full_scheme.index() {
             let parsed =
@@ -207,13 +210,8 @@ impl<
                     })
                 })
                 .collect();
-            if !segments.is_empty()
-                && self
-                    .session
-                    .replace_raw_full_pinyin(consumed, &segments)
-                    .is_err()
-            {
-                return 0;
+            if !segments.is_empty() {
+                self.session.replace_raw_full_pinyin(consumed, &segments)?;
             }
             self.parsed_len = parsed.consumed();
             let keys: Vec<_> = parsed
@@ -225,14 +223,16 @@ impl<
                 })
                 .collect();
             self.keep_parse(text, ModeParse::Full(parsed), &keys, divided);
-            return self.parsed_len;
+            return Ok(self.parsed_len);
         }
-        let consumed = match self.session.replace_raw(text) {
-            Ok(()) => self.session.full_parsed_len(),
-            Err(_) => 0,
+        let replaced = self.session.replace_raw(text);
+        let consumed = if replaced.is_ok() {
+            self.session.full_parsed_len()
+        } else {
+            0
         };
         self.parsed_len = consumed;
-        consumed
+        replaced.map(|()| consumed).map_err(ParseError::from)
     }
 
     /// Stores `parse` and its input, and builds the pin's parse-time
@@ -252,12 +252,11 @@ impl<
     ///
     /// Returns the original-input bytes consumed, 0 on failure or empty
     /// input.
-    #[must_use]
     pub(crate) fn parse_chewing_more(
         &mut self,
         text: &str,
         corrections: ChewingCorrections,
-    ) -> usize {
+    ) -> Result<usize, ParseError> {
         self.begin_parse();
         // The pin fills and fuzzes with the live context word before a
         // sentence guess (pinyin.cpp:1589-1604, zhuyin.cpp:1061-1076); the
@@ -270,18 +269,18 @@ impl<
             // The same fill_matrix empty-input law as full pinyin.
             let _ = self.session.replace_raw("");
             self.parsed_len = 0;
-            return 0;
+            return Ok(0);
         }
 
         let (full, segments) = exact_input(parsed.keys());
-        if !full.is_empty() && self.session.replace_raw_exact(&full, &segments).is_err() {
-            return 0;
+        if !full.is_empty() {
+            self.session.replace_raw_exact(&full, &segments)?;
         }
 
         self.parsed_len = parsed.consumed();
         let keys: Vec<_> = parsed.keys().iter().map(zhuyin_matrix_key).collect();
         self.keep_parse(text, ModeParse::Zhuyin(parsed), &keys, false);
-        self.parsed_len
+        Ok(self.parsed_len)
     }
 
     /// The double-pinyin batch parse, for the pinyin facade only (libzhuyin
@@ -291,8 +290,7 @@ impl<
     ///
     /// Returns the original-input bytes consumed, 0 on failure or empty
     /// input.
-    #[must_use]
-    pub(crate) fn parse_double_more(&mut self, text: &str) -> usize {
+    pub(crate) fn parse_double_more(&mut self, text: &str) -> Result<usize, ParseError> {
         self.begin_parse();
         // Match fill-then-fuzzy under the whole context word, which the
         // session binds under (pinyin.cpp:1543-1559, pin 074a2219).
@@ -305,18 +303,18 @@ impl<
             // The same fill_matrix empty-input law as full pinyin.
             let _ = self.session.replace_raw("");
             self.parsed_len = 0;
-            return 0;
+            return Ok(0);
         }
 
         let (full, segments) = exact_input(parsed.keys());
-        if !full.is_empty() && self.session.replace_raw_exact(&full, &segments).is_err() {
-            return 0;
+        if !full.is_empty() {
+            self.session.replace_raw_exact(&full, &segments)?;
         }
 
         self.parsed_len = parsed.consumed();
         let keys: Vec<_> = parsed.keys().iter().map(double_matrix_key).collect();
         self.keep_parse(text, ModeParse::Double(parsed), &keys, false);
-        self.parsed_len
+        Ok(self.parsed_len)
     }
 }
 

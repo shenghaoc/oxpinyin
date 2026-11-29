@@ -147,7 +147,7 @@ mod system_dictionary {
         let fix = Fixture::new();
         let (tables, libraries) = fix.open();
         let dict = tables.read(&libraries);
-        let entries = dict.lookup(&syls("ni")).unwrap();
+        let entries = dict.lookup(&syls("ni"));
         assert!(
             entries
                 .iter()
@@ -158,7 +158,7 @@ mod system_dictionary {
             dict.trellis_item(&syls("ni"), ni).unwrap().pronunciation,
             Some((8, 8))
         );
-        let entries = dict.lookup(&syls("ni,hao")).unwrap();
+        let entries = dict.lookup(&syls("ni,hao"));
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].text(), "你好");
         let nihao = entries[0].token();
@@ -241,8 +241,7 @@ mod system_dictionary {
 
     fn convert_ranges(dict: &SystemDictionary<'_>, tones: &[u8]) -> (Spans, Vec<String>) {
         let mut ranges = PhraseIndexRanges::new();
-        dict.trellis_ranges(&syls("ni"), tones, &mut ranges)
-            .unwrap();
+        dict.trellis_ranges(&syls("ni"), tones, &mut ranges);
         let spans = (0..usize::from(PHRASE_INDEX_LIBRARY_COUNT))
             .map(|library| {
                 ranges
@@ -254,7 +253,6 @@ mod system_dictionary {
             .collect();
         let texts = dict
             .trellis_records(&syls("ni"), tones)
-            .unwrap()
             .iter()
             .filter_map(|entry| entry.text_str().map(str::to_owned))
             .collect();
@@ -268,10 +266,10 @@ mod system_dictionary {
         let (tables, libraries) = fix.open();
         let dict = tables.read(&libraries);
         let mut entries = Vec::new();
-        assert!(dict.lookup_into_flagged(&syls("ni"), &mut entries).unwrap());
+        assert!(dict.lookup_into_flagged(&syls("ni"), &mut entries));
         let tokens: Vec<u32> = entries.iter().map(|entry| entry.token()).collect();
         assert_eq!(tokens, [0x0100_0010, 0x0100_0011, 0x0100_0014, 0x0100_0012]);
-        assert_eq!(dict.lookup(&syls("ni")).unwrap(), entries);
+        assert_eq!(dict.lookup(&syls("ni")), entries);
     }
 
     // 074a2219 chewing_large_table2.h:91-150 forms token runs in filtered row order.
@@ -321,12 +319,11 @@ mod system_dictionary {
         ] {
             let path = syls(path);
             let mut pair = PhraseIndexRanges::new();
-            dict.trellis_ranges(&path, tones, &mut pair).unwrap();
+            dict.trellis_ranges(&path, tones, &mut pair);
             let continued = dict.phrase_prefix_exists(&path);
             let mut fused = PhraseIndexRanges::new();
-            let fused_continued = dict
-                .trellis_ranges_continued(&path, tones, &mut fused, &mut scratch)
-                .unwrap();
+            let fused_continued =
+                dict.trellis_ranges_continued(&path, tones, &mut fused, &mut scratch);
             assert_eq!(
                 format!("{pair:?}"),
                 format!("{fused:?}"),

@@ -34,12 +34,32 @@ pub(crate) fn cstr(value: impl AsRef<str>) -> CString {
 /// so without this status an unrelated panic passes as the pin's abort.
 pub(crate) const OPERATION_PANICKED: i32 = 86;
 
-/// Arms the strict check in a death-test child: from here on, a panic
-/// writes its message to fd 2 (past libtest's capture, which an abort
-/// discards) and ends the child with [`OPERATION_PANICKED`].
+/// How the message of the panic at a pin assert starts.
+const PIN_ASSERT: &str = "the pin asserts at ";
+
+/// The stderr line of a death-test child for the library's panic at the pin site `site`.
+pub(crate) fn pin_assert_line(site: &str) -> String {
+    format!("{PIN_ASSERT}{site}\n")
+}
+
+/// Arms the strict check in a death-test child. From here on, the library's panic at
+/// a pin assert writes its message to fd 2 and aborts, as the panic does in a shipped
+/// library, whose profile aborts on a panic. The message is written without the
+/// thread and source location, which change from build to build. Any other panic
+/// writes its message to fd 2 (past libtest's capture, which an abort discards) and
+/// ends the child with [`OPERATION_PANICKED`].
 pub(crate) fn exit_on_panic() {
     std::panic::set_hook(Box::new(|info| {
         use std::io::Write as _;
+        let message = info
+            .payload()
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| info.payload().downcast_ref::<&str>().copied());
+        if let Some(message) = message.filter(|message| message.starts_with(PIN_ASSERT)) {
+            let _ = writeln!(std::io::stderr(), "{message}");
+            std::process::abort();
+        }
         let _ = writeln!(std::io::stderr(), "death-test operation panicked: {info}");
         std::process::exit(OPERATION_PANICKED);
     }));

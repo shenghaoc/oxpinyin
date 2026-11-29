@@ -852,7 +852,11 @@ pub fn attach_hash(
 ) -> Result<HashAttach<DefaultStore>, StoreError> {
     let read_only = mode == AttachMode::ReadOnly;
     // `Ok(None)`: the native `DB->open` failed and its handle is closed.
-    let open = |create| DefaultStore::try_open_native(path, true, read_only, create);
+    let open = |create| match DefaultStore::try_open_native(path, true, read_only, create) {
+        // `if (ret != 0) abort();` after `db_create` (`flexible_ngram_bdb.h:106-108`).
+        Err(StoreError::HandleNotCreated) => std::process::abort(),
+        other => other,
+    };
     if let Some(store) = open(false)? {
         return Ok(HashAttach::Opened(store));
     }

@@ -38,27 +38,44 @@ fn mask_error_outcome(error: &UserStoreError) -> MaskOutOutcome {
     }
 }
 
-/// What `save_user` did, for the C facades' `pinyin_save` / `zhuyin_save`
-/// and the `pinyin_end_add_phrases` import commit.
-///
-/// Upstream's save continues past soft filesystem failures. Its header-write
-/// and record-copy assertions abort in the input and store layers.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SaveOutcome {
-    /// No user directory, nothing modified, or an internal encode/compact
-    /// failure the pin has no counterpart for: the deliberate quiet
-    /// `false`.
-    NotSaved,
-    /// The save sequence completed, including its rename and marker attempts.
-    Saved,
+/// Why [`Context::mask_out`] did not mask.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum MaskOutError {
+    /// A user bigram value has a partial item tail under a key that the mask loads.
+    #[error("a user bigram value has a partial item tail")]
+    PartialBigram,
 }
 
-impl SaveOutcome {
-    /// The C ABI's answer: only [`SaveOutcome::Saved`] is `true`.
-    #[must_use]
-    pub fn is_saved(self) -> bool {
-        matches!(self, Self::Saved)
-    }
+/// Why [`Context::load_addon_phrase_library`] did not load.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum AddonLoadError {
+    /// The addon row names no chunk, and the directory in its place does not read as a
+    /// chunk header. The pin dies of SIGSEGV on the empty chunk there.
+    #[error("the addon row names no chunk")]
+    NullChunk,
+}
+
+/// Why [`Context::save_user`] saved nothing or stopped.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum SaveError {
+    /// The context has no user directory: the pin's `false` (`pinyin.cpp:1134-1135`,
+    /// `zhuyin.cpp:549-550`).
+    #[error("the context has no user directory")]
+    NoUserDirectory,
+    /// Nothing changed since the last save: the pin's `false` (`pinyin.cpp:1137-1138`).
+    #[error("the profile is not modified")]
+    NotModified,
+    /// A loaded system library could not be mapped again (register row 76). The save
+    /// stopped there, and the profile stays modified.
+    #[error("a system library could not be mapped again")]
+    RemapFailed,
+    /// A file is too large for its format (register row 112). The save stopped before
+    /// the copy, and the profile stays modified.
+    #[error("a file is too large to save")]
+    TooLarge,
+    /// The store could not encode or compact the profile.
+    #[error("the user store failed")]
+    Store,
 }
 
 /// What `mask_out` did, for the C facades' `pinyin_mask_out` /
@@ -72,7 +89,7 @@ impl SaveOutcome {
 /// (`chewing_large_table2_bdb.cpp:529`). The facade reports that failure
 /// alone, told apart from the quiet `true`/`false`; the C adapters abort on it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum MaskOutOutcome {
+pub(crate) enum MaskOutOutcome {
     /// The store's mask ran (`bool` is its own success), or there is no
     /// user store to mask (the pin's `false`).
     Done(bool),
@@ -112,8 +129,10 @@ pub enum MaskOutOutcome {
 /// abort or writes the diagnostic in its own log domain.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum InitRefusal {
-    /// The pin asserts or aborts.
+    /// The pin calls `abort()`.
     Abort,
+    /// The pin asserts at this site.
+    Assert(&'static str),
     /// The pin writes the raw table-conf load-failed line.
     TableConfLoadFailed,
     /// A table-conf fault covered by the malformed-input warning policy.
@@ -137,7 +156,8 @@ impl OpenError {
         log_warning: impl FnOnce(&str),
     ) {
         match self.init_refusal(system_path) {
-            InitRefusal::Abort => std::process::abort(),
+            // Not reached: `Context::open` ends at these.
+            InitRefusal::Abort | InitRefusal::Assert(_) => std::process::abort(),
             InitRefusal::TableConfLoadFailed => table_conf_load_failed(system_path),
             InitRefusal::TableConfWarning(message) => log_warning(message),
             InitRefusal::OpenWarning => {
@@ -153,37 +173,44 @@ impl OpenError {
     #[must_use]
     pub(crate) fn init_refusal(&self, system_path: &Path) -> InitRefusal {
         match self {
-            OpenError::Journal(_) | OpenError::UserSession(_) => InitRefusal::Abort,
+            // `phrase_index_logger.h:202` and `memory_chunk.h:390`, reached from the
+            // merge at `pinyin.cpp:276` and `zhuyin.cpp:219`.
+            OpenError::Journal(_) => InitRefusal::Assert("pinyin.cpp:276"),
+            OpenError::UserSession(_) => InitRefusal::Assert("ngram_bdb.cpp:51-52"),
             OpenError::TableConf(conf) => {
                 // table_info.cpp:119, :132, :142, :156, :175 and :276
                 // abort/assert on malformed rows and enums. A chunkless
                 // row depends on whether the host reads the directory as
                 // a chunk. The missing source-format line keeps its warning.
-                let aborts = match conf {
-                    TableConfError::Abort(TableConfSite::NullSystemFile) => {
-                        null_chunk_asserts(system_path)
+                match conf {
+                    TableConfError::Abort(TableConfSite::NullSystemFile)
+                        if null_chunk_asserts(system_path) =>
+                    {
+                        InitRefusal::Assert("memory_chunk.h:493")
+                    }
+                    TableConfError::Abort(TableConfSite::NullUserFile) => {
+                        InitRefusal::Assert("memory_chunk.h:434")
+                    }
+                    TableConfError::Abort(TableConfSite::AddonIndex) => {
+                        InitRefusal::Assert("table_info.cpp:276")
+                    }
+                    TableConfError::Abort(TableConfSite::DefaultDictionary) => {
+                        InitRefusal::Assert("pinyin.cpp:388")
                     }
                     TableConfError::Abort(
                         TableConfSite::SourceFormat
                         | TableConfSite::DatabaseFormat
                         | TableConfSite::Target
                         | TableConfSite::DefaultIndex
-                        | TableConfSite::FileType
-                        | TableConfSite::AddonIndex
-                        | TableConfSite::DefaultDictionary
-                        | TableConfSite::NullUserFile,
-                    ) => true,
-                    TableConfError::Unopenable
+                        | TableConfSite::FileType,
+                    ) => InitRefusal::Abort,
+                    TableConfError::Abort(TableConfSite::NullSystemFile)
+                    | TableConfError::Unopenable
                     | TableConfError::Header
-                    | TableConfError::UninitialisedSourceFormat => false,
-                };
-                if aborts {
-                    InitRefusal::Abort
-                } else {
-                    conf.warning().map_or(
+                    | TableConfError::UninitialisedSourceFormat => conf.warning().map_or(
                         InitRefusal::TableConfLoadFailed,
                         InitRefusal::TableConfWarning,
-                    )
+                    ),
                 }
             }
             OpenError::Dict(_) | OpenError::Lm(_) => InitRefusal::OpenWarning,
@@ -191,30 +218,10 @@ impl OpenError {
     }
 }
 
-/// The pin `assert`s on the type of the `table.conf` row a library call
-/// names: `pinyin.cpp:457` / `zhuyin.cpp:372` (a default library that is
-/// neither `SYSTEM_FILE` nor `USER_FILE`), `pinyin.cpp:491` (an addon row that
-/// is neither `DICTIONARY` nor `NOT_USED`), or `MemoryChunk` reading a
-/// directory because the row names no file (`memory_chunk.h:493`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum LibraryRowAssert {
-    /// `ret_len == sizeof(length)` failed in `MemoryChunk::mmap`.
-    NullChunkName,
-}
-
-/// Why [`Context::load_phrase_library`] did not load.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum LibraryLoadFault {
-    /// The reloaded system library's `.dbin` merge reached a pin assertion
-    /// (`JournalFault`; `pinyin.cpp:276`,
-    /// `zhuyin.cpp:219`). The library stays unloaded; the C adapters abort.
-    Journal(JournalFault),
-}
-
 /// Whether the pin's `MemoryChunk::mmap` asserts (`memory_chunk.h:493`) on
 /// `dir` read as the chunk of a row that names none — the complement of
 /// `writes_null_chunk_line`: where it does not assert, it writes
-/// `mmap %s failed!` and dies of SIGSEGV on the empty chunk instead. The C facades abort the process on the assert shape.
+/// `mmap %s failed!` and dies of SIGSEGV on the empty chunk instead.
 #[must_use]
 pub fn null_chunk_asserts(dir: &Path) -> bool {
     !crate::dictionary::data::phrase_library::null_chunk_writes_mmap_line(dir)
@@ -347,6 +354,18 @@ impl<F: Flavor> Context<F> {
     /// # Errors
     ///
     /// Returns [`OpenError`] with the typed initialization error.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin's init asserts: a library row whose chunk header does not
+    /// read (`memory_chunk.h:493`), a row that names no user file (`memory_chunk.h:434`),
+    /// an addon row with an index outside the libraries (`table_info.cpp:276`), a default
+    /// row of the dictionary kind (`pinyin.cpp:388`), a saved log whose merge asserts
+    /// (`pinyin.cpp:276`, `zhuyin.cpp:219`), and a user bigram database that cannot be
+    /// created (`ngram_bdb.cpp:51-52`). The process aborts where the pin's init calls
+    /// `abort()`: a `table.conf` token that it cannot read (`table_info.cpp:119`, `:132`,
+    /// `:142`, `:156`, `:175`).
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
     pub fn open(system_dir: &Path, user_dir: Option<&Path>) -> Result<Self, OpenError> {
         // The libraries whose file is absent load as unloaded and the open
         // goes on; the pin's lines for them follow the user profile's
@@ -357,7 +376,20 @@ impl<F: Flavor> Context<F> {
             user_dir,
             F::DICTIONARY_LAW,
             &mut |path| data::mmap_failed(path),
-        )?;
+        );
+        if let Err(error) = &runtime {
+            match error.init_refusal(system_dir) {
+                // `abort()` in `table_info.cpp`: nothing is written.
+                InitRefusal::Abort => std::process::abort(),
+                InitRefusal::Assert(site) => {
+                    assert!(site.is_empty(), "the pin asserts at {site}");
+                }
+                InitRefusal::TableConfLoadFailed
+                | InitRefusal::TableConfWarning(_)
+                | InitRefusal::OpenWarning => {}
+            }
+        }
+        let runtime = runtime?;
         Ok(Self {
             runtime,
             options: F::DEFAULT_OPTIONS,
@@ -376,16 +408,29 @@ impl<F: Flavor> Context<F> {
     // MemoryChunk::mmap and save, memory_chunk.h:432–439,493,541–548. SubPhraseIndex::load
     // layout refusal uses the empty sub-index without its critical
     // (docs/findings/upstream-divergences.md#phrase-library-layout-faults-write-no-critical).
-    /// Saves a modified user profile and returns its [`SaveOutcome`]. A clean or transient
+    /// Saves a modified user profile (`pinyin_save`, `zhuyin_save`). A clean or transient
     /// profile has nothing to save. Ordinary write and rename failures are reported as the
     /// save proceeds. A hard stop can leave earlier file changes in place.
     ///
     /// A failed chunk-header write, a failed header read during a remap and a fatal database
-    /// copy abort at the operation. [`SaveOutcome::Saved`] means the save sequence completed.
-    pub fn save_user(&mut self) -> SaveOutcome {
+    /// copy end the operation at the pin's assert. `Ok` means the save sequence completed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SaveError`].
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: a failed chunk-header write
+    /// (`memory_chunk.h:536-537`), a failed header read of a remap (`memory_chunk.h:493`)
+    /// and a failed database copy (`bdb_utils.h:61`, `:67`; `tkrzwdb_utils.h:65`, `:72`).
+    pub fn save_user(&mut self) -> Result<(), SaveError> {
         let store = self.runtime.user_store();
-        if !store.has_user_directory() || !store.is_modified() {
-            return SaveOutcome::NotSaved;
+        if !store.has_user_directory() {
+            return Err(SaveError::NoUserDirectory);
+        }
+        if !store.is_modified() {
+            return Err(SaveError::NotModified);
         }
         // `pinyin_save`/`zhuyin_save` rebuild every sub-index from its
         // items before `_write_files` (`pinyin.cpp:1139`,
@@ -416,10 +461,10 @@ impl<F: Flavor> Context<F> {
             Ok(()) => (),
             // Row 76: the save stopped at a library whose file cannot be
             // mapped again, with the session still dirty.
-            Err(UserStoreError::SaveRemapFailed) => return SaveOutcome::NotSaved,
+            Err(UserStoreError::SaveRemapFailed) => return Err(SaveError::RemapFailed),
             // Row 112: stop before the undefined copy, preserving earlier file
             // effects and keeping the session dirty for retry.
-            Err(UserStoreError::SaveTooLarge) => return SaveOutcome::NotSaved,
+            Err(UserStoreError::SaveTooLarge) => return Err(SaveError::TooLarge),
             Err(
                 UserStoreError::Io(_)
                 | UserStoreError::Store(_)
@@ -436,12 +481,12 @@ impl<F: Flavor> Context<F> {
                 | UserStoreError::UserReadingRemoval
                 | UserStoreError::SessionSeed
                 | UserStoreError::FailedUserBigramStore,
-            ) => return SaveOutcome::NotSaved,
+            ) => return Err(SaveError::Store),
         };
         // Each failed rename's `rename %s to %s failed.` line and a failed
         // marker's `write %s failed.` line were written as they happened,
         // in the pin's order, by the save itself.
-        SaveOutcome::Saved
+        Ok(())
     }
 
     /// `FacadePhraseIndex::compact` over the system layout-failed empty
@@ -452,6 +497,64 @@ impl<F: Flavor> Context<F> {
     #[must_use]
     pub(crate) fn compact_layout_failed(&mut self) -> Vec<u8> {
         self.runtime.compact_layout_failed()
+    }
+
+    /// Runs `pinyin_mask_out` / `zhuyin_mask_out`: removes the user data whose token
+    /// matches `value` under `mask`, then reloads each loaded system library with its
+    /// masked log. Returns the pin's answer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MaskOutError::PartialBigram`] for a user bigram value with a partial
+    /// item tail, which the pin's mask reads past (`ngram.cpp:76-86`).
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: a user bigram key that is not a token
+    /// (`ngram_bdb.cpp:199`), a gram shorter than its total (`memory_chunk.h:390`), a
+    /// gram that keeps a residual total (`ngram.cpp:70`), a library that is a
+    /// directory (`memory_chunk.h:493`), and the asserts of a reloaded library's log
+    /// (`phrase_index_logger.h:202`, `:245`, `:257`; `phrase_index.cpp:745`).
+    ///
+    /// # Aborts
+    ///
+    /// Aborts where the pin calls `abort()`: a user pinyin index key past sixteen
+    /// syllables (`chewing_large_table2_bdb.cpp:529`).
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
+    pub fn mask_out(&mut self, mask: u32, value: u32) -> Result<bool, MaskOutError> {
+        let outcome = self.mask_out_outcome(mask, value);
+        assert!(
+            outcome != MaskOutOutcome::NonTokenUserBigramKey,
+            "the pin asserts at ngram_bdb.cpp:199"
+        );
+        assert!(
+            outcome != MaskOutOutcome::ShortUserBigramValue,
+            "the pin asserts at memory_chunk.h:390"
+        );
+        assert!(
+            outcome != MaskOutOutcome::ResidualUserBigramGram,
+            "the pin asserts at ngram.cpp:70"
+        );
+        assert!(
+            outcome != MaskOutOutcome::ChunkHeaderRead,
+            "the pin asserts at memory_chunk.h:493"
+        );
+        if let MaskOutOutcome::Journal(fault) = outcome {
+            let site = fault.pin_site();
+            assert!(site.is_empty(), "the pin asserts at {site}");
+        }
+        match outcome {
+            MaskOutOutcome::Done(answer) => Ok(answer),
+            MaskOutOutcome::PartialUserBigramTail => Err(MaskOutError::PartialBigram),
+            // `default: abort();` in the mask's `switch` on the key length.
+            MaskOutOutcome::OverlongIndexKey => std::process::abort(),
+            // Not reached: the asserts above.
+            MaskOutOutcome::NonTokenUserBigramKey
+            | MaskOutOutcome::ShortUserBigramValue
+            | MaskOutOutcome::ResidualUserBigramGram
+            | MaskOutOutcome::ChunkHeaderRead
+            | MaskOutOutcome::Journal(_) => std::process::abort(),
+        }
     }
 
     /// `mask_out`'s body: the store-level deletion, or
@@ -471,7 +574,7 @@ impl<F: Flavor> Context<F> {
     /// `merge_with_mask`; the first
     /// pin assertion a log reaches answers [`MaskOutOutcome::Journal`], after
     /// the user tables were masked and the libraries before it reloaded.
-    pub fn mask_out(&mut self, mask: u32, value: u32) -> MaskOutOutcome {
+    fn mask_out_outcome(&mut self, mask: u32, value: u32) -> MaskOutOutcome {
         // The user tables come first (`pinyin.cpp:1228-1230`,
         // `zhuyin.cpp:763-765`): their faults precede any system library or
         // journal, so find them before opening one. This changes no state.
@@ -570,29 +673,28 @@ impl<F: Flavor> Context<F> {
     /// Nothing is written to disk, and nothing that can fail is: the pin has
     /// no failing site here.
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// [`LibraryLoadFault::Journal`] when the saved `.dbin`'s merge
-    /// reaches an assert, with the library still unloaded.
-    ///
-    /// # Aborts
-    /// An in-range row with the wrong file type, or a library header read
-    /// that fails, aborts at the pin's assertion.
-    pub fn load_phrase_library(&mut self, index: u8) -> Result<bool, LibraryLoadFault> {
+    /// Panics where the pin asserts: an in-range row with the wrong file type
+    /// (`pinyin.cpp:457`), a library header read that fails (`memory_chunk.h:493`), and
+    /// a saved `.dbin` whose merge reaches an assert (`phrase_index_logger.h:202`,
+    /// `:245`, `:257`; `memory_chunk.h:390`), with the library still unloaded.
+    pub fn load_phrase_library(&mut self, index: u8) -> bool {
         let runtime = &self.runtime;
         let Some(row) = runtime.table_conf().default_row(index) else {
             // Out of the sixteen sub-indices: the pin's first guard.
-            return Ok(false);
+            return false;
         };
-        if !matches!(row.file_type, FileType::SystemFile | FileType::UserFile) {
-            std::process::abort();
-        }
+        assert!(
+            matches!(row.file_type, FileType::SystemFile | FileType::UserFile),
+            "the pin asserts at pinyin.cpp:457"
+        );
         // A reload maps the file again (`pinyin.cpp:256`); a library that is
         // a directory the pin asserts on kills it there
         // (`memory_chunk.h:493`), before anything changes. A library that is
         // still loaded is not mapped again.
         if runtime.dict().library_visible(index) {
-            return Ok(false);
+            return false;
         }
         // The sub-index `unload` freed comes back as the system chunk plus
         // the saved log, so the session's unsaved changes to the library
@@ -612,13 +714,19 @@ impl<F: Flavor> Context<F> {
         // nothing replaced and the library still unloaded.
         let user_file = matches!(row.file_type, FileType::UserFile);
         let mut walk = runtime.begin_library_reload(index);
-        match runtime.remap_next(&mut walk) {
+        let step = runtime.remap_next(&mut walk);
+        assert!(
+            !matches!(step, Some(RemapStep::Directory)),
+            "the pin asserts at memory_chunk.h:493"
+        );
+        match step {
+            // Not reached: the assert above.
             Some(RemapStep::Directory) => std::process::abort(),
             Some(RemapStep::Unmappable(path)) => {
                 data::mmap_failed(&path);
-                return Ok(true);
+                return true;
             }
-            None if !user_file => return Ok(true),
+            None if !user_file => return true,
             Some(RemapStep::Mapped(_)) | None => {}
         }
         let mut originals = walk.into_originals();
@@ -637,8 +745,13 @@ impl<F: Flavor> Context<F> {
             }
         };
         self.runtime.install_baselines(originals);
-        replay.map_err(LibraryLoadFault::Journal)?;
-        Ok(self.runtime.load_library(index))
+        // The saved `.dbin`'s merge reached a pin assertion (`pinyin.cpp:276`,
+        // `zhuyin.cpp:219`). The library stays unloaded.
+        if let Err(fault) = replay {
+            let site = fault.pin_site();
+            assert!(site.is_empty(), "the pin asserts at {site}");
+        }
+        self.runtime.load_library(index)
     }
 
     /// `FacadePhraseIndex::unload` behind `pinyin_unload_phrase_library`
@@ -651,8 +764,17 @@ impl<F: Flavor> Context<F> {
     /// skips the library while it is unloaded (`pinyin.cpp:928-933`), and
     /// the pin has no failing site here. Which indices a
     /// facade lets through is the C adapters' rule.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: an index outside the sixteen libraries
+    /// (`pinyin.cpp:466`, `zhuyin.cpp:381`).
     #[must_use]
     pub fn unload_phrase_library(&mut self, index: u8) -> bool {
+        assert!(
+            index < crate::dictionary::PHRASE_INDEX_LIBRARY_COUNT,
+            "the pin asserts at pinyin.cpp:466, zhuyin.cpp:381"
+        );
         let runtime = &self.runtime;
         // `unload` deletes the sub-index and takes its total out of the
         // facade (`phrase_index.cpp:261-268`): the session's changes to the
@@ -711,7 +833,7 @@ impl<F: Flavor> Context<F> {
         &mut self,
         instance: &Instance<F>,
         index: u8,
-    ) -> Result<bool, crate::editor::engine::EngineError> {
+    ) -> Result<bool, crate::editor::TrainError> {
         self.runtime.train_session(&instance.session, index)
     }
 }
@@ -720,15 +842,17 @@ impl<F: Flavor> Context<F> {
 mod tests;
 
 impl Context<Pinyin> {
-    /// Whether the pin's `MemoryChunk::mmap` asserts on this context's system directory
-    /// ([`null_chunk_asserts`]).
-    #[must_use]
-    pub fn null_chunk_asserts(&self) -> bool {
-        null_chunk_asserts(self.runtime.system_dir())
-    }
-
     /// Unloads the system addon library `index`. Returns the pin's answer.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: an index outside the sixteen libraries
+    /// (`pinyin.cpp:499`).
     pub fn unload_system_addon(&mut self, index: u8) -> bool {
+        assert!(
+            index < crate::dictionary::PHRASE_INDEX_LIBRARY_COUNT,
+            "the pin asserts at pinyin.cpp:499"
+        );
         self.runtime.unload_system_addon(index)
     }
 
@@ -739,20 +863,39 @@ impl Context<Pinyin> {
     ///
     /// # Errors
     ///
-    /// [`LibraryRowAssert::NullChunkName`] when the addon row names no chunk.
+    /// [`AddonLoadError::NullChunk`] when the addon row names no chunk and the directory
+    /// in its place does not read as a chunk header.
     ///
-    /// # Aborts
-    /// An addon row with the wrong file type or a failed library header read
-    /// aborts at the pin's assertion.
-    pub fn load_addon_phrase_library(&mut self, index: u8) -> Result<bool, LibraryRowAssert> {
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: a failed library header read (`memory_chunk.h:493`),
+    /// which includes a row that names no chunk where the directory reads as one.
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
+    pub fn load_addon_phrase_library(&mut self, index: u8) -> Result<bool, AddonLoadError> {
         let runtime = &mut self.runtime;
-        match runtime.load_system_addon_reporting(index) {
+        let loaded = runtime.load_system_addon_reporting(index);
+        assert!(
+            !matches!(
+                loaded,
+                Err(crate::editor::runtime::LibraryError::Row(
+                    RowFault::ChunkHeaderRead
+                ))
+            ),
+            "the pin asserts at memory_chunk.h:493"
+        );
+        match loaded {
             Ok(loaded) => Ok(loaded),
             Err(crate::editor::runtime::LibraryError::Row(fault)) => Err(match fault {
                 RowFault::NullChunkName => {
+                    // The directory read as the chunk of a row that names none.
+                    assert!(
+                        !null_chunk_asserts(runtime.system_dir()),
+                        "the pin asserts at memory_chunk.h:493"
+                    );
                     null_chunk_refused(runtime.system_dir());
-                    LibraryRowAssert::NullChunkName
+                    AddonLoadError::NullChunk
                 }
+                // Not reached: the assert above.
                 RowFault::ChunkHeaderRead => std::process::abort(),
             }),
             Err(

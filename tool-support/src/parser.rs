@@ -28,6 +28,10 @@ impl Key {
         clippy::expect_used,
         reason = "every_key_decodes_from_its_chewing_fields verifies the shared inventory"
     )]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "internal invariant, not a pin assert; witnessed by every_key_decodes_from_its_chewing_fields"
+    )]
     pub fn from_syllable(key: SyllableKey, tone: u8, span: Range<usize>) -> Self {
         Self {
             // Every SyllableKey names a row in the same chewing inventory.

@@ -29,9 +29,12 @@ impl NativeTable {
         // Kyoto checks size first and asserts on a failed or short get
         // after that check. The other backends treat a failed get as a miss.
         let result = self.0.get_bigram_raw(key, &mut value);
+        assert!(
+            !matches!(result, Err(StoreError::ReadAfterCheck)),
+            "the pin asserts at ngram_kyotodb.cpp:131-139"
+        );
         match result {
             Ok(true) => Some(value),
-            Err(StoreError::ReadAfterCheck) => std::process::abort(),
             Ok(false) | Err(_) => None,
         }
     }

@@ -259,7 +259,6 @@ impl FixtureDictionary {
 }
 
 impl PhraseList for FixtureDictionary {
-    type Error = FixtureError;
     type Syllable = SyllableKey;
 
     /// A query of complete keys is exact. A query with an initial-only key
@@ -268,27 +267,26 @@ impl PhraseList for FixtureDictionary {
     /// `chewing_large_table2.cpp:161-172` at 074a2219): every entry of the
     /// same length whose keys pass [`key_matches_with_tones`] at
     /// each position, in key order and then fixture order.
-    fn lookup(&self, syllables: &[SyllableKey]) -> Result<Vec<PhraseEntry>, FixtureError> {
+    fn lookup(&self, syllables: &[SyllableKey]) -> Vec<PhraseEntry> {
         if !has_incomplete(syllables) {
-            return Ok(self.entries.get(syllables).cloned().unwrap_or_default());
+            return self.entries.get(syllables).cloned().unwrap_or_default();
         }
-        Ok(self
-            .entries
+        self.entries
             .iter()
             .filter(|(keys, _)| keys.len() == syllables.len() && keys_match(syllables, keys))
             .flat_map(|(_, entries)| entries.iter().cloned())
-            .collect())
+            .collect()
     }
 
     /// `SEARCH_CONTINUED` for a query with an initial-only key: whether the
     /// incomplete-projected index holds the query's key, that is, whether
     /// an entry's leading keys share the query's initials. A query of
     /// complete keys answers `true`, the trait default.
-    fn phrase_prefix_exists(&self, syllables: &[SyllableKey]) -> Result<bool, FixtureError> {
+    fn phrase_prefix_exists(&self, syllables: &[SyllableKey]) -> bool {
         if !has_incomplete(syllables) {
-            return Ok(true);
+            return true;
         }
-        Ok(self.entries.keys().any(|keys| {
+        self.entries.keys().any(|keys| {
             keys.len() >= syllables.len()
                 && syllables.iter().zip(keys).all(|(query, stored)| {
                     let query = query.chewing_key();
@@ -300,36 +298,32 @@ impl PhraseList for FixtureDictionary {
                     };
                     key_matches_with_tones(initial, stored.chewing_key())
                 })
-        }))
+        })
     }
 
     /// The §9 suggestion walk over the fixture's own table: every entry
     /// whose key vector strictly extends `syllables` (prefix match), in
     /// fixture order — the capture order the dictionary itself keeps.
-    fn suggest_extension_tokens(
-        &self,
-        syllables: &[SyllableKey],
-    ) -> Result<Vec<PhraseToken>, FixtureError> {
-        Ok(self
-            .entries
+    fn suggest_extension_tokens(&self, syllables: &[SyllableKey]) -> Vec<PhraseToken> {
+        self.entries
             .iter()
             .filter(|(keys, _)| keys.len() > syllables.len() && keys.starts_with(syllables))
             .flat_map(|(_, entries)| entries.iter().map(|entry| entry.token()))
-            .collect())
+            .collect()
     }
 
     fn read_phrase_item<R>(
         &self,
         token: PhraseToken,
         read: impl FnOnce(oxpinyin::__internal::data::phrase_library::PhraseItemView<'_>) -> R,
-    ) -> Result<Option<R>, FixtureError> {
-        Ok(self.items.get(&token).map(|rows| {
+    ) -> Option<R> {
+        self.items.get(&token).map(|rows| {
             let bytes = item_bytes(rows);
             read(
                 oxpinyin::__internal::data::phrase_library::PhraseItemView::from_bytes(&bytes)
                     .expect("an item"),
             )
-        }))
+        })
     }
 
     fn phrase_text_for_token(&self, token: u32) -> Option<PhraseText> {
@@ -459,12 +453,12 @@ impl LanguageModel for FrequencyFixtureModel {
 
     type Error = FixtureError;
 
-    fn unigram_freq(&self, token: &PhraseToken) -> Result<Option<u64>, FixtureError> {
-        Ok(self.inner.unigrams.get(token).copied())
+    fn unigram_freq(&self, token: &PhraseToken) -> Option<u64> {
+        self.inner.unigrams.get(token).copied()
     }
 
-    fn unigram_total(&self) -> Result<Option<u64>, FixtureError> {
-        Ok(Some(self.inner.unigram_total))
+    fn unigram_total(&self) -> Option<u64> {
+        Some(self.inner.unigram_total)
     }
 }
 

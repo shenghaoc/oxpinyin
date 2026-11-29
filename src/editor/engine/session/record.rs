@@ -31,12 +31,6 @@ impl SelectionRecord {
         self.history.clear();
     }
 
-    /// Clamps the composition offset to the character boundary at or before
-    /// its old value. Every `raw[consumed..]` slice depends on this.
-    pub(super) fn clamp_consumed(&mut self, raw: &str) {
-        self.consumed = raw.floor_char_boundary(self.consumed);
-    }
-
     /// Replaces the history with a chosen n-best row's whole token path.
     pub(super) fn replace_history(&mut self, tokens: impl Iterator<Item = PhraseToken>) {
         self.history.clear();

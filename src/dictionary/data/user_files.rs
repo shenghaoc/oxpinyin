@@ -58,12 +58,14 @@ pub(crate) fn read_chunk_payload(bytes: &[u8]) -> Option<&[u8]> {
 /// # Errors
 /// Returns an I/O error or an invalid-data error on a failed chunk load.
 ///
-/// # Aborts
-/// A failed header word read aborts at the pin's assertion.
+/// # Panics
+/// Panics where the pin asserts: a failed read of the length word
+/// (`memory_chunk.h:434`) or of the checksum word (`:438`).
 pub(crate) fn load_chunk_payload(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
     match chunk_payload(path, HeaderFault::Abort) {
         Ok(bytes) => Ok(bytes),
         Err(ChunkPayloadError::Load(error)) => Err(error),
+        // Not reached: under `HeaderFault::Abort` the load asserts at the failed read.
         Err(ChunkPayloadError::HeaderRead) => std::process::abort(),
     }
 }

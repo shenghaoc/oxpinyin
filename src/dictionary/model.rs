@@ -66,9 +66,6 @@ pub trait Dictionary {
     /// Syllable representation accepted by this dictionary.
     type Syllable;
 
-    /// Lookup failure reported by this dictionary.
-    type Error;
-
     /// What this dictionary keeps about one trellis key path while one
     /// n-best call prices the tokens ranged on it
     /// ([`Self::trellis_step_item`]). A dictionary with nothing to
@@ -95,17 +92,13 @@ pub trait Dictionary {
     /// `scratch` is the caller's buffer for the read's value bytes, which
     /// the decode loop passes to every search of a guess, as the pin's
     /// table reuses its own chunk. Its contents on return are unspecified.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Self::Error`] when the dictionary backend cannot serve the lookup.
     fn trellis_ranges_continued(
         &self,
         syllables: &[Self::Syllable],
         tones: &[u8],
         ranges: &mut PhraseIndexRanges<()>,
         scratch: &mut Vec<u8>,
-    ) -> Result<bool, Self::Error>;
+    ) -> bool;
 
     /// What one trellis step prices of `token`, either ranged by
     /// [`Self::trellis_ranges_continued`] or explicitly forced over
@@ -119,32 +112,24 @@ pub trait Dictionary {
     /// path; the item must not depend on what the memo holds. The caller
     /// makes a fresh [`Self::PathMemo`] per path and drops it with the span
     /// search that found the path.
-    ///
-    /// # Errors
-    ///
-    /// Preserves the dictionary's pricing errors.
     fn trellis_step_item(
         &self,
         syllables: &[Self::Syllable],
         tones: &[u8],
         token: u32,
         memo: &Self::PathMemo,
-    ) -> Result<Option<TrellisItem>, Self::Error>;
+    ) -> Option<TrellisItem>;
 
     /// The phrase [`Self::trellis_step_item`] priced, read when a result is
     /// emitted (`convert_to_utf8`, `lookup/lookup.cpp:39-68`): its stored
     /// length and its text, which is `None` where GLib's conversion answers
     /// NULL. `None` where that item is `None`. It takes no path memo.
-    ///
-    /// # Errors
-    ///
-    /// Preserves the dictionary's text errors.
     fn trellis_step_text(
         &self,
         syllables: &[Self::Syllable],
         tones: &[u8],
         token: u32,
-    ) -> Result<Option<TokenPhrase>, Self::Error>;
+    ) -> Option<TokenPhrase>;
 
     /// The candidate search of one key path: the entries, the first
     /// unreadable token with the unreadable row count, and the
@@ -160,16 +145,13 @@ pub trait Dictionary {
     /// dies on such a token (`pinyin.cpp:1635-1637`, `:2053`); the answer
     /// rides the call that met it, not shared state, so the caller can fail
     /// exactly the listing it was building.
-    ///
-    /// # Errors
-    /// Returns a dictionary read or decoding error.
     fn candidate_search_into(
         &self,
         syllables: &[Self::Syllable],
         tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         row: &mut Vec<u8>,
-    ) -> Result<(UnreadableRows, bool), Self::Error>;
+    ) -> (UnreadableRows, bool);
 
     /// Reads addon candidates into a caller-owned buffer and returns the
     /// same search's `SEARCH_CONTINUED` bit.
@@ -178,16 +160,12 @@ pub trait Dictionary {
     /// pass keeps addon tokens distinct from `MERGED_DICTIONARY` tokens
     /// that use the same library nibble. See
     /// [candidate collection](https://github.com/shenghaoc/oxpinyin/blob/main/docs/findings/phrase-union.md#63-candidate-collection).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Self::Error`] when the addon backend cannot serve the lookup.
     fn search_addon_into(
         &self,
         syllables: &[Self::Syllable],
         out: &mut Vec<PhraseEntry>,
         row: &mut Vec<u8>,
-    ) -> Result<bool, Self::Error>;
+    ) -> bool;
 
     /// Tokens of phrases whose stored pinyin **strictly extends**
     /// `syllables`, with the overlong-index gate checked in the same walk —
@@ -218,14 +196,7 @@ pub trait Dictionary {
     /// dictionary's user index holds a reading past `MAX_PHRASE_LENGTH`
     /// syllables that extends `syllables`, so the pin's longer-candidate
     /// walk reaches the key and dies at `switch`'s `default: abort()`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Self::Error`] when the backend cannot serve the walk.
-    fn checked_extension_tokens(
-        &self,
-        syllables: &[Self::Syllable],
-    ) -> Result<Option<Vec<PhraseToken>>, Self::Error>;
+    fn checked_extension_tokens(&self, syllables: &[Self::Syllable]) -> Option<Vec<PhraseToken>>;
 
     /// The phrase tokens stored for an exact raw UCS-4 span, the probe
     /// `pinyin_phrase_segment`'s span DP looks up per character span
@@ -286,15 +257,11 @@ pub trait Dictionary {
     /// table. `Ok(None)` when the dictionary has no item for the token, as
     /// the pin's `get_phrase_item` fails then and leaves the caller's item
     /// untouched (`phrase_index.h:649-650`, `phrase_index.cpp:189-193`).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Self::Error`] when the backend cannot read the item.
     fn read_phrase_item<R>(
         &self,
         token: PhraseToken,
         read: impl FnOnce(PhraseItemView<'_>) -> R,
-    ) -> Result<Option<R>, Self::Error>;
+    ) -> Option<R>;
 }
 
 /// A dictionary that lists entries: the fixture doubles and the evaluation
@@ -307,9 +274,6 @@ pub trait PhraseList {
     /// Syllable representation accepted by this dictionary.
     type Syllable;
 
-    /// Lookup failure reported by this dictionary.
-    type Error;
-
     /// Looks up entries matching `syllables`.
     ///
     /// `syllables` may mix complete and initial-only keys, and an
@@ -320,26 +284,14 @@ pub trait PhraseList {
     /// which projects each position to its initial. The record comparison
     /// still checks each complete syllable with `pinyin_compare_with_tones`
     /// (`chewing_large_table2.h:102-104`; `ChewingKey::matches_with_tones`).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Self::Error`] when the dictionary backend cannot serve the lookup.
-    fn lookup(&self, syllables: &[Self::Syllable]) -> Result<Vec<PhraseEntry>, Self::Error>;
+    fn lookup(&self, syllables: &[Self::Syllable]) -> Vec<PhraseEntry>;
 
     /// Returns every matching pronunciation index record in library, range,
     /// and item order, retaining repeated tokens for the sentence trellis.
     /// `tones` supplies the query tones; missing tones are zero.
     ///
     /// The default is [`Self::lookup`], which ignores the tones.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Self::Error`] when the dictionary backend cannot serve the lookup.
-    fn trellis_records(
-        &self,
-        syllables: &[Self::Syllable],
-        _tones: &[u8],
-    ) -> Result<Vec<PhraseEntry>, Self::Error> {
+    fn trellis_records(&self, syllables: &[Self::Syllable], _tones: &[u8]) -> Vec<PhraseEntry> {
         self.lookup(syllables)
     }
 
@@ -347,18 +299,13 @@ pub trait PhraseList {
     /// ([`Dictionary::trellis_step_item`]): the last of
     /// [`Self::trellis_records`]' entries for the token, `None` when there is
     /// none.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Self::Error`] when the dictionary backend cannot serve the lookup.
     fn trellis_item(
         &self,
         syllables: &[Self::Syllable],
         tones: &[u8],
         token: u32,
-    ) -> Result<Option<TrellisItem>, Self::Error> {
-        Ok(self
-            .trellis_records(syllables, tones)?
+    ) -> Option<TrellisItem> {
+        self.trellis_records(syllables, tones)
             .iter()
             .rev()
             .find(|entry| entry.token() == token)
@@ -366,47 +313,38 @@ pub trait PhraseList {
                 chars: entry.phrase_length().try_into().unwrap_or(u32::MAX),
                 pronunciation: entry.pronunciation_possibility(),
                 unigram: None,
-            }))
+            })
     }
 
     /// Looks up a key sequence into `out` and reports whether a loaded item was unreadable.
     /// The default replaces `out` after [`Self::lookup`] succeeds and reports no unreadable
     /// item.
-    ///
-    /// # Errors
-    ///
-    /// The default propagates a lookup error and preserves the previous contents of `out`.
     fn lookup_into_flagged(
         &self,
         syllables: &[Self::Syllable],
         out: &mut Vec<PhraseEntry>,
-    ) -> Result<bool, Self::Error> {
-        let entries = self.lookup(syllables)?;
+    ) -> bool {
+        let entries = self.lookup(syllables);
         out.clear();
         out.extend(entries);
-        Ok(false)
+        false
     }
 
     /// Searches one candidate path into `out` and reports unreadable rows and possible
     /// continuations. The default calls [`Self::lookup_into_flagged`], then
     /// [`Self::phrase_prefix_exists`].
-    ///
-    /// # Errors
-    ///
-    /// Returns a lookup or prefix-probe error. A prefix-probe error leaves the entries from
-    /// the completed lookup in `out`.
     fn candidate_search_into(
         &self,
         syllables: &[Self::Syllable],
         _tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         _row: &mut Vec<u8>,
-    ) -> Result<(UnreadableRows, bool), Self::Error> {
-        let failed = self.lookup_into_flagged(syllables, out)?;
+    ) -> (UnreadableRows, bool) {
+        let failed = self.lookup_into_flagged(syllables, out);
         let unreadable = UnreadableRows {
             count: usize::from(failed),
         };
-        Ok((unreadable, self.phrase_prefix_exists(syllables)?))
+        (unreadable, self.phrase_prefix_exists(syllables))
     }
 
     /// Whether a stored phrase's pinyin can extend `syllables`.
@@ -427,12 +365,8 @@ pub trait PhraseList {
     /// candidate set (the probe only stops windows that would return
     /// nothing), at the cost of searching every window to the end of the
     /// input.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Self::Error`] when the dictionary backend cannot evaluate the prefix probe.
-    fn phrase_prefix_exists(&self, _syllables: &[Self::Syllable]) -> Result<bool, Self::Error> {
-        Ok(true)
+    fn phrase_prefix_exists(&self, _syllables: &[Self::Syllable]) -> bool {
+        true
     }
 
     /// The phrase tokens stored for an exact UTF-8 `text`.
@@ -461,12 +395,8 @@ pub trait PhraseList {
     /// Addon-facade lookup pass ([`Dictionary::search_addon_into`]).
     ///
     /// The default is empty.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Self::Error`] when the addon backend cannot serve the lookup.
-    fn lookup_addon(&self, _syllables: &[Self::Syllable]) -> Result<Vec<PhraseEntry>, Self::Error> {
-        Ok(Vec::new())
+    fn lookup_addon(&self, _syllables: &[Self::Syllable]) -> Vec<PhraseEntry> {
+        Vec::new()
     }
 
     /// Tokens of phrases whose stored pinyin strictly extends `syllables`,
@@ -474,15 +404,8 @@ pub trait PhraseList {
     ///
     /// The default is empty: a dictionary that does not override it
     /// surfaces no LONGER candidate.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Self::Error`] when the backend cannot serve the walk.
-    fn suggest_extension_tokens(
-        &self,
-        _syllables: &[Self::Syllable],
-    ) -> Result<Vec<PhraseToken>, Self::Error> {
-        Ok(Vec::new())
+    fn suggest_extension_tokens(&self, _syllables: &[Self::Syllable]) -> Vec<PhraseToken> {
+        Vec::new()
     }
 
     /// [`Dictionary::phrase_text_for_token`] for this dictionary.
@@ -504,23 +427,18 @@ pub trait PhraseList {
     ///
     /// The default answers `Ok(None)`: a dictionary that keeps no phrase
     /// items has none to lend.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Self::Error`] when the backend cannot read the item.
     fn read_phrase_item<R>(
         &self,
         _token: PhraseToken,
         _read: impl FnOnce(PhraseItemView<'_>) -> R,
-    ) -> Result<Option<R>, Self::Error> {
-        Ok(None)
+    ) -> Option<R> {
+        None
     }
 }
 
 /// [`Dictionary`] derived from a [`PhraseList`].
 impl<T: PhraseList> Dictionary for T {
     type Syllable = <T as PhraseList>::Syllable;
-    type Error = <T as PhraseList>::Error;
     type PathMemo = ();
 
     /// The ranges of [`PhraseList::trellis_records`]' tokens, then
@@ -531,8 +449,8 @@ impl<T: PhraseList> Dictionary for T {
         tones: &[u8],
         ranges: &mut PhraseIndexRanges<()>,
         _scratch: &mut Vec<u8>,
-    ) -> Result<bool, Self::Error> {
-        let entries = self.trellis_records(syllables, tones)?;
+    ) -> bool {
+        let entries = self.trellis_records(syllables, tones);
         ranges.convert(entries.iter().map(|entry| (entry.token(), Some(()))));
         self.phrase_prefix_exists(syllables)
     }
@@ -544,7 +462,7 @@ impl<T: PhraseList> Dictionary for T {
         tones: &[u8],
         token: u32,
         _memo: &Self::PathMemo,
-    ) -> Result<Option<TrellisItem>, Self::Error> {
+    ) -> Option<TrellisItem> {
         self.trellis_item(syllables, tones, token)
     }
 
@@ -555,13 +473,12 @@ impl<T: PhraseList> Dictionary for T {
         syllables: &[Self::Syllable],
         tones: &[u8],
         token: u32,
-    ) -> Result<Option<TokenPhrase>, Self::Error> {
-        Ok(self
-            .trellis_records(syllables, tones)?
+    ) -> Option<TokenPhrase> {
+        self.trellis_records(syllables, tones)
             .iter()
             .rev()
             .find(|entry| entry.token() == token)
-            .map(|entry| TokenPhrase::from(entry.text().clone())))
+            .map(|entry| TokenPhrase::from(entry.text().clone()))
     }
 
     fn candidate_search_into(
@@ -570,7 +487,7 @@ impl<T: PhraseList> Dictionary for T {
         tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         row: &mut Vec<u8>,
-    ) -> Result<(UnreadableRows, bool), Self::Error> {
+    ) -> (UnreadableRows, bool) {
         PhraseList::candidate_search_into(self, syllables, tones, out, row)
     }
 
@@ -580,19 +497,16 @@ impl<T: PhraseList> Dictionary for T {
         syllables: &[Self::Syllable],
         out: &mut Vec<PhraseEntry>,
         _row: &mut Vec<u8>,
-    ) -> Result<bool, Self::Error> {
-        let entries = self.lookup_addon(syllables)?;
+    ) -> bool {
+        let entries = self.lookup_addon(syllables);
         out.clear();
         out.extend(entries);
-        Ok(false)
+        false
     }
 
     /// [`PhraseList::suggest_extension_tokens`]; the gate is always open.
-    fn checked_extension_tokens(
-        &self,
-        syllables: &[Self::Syllable],
-    ) -> Result<Option<Vec<PhraseToken>>, Self::Error> {
-        self.suggest_extension_tokens(syllables).map(Some)
+    fn checked_extension_tokens(&self, syllables: &[Self::Syllable]) -> Option<Vec<PhraseToken>> {
+        Some(self.suggest_extension_tokens(syllables))
     }
 
     fn tokens_for_ucs4(&self, ucs4: &[u32]) -> Vec<PhraseToken> {
@@ -621,7 +535,7 @@ impl<T: PhraseList> Dictionary for T {
         &self,
         token: PhraseToken,
         read: impl FnOnce(PhraseItemView<'_>) -> R,
-    ) -> Result<Option<R>, Self::Error> {
+    ) -> Option<R> {
         PhraseList::read_phrase_item(self, token, read)
     }
 }
@@ -698,17 +612,8 @@ impl<T> Default for TrellisPathMemo<T> {
 
 impl<T> TrellisPathMemo<T> {
     /// The kept value, computed by `init` the first time.
-    ///
-    /// # Errors
-    ///
-    /// Returns `init`'s error, keeping nothing, so the next call tries
-    /// again.
-    pub(crate) fn get_or_try_init<E>(&self, init: impl FnOnce() -> Result<T, E>) -> Result<&T, E> {
-        if let Some(value) = self.0.get() {
-            return Ok(value);
-        }
-        let value = init()?;
-        Ok(self.0.get_or_init(|| value))
+    pub(crate) fn get_or_init(&self, init: impl FnOnce() -> T) -> &T {
+        self.0.get_or_init(init)
     }
 }
 
@@ -1145,12 +1050,8 @@ pub trait LanguageModel {
     /// Defaulted so the frozen implementors and any third-party model keep
     /// compiling unchanged (`docs/findings/core-trait-seam.md`: the seam grows
     /// by defaulted methods only).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Self::Error`] when the model backend cannot read the unigram frequency.
-    fn unigram_freq(&self, _token: &PhraseToken) -> Result<Option<u64>, Self::Error> {
-        Ok(None)
+    fn unigram_freq(&self, _token: &PhraseToken) -> Option<u64> {
+        None
     }
 
     /// The merged `prev → *` successor row, or `None` when the model has no
@@ -1179,12 +1080,8 @@ pub trait LanguageModel {
     /// of the pinned candidate law.
     ///
     /// Defaulted to `None` so existing implementors compile unchanged.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Self::Error`] when the model backend cannot read the unigram total.
-    fn unigram_total(&self) -> Result<Option<u64>, Self::Error> {
-        Ok(None)
+    fn unigram_total(&self) -> Option<u64> {
+        None
     }
 
     /// Addon-facade unigram of `token`, when an addon set is loaded.
@@ -1192,21 +1089,13 @@ pub trait LanguageModel {
     /// `None` means no addon table; `Some(0)` is a loaded-table miss.
     /// Defaulted so existing implementors compile unchanged
     /// (`docs/findings/phrase-union.md` §6.4).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Self::Error`] when the addon model backend cannot read the unigram frequency.
-    fn addon_unigram_freq(&self, _token: &PhraseToken) -> Result<Option<u64>, Self::Error> {
-        Ok(None)
+    fn addon_unigram_freq(&self, _token: &PhraseToken) -> Option<u64> {
+        None
     }
 
     /// Sum of loaded addon unigrams, when an addon set is loaded.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Self::Error`] when the addon model backend cannot read the unigram total.
-    fn addon_unigram_total(&self) -> Result<Option<u64>, Self::Error> {
-        Ok(None)
+    fn addon_unigram_total(&self) -> Option<u64> {
+        None
     }
 
     /// The two pre-log branches of the n-best sentence trellis.

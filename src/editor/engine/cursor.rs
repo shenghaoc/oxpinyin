@@ -18,7 +18,7 @@
 //!
 //! The pin validates with `_check_offset`, which ABORTS when the position
 //! before the examined offset is a lone zero key (`assert(zero_key != key)`,
-//! `pinyin.cpp:2175`); the engine answers [`EngineError::ZeroKeyOffsetCheck`]
+//! `pinyin.cpp:2175`); the engine answers [`OffsetFault::ZeroKey`]
 //! instead; the left and right moves abort on it in the C adapters. `pinyin_get_pinyin_offset` aborts only over an empty
 //! matrix with a parsed length above 0 and a cursor of 1 or more; a cursor of
 //! 0, or a parsed length of 0, answers `true` with offset 0.
@@ -56,11 +56,10 @@
 //! tail-run shapes to a first-hand measurement of the pin; the source does
 //! not support them.
 
+use crate::conversion::error::OffsetFault;
 use std::ops::Range;
 
 use crate::dictionary::vocab::SyllableKey;
-
-use crate::conversion::error::EngineError;
 
 /// A parse's keys as `(syllable start, raw end)` spans, in input order:
 /// the starts never decrease, and keys sharing a start keep the order the
@@ -241,13 +240,13 @@ impl<'a, S: KeySpans + ?Sized> Columns<'a, S> {
 
 /// The pin's `_check_offset` (`pinyin.cpp:2163-2180`), its abort answered
 /// as an error.
-fn check<S: KeySpans + ?Sized>(columns: &Columns<'_, S>, offset: usize) -> Result<(), EngineError> {
+fn check<S: KeySpans + ?Sized>(columns: &Columns<'_, S>, offset: usize) -> Result<(), OffsetFault> {
     if offset > 0
         && columns
             .get(offset - 1)
             .is_some_and(|column| column.lone_zero())
     {
-        return Err(EngineError::ZeroKeyOffsetCheck);
+        return Err(OffsetFault::ZeroKey);
     }
     Ok(())
 }
@@ -273,7 +272,7 @@ fn zero_start_walk<S: KeySpans + ?Sized>(columns: &Columns<'_, S>, mut offset: u
 /// Clamps the cursor to the parsed length, walks back to the nearest
 /// non-empty matrix column, extends back over the zero-key run before it,
 /// and validates. The pin never answers false here — it aborts on the
-/// validation shape instead, answered as [`EngineError::ZeroKeyOffsetCheck`].
+/// validation shape instead, answered as [`OffsetFault::ZeroKey`].
 ///
 /// # Errors
 ///
@@ -284,7 +283,7 @@ pub(crate) fn lookup_offset_over_spans(
     spans: &(impl KeySpans + ?Sized),
     separators: bool,
     cursor: usize,
-) -> Result<usize, EngineError> {
+) -> Result<usize, OffsetFault> {
     let columns = Columns::new(input, parsed_len, spans, separators);
     let mut offset = cursor.min(parsed_len.min(input.len()));
     while offset > 0 && columns.at(offset).is_empty() {
@@ -300,7 +299,7 @@ pub(crate) fn lookup_offset_over_spans(
 /// Finds the start of the syllable ending at `offset` (0 when no key ends
 /// there), zero-start-walks the result, and validates both offsets. The pin
 /// never answers false here — validation aborts are
-/// [`EngineError::ZeroKeyOffsetCheck`].
+/// [`OffsetFault::ZeroKey`].
 ///
 /// # Errors
 ///
@@ -311,7 +310,7 @@ pub(crate) fn left_word_offset_over_spans(
     spans: &(impl KeySpans + ?Sized),
     separators: bool,
     offset: usize,
-) -> Result<usize, EngineError> {
+) -> Result<usize, OffsetFault> {
     let columns = Columns::new(input, parsed_len, spans, separators);
     crate::editor::engine::check_lookup_offset_range(input.len(), offset)?;
     check(&columns, offset)?;
@@ -331,7 +330,7 @@ pub(crate) fn left_word_offset_over_spans(
 ///
 /// `Ok(None)` is the pin's one graceful false: no key starts at the
 /// (zero-run-skipped) position (`pinyin.cpp:3087-3088`). Validation aborts
-/// are [`EngineError::ZeroKeyOffsetCheck`].
+/// are [`OffsetFault::ZeroKey`].
 ///
 /// # Errors
 ///
@@ -342,7 +341,7 @@ pub(crate) fn right_word_offset_over_spans(
     spans: &(impl KeySpans + ?Sized),
     separators: bool,
     offset: usize,
-) -> Result<Option<usize>, EngineError> {
+) -> Result<Option<usize>, OffsetFault> {
     let columns = Columns::new(input, parsed_len, spans, separators);
     crate::editor::engine::check_lookup_offset_range(input.len(), offset)?;
     check(&columns, offset)?;

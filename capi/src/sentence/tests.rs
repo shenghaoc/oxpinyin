@@ -79,22 +79,10 @@ fn a_guess_with_no_word_row_ranks_nothing_on_a_zero_total() {
 fn the_character_offset_after_a_separator_aborts() {
     // The pin's _check_offset rejects a cursor immediately after a lone
     // zero key (074a2219 pinyin.cpp:3203-3204).
-    //
-    // The facade aborts without a message, and on the column, range and
-    // token-count asserts too. The child therefore writes the walk's answer
-    // for the same instance, phrase and offset to fd 2 before the call.
     let stderr = assert_aborts(
         "sentence::tests::the_character_offset_after_a_separator_aborts",
         || {
-            use std::io::Write as _;
             let fixture = Fixture::parsed("char-after-separator", "ni'hao", 6);
-            // SAFETY: the fixture's instance is live and this thread alone
-            // uses it.
-            let walk = unsafe { crate::state::instance_ref(fixture.instance()) }
-                .core
-                .character_offset(&"你好".into(), oxpinyin::input::Column::from_abi(3));
-            // Not `eprintln!`: libtest captures it and the abort drops it.
-            writeln!(std::io::stderr(), "walk: {walk:?}").expect("write to stderr");
             let mut length = 0;
             unsafe {
                 pinyin_get_character_offset(
@@ -109,23 +97,10 @@ fn the_character_offset_after_a_separator_aborts() {
     // The init's `open …/user.conf failed.` precedes it without a newline.
     let stderr = String::from_utf8_lossy(&stderr);
     assert!(
-        stderr.ends_with("walk: Err(ZeroKeyOffsetCheck)\n"),
+        stderr.ends_with(&crate::test_support::pin_assert_line(
+            "pinyin.cpp:3204, zhuyin.cpp:1453"
+        )),
         "{stderr}"
-    );
-}
-
-#[test]
-fn a_read_failure_after_the_size_check_aborts() {
-    // Kyoto Cabinet's `Bigram::load` asserts where the body read fails
-    // after `check` found the record (`ngram_kyotodb.cpp:138-139`). No
-    // differential can make a read fail after a successful check, so
-    // this death test holds the abort.
-    crate::test_support::assert_aborts(
-        "sentence::tests::a_read_failure_after_the_size_check_aborts",
-        || {
-            let error = oxpinyin::conversion::EngineError::ReadAfterCheck;
-            crate::sentence::refuse_lookup_gram("pinyin_phrase_segment", &error);
-        },
     );
 }
 

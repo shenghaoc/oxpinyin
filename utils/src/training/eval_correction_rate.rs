@@ -19,8 +19,8 @@ use std::borrow::Cow;
 use std::ffi::OsString;
 use std::path::Path;
 
+use oxpinyin::__internal::data::PhraseLibraries;
 use oxpinyin::__internal::data::phrase_library::{LibraryError, RowFault};
-use oxpinyin::__internal::data::{DictError, PhraseLibraries};
 use oxpinyin::__internal::model::PhraseList;
 use oxpinyin::__internal::vocab::{PhraseEntry, phrase_index_library_index};
 use oxpinyin::dictionary::{NULL_TOKEN, PhraseToken};
@@ -184,17 +184,16 @@ struct EvalDictionary<'a> {
 
 impl PhraseList for EvalDictionary<'_> {
     type Syllable = ChewingKey;
-    type Error = DictError;
 
-    fn lookup(&self, keys: &[ChewingKey]) -> Result<Vec<PhraseEntry>, DictError> {
+    fn lookup(&self, keys: &[ChewingKey]) -> Vec<PhraseEntry> {
         let Some(pinyin) = self.pinyin else {
-            return Ok(Vec::new());
+            return Vec::new();
         };
         let keys = matrix_keys(keys);
         if keys.is_empty() {
-            return Ok(Vec::new());
+            return Vec::new();
         }
-        let tokens = pinyin.search(&keys)?;
+        let tokens = pinyin.search(&keys);
         let mut entries = Vec::new();
         for token in tokens {
             // `resolve_item`: a token whose library is unloaded or whose
@@ -215,19 +214,19 @@ impl PhraseList for EvalDictionary<'_> {
             }
             entries.push(entry);
         }
-        Ok(entries)
+        entries
     }
 
     /// `SEARCH_CONTINUED`: the query's index key exists in the DBM.
-    fn phrase_prefix_exists(&self, keys: &[ChewingKey]) -> Result<bool, DictError> {
+    fn phrase_prefix_exists(&self, keys: &[ChewingKey]) -> bool {
         let Some(pinyin) = self.pinyin else {
-            return Ok(false);
+            return false;
         };
         let keys = matrix_keys(keys);
         if keys.is_empty() {
-            return Ok(true);
+            return true;
         }
-        Ok(pinyin.key_exists(&keys))
+        pinyin.key_exists(&keys)
     }
 }
 

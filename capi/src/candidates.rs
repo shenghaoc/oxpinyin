@@ -13,7 +13,7 @@
 use std::os::raw::c_int;
 
 use oxpinyin::dictionary::is_user_token;
-use oxpinyin::editor::{ChooseError, PinyinChoice};
+use oxpinyin::editor::PinyinChoice;
 use oxpinyin::input::Column;
 
 use crate::ffi::{borrow_or_return, write_if_nonnull};
@@ -171,9 +171,10 @@ pub unsafe extern "C" fn pinyin_get_candidate_nbest_index(
     let cand = borrow_or_return!(candidate, candidate_ref, false);
     // Register row 64, `pinyin.cpp:2883`:
     // `assert(NBEST_MATCH_CANDIDATE == type)`, before `*index` is written.
-    if cand.candidate_type() != lookup_candidate_type_t::NBEST_MATCH_CANDIDATE {
-        std::process::abort();
-    }
+    assert!(
+        cand.candidate_type() == lookup_candidate_type_t::NBEST_MATCH_CANDIDATE,
+        "the pin asserts at pinyin.cpp:2883"
+    );
     write_if_nonnull!(index, cand.key().nbest_index);
     true
 }
@@ -256,21 +257,19 @@ pub unsafe extern "C" fn pinyin_remove_user_candidate(
     // SAFETY: the candidate reads are complete and the retained owner is now
     // borrowed exclusively for the store mutation.
     let mut inst = unsafe { instance_mut(instance) };
-    let removed = match inst.core.remove_user_candidate(key, kind) {
-        Ok(removed) => Ok(removed),
-        // Register row 64: `assert(NORMAL_CANDIDATE == type)` (`pinyin.cpp:3734`)
-        // and `assert(USER_DICTIONARY == index)` (`:3738`).
-        Err(ChooseError::PinAssert) => std::process::abort(),
-        Err(ChooseError::Failed) => return false,
-        Err(ChooseError::Store(error)) => Err(error),
-    };
-    match removed {
-        Ok(oxpinyin::editor::UserCandidateRemoval::NoToken) => false,
-        Ok(oxpinyin::editor::UserCandidateRemoval::Removed) => true,
+    // The library asserts where the pin does: a row that is not a normal row
+    // of the user dictionary (register row 64, `pinyin.cpp:3734`, `:3738`), a
+    // missing item, phrase-table row or indexed reading (row 81, `:3743`,
+    // `:3750`, `:3759`), and the faults of `user_bigram->mask_out` (rows 85,
+    // 86 and 87, `:3766`).
+    match inst.core.remove_user_candidate(key, kind) {
+        Ok(()) => true,
+        // A row with no token.
+        Err(oxpinyin::editor::RemoveError::NoToken) => false,
         // Class (b), register row 98: the call's `user_bigram->mask_out`
         // (`pinyin.cpp:3766`) would read past a partial item tail
         // (`ngram.cpp:76-86`). One warning, as before.
-        Err(oxpinyin::dictionary::UserStoreError::PartialUserBigramTail) => {
+        Err(oxpinyin::editor::RemoveError::PartialBigram) => {
             crate::ffi::log_warning(
                 "pinyin_remove_user_candidate: malformed user bigram value \
                  (upstream asserts on a missing total or reads past a partial item; \
@@ -278,38 +277,8 @@ pub unsafe extern "C" fn pinyin_remove_user_candidate(
             );
             false
         }
-        // Register row 81: the phrase item, its phrase-table row
-        // (`user_phrase_index.bin`) or one of its indexed readings
-        // (`user_pinyin_index.bin`) is missing, and the pin aborts on the
-        // matching `assert(ERROR_OK == retval)` (`pinyin.cpp:3743`,
-        // `:3750`, `:3759`).
-        Ok(oxpinyin::editor::UserCandidateRemoval::MissingItem) => std::process::abort(),
-        // Register rows 85, 86 and 87: the call reached
-        // `user_bigram->mask_out` (`pinyin.cpp:3766`) over a key that is not
-        // a token (`ngram_bdb.cpp:199`), a gram too short for its total
-        // (`memory_chunk.h:390`) or a gram the mask leaves with a residual
-        // total (`ngram.cpp:70`), and the pin's assert dies.
-        Err(
-            oxpinyin::dictionary::UserStoreError::NonTokenUserBigramKey
-            | oxpinyin::dictionary::UserStoreError::ShortUserBigramValue
-            | oxpinyin::dictionary::UserStoreError::ResidualUserBigramGram
-            | oxpinyin::dictionary::UserStoreError::UserReadingRemoval,
-        ) => std::process::abort(),
         // A store failure the pin has no counterpart for.
-        Err(
-            oxpinyin::dictionary::UserStoreError::Io(_)
-            | oxpinyin::dictionary::UserStoreError::Store(_)
-            | oxpinyin::dictionary::UserStoreError::InvalidPhrase
-            | oxpinyin::dictionary::UserStoreError::Persistence
-            | oxpinyin::dictionary::UserStoreError::SaveRemapFailed
-            | oxpinyin::dictionary::UserStoreError::SaveTooLarge
-            | oxpinyin::dictionary::UserStoreError::UnigramTotalOverflow
-            | oxpinyin::dictionary::UserStoreError::OverlongIndexKey
-            | oxpinyin::dictionary::UserStoreError::LibraryLoop(_)
-            | oxpinyin::dictionary::UserStoreError::TrainingSetFreqMiss
-            | oxpinyin::dictionary::UserStoreError::SessionSeed
-            | oxpinyin::dictionary::UserStoreError::FailedUserBigramStore,
-        ) => {
+        Err(oxpinyin::editor::RemoveError::Store) => {
             crate::ffi::log_warning("pinyin_remove_user_candidate: the user store failed");
             false
         }
@@ -384,12 +353,12 @@ pub unsafe extern "C" fn pinyin_choose_candidate(
         // kind and token are cells.
         unsafe { candidate_ref(candidate) }.apply(rewrite);
     }
+    // The library asserts where the pin does: a predicted bigram or prefix row
+    // (register row 64, `pinyin.cpp:2507`), an n-best result that this instance
+    // does not hold (`:2517-2518`), and a nonzero offset on the unigram-only
+    // leg (row 45, `:2566`).
     match chosen.choice {
-        // Register row 64, `pinyin.cpp:2507`: a predicted bigram or prefix row.
-        // `:2517-2518`: an n-best result that this instance does not hold.
-        // Register row 45, `:2566`: a nonzero offset on the unigram-only leg.
-        Err(ChooseError::PinAssert) => std::process::abort(),
-        Err(ChooseError::Failed | ChooseError::Store(_)) => -1,
+        Err(_) => -1,
         // `matrix.size() - 1` (`pinyin.cpp:2520`).
         Ok(PinyinChoice::Sentence) => {
             c_int::try_from(columns).map_or(c_int::MAX, |columns| columns - 1)
@@ -487,47 +456,22 @@ pub unsafe extern "C" fn pinyin_choose_predicted_candidate(
     // `pinyin_alloc_instance`; the candidate view has ended, and the retained
     // owner is exclusively borrowed for the prediction training write.
     let mut inst = unsafe { instance_mut(instance) };
-    {
-        let error = match inst.core.choose_predicted_candidate(key, kind) {
-            Ok(trained) => return trained,
-            // Register row 64, `pinyin.cpp:2593`: only the three predicted row
-            // types are chosen here; the pin asserts on any other.
-            Err(ChooseError::PinAssert) => std::process::abort(),
-            Err(ChooseError::Failed) => return false,
-            Err(ChooseError::Store(error)) => error,
-        };
-        match error {
-            // Register row 85, `pinyin.cpp:2630` through `memory_chunk.h:390`:
-            // after the in-memory unigram add (`pinyin.cpp:2609-2612`) the pin loads
-            // the predecessor's gram, one too short for its total, and
-            // `get_total_freq`'s assert dies.
-            oxpinyin::dictionary::UserStoreError::ShortUserBigramValue => std::process::abort(),
-            // Class (b), register row 100: a partial item tail is read past
-            // by `get_freq`/`insert_freq` (`ngram.cpp:241`, `:190`). Nothing
-            // changed; one warning, as before.
-            oxpinyin::dictionary::UserStoreError::PartialUserBigramTail => {
-                crate::ffi::log_warning(
-                    "pinyin_choose_predicted_candidate: a user bigram value has a partial \
-                     item tail (upstream reads past it, ngram.cpp:190)",
-                );
-                false
-            }
-            oxpinyin::dictionary::UserStoreError::Io(_)
-            | oxpinyin::dictionary::UserStoreError::Store(_)
-            | oxpinyin::dictionary::UserStoreError::InvalidPhrase
-            | oxpinyin::dictionary::UserStoreError::Persistence
-            | oxpinyin::dictionary::UserStoreError::SaveRemapFailed
-            | oxpinyin::dictionary::UserStoreError::SaveTooLarge
-            | oxpinyin::dictionary::UserStoreError::UnigramTotalOverflow
-            | oxpinyin::dictionary::UserStoreError::OverlongIndexKey
-            | oxpinyin::dictionary::UserStoreError::NonTokenUserBigramKey
-            | oxpinyin::dictionary::UserStoreError::ResidualUserBigramGram
-            | oxpinyin::dictionary::UserStoreError::LibraryLoop(_)
-            | oxpinyin::dictionary::UserStoreError::TrainingSetFreqMiss
-            | oxpinyin::dictionary::UserStoreError::UserReadingRemoval
-            | oxpinyin::dictionary::UserStoreError::SessionSeed
-            | oxpinyin::dictionary::UserStoreError::FailedUserBigramStore => false,
+    // The library asserts where the pin does: a row that is not a predicted
+    // row (register row 64, `pinyin.cpp:2593`), and a predecessor gram too short
+    // for its total (row 85, `pinyin.cpp:2630` through `memory_chunk.h:390`).
+    match inst.core.choose_predicted_candidate(key, kind) {
+        Ok(trained) => trained,
+        // Class (b), register row 100: a partial item tail is read past
+        // by `get_freq`/`insert_freq` (`ngram.cpp:241`, `:190`). Nothing
+        // changed; one warning, as before.
+        Err(oxpinyin::editor::ChoosePredictedError::PartialBigram) => {
+            crate::ffi::log_warning(
+                "pinyin_choose_predicted_candidate: a user bigram value has a partial \
+                 item tail (upstream reads past it, ngram.cpp:190)",
+            );
+            false
         }
+        Err(oxpinyin::editor::ChoosePredictedError::Store) => false,
     }
 }
 
@@ -566,22 +510,20 @@ pub unsafe extern "C" fn pinyin_train(instance: *mut PinyinInstance, index: u8) 
     train_answer(unsafe { crate::state::train_instance(instance, index) })
 }
 
-/// `pinyin_train`'s answer for its training result: the process aborts where the
-/// pin dies, and a refused over-read is `false` with one warning. The pin's own
-/// training aborts — the supplied n-best index included (074a2219
-/// `pinyin.cpp:2684`) — terminate in the engine before this runs.
-fn train_answer(result: Result<bool, oxpinyin::conversion::EngineError>) -> bool {
-    use oxpinyin::abi::TrainingRefusal;
-    match oxpinyin::abi::training_answer(result) {
+/// `pinyin_train`'s answer for its training result: a refused over-read is `false`
+/// with one warning, and any other refusal is `false`. The library ends at the
+/// pin's own training asserts before this runs.
+fn train_answer(result: Result<bool, oxpinyin::editor::TrainError>) -> bool {
+    match result {
         Ok(trained) => trained,
-        Err(TrainingRefusal::Abort) => std::process::abort(),
-        Err(TrainingRefusal::PartialBigram) => {
+        Err(oxpinyin::editor::TrainError::PartialBigram) => {
             crate::ffi::log_warning(
                 "pinyin_train: a user bigram value has a partial item tail \
                  (upstream reads past it, ngram.cpp:190)",
             );
             false
         }
+        Err(oxpinyin::editor::TrainError::Store) => false,
     }
 }
 

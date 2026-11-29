@@ -33,8 +33,8 @@ where
     ///
     /// # Errors
     ///
-    /// [`EngineError::Failure`] when the buffer cannot be built into a graph.
-    pub(super) fn build_parse(&self) -> Result<Parsed, EngineError> {
+    /// [`InputTooLong`] when the input is longer than `MAX_GRAPH_POSITION`.
+    pub(super) fn build_parse(&self) -> Result<Parsed, InputTooLong> {
         let graph = self.build_graph()?;
         let edges = graph.fewest_keys(self.options);
         let parsed_len =
@@ -58,14 +58,25 @@ where
 
     /// The whole input's graph: the exact-mode chain when the session
     /// carries pre-parsed scheme segments, the parsed graph otherwise.
-    fn build_graph(&self) -> Result<SegmentGraph, EngineError> {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputTooLong`] for an input longer than
+    /// [`crate::input::graph::MAX_GRAPH_POSITION`] bytes.
+    fn build_graph(&self) -> Result<SegmentGraph, InputTooLong> {
         let raw = self.input.as_bytes();
-        if self.input.exact().is_empty() {
+        if raw.len() > crate::input::graph::MAX_GRAPH_POSITION {
+            return Err(InputTooLong);
+        }
+        let graph = if self.input.exact().is_empty() {
             SegmentGraph::build_with_options(raw, self.options)
         } else {
             SegmentGraph::build_exact(raw, self.input.exact())
-        }
-        .ok_or(EngineError::Failure)
+        };
+        // The length is in range, and only this crate's parsers produce the
+        // exact segments, in order and inside the input. A refused build
+        // cannot happen.
+        Ok(graph.unwrap_or_else(|| std::process::abort()))
     }
 }
 
@@ -81,7 +92,7 @@ where
     /// # Errors
     ///
     /// As [`Self::build_parse`].
-    pub(super) fn reparse(&mut self) -> Result<(), EngineError> {
+    pub(super) fn reparse(&mut self) -> Result<(), InputTooLong> {
         match self.build_parse() {
             Ok(parsed) => {
                 self.input.parsed = parsed;

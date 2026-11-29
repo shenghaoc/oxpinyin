@@ -15,9 +15,9 @@ fn missing_chunk() -> TempDir {
 // matrix-chunk-directory: tests/storage/test_matrix.cpp:93-179;
 // src/storage/phonetic_key_matrix.cpp:29-84,226-437; tests/tests_helper.h:24-48 at
 // 074a2219.
-// Policy-accepted on every cell:
-// docs/findings/upstream-divergences.md#utility-check-macros-write-no-message; only the pin
-// writes the check macro's message.
+// The pin asserts and dies of SIGABRT. The library panics at the pin site
+// (docs/findings/compatibility-policy.md#failure-behaviour). The test profile unwinds, so the
+// panic leaves `main` with status 101; the release profile aborts.
 #[case::matrix_chunk_directory(
     missing_chunk(),
     &[],
@@ -25,9 +25,9 @@ fn missing_chunk() -> TempDir {
     &["data/absent.bin"],
     &[("data/absent.bin/occupied", b"kept".as_slice())],
     Run {
-        status: Signal(6),
+        status: Panic,
         stdout: Exact(b""),
-        stderr: b"",
+        stderr: b"the pin asserts at memory_chunk.h:434\n",
         files: &[],
     },
 )]

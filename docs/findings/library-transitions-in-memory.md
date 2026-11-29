@@ -71,11 +71,10 @@ or user chunk.
 - `Context::unload_phrase_library` returns `bool`. It drops the
   library's sub-index with everything the session changed in it and its
   facade share, sets the mask bit and returns the runtime's `true`.
-- `Context::load_phrase_library` returns `Result<bool,
-  LibraryLoadFault>`, where the fault is only a pin assert: `Row`
-  (`LibraryRowAssert`: `NotLoadable` at `pinyin.cpp:457`, `NotDictionary`,
-  `NullChunkName`, or `ChunkHeaderRead` for row 96) or `Journal` (rows 91
-  and 108). Before it clears the mask, it replaces the library with the
+- `Context::load_phrase_library` returns `bool`. It panics where the pin
+  asserts: a row that is not loadable (`pinyin.cpp:457`), a chunk header
+  read that fails (row 96) and a journal assert (rows 91 and 108). Before
+  it clears the mask, it replaces the library with the
   system chunk plus the saved `.dbin`, or with the saved user chunk or an
   empty one.
   A system file that cannot be mapped again (row 76) replaces nothing.
@@ -92,9 +91,9 @@ or user chunk.
   session records an unloaded `USER_FILE` library in
   `SessionPhrases::unloaded`. The save does not write or rename either file.
 - The export cursor reads are infallible. `phrase_export_cursor` returns
-  the cursor, and `get_next_with` returns the `ExportStep`. A session
-  serves both reads from its arenas. A missing item at the cursor yields
-  `ExportAssert::Item`.
+  the cursor, and `get_next_with` returns the row. A session
+  serves both reads from its arenas. A missing item at the cursor panics
+  at the pin's assert (`pinyin.cpp:709`).
 
 These paths add no abort. The fuzz harnesses need no filter:
 

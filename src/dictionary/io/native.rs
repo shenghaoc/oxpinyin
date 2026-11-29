@@ -655,9 +655,10 @@ fn write_chunk_word(fd: c_int, word: &[u8]) {
     // SAFETY: `word` is a live slice for the length passed, and `fd` is the
     // open descriptor from `save_chunk`.
     let written = unsafe { libc::write(fd, word.as_ptr().cast(), word.len()) };
-    if written != word.len() as isize {
-        std::process::abort();
-    }
+    assert!(
+        written == word.len() as isize,
+        "the pin asserts at memory_chunk.h:536-537"
+    );
 }
 
 /// `write(fd, begin(), size())` for the payload.
@@ -720,9 +721,10 @@ pub(crate) fn save_chunk(path: &std::path::Path, bytes: &[u8]) -> std::io::Resul
             clear_crt_os_error();
             libc::write(fd, word.as_ptr().cast(), word.len() as u32)
         };
-        if written as isize != word.len() as isize {
-            std::process::abort();
-        }
+        assert!(
+            written as isize == word.len() as isize,
+            "the pin asserts at memory_chunk.h:536-537"
+        );
     }
     // SAFETY: fd is open; payload is live for the modulo-2^32 count the
     // Windows C call accepts. Compare with the original length as the pin does.
