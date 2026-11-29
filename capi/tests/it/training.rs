@@ -77,8 +77,8 @@ fn remember_stores_a_fuzzy_final_alternate_with_no_table_row() {
     assert!(unsafe {
         pinyin_set_options(
             context,
-            (oxpinyin::editor::OptionBits::USE_TONE
-                | oxpinyin::editor::OptionBits::PINYIN_AMB_EN_ENG)
+            (oxpinyin::input::OptionBits::USE_TONE
+                | oxpinyin::input::OptionBits::PINYIN_AMB_EN_ENG)
                 .bits(),
         )
     });

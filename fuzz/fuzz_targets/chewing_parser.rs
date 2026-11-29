@@ -13,7 +13,7 @@
 //! or sanitizer report, or a violated invariant here.
 
 use oxpinyin::__internal::parser::ZhuyinParser;
-use oxpinyin::editor::OptionBits;
+use oxpinyin::input::OptionBits;
 use oxpinyin::input::ZhuyinScheme;
 
 /// Every zhuyin keyboard except the `StandardDvorak` abort slot (upstream's

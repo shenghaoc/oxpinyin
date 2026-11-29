@@ -23,7 +23,7 @@ fn a_partial_phrase_table_record_is_refused_before_any_change() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .unwrap();
     store
@@ -96,7 +96,7 @@ fn settled(snapshot: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-fn open_law(name: &str, law: UserConfLaw) -> (PathBuf, UserStore) {
+fn open_law(name: &str, law: DictionaryLaw) -> (PathBuf, UserStore) {
     let dir = tempdir(name);
     let store =
         crate::dictionary::user::test_session::open(&dir, originals(), versions(), law).unwrap();
@@ -110,7 +110,7 @@ fn a_user_chunk_copy_at_the_limit_stops_the_save_where_it_is() {
     let keys = |text: &str| {
         packed_to_pinyin_keys(&[ChewingKey::from_pinyin(text).unwrap().to_packed()]).unwrap()
     };
-    for law in [UserConfLaw::Pinyin, UserConfLaw::Zhuyin] {
+    for law in [DictionaryLaw::Pinyin, DictionaryLaw::Zhuyin] {
         let (dir, mut store) = open_law("save-limit-user", law);
         let first = store
             .add_phrase_in(
@@ -141,7 +141,7 @@ fn a_user_chunk_copy_at_the_limit_stops_the_save_where_it_is() {
         }
         assert!(store.is_modified(), "the session stays dirty");
         let after = profile_snapshot(&dir);
-        if law == UserConfLaw::Pinyin {
+        if law == DictionaryLaw::Pinyin {
             assert!(after.contains_key("gb_char.dbin.tmp"), "staged");
             assert_eq!(settled(&after), settled(&before), "no rename ran");
         } else {
@@ -190,11 +190,11 @@ fn largest_journal(dir: &std::path::Path) -> u64 {
         .unwrap()
 }
 
-fn trained(name: &str, law: UserConfLaw) -> (PathBuf, UserStore) {
+fn trained(name: &str, law: DictionaryLaw) -> (PathBuf, UserStore) {
     let (dir, mut store) = open_law(name, law);
     store.train_pronunciations(
         crate::dictionary::vocab::phrase_index_make_token(1, 1),
-        &mut crate::conversion::model::lent(std::iter::once(vec![ChewingKey::new(23, 0, 1, 0)])),
+        &mut crate::dictionary::model::lent(std::iter::once(vec![ChewingKey::new(23, 0, 1, 0)])),
         5,
     );
     store.mark_modified();
@@ -205,7 +205,7 @@ fn trained(name: &str, law: UserConfLaw) -> (PathBuf, UserStore) {
 #[test]
 fn a_system_journal_copy_at_the_limit_stops_the_save_and_retries() {
     use crate::dictionary::user::user_library::TestLimits;
-    for law in [UserConfLaw::Pinyin, UserConfLaw::Zhuyin] {
+    for law in [DictionaryLaw::Pinyin, DictionaryLaw::Zhuyin] {
         let (probe_dir, mut probe) = trained("save-limit-probe", law);
         probe.save_reporting().unwrap();
         let journal = largest_journal(&probe_dir);
@@ -281,7 +281,7 @@ fn the_actual_baseline_decides_the_journal_threshold() {
         library
     };
     let sizes = |changed: bool| {
-        let (dir, mut store) = trained("save-limit-baseline-probe", UserConfLaw::Pinyin);
+        let (dir, mut store) = trained("save-limit-baseline-probe", DictionaryLaw::Pinyin);
         store
             .save_reporting_with_baseline(&[], |nibble, _| match (changed, nibble) {
                 (true, 1) => SaveBaseline::Changed(live()),
@@ -300,7 +300,7 @@ fn the_actual_baseline_decides_the_journal_threshold() {
         "{against_disk} {against_original}"
     );
 
-    let (dir, mut store) = trained("save-limit-baseline", UserConfLaw::Pinyin);
+    let (dir, mut store) = trained("save-limit-baseline", DictionaryLaw::Pinyin);
     let _limits = TestLimits::set(against_original);
     store
         .save_reporting_with_baseline(&[], |nibble, _| match nibble {
@@ -324,7 +324,7 @@ fn the_first_import_into_an_empty_chunk_starts_from_its_stored_total() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .unwrap();
     first.mark_modified();
@@ -339,7 +339,7 @@ fn the_first_import_into_an_empty_chunk_starts_from_its_stored_total() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .unwrap();
     let keys = |text: &str| {
@@ -397,7 +397,7 @@ fn the_session_arena_compacts_only_at_the_pins_points() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .unwrap();
     let keys =
@@ -465,7 +465,7 @@ fn session_phrases_have_one_arena_owner_through_writes_and_reload() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .unwrap();
     let ni = ChewingKey::from_pinyin("ni").unwrap();
@@ -480,7 +480,7 @@ fn session_phrases_have_one_arena_owner_through_writes_and_reload() {
         .unwrap();
     store.train_pronunciations(
         token,
-        &mut crate::conversion::model::lent(std::iter::once(vec![ni])),
+        &mut crate::dictionary::model::lent(std::iter::once(vec![ni])),
         7,
     );
     assert_eq!(store.phrase(token).unwrap().pronunciations()[0].count(), 12);
@@ -526,7 +526,7 @@ fn foreign_stored_word_is_verbatim_through_the_arena_reader() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .unwrap();
     let item = ChunkItem {
@@ -593,7 +593,7 @@ fn unloaded_training_keeps_bigram_but_never_materializes_an_item() {
             &dir,
             originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("session");
         let token = 0x0100_0001;
@@ -607,7 +607,7 @@ fn unloaded_training_keeps_bigram_but_never_materializes_an_item() {
         assert_eq!(store.observe_selection(1, token).unwrap(), 69);
         store.train_pronunciations(
             token,
-            &mut crate::conversion::model::lent(std::iter::from_fn(|| {
+            &mut crate::dictionary::model::lent(std::iter::from_fn(|| {
                 panic!("unloaded pronunciation step consumed a reading")
             })),
             69,
@@ -635,7 +635,7 @@ fn failed_system_reload_keeps_the_unloaded_guard() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .unwrap();
     store.reset_system_library(1);
@@ -774,7 +774,7 @@ fn header_only_count_survives_session_transfer() {
     let originals: SystemOriginals =
         crate::dictionary::user::LibraryTable::from([(1, SystemLibrary::from_library(mapped))])
             .into();
-    let store = UserStore::open_transient(originals, versions(), UserConfLaw::Pinyin).unwrap();
+    let store = UserStore::open_transient(originals, versions(), DictionaryLaw::Pinyin).unwrap();
     let live = LiveSystemItems::unmasked(store.originals().phrase_libraries(), &store);
     assert_eq!(live.pronunciation_count(0x0100_0001), Lookup::Found(17));
     assert!(live.read(0x0100_0001, |_| ()).found().is_none());
@@ -800,7 +800,7 @@ fn layout_failed_sparse_library_keeps_and_releases_whole_mapping() {
     let originals: SystemOriginals =
         crate::dictionary::user::LibraryTable::from([(1, SystemLibrary::from_library(mapped))])
             .into();
-    let store = UserStore::open_transient(originals, versions(), UserConfLaw::Pinyin).unwrap();
+    let store = UserStore::open_transient(originals, versions(), DictionaryLaw::Pinyin).unwrap();
     // Linux only: /proc/self/maps.
     #[cfg(target_os = "linux")]
     {
@@ -863,7 +863,7 @@ fn open_with_payload(
         &dir,
         originals,
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     (dir, store)
@@ -905,7 +905,7 @@ fn three_item_originals() -> SystemOriginals {
 #[test]
 fn transient_reload_replaces_the_unloaded_system_baseline() {
     let mut store =
-        UserStore::open_transient(three_item_originals(), versions(), UserConfLaw::Pinyin)
+        UserStore::open_transient(three_item_originals(), versions(), DictionaryLaw::Pinyin)
             .expect("transient session");
     let token = crate::dictionary::vocab::phrase_index_make_token(1, 2);
     assert_eq!(store.system_unigram(token), Some(50));
@@ -940,7 +940,7 @@ fn transient_reload_replaces_the_unloaded_system_baseline() {
 #[test]
 fn an_import_after_a_transient_reload_merges_into_the_replacement() {
     let mut store =
-        UserStore::open_transient(three_item_originals(), versions(), UserConfLaw::Pinyin)
+        UserStore::open_transient(three_item_originals(), versions(), DictionaryLaw::Pinyin)
             .expect("transient session");
     let token = crate::dictionary::vocab::phrase_index_make_token(1, 2);
     let ni3 = ChewingKey::new(23, 0, 1, 0).with_tone(3).to_packed();
@@ -1120,7 +1120,7 @@ fn session_owns_the_replayed_overrides_it_was_opened_with() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("reopen");
     assert_eq!(reopened.live_system_changes(&originals()), live);
@@ -1160,7 +1160,7 @@ fn session_owns_the_replayed_overrides_it_was_opened_with() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     assert!(store.live_system_changes(&originals()).is_empty());
@@ -1191,7 +1191,7 @@ fn partial_bigram_reads_complete_items_and_refuses_unsafe_mask() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     assert_eq!(store.bigram_total(1).expect("total"), 7);
@@ -1233,7 +1233,7 @@ fn partial_bigram_reads_complete_items_and_refuses_unsafe_mask() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("reopen");
     assert_eq!(store.bigram_total(1).expect("itemless total"), 7);
@@ -1268,7 +1268,7 @@ fn training_over_a_partial_tail_refuses_and_keeps_the_raw_value() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     assert!(store.has_oob_bigram_value_for(1));
@@ -1300,7 +1300,7 @@ fn training_over_a_partial_tail_refuses_and_keeps_the_raw_value() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("reopen");
     assert!(store.has_oob_bigram_value_for(1));
@@ -1326,7 +1326,7 @@ fn a_short_predecessor_value_is_the_fault_of_both_training_paths() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     let generation = store.generation();
@@ -1362,7 +1362,7 @@ fn grams_stay_readable_after_a_system_reload_empties_the_tables() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     store
@@ -1413,7 +1413,7 @@ fn a_training_step_keeps_the_stored_gram_order() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     let generation = store.generation();
@@ -1467,7 +1467,7 @@ fn training_preserves_a_partitioned_unsorted_gram_and_its_duplicates() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     assert_eq!(store.bigram_count(2, low).expect("miss"), 0);
@@ -1502,7 +1502,7 @@ fn a_removal_assert_comes_before_the_bigram_fault() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     let absent = crate::dictionary::vocab::phrase_index_make_token(
@@ -1538,7 +1538,7 @@ fn partial_tail_guard_tracks_an_in_session_mask_result() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     assert!(!store.has_oob_bigram_value_for(1));
@@ -1600,7 +1600,7 @@ fn a_non_token_bigram_key_is_the_masks_first_fault() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     assert!(matches!(
@@ -1637,7 +1637,7 @@ fn short_bigram_guard_reads_the_live_raw_value() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     assert!(store.has_short_bigram_value_for(1));
@@ -1731,7 +1731,7 @@ fn mask_out_replays_the_log_it_reads_and_returns_its_faults() {
         &dir,
         original.fixture_copy(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     let path = dir.join("gb_char.dbin");
@@ -1821,7 +1821,7 @@ fn a_masked_log_with_no_header_replays_nothing() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     std::fs::write(dir.join("gb_char.dbin"), add_and_modify_log(false)).expect("log");
@@ -1841,7 +1841,7 @@ fn a_mask_on_an_add_token_drops_the_add_and_keeps_the_records_after_it() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     std::fs::write(dir.join("gb_char.dbin"), add_and_modify_log(true)).expect("log");
@@ -1861,7 +1861,7 @@ fn a_library_the_mask_does_not_select_reloads_without_its_log() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     std::fs::write(dir.join("gb_char.dbin"), add_and_modify_log(true)).expect("log");
@@ -1882,7 +1882,7 @@ fn a_library_the_mask_does_not_select_reloads_without_its_log() {
 /// Basis: `phonetic_lookup.h:868-929` (each path trains each matching reading, tone 0 matching any).
 #[test]
 fn trained_pronunciations_reopen_with_tones_and_path_multiplicity() {
-    use crate::conversion::model::UserModel;
+    use crate::dictionary::model::UserModel;
     let dir = tempdir("trained-prons");
     let mut base = originals();
     let item = base
@@ -1904,7 +1904,7 @@ fn trained_pronunciations_reopen_with_tones_and_path_multiplicity() {
             &dir,
             base.fixture_copy(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("open");
         let mut paths = vec![vec![key.with_tone(2)]].into_iter();
@@ -1912,7 +1912,7 @@ fn trained_pronunciations_reopen_with_tones_and_path_multiplicity() {
             &mut store,
             None,
             &token,
-            &mut crate::conversion::model::lent(&mut paths),
+            &mut crate::dictionary::model::lent(&mut paths),
         )
         .expect("train");
         let state = export_state(&store, &base).expect("state");
@@ -1941,7 +1941,7 @@ fn trained_pronunciations_reopen_with_tones_and_path_multiplicity() {
             &dir,
             base.fixture_copy(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("reopen");
         let mut paths = vec![vec![key.with_tone(0)], vec![key.with_tone(0)]].into_iter();
@@ -1949,7 +1949,7 @@ fn trained_pronunciations_reopen_with_tones_and_path_multiplicity() {
             &mut store,
             None,
             &token,
-            &mut crate::conversion::model::lent(&mut paths),
+            &mut crate::dictionary::model::lent(&mut paths),
         )
         .expect("retrain");
         let state = export_state(&store, &base).expect("state");
@@ -1979,7 +1979,7 @@ fn trained_pronunciations_reopen_with_tones_and_path_multiplicity() {
 /// Basis: `phrase_index.cpp:56-143` (import and training move the live counts once).
 #[test]
 fn live_system_readings_train_import_and_replay_without_double_counting() {
-    use crate::conversion::model::UserModel;
+    use crate::dictionary::model::UserModel;
     let dir = tempdir("live-system-readings");
     let mut base = originals();
     let ni = ChewingKey::from_pinyin("ni").expect("ni");
@@ -2006,7 +2006,7 @@ fn live_system_readings_train_import_and_replay_without_double_counting() {
             &dir,
             base.fixture_copy(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("open");
         store
@@ -2016,7 +2016,7 @@ fn live_system_readings_train_import_and_replay_without_double_counting() {
             &mut store,
             None,
             &token,
-            &mut crate::conversion::model::lent([vec![ni.with_tone(2)]]),
+            &mut crate::dictionary::model::lent([vec![ni.with_tone(2)]]),
         )
         .expect("train extra");
         assert_eq!(counts(&store), [100, 89]);
@@ -2031,7 +2031,7 @@ fn live_system_readings_train_import_and_replay_without_double_counting() {
             &dir,
             base,
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("reopen");
         assert_eq!(counts(&store), [100, 96]);
@@ -2039,7 +2039,7 @@ fn live_system_readings_train_import_and_replay_without_double_counting() {
             &mut store,
             None,
             &token,
-            &mut crate::conversion::model::lent([vec![ni.with_tone(2)]]),
+            &mut crate::dictionary::model::lent([vec![ni.with_tone(2)]]),
         )
         .expect("train replay");
         assert_eq!(counts(&store), [100, 234]);
@@ -2075,7 +2075,7 @@ fn reloading_a_system_library_drops_the_unsaved_session() {
         &dir,
         base.fixture_copy(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     store
@@ -2184,7 +2184,7 @@ fn persisted_empty_add_survives_reload_save_and_reopen() {
             &dir,
             originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .unwrap();
         observe(&reopened);
@@ -2213,7 +2213,7 @@ fn stored_pronunciation_counts_follow_committed_item_changes() {
             &dir,
             originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("open");
         token = store
@@ -2249,7 +2249,7 @@ fn stored_pronunciation_counts_follow_committed_item_changes() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("reopen");
     assert_eq!(stored(&store, token), Some(1));
@@ -2288,7 +2288,7 @@ fn reloading_the_user_library_keeps_only_the_saved_chunk() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     store
@@ -2354,7 +2354,7 @@ fn library_transitions_keep_the_independent_index() {
             dir,
             &originals(),
             &versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("load")
         .state
@@ -2377,7 +2377,7 @@ fn library_transitions_keep_the_independent_index() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     store
@@ -2414,7 +2414,7 @@ fn a_save_skips_an_unloaded_user_library() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
     let saved = store
@@ -2543,7 +2543,7 @@ fn a_256th_system_reading_wraps_the_count_to_an_item_without_readings() {
             &dir,
             originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("open");
         token = store
@@ -2574,7 +2574,7 @@ fn a_256th_system_reading_wraps_the_count_to_an_item_without_readings() {
             &dir,
             originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("reopen");
         assert!(readings_of(&store, token).is_empty());
@@ -2594,7 +2594,7 @@ fn a_256th_system_reading_wraps_the_count_to_an_item_without_readings() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("reopen");
     assert_eq!(readings_of(&store, token), [9]);
@@ -2626,7 +2626,7 @@ fn a_256th_reading_wraps_an_original_system_item_through_save_and_reopen() {
             &dir,
             originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("open");
         for &packed in &readings[..254] {
@@ -2649,7 +2649,7 @@ fn a_256th_reading_wraps_an_original_system_item_through_save_and_reopen() {
             &dir,
             originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("reopen");
         assert!(prons_of(&store).is_empty());
@@ -2665,7 +2665,7 @@ fn a_256th_reading_wraps_an_original_system_item_through_save_and_reopen() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("reopen");
     assert_eq!(prons_of(&store), [(vec![readings[255]], 9)]);
@@ -2677,7 +2677,7 @@ fn a_256th_reading_wraps_an_original_system_item_through_save_and_reopen() {
 /// Basis: `phrase_index.cpp:56-143` (an appended item trains and imports from its own counts).
 #[test]
 fn appended_system_readings_keep_absolute_training_counts() {
-    use crate::conversion::model::UserModel;
+    use crate::dictionary::model::UserModel;
     let dir = tempdir("live-appended-readings");
     let ni = ChewingKey::from_pinyin("ni").expect("ni");
     let keys = packed_to_pinyin_keys(&[ni.to_packed()]).expect("dense");
@@ -2688,7 +2688,7 @@ fn appended_system_readings_keep_absolute_training_counts() {
             &dir,
             base.fixture_copy(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("open");
         token = store
@@ -2698,7 +2698,7 @@ fn appended_system_readings_keep_absolute_training_counts() {
             &mut store,
             None,
             &token,
-            &mut crate::conversion::model::lent([vec![ni]]),
+            &mut crate::dictionary::model::lent([vec![ni]]),
         )
         .expect("train appended");
         assert_eq!(
@@ -2719,7 +2719,7 @@ fn appended_system_readings_keep_absolute_training_counts() {
         store.save_reporting().expect("save");
     }
     let store =
-        crate::dictionary::user::test_session::open(&dir, base, versions(), UserConfLaw::Pinyin)
+        crate::dictionary::user::test_session::open(&dir, base, versions(), DictionaryLaw::Pinyin)
             .expect("reopen");
     assert_eq!(
         store.with_effective_system_item(token, |item| item.prons[0].1),
@@ -2766,7 +2766,7 @@ fn mapped_system_append_accepts_second_reading_after_save_and_reopen() {
             &dir,
             originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("open");
         token = store
@@ -2788,7 +2788,7 @@ fn mapped_system_append_accepts_second_reading_after_save_and_reopen() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("reopen");
     assert_eq!(store.phrase(token).unwrap().pronunciations().len(), 2);
@@ -2843,7 +2843,7 @@ fn aliased_offsets_share_their_writes_through_save_and_reopen() {
             &dir,
             originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("open");
         assert_eq!(
@@ -2912,7 +2912,7 @@ fn aliased_offsets_share_their_writes_through_save_and_reopen() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("reopen");
     assert_eq!(
@@ -2952,7 +2952,7 @@ fn train_save_reopen_carries_the_learning() {
             &dir,
             originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("open");
         assert_eq!(store.bigram_count(1, 0x0100_0001).expect("count"), 0);
@@ -2985,7 +2985,7 @@ fn train_save_reopen_carries_the_learning() {
             &dir,
             originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("reopen");
         assert_eq!(store.bigram_count(1, 0x0100_0001).expect("count"), 69);
@@ -3067,7 +3067,7 @@ fn masked_and_removed_phrases_preserve_raw_index_records() {
             &dir,
             originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("open");
         let masked = store
@@ -3104,7 +3104,7 @@ fn masked_and_removed_phrases_preserve_raw_index_records() {
         &dir,
         &originals(),
         &versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .index
     .keys();
@@ -3115,7 +3115,7 @@ fn masked_and_removed_phrases_preserve_raw_index_records() {
             &dir,
             originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("reopen");
         store.mark_modified();
@@ -3150,7 +3150,7 @@ fn loaded_words_survive_lookup_and_native_save() {
             &dir,
             originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("load");
         for (&library, items) in &state.libraries {
@@ -3200,7 +3200,7 @@ fn a_pinyin_open_after_a_zhuyin_open_keeps_libpinyins_law() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Zhuyin,
+        DictionaryLaw::Zhuyin,
     )
     .expect("open zhuyin");
     assert_eq!(recorded_counter(&dir), None);
@@ -3208,7 +3208,7 @@ fn a_pinyin_open_after_a_zhuyin_open_keeps_libpinyins_law() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open pinyin");
     assert_eq!(recorded_counter(&dir), Some(1));
@@ -3240,7 +3240,7 @@ fn a_zhuyin_open_after_a_pinyin_open_keeps_libzhuyins_law() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open pinyin");
     assert_eq!(recorded_counter(&dir), Some(1));
@@ -3248,7 +3248,7 @@ fn a_zhuyin_open_after_a_pinyin_open_keeps_libzhuyins_law() {
         &dir,
         originals(),
         versions(),
-        UserConfLaw::Zhuyin,
+        DictionaryLaw::Zhuyin,
     )
     .expect("open zhuyin");
     assert_eq!(recorded_counter(&dir), Some(1));

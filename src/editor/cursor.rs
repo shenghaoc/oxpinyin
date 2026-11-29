@@ -233,7 +233,7 @@ impl AbiColumns<'_> {
 /// One matrix key at an offset: its parser key, its canonical pinyin
 /// spelling, its tone and its raw span.
 #[derive(Clone, Copy, Debug)]
-pub struct KeyAt {
+pub(crate) struct KeyAt {
     /// The exact parser key.
     pub chewing: crate::input::parser::ChewingKey,
     /// The key's canonical full-pinyin spelling.
@@ -280,7 +280,7 @@ impl<
     /// # Errors
     ///
     /// Forwards [`EngineError`] where the pin aborts.
-    pub fn lookup_offset(&self, cursor: usize) -> Result<usize, EngineError> {
+    pub(crate) fn lookup_offset(&self, cursor: usize) -> Result<usize, EngineError> {
         match self.span_source() {
             Some(source) => crate::editor::engine::lookup_offset_over_spans(
                 source.input,
@@ -300,7 +300,7 @@ impl<
     /// # Errors
     ///
     /// Forwards [`EngineError`] where the pin aborts.
-    pub fn left_offset(&self, offset: usize) -> Result<usize, EngineError> {
+    pub(crate) fn left_offset(&self, offset: usize) -> Result<usize, EngineError> {
         self.abi_left_offset(offset, Law::Pinyin)
     }
 
@@ -324,7 +324,7 @@ impl<
     /// # Errors
     ///
     /// Forwards [`EngineError`] where the pin aborts.
-    pub fn right_offset(&self, offset: usize) -> Result<Option<usize>, EngineError> {
+    pub(crate) fn right_offset(&self, offset: usize) -> Result<Option<usize>, EngineError> {
         match self.span_source() {
             Some(source) => crate::editor::engine::right_word_offset_over_spans(
                 source.input,
@@ -365,7 +365,7 @@ impl<
     /// pin's non-empty matrix (`fill_matrix`, `phonetic_key_matrix.cpp:34-38`),
     /// answered without copying the keys.
     #[must_use]
-    pub fn mode_has_keys(&self) -> bool {
+    pub(crate) fn mode_has_keys(&self) -> bool {
         let keys = self.mode_key_source();
         !(self.mode_input().0.is_empty() || keys.is_empty())
     }
@@ -375,7 +375,7 @@ impl<
     /// `pinyin_reset` zeroes. Apostrophes count, keys or not, so `'''`
     /// consumes 3 with an empty matrix.
     #[must_use]
-    pub fn pin_parsed_len(&self) -> usize {
+    pub(crate) fn pin_parsed_len(&self) -> usize {
         self.parsed_len
     }
 
@@ -385,7 +385,7 @@ impl<
     /// `PhoneticTable::get_column_size` asserts `index < columns`
     /// (`phonetic_key_matrix.h:103`), so a read at or past this count aborts.
     #[must_use]
-    pub fn pin_matrix_columns(&self) -> usize {
+    pub(crate) fn pin_matrix_columns(&self) -> usize {
         if self.mode_has_keys() {
             self.pin_parsed_len() + 1
         } else {
@@ -423,7 +423,7 @@ impl<
     ///
     /// Forwards [`EngineError`] where the pin asserts and the dictionary's
     /// backend failure.
-    pub fn character_offset(
+    pub(crate) fn character_offset(
         &self,
         phrase: &crate::dictionary::vocab::PhraseText,
         offset: usize,
@@ -496,7 +496,11 @@ impl<
     /// # Errors
     /// Returns the pin's zhuyin zero-column assertion as an error.
     #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn abi_key_at(&self, offset: usize, law: Law) -> Result<Option<AbiItem>, EngineError> {
+    pub(crate) fn abi_key_at(
+        &self,
+        offset: usize,
+        law: Law,
+    ) -> Result<Option<AbiItem>, EngineError> {
         let columns = self.abi_columns();
         if offset >= columns.len().saturating_sub(1) {
             return Ok(None);
@@ -576,7 +580,11 @@ impl<
     /// [`CursorFault::PinAssert`] where the pin asserts, and
     /// [`CursorFault::Unreadable`] where the lookup is refused.
     #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn abi_candidate_offset(&self, offset: usize, law: Law) -> Result<usize, CursorFault> {
+    pub(crate) fn abi_candidate_offset(
+        &self,
+        offset: usize,
+        law: Law,
+    ) -> Result<usize, CursorFault> {
         if offset > self.pin_matrix_columns() {
             return Err(CursorFault::PinAssert);
         }
@@ -599,7 +607,7 @@ impl<
     ///
     /// # Errors
     /// Returns the pin's zero-column assertion as an error.
-    pub fn abi_left_offset(&self, offset: usize, law: Law) -> Result<usize, EngineError> {
+    pub(crate) fn abi_left_offset(&self, offset: usize, law: Law) -> Result<usize, EngineError> {
         if law == Law::Pinyin {
             return self.left_offset_impl(offset);
         }

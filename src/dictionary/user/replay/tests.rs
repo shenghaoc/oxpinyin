@@ -714,7 +714,7 @@ fn training_leaves_an_absent_slot_alone_and_does_not_consume_the_readings() {
         None::<Vec<ChewingKey>>
     });
     let end = buffer.range_end();
-    assert!(!buffer.train(9, &mut crate::conversion::model::lent(readings), 5));
+    assert!(!buffer.train(9, &mut crate::dictionary::model::lent(readings), 5));
     assert!(!consumed);
     assert!(buffer.item(9).is_none());
     assert_eq!(buffer.range_end(), end);

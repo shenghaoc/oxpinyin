@@ -2,7 +2,7 @@
 //!
 //! This implements the `oxpinyin` seam: `observe` records training,
 //! and the stored counts are exposed as
-//! [`crate::conversion::model::UserCountDelta`] for the decode-time additive merge.
+//! [`crate::dictionary::model::UserCountDelta`] for the decode-time additive merge.
 //! The seam carries counts only: decode reads them through the language
 //! model, because a score added after the λ blend would be a new weighting
 //! scheme.
@@ -14,7 +14,7 @@
 //! the numeric value. The store itself stays keyed on the raw `u32`
 //! `phrase_token_t` layout; the impl converts at the seam.
 
-use crate::conversion::model::UserModel;
+use crate::dictionary::model::UserModel;
 use crate::dictionary::vocab::PhraseToken;
 
 use crate::dictionary::user::store::{UserStore, UserStoreError};
@@ -36,7 +36,7 @@ impl UserModel for UserStore {
         &mut self,
         last: Option<PhraseToken>,
         token: &PhraseToken,
-        readings: &mut impl crate::conversion::model::ReadingWalk,
+        readings: &mut impl crate::dictionary::model::ReadingWalk,
     ) -> Result<(), Self::Error> {
         let last = last.unwrap_or(SENTENCE_START);
         let seed = self.observe_selection(last, *token)?;

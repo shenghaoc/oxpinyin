@@ -16,9 +16,9 @@ pub use crate::input::scheme::{
     parse_zhuyin_direct,
 };
 
-use crate::dictionary::vocab::SyllableKey;
-use crate::editor::OptionBits;
+use crate::input::OptionBits;
 use crate::input::chewing_key::CHEWING_ZERO_TONE;
+use crate::input::syllable_key::SyllableKey;
 
 /// Whether a key is a complete syllable or an incomplete initial.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

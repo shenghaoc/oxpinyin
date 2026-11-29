@@ -1,6 +1,6 @@
 use super::{DoublePinyinParser, DoublePinyinScheme, ZhuyinParse, ZhuyinParser, ZhuyinScheme};
-use crate::editor::options::OptionBits;
 use crate::input::full_pinyin_index::{luoma_pinyin_index, secondary_zhuyin_index};
+use crate::input::options::OptionBits;
 use crate::input::parser::{FullPinyinScheme, parse_zhuyin_direct};
 
 fn toned(parser: &ZhuyinParser, input: &[u8]) -> ZhuyinParse {

@@ -1,7 +1,7 @@
 use super::{Edge, EdgeKind, ExactSegment, SegmentGraph};
-use crate::dictionary::vocab::SyllableKey;
-use crate::editor::OptionBits;
+use crate::input::OptionBits;
 use crate::input::parser::Completeness;
+use crate::input::syllable_key::SyllableKey;
 
 fn edge_kind_wire(kind: EdgeKind) -> &'static str {
     match kind {

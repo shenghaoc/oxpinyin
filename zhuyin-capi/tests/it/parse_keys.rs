@@ -346,7 +346,7 @@ fn parse_chewing_accepts_a_shuffled_reading_when_enabled() {
     let (context, instance) = open();
     let mut key = ChewingKey::ZERO;
     let input = c"1,u";
-    let shuffle = oxpinyin::editor::OptionBits::ZHUYIN_CORRECT_SHUFFLE.bits();
+    let shuffle = oxpinyin::input::OptionBits::ZHUYIN_CORRECT_SHUFFLE.bits();
     let mut text = ptr::null_mut();
     // SAFETY: The fixture handles are live and used serially. The output slots are local,
     // and the successful getter transfers ownership of its string to this test.

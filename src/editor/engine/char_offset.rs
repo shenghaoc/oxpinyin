@@ -35,7 +35,7 @@
 //! refusing, not asserting, on an empty column or a zero key that shares its
 //! column, and in calling the caller's `add` at every complete path.
 
-use crate::conversion::model::Dictionary;
+use crate::dictionary::model::Dictionary;
 use crate::dictionary::vocab::{PhraseToken, SyllableKey};
 use crate::editor::engine::Law;
 
@@ -118,9 +118,7 @@ where
                 .fold(0_u32, |sum, reading| sum.wrapping_add(reading.freq));
             let matched = item
                 .pronunciations()
-                .filter(|reading| {
-                    crate::editor::engine::nbest::reading_matches(&query, reading.keys)
-                })
+                .filter(|reading| crate::conversion::nbest::reading_matches(&query, reading.keys))
                 .fold(0_u32, |sum, reading| sum.wrapping_add(reading.freq));
             // phrase_index.h:141-162: wrapping guint32 sums, then gfloat
             // division; the caller compares against FLT_EPSILON.

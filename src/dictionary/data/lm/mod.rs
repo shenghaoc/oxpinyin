@@ -1,5 +1,5 @@
 //! Interpolates bigram probabilities and phrase-library unigram probabilities for
-//! [`crate::conversion::model::LanguageModel`]. Successor rows are read from the hash database by
+//! [`crate::dictionary::model::LanguageModel`]. Successor rows are read from the hash database by
 //! predecessor token. The unigram numerator is the phrase item's frequency and the
 //! denominator is the facade total for the loaded libraries.
 //!
@@ -16,7 +16,7 @@ use crate::dictionary::vocab::phrase_index_library_index;
 use std::path::Path;
 
 use crate::{
-    conversion::model::{LanguageModel, UserCountDelta},
+    dictionary::model::{LanguageModel, UserCountDelta},
     dictionary::single_gram,
     dictionary::vocab::PhraseToken,
 };
@@ -275,7 +275,7 @@ impl BigramLanguageModel<'_> {
     /// (`phonetic_lookup.h:594-599`, `pinyin.cpp:2210-2215`,
     /// `phrase_lookup.cpp:268-276` at `074a2219`): `None` when both are
     /// absent, the present gram's own bytes when one is, and
-    /// `merge_single_gram` otherwise ([`crate::conversion::model::MergedGram::merge`]).
+    /// `merge_single_gram` otherwise ([`crate::dictionary::model::MergedGram::merge`]).
     /// The system value enters the merge as stored, from a fresh DBM read,
     /// whatever its length: the row's reads answer a value the pin cannot
     /// read with the same faults as a user value ([`crate::dictionary::single_gram::GramFault`]).
@@ -287,8 +287,8 @@ impl BigramLanguageModel<'_> {
         &self,
         prev: u32,
         user: Option<Vec<u8>>,
-    ) -> Result<Option<crate::conversion::model::MergedGram>, LmError> {
-        Ok(crate::conversion::model::MergedGram::merge(
+    ) -> Result<Option<crate::dictionary::model::MergedGram>, LmError> {
+        Ok(crate::dictionary::model::MergedGram::merge(
             self.bigram.load_raw_successors(prev)?,
             user,
         ))
@@ -360,19 +360,19 @@ impl BigramLanguageModel<'_> {
         prev: &PhraseToken,
         token: &PhraseToken,
         user: UserCountDelta,
-    ) -> Result<crate::conversion::model::NbestStepCosts, LmError> {
+    ) -> Result<crate::dictionary::model::NbestStepCosts, LmError> {
         self.nbest_step_costs_using(token, user, || self.merged_transition(*prev, *token, user))
     }
 
     /// The part of the n-best cost law that no predecessor's row changes:
     /// the token's unigram possibility and the two weights. Unigram and
-    /// item visibility stay live; [`crate::conversion::model::NbestTokenCosts::costs`]
+    /// item visibility stay live; [`crate::dictionary::model::NbestTokenCosts::costs`]
     /// applies one row item.
     pub(crate) fn nbest_token_costs_with(
         &self,
         token: &PhraseToken,
         user: UserCountDelta,
-    ) -> crate::conversion::model::NbestTokenCosts {
+    ) -> crate::dictionary::model::NbestTokenCosts {
         // The pin's presence gate is `get_phrase_item` over the token's
         // loaded sub-index, and every transition reads it first
         // (`phrase_lookup.cpp:310,329`, `phonetic_lookup.h:646,674`).
@@ -389,7 +389,7 @@ impl BigramLanguageModel<'_> {
             Some(live) => u64::from(live),
             None => {
                 let Some(count) = self.unigram_count(*token) else {
-                    return crate::conversion::model::NbestTokenCosts::ABSENT;
+                    return crate::dictionary::model::NbestTokenCosts::ABSENT;
                 };
                 merge_unigram_counts(count, user.unigram_delta)
             }
@@ -398,7 +398,7 @@ impl BigramLanguageModel<'_> {
         // Pre-log pieces, with the pin's epsilon gates before weighting.
         // IEEE division deliberately carries zero totals and NaN through.
         let elem = count as f64 / unigram_total as f64;
-        crate::conversion::model::NbestTokenCosts {
+        crate::dictionary::model::NbestTokenCosts {
             elem: Some(elem),
             lambda: self.lambda_f32,
             unigram_lambda: (1.0_f64 - f64::from(self.lambda_f32)) as f32,
@@ -412,10 +412,10 @@ impl BigramLanguageModel<'_> {
         token: &PhraseToken,
         user: UserCountDelta,
         transition: impl FnOnce() -> Result<Option<(u64, u64)>, LmError>,
-    ) -> Result<crate::conversion::model::NbestStepCosts, LmError> {
+    ) -> Result<crate::dictionary::model::NbestStepCosts, LmError> {
         let costs = self.nbest_token_costs_with(token, user);
         if costs.elem.is_none() {
-            return Ok(crate::conversion::model::NbestStepCosts::default());
+            return Ok(crate::dictionary::model::NbestStepCosts::default());
         }
         Ok(costs.costs(transition()?))
     }
@@ -441,7 +441,7 @@ impl LanguageModel for BigramLanguageModel<'_> {
         &self,
         prev: &PhraseToken,
         token: &PhraseToken,
-    ) -> Result<crate::conversion::model::NbestStepCosts, Self::Error> {
+    ) -> Result<crate::dictionary::model::NbestStepCosts, Self::Error> {
         // System-only: the empty-user identity of the merged path.
         self.nbest_step_costs_with_user_delta(prev, token, UserCountDelta::ZERO)
     }
@@ -449,11 +449,11 @@ impl LanguageModel for BigramLanguageModel<'_> {
     fn nbest_token_costs(
         &self,
         token: &PhraseToken,
-    ) -> Result<crate::conversion::model::NbestTokenCosts, Self::Error> {
+    ) -> Result<crate::dictionary::model::NbestTokenCosts, Self::Error> {
         Ok(self.nbest_token_costs_with(token, UserCountDelta::ZERO))
     }
 
-    fn release_row(&self, row: &mut crate::conversion::model::NbestStepRow) {
+    fn release_row(&self, row: &mut crate::dictionary::model::NbestStepRow) {
         if let Some(chunk) = row.take_chunk() {
             self.bigram.recycle(chunk);
         }
@@ -462,13 +462,13 @@ impl LanguageModel for BigramLanguageModel<'_> {
     fn nbest_successors_in_row<'a>(
         &self,
         prev: &PhraseToken,
-        row: &'a mut crate::conversion::model::NbestStepRow,
-    ) -> Result<Option<crate::conversion::model::NbestSuccessors<'a>>, Self::Error> {
+        row: &'a mut crate::dictionary::model::NbestStepRow,
+    ) -> Result<Option<crate::dictionary::model::NbestSuccessors<'a>>, Self::Error> {
         Ok(Some(
             row.get_or_try_init(|| self.load_merged_row(*prev, None))?
                 .map_or(
-                    crate::conversion::model::NbestSuccessors::Miss,
-                    crate::conversion::model::NbestSuccessors::Row,
+                    crate::dictionary::model::NbestSuccessors::Miss,
+                    crate::dictionary::model::NbestSuccessors::Row,
                 ),
         ))
     }

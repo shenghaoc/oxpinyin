@@ -85,13 +85,15 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use oxpinyin::__internal::data::user_files::{SystemVersions, UserFileLayout};
+use oxpinyin::__internal::input::SyllableKey;
 use oxpinyin::__internal::user::{
-    CEILING_SEED, INITIAL_SEED, LibraryLoopRows, PinyinKey, SystemOriginals, UserStore,
+    CEILING_SEED, DictionaryLaw, INITIAL_SEED, LibraryLoopRows, PinyinKey, SystemOriginals,
+    UserStore,
 };
 use oxpinyin::__internal::vocab::phrase_index_library_index;
 use oxpinyin::dictionary::{
-    NETWORK_DICTIONARY, PHRASE_INDEX_LIBRARY_MASK, PHRASE_MASK, PhraseText, SyllableKey, TableConf,
-    USER_DICTIONARY, UserConfLaw, UserStoreError, phrase_index_make_token,
+    NETWORK_DICTIONARY, PHRASE_INDEX_LIBRARY_MASK, PHRASE_MASK, PhraseText, TableConf,
+    USER_DICTIONARY, UserStoreError, phrase_index_make_token,
 };
 
 const FIRST_USER_TOKEN: u32 = phrase_index_make_token(USER_DICTIONARY, 1);
@@ -239,7 +241,7 @@ fn open_session(dir: &Path) -> UserStore {
         model_data_version: 14,
         database_format: oxpinyin::__internal::data::DEFAULT_STORE_DB_FORMAT,
     };
-    let check = UserStore::check_profile(dir, &versions, &layout, UserConfLaw::Pinyin);
+    let check = UserStore::check_profile(dir, &versions, &layout, DictionaryLaw::Pinyin);
     let rows = LibraryLoopRows::new(system, conf, Some(dir));
     let mut originals = SystemOriginals::new(Default::default(), layout);
     UserStore::open_libpinyin_checked(
@@ -247,7 +249,7 @@ fn open_session(dir: &Path) -> UserStore {
         &mut originals,
         &rows,
         versions,
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
         check,
     )
     .expect("a fresh session opens")
@@ -425,7 +427,7 @@ fn check_phrase_index(store: &UserStore, freshest: Option<u32>) {
             // words have no `&str` form to look up.
             if let Some(text) = phrase
                 .phrase_text()
-                .and_then(|text| text.as_str().map(str::to_owned))
+                .and_then(|text| oxpinyin::__internal::phrase_text_as_str(&text).map(str::to_owned))
             {
                 assert_eq!(
                     store.token_for_phrase(&text).expect("text lookup"),
@@ -438,7 +440,7 @@ fn check_phrase_index(store: &UserStore, freshest: Option<u32>) {
         && let Some(row) = store.phrase(token)
         && let Some(text) = row
             .phrase_text()
-            .and_then(|text| text.as_str().map(str::to_owned))
+            .and_then(|text| oxpinyin::__internal::phrase_text_as_str(&text).map(str::to_owned))
     {
         assert_eq!(
             store.token_for_phrase(&text).expect("text lookup"),
@@ -541,7 +543,9 @@ fn run(data: &[u8]) {
                 let text = token
                     .and_then(|token| store.phrase(token))
                     .and_then(|row| row.phrase_text())
-                    .and_then(|text| text.as_str().map(str::to_owned));
+                    .and_then(|text| {
+                        oxpinyin::__internal::phrase_text_as_str(&text).map(str::to_owned)
+                    });
                 let length = text.as_ref().map_or(0, |text| text.chars().count());
                 let keys: Vec<PinyinKey> = (0..length).map(|_| input.key()).collect();
                 let count = input.optional_count();

@@ -10,7 +10,7 @@
 //! ([`StoreInner::bigram_db`]), and every bigram operation runs the pin's
 //! `SingleGram` code over those bytes ([`crate::dictionary::single_gram`]).
 //! The counts the decoder merges come back as a
-//! [`crate::conversion::model::UserCountDelta`]; the save cycle is the §4 `m_modified`
+//! [`crate::dictionary::model::UserCountDelta`]; the save cycle is the §4 `m_modified`
 //! gate and the persistence point behind `pinyin_save`.
 
 use crate::dictionary::phrase_item::PhraseItemView;
@@ -20,7 +20,7 @@ use std::rc::Rc;
 use crate::dictionary::store::{DefaultUserBigramDb, StoreError, UserBigramDb};
 use crate::dictionary::vocab::SyllableKey;
 use crate::input::parser::{ChewingKey, Completeness};
-use crate::{conversion::model::UserCountDelta, dictionary::single_gram};
+use crate::{dictionary::model::UserCountDelta, dictionary::single_gram};
 
 use crate::dictionary::user::phrase_table;
 use crate::dictionary::user::replay::UnigramAdd;
@@ -1172,7 +1172,7 @@ impl UserStore {
     pub(crate) fn train_pronunciations(
         &mut self,
         token: PhraseToken,
-        readings: &mut impl crate::conversion::model::ReadingWalk,
+        readings: &mut impl crate::dictionary::model::ReadingWalk,
         seed: u64,
     ) {
         self.arena_train(token, readings, seed as u32);
@@ -1728,7 +1728,7 @@ impl UserStore {
                 versions: &target.versions,
                 open_counter: target.open_counter,
                 bigram_db,
-                interleaved: target.law == crate::dictionary::user::UserConfLaw::Zhuyin,
+                interleaved: target.law == crate::dictionary::user::DictionaryLaw::Zhuyin,
                 baseline: |nibble| baseline(nibble, originals),
             };
             crate::dictionary::user::save_reporting(

@@ -451,11 +451,11 @@ impl MatrixKey {
 /// offset laws read them in place.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct MatrixKeys<'a> {
-    keys: &'a [crate::editor::engine::session::ScanKey],
+    keys: &'a [crate::input::matrix::ScanKey],
 }
 
 impl<'a> MatrixKeys<'a> {
-    pub(crate) const fn new(keys: &'a [crate::editor::engine::session::ScanKey]) -> Self {
+    pub(crate) const fn new(keys: &'a [crate::input::matrix::ScanKey]) -> Self {
         Self { keys }
     }
 

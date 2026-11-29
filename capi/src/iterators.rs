@@ -8,7 +8,7 @@ use std::os::raw::{c_char, c_int};
 use std::ptr;
 
 use oxpinyin::abi::phrase_text_bytes;
-use oxpinyin::dictionary::{
+use oxpinyin::editor::{
     BigramExportWalk, BigramProbeFault, BigramStep, ExportStep, GramLoadFault, ImportError,
 };
 
@@ -25,7 +25,7 @@ use crate::types::{
 /// reads each item when a call needs it and buffers no row.
 struct ExportHandle {
     owner: ContextOwner,
-    cursor: oxpinyin::dictionary::PhraseExportCursor,
+    cursor: oxpinyin::editor::PhraseExportCursor,
 }
 
 /// State behind `bigram_export_iterator_t *`.
@@ -129,7 +129,7 @@ pub unsafe extern "C" fn pinyin_begin_add_phrases(
     }
 
     // The constructor only builds the iterator (`pinyin.cpp:506-512`); the compact is
-    // `end_add_phrases`'s (`ContextCore::end_import`).
+    // `end_add_phrases`'s (`Context::end_import`).
     // SAFETY: the public context is live for this serialized constructor call.
     let owner = unsafe { context_owner(context) };
     let handle = ImportHandle {
@@ -623,7 +623,7 @@ pub unsafe extern "C" fn pinyin_end_get_bigram_phrases(iter: *mut BigramExportIt
 mod tests;
 
 /// Whether [`pinyin_iterator_add_phrase`] of this pair reaches one of the
-/// pin's asserts ([`oxpinyin::dictionary::ImportError::Abort`]). Reads only. For the in-tree fuzz
+/// pin's asserts ([`oxpinyin::editor::ImportError::Abort`]). Reads only. For the in-tree fuzz
 /// harness, which skips such a call: not in `pinyin.h`, a Rust function
 /// compiled only with `--cfg fuzzing` and never into the shipped artifact.
 ///

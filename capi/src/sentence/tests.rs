@@ -24,7 +24,7 @@ use crate::test_support::{TempUserDir, assert_aborts, cstr, open};
 
 use crate::types::PinyinInstance;
 
-use oxpinyin::editor::OptionBits;
+use oxpinyin::input::OptionBits;
 
 /// With the facade total wrapped to zero, the candidate guess aborts in
 /// the scorer.
@@ -91,7 +91,7 @@ fn the_character_offset_after_a_separator_aborts() {
             // uses it.
             let walk = unsafe { crate::state::instance_ref(fixture.instance()) }
                 .core
-                .character_offset(&"你好".into(), 3, oxpinyin::abi::Law::Pinyin);
+                .character_offset(&"你好".into(), 3);
             // Not `eprintln!`: libtest captures it and the abort drops it.
             writeln!(std::io::stderr(), "walk: {walk:?}").expect("write to stderr");
             let mut length = 0;

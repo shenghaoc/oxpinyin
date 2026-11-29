@@ -23,13 +23,13 @@ fn changed_baseline(readings: usize) -> SaveBaseline {
 
 /// Basis: `pinyin.cpp:933-1020,1141-1144` (stage, then rename), `zhuyin.cpp:585-617` (rename each file).
 #[rstest::rstest]
-#[case::remap(SaveBaseline::Unmappable, None, UserConfLaw::Pinyin)]
-#[case::journal_length(changed_baseline(128), None, UserConfLaw::Zhuyin)]
-#[case::copy_size(changed_baseline(1), Some(512), UserConfLaw::Pinyin)]
+#[case::remap(SaveBaseline::Unmappable, None, DictionaryLaw::Pinyin)]
+#[case::journal_length(changed_baseline(128), None, DictionaryLaw::Zhuyin)]
+#[case::copy_size(changed_baseline(1), Some(512), DictionaryLaw::Pinyin)]
 fn hard_save_stops_after_the_earlier_library(
     #[case] stop: SaveBaseline,
     #[case] limit: Option<u64>,
-    #[case] law: UserConfLaw,
+    #[case] law: DictionaryLaw,
 ) {
     let dir = tempfile::tempdir().unwrap();
     let libraries = crate::dictionary::user::LibraryTable::from([
@@ -69,8 +69,8 @@ fn hard_save_stops_after_the_earlier_library(
     assert_eq!(visited, [1, 2]);
     assert!(store.is_modified());
     let first = match law {
-        UserConfLaw::Pinyin => "gb_char.dbin.tmp",
-        UserConfLaw::Zhuyin => "gb_char.dbin",
+        DictionaryLaw::Pinyin => "gb_char.dbin.tmp",
+        DictionaryLaw::Zhuyin => "gb_char.dbin",
     };
     let header = LogRecord::ModifyHeader {
         old_total: 0,
@@ -89,7 +89,7 @@ fn hard_save_stops_after_the_earlier_library(
 /// Basis: `pinyin.cpp:963-1020,1141-1144` (a failed open or index save leaves the later files).
 #[rstest::rstest]
 fn soft_writes_allow_the_rest_of_the_save(
-    #[values(UserConfLaw::Pinyin, UserConfLaw::Zhuyin)] law: UserConfLaw,
+    #[values(DictionaryLaw::Pinyin, DictionaryLaw::Zhuyin)] law: DictionaryLaw,
 ) {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
@@ -253,10 +253,10 @@ fn a_kept_index_key_is_saved_empty_and_loaded_back() {
         Some(&Vec::new())
     );
 
-    let loaded = load_profile(&dir, &originals, &versions(), UserConfLaw::Pinyin);
+    let loaded = load_profile(&dir, &originals, &versions(), DictionaryLaw::Pinyin);
     assert!(loaded.phrase_table.contains_key(&gone));
     assert!(loaded.index.contains_key(&gone_reading));
-    let actual = load(&dir, &originals, &versions(), UserConfLaw::Pinyin)
+    let actual = load(&dir, &originals, &versions(), DictionaryLaw::Pinyin)
         .expect("load")
         .state;
     assert_eq!(actual, saved, "an empty key names no row");
@@ -298,7 +298,7 @@ fn save_then_load_round_trips_the_state() {
     expected.sort();
     assert_eq!(names, expected, "the save left an unexpected file");
 
-    let loaded = load(&dir, &originals, &versions(), UserConfLaw::Pinyin).expect("load");
+    let loaded = load(&dir, &originals, &versions(), DictionaryLaw::Pinyin).expect("load");
     assert!(loaded.skipped.is_empty(), "{:?}", loaded.skipped);
     assert!(!loaded.wiped);
     assert_eq!(loaded.open_counter, 2); // check_format's raise
@@ -383,7 +383,7 @@ fn mapped_originals_save_and_replay_exact_logs_without_expanding_items() {
         }
         for profile in [&inline_dir, &mapped_dir] {
             let loaded =
-                load(profile, &mapped, &versions(), UserConfLaw::Pinyin).expect("mapped replay");
+                load(profile, &mapped, &versions(), DictionaryLaw::Pinyin).expect("mapped replay");
             assert!(loaded.skipped.is_empty(), "{:?}", loaded.skipped);
             assert_eq!(loaded.state, state);
         }
@@ -402,13 +402,13 @@ fn fresh_dir_saves_and_loads_empty_everywhere() {
     let dir = tempdir("fresh");
     let originals = originals();
 
-    let loaded = load(&dir, &originals, &versions(), UserConfLaw::Pinyin).expect("load");
+    let loaded = load(&dir, &originals, &versions(), DictionaryLaw::Pinyin).expect("load");
     assert!(loaded.wiped);
     assert_eq!(loaded.open_counter, 1);
     assert_eq!(loaded.state, UserState::default());
 
     save_state_reporting(&dir, &UserState::default(), &originals, &versions(), 1).expect("save");
-    let reloaded = load(&dir, &originals, &versions(), UserConfLaw::Pinyin).expect("load");
+    let reloaded = load(&dir, &originals, &versions(), DictionaryLaw::Pinyin).expect("load");
     assert!(!reloaded.wiped);
     assert!(reloaded.skipped.is_empty(), "{:?}", reloaded.skipped);
     assert_eq!(reloaded.state, UserState::default());
@@ -457,7 +457,7 @@ fn an_unknown_database_format_aborts_the_load() {
             *before.borrow_mut() = dir_snapshot(dir);
         },
         |dir| {
-            let _ = load(dir, &originals(), &versions(), UserConfLaw::Pinyin);
+            let _ = load(dir, &originals(), &versions(), DictionaryLaw::Pinyin);
         },
         |dir| assert_eq!(dir_snapshot(dir), *before.borrow(), "no wipe or rewrite"),
     );
@@ -473,7 +473,7 @@ fn a_marker_the_load_cannot_complete_still_wipes() {
         assert!(dir.join("user.bin").exists());
         std::fs::write(dir.join(USER_CONF), body).expect("write");
 
-        let loaded = load(&dir, &originals, &versions(), UserConfLaw::Pinyin).expect("load");
+        let loaded = load(&dir, &originals, &versions(), DictionaryLaw::Pinyin).expect("load");
         assert!(loaded.wiped, "{body:?}");
         assert_eq!(loaded.open_counter, 1, "{body:?}"); // 0 + the pin's raise
         assert_eq!(dir_snapshot(&dir).len(), 1, "{body:?}: only the marker");
@@ -523,7 +523,7 @@ fn non_conform_profile_wipes_and_resets() {
     };
     assert!(foreign.save(dir.join(USER_CONF).as_path()));
 
-    let loaded = load(&dir, &originals, &versions(), UserConfLaw::Pinyin).expect("load");
+    let loaded = load(&dir, &originals, &versions(), DictionaryLaw::Pinyin).expect("load");
     assert!(loaded.wiped);
     assert_eq!(loaded.state, UserState::default());
     assert_eq!(loaded.open_counter, 1); // get_open_counter caps, +1
@@ -567,7 +567,7 @@ fn cleanup_walks_default_rows_then_libpinyins_addons_then_the_fixed_names() {
     for name in names {
         std::fs::write(build_path(&dir, OsStr::new(name)), b"x").expect("file");
     }
-    clean_user_files(&dir, &layout, UserConfLaw::Pinyin);
+    clean_user_files(&dir, &layout, DictionaryLaw::Pinyin);
     for name in names {
         assert!(
             !build_path(&dir, OsStr::new(name)).exists(),
@@ -577,7 +577,7 @@ fn cleanup_walks_default_rows_then_libpinyins_addons_then_the_fixed_names() {
 
     std::fs::write(build_path(&dir, OsStr::new("addon-user.bin")), b"x").expect("file");
     std::fs::write(build_path(&dir, OsStr::new("default-user.bin")), b"x").expect("file");
-    clean_user_files(&dir, &layout, UserConfLaw::Zhuyin);
+    clean_user_files(&dir, &layout, DictionaryLaw::Zhuyin);
     assert!(!build_path(&dir, OsStr::new("default-user.bin")).exists());
     assert!(
         build_path(&dir, OsStr::new("addon-user.bin")).exists(),
@@ -590,7 +590,7 @@ fn cleanup_walks_default_rows_then_libpinyins_addons_then_the_fixed_names() {
 /// Basis: Rust contract (`check_format` then the profile read equals `load`).
 #[test]
 fn check_format_then_the_profile_read_is_load() {
-    for law in [UserConfLaw::Pinyin, UserConfLaw::Zhuyin] {
+    for law in [DictionaryLaw::Pinyin, DictionaryLaw::Zhuyin] {
         let whole = tempdir("split-whole");
         let split = tempdir("split-parts");
         let originals = originals();
@@ -630,7 +630,7 @@ fn phrase_index_records_round_trip_verbatim() {
         (vec![0xff], vec![0x12]),
     ]);
     save_state_reporting(&dir, &saved, &originals, &versions(), 1).expect("save");
-    let loaded = load(&dir, &originals, &versions(), UserConfLaw::Pinyin).expect("load");
+    let loaded = load(&dir, &originals, &versions(), DictionaryLaw::Pinyin).expect("load");
     assert_eq!(loaded.state.phrase_table, saved.phrase_table);
     save_state_reporting(&dir, &loaded.state, &originals, &versions(), 2).expect("save again");
     let store = DefaultStore::open_user_index(&dir.join(UserDbm::PhraseIndex.file_name()))
@@ -680,7 +680,7 @@ fn clean_pinyin_cycles_return_the_counter_and_keep_the_profile() {
     let dir = tempdir("pinyin-cycles");
     let originals = originals();
     for launch in 1..=10 {
-        let loaded = load(&dir, &originals, &versions(), UserConfLaw::Pinyin).expect("load");
+        let loaded = load(&dir, &originals, &versions(), DictionaryLaw::Pinyin).expect("load");
         assert_eq!(
             loaded.wiped,
             launch == 1,
@@ -709,7 +709,7 @@ fn clean_pinyin_cycles_return_the_counter_and_keep_the_profile() {
         fini(
             Some(&dir),
             &versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
             loaded.open_counter,
         );
         assert_eq!(
@@ -728,12 +728,12 @@ fn a_pinyin_fini_without_a_save_still_lowers_the_counter() {
     let originals = originals();
     save_state_reporting(&dir, &state(), &originals, &versions(), 0).expect("seed");
     let before = std::fs::read(dir.join("user.bin")).expect("user.bin");
-    let loaded = load(&dir, &originals, &versions(), UserConfLaw::Pinyin).expect("load");
+    let loaded = load(&dir, &originals, &versions(), DictionaryLaw::Pinyin).expect("load");
     assert_eq!(recorded_counter(&dir), Some(1));
     fini(
         Some(&dir),
         &versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
         loaded.open_counter,
     );
     assert_eq!(recorded_counter(&dir), Some(0));
@@ -751,12 +751,12 @@ fn pinyin_launches_that_die_before_fini_wipe_on_the_eighth() {
     let originals = originals();
     save_state_reporting(&dir, &state(), &originals, &versions(), 0).expect("seed");
     for launch in 1..=7 {
-        let loaded = load(&dir, &originals, &versions(), UserConfLaw::Pinyin).expect("load");
+        let loaded = load(&dir, &originals, &versions(), DictionaryLaw::Pinyin).expect("load");
         assert!(!loaded.wiped, "killed launch {launch} wiped early");
         assert_eq!(loaded.state, state());
         assert_eq!(recorded_counter(&dir), Some(launch));
     }
-    let eighth = load(&dir, &originals, &versions(), UserConfLaw::Pinyin).expect("load");
+    let eighth = load(&dir, &originals, &versions(), DictionaryLaw::Pinyin).expect("load");
     assert!(eighth.wiped);
     assert_eq!(eighth.state, UserState::default());
     assert_eq!(recorded_counter(&dir), Some(1));
@@ -772,7 +772,7 @@ fn pinyin_launches_that_die_before_fini_wipe_on_the_eighth() {
 fn zhuyin_init_and_fini_never_write_the_marker() {
     let dir = tempdir("zhuyin-marker");
     let originals = originals();
-    let fresh = load(&dir, &originals, &versions(), UserConfLaw::Zhuyin).expect("load");
+    let fresh = load(&dir, &originals, &versions(), DictionaryLaw::Zhuyin).expect("load");
     assert!(fresh.wiped);
     assert_eq!(fresh.open_counter, 0);
     assert!(
@@ -782,7 +782,7 @@ fn zhuyin_init_and_fini_never_write_the_marker() {
     fini(
         Some(&dir),
         &versions(),
-        UserConfLaw::Zhuyin,
+        DictionaryLaw::Zhuyin,
         fresh.open_counter,
     );
     assert!(
@@ -795,13 +795,13 @@ fn zhuyin_init_and_fini_never_write_the_marker() {
     let marker = std::fs::read(dir.join(USER_CONF)).expect("marker");
     assert_eq!(recorded_counter(&dir), Some(0));
     for launch in 1..=10 {
-        let loaded = load(&dir, &originals, &versions(), UserConfLaw::Zhuyin).expect("load");
+        let loaded = load(&dir, &originals, &versions(), DictionaryLaw::Zhuyin).expect("load");
         assert!(!loaded.wiped, "zhuyin launch {launch} wiped");
         assert_eq!(loaded.state, state());
         fini(
             Some(&dir),
             &versions(),
-            UserConfLaw::Zhuyin,
+            DictionaryLaw::Zhuyin,
             loaded.open_counter,
         );
         assert_eq!(std::fs::read(dir.join(USER_CONF)).expect("marker"), marker);
@@ -814,9 +814,9 @@ fn zhuyin_init_and_fini_never_write_the_marker() {
 #[test]
 fn stray_identity_bytes_follow_the_native_scanner() {
     for (byte, law) in [
-        (0xFE, UserConfLaw::Pinyin),
-        (0xFE, UserConfLaw::Zhuyin),
-        (0xFF, UserConfLaw::Pinyin),
+        (0xFE, DictionaryLaw::Pinyin),
+        (0xFE, DictionaryLaw::Zhuyin),
+        (0xFF, DictionaryLaw::Pinyin),
     ] {
         let case = format!("{law:?} byte {byte:#04x}");
         let dir = tempdir("stray-byte");
@@ -852,8 +852,8 @@ fn stray_identity_bytes_follow_the_native_scanner() {
         );
         assert_eq!(dir.join("user.bin").exists(), expected_conform, "{case}");
         match law {
-            UserConfLaw::Pinyin => assert_eq!(recorded_counter(&dir), Some(1)),
-            UserConfLaw::Zhuyin => assert_eq!(
+            DictionaryLaw::Pinyin => assert_eq!(recorded_counter(&dir), Some(1)),
+            DictionaryLaw::Zhuyin => assert_eq!(
                 std::fs::read(dir.join(USER_CONF)).expect("marker"),
                 marker,
                 "{case}: zhuyin rewrote the marker"
@@ -892,10 +892,10 @@ fn a_hand_written_counter_is_the_scanners_int() {
         (b"", 1, 0, false),
     ] {
         // libzhuyin writes no counter, so one row holds its law.
-        let laws: &[UserConfLaw] = if line == b"open counter:+3\n" {
-            &[UserConfLaw::Pinyin, UserConfLaw::Zhuyin]
+        let laws: &[DictionaryLaw] = if line == b"open counter:+3\n" {
+            &[DictionaryLaw::Pinyin, DictionaryLaw::Zhuyin]
         } else {
-            &[UserConfLaw::Pinyin]
+            &[DictionaryLaw::Pinyin]
         };
         for &law in laws {
             let case = format!("{law:?} {:?}", String::from_utf8_lossy(line));
@@ -910,13 +910,13 @@ fn a_hand_written_counter_is_the_scanners_int() {
             let expected_state = if wiped { UserState::default() } else { state() };
             assert_eq!(loaded.state, expected_state, "{case}");
             match law {
-                UserConfLaw::Pinyin => {
+                DictionaryLaw::Pinyin => {
                     assert_eq!(loaded.open_counter, raised, "{case}");
                     assert_eq!(recorded_counter(&dir), Some(raised), "{case}");
                     fini(Some(&dir), &versions(), law, loaded.open_counter);
                     assert_eq!(recorded_counter(&dir), Some(lowered), "{case}");
                 }
-                UserConfLaw::Zhuyin => {
+                DictionaryLaw::Zhuyin => {
                     fini(Some(&dir), &versions(), law, loaded.open_counter);
                     assert_eq!(
                         std::fs::read(dir.join(USER_CONF)).expect("marker"),
@@ -948,7 +948,7 @@ fn the_marker_is_written_before_the_wipe() {
     let layout = UserFileLayout::from_conf(
         &crate::dictionary::data::TableConf::load_from_dir(&conf_dir).expect("table.conf"),
     );
-    let check = check_format(&dir, &versions(), &layout, UserConfLaw::Pinyin);
+    let check = check_format(&dir, &versions(), &layout, DictionaryLaw::Pinyin);
     assert!(!check.conform);
     assert!(!dir.join(USER_CONF).exists(), "the wipe follows the save");
     std::fs::remove_dir_all(&dir).expect("cleanup");
@@ -969,7 +969,7 @@ fn a_zhuyin_wipe_keeps_the_non_conform_marker() {
     )
     .expect("seed");
     let marker = std::fs::read(dir.join(USER_CONF)).expect("marker");
-    let loaded = load(&dir, &originals, &versions(), UserConfLaw::Zhuyin).expect("load");
+    let loaded = load(&dir, &originals, &versions(), DictionaryLaw::Zhuyin).expect("load");
     assert!(loaded.wiped);
     assert_eq!(loaded.state, UserState::default());
     assert!(
@@ -978,7 +978,7 @@ fn a_zhuyin_wipe_keeps_the_non_conform_marker() {
     );
     assert_eq!(std::fs::read(dir.join(USER_CONF)).expect("marker"), marker);
     assert!(
-        load(&dir, &originals, &versions(), UserConfLaw::Zhuyin)
+        load(&dir, &originals, &versions(), DictionaryLaw::Zhuyin)
             .expect("load")
             .wiped
     );
@@ -992,7 +992,7 @@ fn a_zhuyin_wipe_keeps_the_non_conform_marker() {
     .expect("save");
     assert_eq!(recorded_counter(&dir), Some(0));
     assert!(
-        !load(&dir, &originals, &versions(), UserConfLaw::Zhuyin)
+        !load(&dir, &originals, &versions(), DictionaryLaw::Zhuyin)
             .expect("load")
             .wiped
     );
@@ -1113,7 +1113,7 @@ fn the_diff_log_is_stable_across_save_cycles() {
     save_state_reporting(&dir, &state(), &originals, &versions(), 1).expect("save");
     let first = std::fs::read(dir.join("gb_char.dbin")).expect("log");
 
-    let loaded = load(&dir, &originals, &versions(), UserConfLaw::Pinyin).expect("load");
+    let loaded = load(&dir, &originals, &versions(), DictionaryLaw::Pinyin).expect("load");
     save_state_reporting(&dir, &loaded.state, &originals, &versions(), 2).expect("save 2");
     let second = std::fs::read(dir.join("gb_char.dbin")).expect("log 2");
     assert_eq!(first, second);
@@ -1144,7 +1144,7 @@ fn save_journals_empty_and_max_count_items_from_the_changed_baseline() {
         dir.path(),
         originals,
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .unwrap();
     store.mark_modified();
@@ -1420,7 +1420,7 @@ fn replay_over_mapped_originals_matches_replay_over_inline_ones() {
                 &run_dir,
                 &originals_of(inline),
                 &versions(),
-                UserConfLaw::Pinyin,
+                DictionaryLaw::Pinyin,
             )
             .expect("load");
             std::fs::remove_dir_all(run_dir).expect("cleanup");
@@ -1461,7 +1461,7 @@ fn replay_masks_high_token_bits_like_the_subindex() {
     )
     .expect("write");
     assert!(UserTableInfo::conform_to(&versions()).save(dir.join("user.conf").as_path()));
-    let loaded = load(&dir, &originals, &versions(), UserConfLaw::Pinyin).expect("load");
+    let loaded = load(&dir, &originals, &versions(), DictionaryLaw::Pinyin).expect("load");
     assert!(loaded.skipped.is_empty());
     assert_eq!(loaded.state.system_overrides[&1][&1], Some(new));
     std::fs::remove_dir_all(dir).expect("cleanup");
@@ -1476,7 +1476,7 @@ fn load_with_log(name: &str, payload: &[u8]) -> Loaded {
     )
     .expect("write");
     assert!(UserTableInfo::conform_to(&versions()).save(dir.join(USER_CONF).as_path()));
-    let loaded = load(&dir, &originals(), &versions(), UserConfLaw::Pinyin).expect("load");
+    let loaded = load(&dir, &originals(), &versions(), DictionaryLaw::Pinyin).expect("load");
     std::fs::remove_dir_all(&dir).expect("cleanup");
     loaded
 }
@@ -1897,7 +1897,7 @@ fn hostile_profile_files_degrade_per_file() {
     std::fs::write(dir.join("user.bin"), chunk).expect("write");
     std::fs::write(dir.join(UserDbm::Bigram.file_name()), b"not a dbm").expect("write");
 
-    let loaded = load(&dir, &originals, &versions(), UserConfLaw::Pinyin).expect("load");
+    let loaded = load(&dir, &originals, &versions(), DictionaryLaw::Pinyin).expect("load");
     assert!(!loaded.wiped, "user.conf is intact; only files skip");
     // Bigram::load_db leaves an empty container after a failed file load;
     // init ignores its false answer (074a2219 pinyin.cpp:399-401).
@@ -2104,7 +2104,7 @@ mod save_semantics_929 {
 
     use crate::dictionary::user::UserStore;
 
-    use crate::dictionary::user::{SaveBaseline, UserConfLaw};
+    use crate::dictionary::user::{DictionaryLaw, SaveBaseline};
 
     /// The stock layout's four system libraries, one item each.
     fn system() -> (std::path::PathBuf, TableConf) {
@@ -2132,12 +2132,12 @@ mod save_semantics_929 {
         )
     }
 
-    fn open(dir: &Path, law: UserConfLaw) -> UserStore {
+    fn open(dir: &Path, law: DictionaryLaw) -> UserStore {
         let (system, conf) = system();
         crate::dictionary::user::test_session::open_with_conf(dir, &system, &conf, law)
     }
 
-    fn seed(dir: &Path, law: UserConfLaw) -> UserStore {
+    fn seed(dir: &Path, law: DictionaryLaw) -> UserStore {
         let mut store = open(dir, law);
         store.mark_modified();
         store.save_reporting().expect("seed save");
@@ -2188,9 +2188,9 @@ mod save_semantics_929 {
         if let Some(dir) = std::env::var_os(CHILD) {
             let dir = Path::new(&dir);
             let law = if std::env::var_os(ZHUYIN).is_some() {
-                UserConfLaw::Zhuyin
+                DictionaryLaw::Zhuyin
             } else {
-                UserConfLaw::Pinyin
+                DictionaryLaw::Pinyin
             };
             let mut store = seed(dir, law);
             let missing = std::env::var_os(MISSING).is_some();
@@ -2217,13 +2217,16 @@ mod save_semantics_929 {
             return;
         }
 
-        for (law, missing) in [(UserConfLaw::Pinyin, false), (UserConfLaw::Zhuyin, true)] {
+        for (law, missing) in [
+            (DictionaryLaw::Pinyin, false),
+            (DictionaryLaw::Zhuyin, true),
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let mut env = vec![(CHILD, dir.path().as_os_str().to_owned())];
             if missing {
                 env.push((MISSING, "1".into()));
             }
-            if law == UserConfLaw::Zhuyin {
+            if law == DictionaryLaw::Zhuyin {
                 env.push((ZHUYIN, "1".into()));
             }
             let output = crate::dictionary::user::test_child::run_exact(
@@ -2275,7 +2278,7 @@ mod save_semantics_929 {
     /// Basis: `pinyin.cpp:1194-1200`, `zhuyin.cpp:741-757` (fini is no save; a conforming reopen writes no data file).
     #[test]
     fn save_reload_keeps_bigrams_and_unsaved_changes_do_not_replace_them() {
-        for law in [UserConfLaw::Pinyin, UserConfLaw::Zhuyin] {
+        for law in [DictionaryLaw::Pinyin, DictionaryLaw::Zhuyin] {
             let dir = tempfile::tempdir().unwrap();
             let mut store = seed(dir.path(), law);
             crate::dictionary::user::seed_bigram(&mut store, 0x0100_0001, &[(0x0200_0001, 37)]);
@@ -2306,7 +2309,7 @@ mod save_semantics_929 {
     fn training_after_a_soft_rename_failure_saves_the_full_profile() {
         const SYSTEM: u32 = 0x0100_0001;
         const USER: u32 = 0x0700_0001;
-        for law in [UserConfLaw::Pinyin, UserConfLaw::Zhuyin] {
+        for law in [DictionaryLaw::Pinyin, DictionaryLaw::Zhuyin] {
             let dir = tempfile::tempdir().unwrap();
             let control = tempfile::tempdir().unwrap();
             let mut store = seed(dir.path(), law);
@@ -2399,7 +2402,7 @@ mod save_semantics_929 {
                 .sync_all()
                 .is_err()
         );
-        for law in [UserConfLaw::Pinyin, UserConfLaw::Zhuyin] {
+        for law in [DictionaryLaw::Pinyin, DictionaryLaw::Zhuyin] {
             let dir = tempfile::tempdir().unwrap();
             let mut store = seed(dir.path(), law);
             std::os::unix::fs::symlink("/dev/null", dir.path().join("gb_char.dbin.tmp")).unwrap();
@@ -2420,9 +2423,9 @@ mod save_semantics_929 {
         const CHILD: &str = "OXPINYIN_929_INTERRUPT_DIR";
         if let Some(dir) = std::env::var_os(CHILD) {
             let law = if std::env::var_os("OXPINYIN_929_ZHUYIN").is_some() {
-                UserConfLaw::Zhuyin
+                DictionaryLaw::Zhuyin
             } else {
-                UserConfLaw::Pinyin
+                DictionaryLaw::Pinyin
             };
             let stop_before: u8 = std::env::var("OXPINYIN_929_STOP_BEFORE")
                 .unwrap()
@@ -2452,7 +2455,7 @@ mod save_semantics_929 {
             "opengram.dbin",
             "merged.dbin",
         ];
-        for law in [UserConfLaw::Pinyin, UserConfLaw::Zhuyin] {
+        for law in [DictionaryLaw::Pinyin, DictionaryLaw::Zhuyin] {
             for stop_before in [2_usize, 4] {
                 let dir = tempfile::tempdir().unwrap();
                 let seeded = seed(dir.path(), law);
@@ -2471,7 +2474,7 @@ mod save_semantics_929 {
                     (CHILD, dir.path().as_os_str().to_owned()),
                     ("OXPINYIN_929_STOP_BEFORE", stop_before.to_string().into()),
                 ];
-                if law == UserConfLaw::Zhuyin {
+                if law == DictionaryLaw::Zhuyin {
                     env.push(("OXPINYIN_929_ZHUYIN", "1".into()));
                 }
                 let output = crate::dictionary::user::test_child::run_exact(
@@ -2483,7 +2486,7 @@ mod save_semantics_929 {
                     let final_bytes = std::fs::read(dir.path().join(name)).unwrap();
                     let staged = dir.path().join(format!("{name}.tmp"));
                     let old_bytes = &old[std::ffi::OsStr::new(name)];
-                    if index + 1 < stop_before && law == UserConfLaw::Pinyin {
+                    if index + 1 < stop_before && law == DictionaryLaw::Pinyin {
                         assert!(staged.is_file(), "each earlier log must be staged");
                         assert_eq!(&final_bytes, old_bytes);
                         assert_ne!(&std::fs::read(staged).unwrap(), old_bytes);
@@ -2507,7 +2510,8 @@ mod save_semantics_929 {
                         )),
                         Some(
                             shipped[usize::from(index) - 1]
-                                + if law == UserConfLaw::Zhuyin && usize::from(index) < stop_before
+                                + if law == DictionaryLaw::Zhuyin
+                                    && usize::from(index) < stop_before
                                 {
                                     17
                                 } else {
@@ -2539,7 +2543,7 @@ mod save_boundaries_929 {
 
     use crate::dictionary::data::user_files::UserTableInfo;
 
-    use crate::dictionary::user::UserConfLaw;
+    use crate::dictionary::user::DictionaryLaw;
 
     use crate::dictionary::user::{PinyinKey, UserStore};
 
@@ -2580,7 +2584,7 @@ mod save_boundaries_929 {
         (dir, conf)
     }
 
-    fn open(dir: &Path, law: UserConfLaw) -> UserStore {
+    fn open(dir: &Path, law: DictionaryLaw) -> UserStore {
         let (system, conf) = system();
         crate::dictionary::user::test_session::open_with_conf(dir, &system, &conf, law)
     }
@@ -2596,7 +2600,7 @@ mod save_boundaries_929 {
         store.mark_modified();
     }
 
-    fn seed(dir: &Path, law: UserConfLaw) {
+    fn seed(dir: &Path, law: DictionaryLaw) {
         let mut store = open(dir, law);
         store.mark_modified();
         store.save_reporting().unwrap();
@@ -2618,8 +2622,8 @@ mod save_boundaries_929 {
             .open_counter
     }
 
-    fn run_child(dir: &Path, law: UserConfLaw, test: &str, boundary: &str) {
-        let law = if law == UserConfLaw::Pinyin {
+    fn run_child(dir: &Path, law: DictionaryLaw, test: &str, boundary: &str) {
+        let law = if law == DictionaryLaw::Pinyin {
             "pinyin"
         } else {
             "zhuyin"
@@ -2642,9 +2646,9 @@ mod save_boundaries_929 {
     fn child_store() -> Option<UserStore> {
         let dir = std::env::var_os(CHILD)?;
         let law = if std::env::var("OXPINYIN_929_LATE_LAW").unwrap() == "pinyin" {
-            UserConfLaw::Pinyin
+            DictionaryLaw::Pinyin
         } else {
-            UserConfLaw::Zhuyin
+            DictionaryLaw::Zhuyin
         };
         let mut store = open(Path::new(&dir), law);
         change(&mut store);
@@ -2663,7 +2667,7 @@ mod save_boundaries_929 {
                 .unwrap();
             panic!("late system remap boundary must be reached");
         }
-        for law in [UserConfLaw::Pinyin, UserConfLaw::Zhuyin] {
+        for law in [DictionaryLaw::Pinyin, DictionaryLaw::Zhuyin] {
             let dir = tempfile::tempdir().unwrap();
             seed(dir.path(), law);
             let before = bytes(dir.path());
@@ -2676,7 +2680,7 @@ mod save_boundaries_929 {
             for name in CHUNKS {
                 let final_bytes = std::fs::read(dir.path().join(name)).unwrap();
                 let staged = dir.path().join(format!("{name}.tmp"));
-                if law == UserConfLaw::Pinyin {
+                if law == DictionaryLaw::Pinyin {
                     assert_eq!(final_bytes, before[std::ffi::OsStr::new(name)]);
                     assert_ne!(std::fs::read(staged).unwrap(), final_bytes);
                 } else {
@@ -2691,7 +2695,7 @@ mod save_boundaries_929 {
                 );
                 assert!(!dir.path().join(format!("{name}.tmp")).exists());
             }
-            assert_eq!(counter(dir.path()), i32::from(law == UserConfLaw::Pinyin));
+            assert_eq!(counter(dir.path()), i32::from(law == DictionaryLaw::Pinyin));
             let reopened = open(dir.path(), law);
             assert_eq!(reopened.bigram_count(0x0700_0001, 0x0600_0001).unwrap(), 0);
             for library in 5..=6_u8 {
@@ -2701,7 +2705,7 @@ mod save_boundaries_929 {
                             library, 1
                         ))
                         .is_some(),
-                    law == UserConfLaw::Zhuyin
+                    law == DictionaryLaw::Zhuyin
                 );
             }
         }
@@ -2718,7 +2722,7 @@ mod save_boundaries_929 {
             }
             std::process::exit(73);
         }
-        for law in [UserConfLaw::Pinyin, UserConfLaw::Zhuyin] {
+        for law in [DictionaryLaw::Pinyin, DictionaryLaw::Zhuyin] {
             for boundary in ["save", "fini"] {
                 let dir = tempfile::tempdir().unwrap();
                 seed(dir.path(), law);
@@ -2730,7 +2734,7 @@ mod save_boundaries_929 {
                 );
                 assert_eq!(
                     counter(dir.path()),
-                    i32::from(law == UserConfLaw::Pinyin && boundary == "save")
+                    i32::from(law == DictionaryLaw::Pinyin && boundary == "save")
                 );
                 let mut saved = bytes(dir.path());
                 saved.remove(std::ffi::OsStr::new("user.conf"));
@@ -2893,7 +2897,7 @@ fn an_absolute_user_file_lands_under_the_user_directory() {
     )
     .unwrap();
     let mut store =
-        crate::dictionary::user::test_session::open_native(&user, &system, UserConfLaw::Pinyin);
+        crate::dictionary::user::test_session::open_native(&user, &system, DictionaryLaw::Pinyin);
     store
         .add_phrase_in(
             7,
@@ -2954,7 +2958,7 @@ fn init_survives_a_copy_whose_source_iterator_is_not_made() {
 #[cfg(any(feature = "tkrzw", feature = "bdb"))]
 fn files_around_a_failed_destination_write(
     name: &str,
-    law: UserConfLaw,
+    law: DictionaryLaw,
 ) -> [BTreeMap<String, Vec<u8>>; 2] {
     fn files_of(dir: &Path) -> BTreeMap<String, Vec<u8>> {
         std::fs::read_dir(dir)
@@ -3013,7 +3017,7 @@ fn files_around_a_failed_destination_write(
 fn a_pinyin_save_aborts_where_a_copy_fails_a_destination_write() {
     let [before, after] = files_around_a_failed_destination_write(
         "dictionary::user::persistence::tests::a_pinyin_save_aborts_where_a_copy_fails_a_destination_write",
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     );
     for (name, bytes) in &before {
         assert_eq!(after.get(name), Some(bytes), "{name} was replaced");
@@ -3031,7 +3035,7 @@ fn a_pinyin_save_aborts_where_a_copy_fails_a_destination_write() {
 fn a_zhuyin_save_aborts_where_a_copy_fails_a_destination_write() {
     let [before, after] = files_around_a_failed_destination_write(
         "dictionary::user::persistence::tests::a_zhuyin_save_aborts_where_a_copy_fails_a_destination_write",
-        UserConfLaw::Zhuyin,
+        DictionaryLaw::Zhuyin,
     );
     assert_eq!(after.get("user.conf"), before.get("user.conf"));
     let staged: Vec<&String> = after.keys().filter(|name| name.ends_with(".tmp")).collect();
@@ -3066,7 +3070,7 @@ fn a_stale_index_tmp_directory_is_renamed_unless_a_live_file_holds_the_name() {
             let mut store = crate::dictionary::user::test_session::open_native(
                 &user,
                 &system,
-                UserConfLaw::Zhuyin,
+                DictionaryLaw::Zhuyin,
             );
             store.observe_selection(1, token).unwrap();
             let live = user.join("user_phrase_index.bin");
@@ -3124,7 +3128,7 @@ fn a_journal_word_no_import_writes_is_kept() {
     let mut store = crate::dictionary::user::test_session::open_native(
         &user.path,
         &system,
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     );
     let token = store
         .add_system_phrase_in(
@@ -3163,7 +3167,7 @@ fn a_journal_word_no_import_writes_is_kept() {
     let mut store = crate::dictionary::user::test_session::open_native(
         &user.path,
         &system,
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     );
     let crate::dictionary::user::system_items::LiveItemFields::Read(words) = store
         .with_live_item_fields(token, |item| {

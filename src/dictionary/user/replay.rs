@@ -818,7 +818,7 @@ impl ReplayedLibrary {
     pub(crate) fn train(
         &mut self,
         slot: u32,
-        readings: &mut impl crate::conversion::model::ReadingWalk,
+        readings: &mut impl crate::dictionary::model::ReadingWalk,
         delta: u32,
     ) -> bool {
         // One offset read gives the item (`get_phrase_item`,

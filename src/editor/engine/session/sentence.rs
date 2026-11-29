@@ -19,7 +19,7 @@
 #[cfg(any(test, feature = "unstable-abi"))]
 use crate::dictionary::vocab::{PhraseText, PhraseToken};
 
-use crate::editor::engine::nbest::NbestRow;
+use crate::conversion::nbest::NbestRow;
 
 /// One phrase of a decoded sentence, as the C sentence getters read it.
 ///

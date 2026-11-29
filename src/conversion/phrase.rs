@@ -29,7 +29,7 @@ use rustc_hash::FxHashMap;
 
 use crate::conversion::error::EngineError;
 use crate::{
-    conversion::model::{Dictionary, LanguageModel, NbestStepCosts, NbestStepRow, NbestSuccessors},
+    dictionary::model::{Dictionary, LanguageModel, NbestStepCosts, NbestStepRow, NbestSuccessors},
     dictionary::vocab::{PhraseToken, SyllableKey},
 };
 

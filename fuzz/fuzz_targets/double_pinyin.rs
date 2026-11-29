@@ -2,8 +2,8 @@
 //! must be total and deterministic.
 
 use oxpinyin::__internal::parser::DoublePinyinParser;
-use oxpinyin::editor::OptionBits;
 use oxpinyin::input::DoublePinyinScheme;
+use oxpinyin::input::OptionBits;
 
 /// Inputs per child: AFL++'s suggested start
 /// (`instrumentation/README.persistent_mode.md`), which bounds a child's

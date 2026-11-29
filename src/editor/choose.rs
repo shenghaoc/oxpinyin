@@ -3,11 +3,12 @@
 
 use crate::dictionary::user::{INITIAL_SEED, UnigramAdd, UserStoreError, unigram_delta};
 use crate::dictionary::vocab::PhraseToken;
-use crate::editor::context::ContextCore;
-use crate::editor::instance::InstanceCore;
+use crate::editor::context::Context;
+use crate::editor::flavor::Pinyin;
+use crate::editor::instance::Instance;
 use crate::editor::predict::PredictedSource;
 
-impl ContextCore {
+impl Context<Pinyin> {
     /// A choose leg that only trains the unigram of `token` with the first-selection
     /// seed (`pinyin.cpp:2523-2531`, `:2565-2575`). The pin returns `false` for
     /// `ERROR_INTEGER_OVERFLOW` alone and `true` for every other answer: a library with
@@ -37,13 +38,13 @@ impl ContextCore {
     /// `ADDON_DICTIONARY` range's end holds. Returns that token. Returns `None`, with
     /// nothing promoted, when sub-index 5 is missing or this context's addon dictionary
     /// has no item for the token.
-    pub fn promote_addon(
+    pub(crate) fn promote_addon(
         &mut self,
-        instance: &InstanceCore,
+        instance: &Instance<Pinyin>,
         addon_token: u32,
     ) -> Option<PhraseToken> {
         let item = instance
-            .read(&self.runtime)
+            .read(&self.runtime, self.live())
             .dict
             .addon_phrase_item(addon_token)?;
         let store = self.runtime.user_store_mut();
@@ -62,13 +63,13 @@ impl ContextCore {
     /// # Errors
     ///
     /// Returns [`UserStoreError`] from the bigram row's store update.
-    pub fn choose_predicted(
+    pub(crate) fn choose_predicted(
         &mut self,
-        instance: &InstanceCore,
+        instance: &Instance<Pinyin>,
         token: u32,
         source: PredictedSource,
     ) -> Result<bool, UserStoreError> {
-        let read = instance.read(&self.runtime);
+        let read = instance.read(&self.runtime, self.live());
         // A prefix row whose item the receiver lacks is still selectable. The
         // pin advances the loaded facade's total by 483 and ignores
         // the failing sub-index write; the prefix branch then answers true

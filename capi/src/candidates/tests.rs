@@ -930,11 +930,12 @@ fn chosen_addon_candidate_is_promoted_into_default_nibble_5(
         .expect("promoted phrase copied at least one reading");
 
     // It surfaces through the default-facade user lookup as a normal candidate.
-    let keys: Vec<oxpinyin::dictionary::SyllableKey> = reading
+    let keys: Vec<oxpinyin::__internal::input::SyllableKey> = reading
         .keys()
         .iter()
         .map(|k| {
-            oxpinyin::dictionary::SyllableKey::from_index(usize::from(*k)).expect("stored key")
+            oxpinyin::__internal::input::SyllableKey::from_index(usize::from(*k))
+                .expect("stored key")
         })
         .collect();
     let lookup = store.lookup();
@@ -942,7 +943,8 @@ fn chosen_addon_candidate_is_promoted_into_default_nibble_5(
         lookup
             .lookup(&keys)
             .iter()
-            .any(|entry| entry.token() == promoted && entry.text().as_str() == Some(text.as_str())),
+            .any(|entry| entry.token() == promoted
+                && oxpinyin::__internal::phrase_text_as_str(entry.text()) == Some(text.as_str())),
         "promoted phrase is found through the default-facade lookup"
     );
 
@@ -1112,7 +1114,7 @@ fn choosing_an_addon_without_sub_index_5_skips_promotion() {
                 let spelling = oxpinyin::input::ChewingKey { tone: 0, ..packed }
                     .pinyin_text()
                     .to_string();
-                oxpinyin::dictionary::SyllableKey::from_text(&spelling).expect("stored key")
+                oxpinyin::__internal::input::SyllableKey::from_text(&spelling).expect("stored key")
             })
             .collect();
         (

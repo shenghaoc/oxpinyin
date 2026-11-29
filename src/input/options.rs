@@ -7,9 +7,8 @@ bitflags::bitflags! {
     /// The parser and decoder option word.
     ///
     /// The default set is empty. [`Self::from_bits_retain`] preserves unnamed bits from a
-    /// C option word. See the starting words for the
-    /// [`pinyin`](crate::editor::PINYIN_DEFAULT_OPTION_WORD) and
-    /// [`Zhuyin`](crate::editor::ZHUYIN_DEFAULT_OPTION_WORD) facades.
+    /// C option word. A new libpinyin context starts with `USE_TONE` (`pinyin.cpp:329`), and
+    /// a new libzhuyin context with `USE_TONE | FORCE_TONE` (`zhuyin.cpp:273`).
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
     pub struct OptionBits: u32 {
         // pinyin_custom2.h:34.

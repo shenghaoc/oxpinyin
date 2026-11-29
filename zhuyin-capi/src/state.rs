@@ -5,15 +5,15 @@
 //! [`crate::types`] represent the opaque handles declared by the C header.
 //!
 //! The orchestration half of both structs — the runtime assembly, the
-//! user store, the live option/scheme word, the parse-mode state machine,
+//! user store, the option word and schemes, the parse-mode state machine,
 //! the re-anchored window — lives in [`oxpinyin::editor`]'s
-//! `ContextCore`/`InstanceCore`, shared with the pinyin facade; this file
+//! `Context`/`Instance`, shared with the pinyin facade; this file
 //! keeps only the zhuyin-facing shell: the ABI
 //! key slots, the `CString` candidate snapshot (with the zhuyin-local
 //! 4-value candidate-type enum), and this facade's distinguishing
 //! seeds and sentence-row display law.
 
-use oxpinyin::editor::{ContextCore, InstanceCore, OpenFailure};
+use oxpinyin::editor::{Context, Instance, OpenError, Session, Zhuyin};
 use std::path::Path;
 use std::{cell::UnsafeCell, rc::Rc};
 
@@ -22,8 +22,8 @@ use crate::types::{LookupCandidate, ZhuyinContext, ZhuyinInstance};
 /// State behind `zhuyin_context_t *`.
 pub(crate) struct CapiContext {
     /// The shared orchestration half: assembly, user store, layered
-    /// configuration, and the live option/scheme word.
-    pub(crate) core: ContextCore,
+    /// configuration, the option word and the schemes.
+    pub(crate) core: Context<Zhuyin>,
 }
 
 impl CapiContext {
@@ -31,31 +31,20 @@ impl CapiContext {
     /// optional user dir, health-checked, with `USE_TONE | FORCE_TONE` as
     /// the seeding option word.
     /// Opens a context; the failure is kept for `zhuyin_init`'s log line.
-    pub(crate) fn try_open(
-        system_dir: &Path,
-        user_dir: Option<&Path>,
-    ) -> Result<Self, OpenFailure> {
+    pub(crate) fn try_open(system_dir: &Path, user_dir: Option<&Path>) -> Result<Self, OpenError> {
         Ok(Self {
-            core: ContextCore::try_open(
-                system_dir,
-                user_dir,
-                oxpinyin::editor::ZHUYIN_DEFAULT_OPTION_WORD,
-                oxpinyin::dictionary::UserConfLaw::Zhuyin,
-            )?,
+            core: Context::open(system_dir, user_dir)?,
         })
     }
 
-    pub(crate) fn alloc_instance(&self, owner: ContextOwner) -> CapiInstance {
-        let mut core = self.core.alloc_instance();
-        // The zhuyin surface's law: every BEST_MATCH row comes from
+    pub(crate) fn alloc_instance(owner: ContextOwner) -> CapiInstance {
+        // The zhuyin flavour's law: every BEST_MATCH row comes from
         // `zhuyin_get_sentence` (always the 1-best), the lists sort with
         // `compare_item_with_length_and_frequency` (`zhuyin.cpp:1129-1144`),
-        // and the trellis is `PhoneticLookup<1, 1>` (`zhuyin.cpp:50`) — see
-        // `SessionState::set_law`.
-        core.session_mut().set_law(oxpinyin::abi::Law::Zhuyin);
+        // and the trellis is `PhoneticLookup<1, 1>` (`zhuyin.cpp:50`).
         CapiInstance {
             owner,
-            core,
+            core: Instance::default(),
             state: CapiInstanceState {
                 candidates: oxpinyin::conversion::CandidateSnapshot::new(),
             },
@@ -124,11 +113,11 @@ impl oxpinyin::conversion::SnapshotRow for CapiCandidate {
 }
 
 /// State behind `zhuyin_instance_t *`.
-pub(crate) struct CapiInstance<C = InstanceCore, S = CapiInstanceState, O = ContextOwner> {
+pub(crate) struct CapiInstance<C = Instance<Zhuyin>, S = CapiInstanceState, O = ContextOwner> {
     /// Retains the sole runtime allocation after the public context is finalised.
     pub(crate) owner: O,
-    /// The orchestration half — composition, live option
-    /// word, parse-mode state machine, re-anchored window — shared with
+    /// The composition half — input, parse-mode state machine,
+    /// constraints, re-anchored window — shared with
     /// the pinyin facade.
     pub(crate) core: C,
     pub(crate) state: S,
@@ -143,39 +132,13 @@ pub(crate) struct CapiInstanceState {
 }
 
 pub(crate) type CapiInstanceRead<'a> =
-    CapiInstance<oxpinyin::editor::InstanceRead<'a>, &'a CapiInstanceState, &'a ContextOwner>;
+    CapiInstance<Session<'a, Zhuyin>, &'a CapiInstanceState, &'a ContextOwner>;
 pub(crate) type CapiInstanceMut<'a> =
-    CapiInstance<oxpinyin::editor::InstanceMut<'a>, &'a mut CapiInstanceState, &'a ContextOwner>;
-
-impl<
-    S: std::borrow::Borrow<oxpinyin::editor::InstanceState>,
-    E: std::borrow::Borrow<oxpinyin::editor::SessionState>,
-    V: std::borrow::Borrow<CapiInstanceState>,
-    O: std::borrow::Borrow<ContextOwner>,
-> CapiInstance<oxpinyin::editor::InstanceView<'_, S, E>, V, O>
-{
-    pub(crate) fn read(&self) -> CapiInstanceRead<'_> {
-        CapiInstance {
-            owner: self.owner.borrow(),
-            core: self.core.read(),
-            state: self.state.borrow(),
-        }
-    }
-}
+    CapiInstance<Session<'a, Zhuyin>, &'a mut CapiInstanceState, &'a ContextOwner>;
 
 /// Shared ownership of one context allocation, including its sole runtime.
 /// Handles retain ownership; every access still borrows only for one C call.
 pub(crate) type ContextOwner = Rc<UnsafeCell<CapiContext>>;
-
-/// Borrow storage retained by a handle, including after context fini.
-/// # Safety
-/// The C caller must serialize calls on this context and all its handles;
-/// no mutation may overlap the returned operation-scoped borrow.
-pub(crate) unsafe fn owner_ref(owner: &ContextOwner) -> &CapiContext {
-    // SAFETY: the owner keeps the allocation alive, and the caller's
-    // one-call-at-a-time contract excludes mutation during this borrow.
-    unsafe { &*owner.get() }
-}
 
 /// Borrow the shared allocation exclusively for one C call.
 /// # Safety
@@ -200,16 +163,6 @@ pub(crate) fn box_context(context: CapiContext) -> *mut ZhuyinContext {
     handles::box_context(Rc::new(UnsafeCell::new(context)))
 }
 
-/// Borrow a live public context for one operation.
-/// # Safety
-/// `ptr` is live and the caller excludes mutation during the borrow.
-pub(crate) unsafe fn context_ref<'a>(ptr: *mut ZhuyinContext) -> &'a CapiContext {
-    // SAFETY: The public handle is live and the caller excludes mutation.
-    let owner = unsafe { handles::context_ref(ptr) };
-    // SAFETY: The caller excludes mutation through any handle sharing this owner.
-    unsafe { owner_ref(owner) }
-}
-
 /// Borrow a live public context exclusively for one operation.
 /// # Safety
 /// `ptr` is live; no call or borrow through any handle overlaps this one.
@@ -232,33 +185,46 @@ pub(crate) unsafe fn instance_context_mut<'a>(ptr: *mut ZhuyinInstance) -> &'a m
     unsafe { owner_mut(&mut instance.owner) }
 }
 
-/// Borrow this call's instance and its live context.
+/// Borrow the context that a handle retains, exclusively, through the shared owner.
 /// # Safety
-/// The instance must be live and all calls sharing its runtime serialized.
-/// No instance or context mutation may overlap the returned reader.
+/// No other call or retained Rust borrow may access this allocation until the returned
+/// borrow ends, including through another owning handle.
+unsafe fn owner_exclusive<'a>(owner: &ContextOwner) -> &'a mut CapiContext {
+    // SAFETY: ownership guarantees liveness; the C caller's one-call-at-a-time
+    // contract, not uniqueness of the reference count, guarantees exclusivity.
+    unsafe { &mut *owner.get() }
+}
+
+/// Borrow this call's instance and its context for one operation that changes no
+/// presentation state.
+/// # Safety
+/// The instance must be live and all calls sharing its runtime serialized. No other
+/// view of the instance or its context may overlap the returned one.
 pub(crate) unsafe fn instance_ref<'a>(ptr: *mut ZhuyinInstance) -> CapiInstanceRead<'a> {
     // SAFETY: the caller supplies a live instance and serializes all shared-handle calls.
-    let instance = unsafe { handles::instance_ref(ptr) };
-    // SAFETY: the instance retains the allocation; the C caller excludes concurrent mutation.
-    let context = unsafe { owner_ref(&instance.owner) };
+    let instance = unsafe { handles::instance_mut(ptr) };
+    // SAFETY: the instance retains the allocation; the C caller excludes every other
+    // access to it for this call.
+    let context = unsafe { owner_exclusive(&instance.owner) };
     CapiInstance {
         owner: &instance.owner,
-        core: context.core.read_instance(&instance.core),
+        core: context.core.session(&mut instance.core),
         state: &instance.state,
     }
 }
 
-/// Borrow composition exclusively and phrase storage for this call only.
+/// Borrow this call's instance and its context for one operation.
 /// # Safety
 /// The instance must be live, with no overlapping access through any shared handle.
 pub(crate) unsafe fn instance_mut<'a>(ptr: *mut ZhuyinInstance) -> CapiInstanceMut<'a> {
     // SAFETY: the caller grants exclusive access to this live instance.
     let instance = unsafe { handles::instance_mut(ptr) };
-    // SAFETY: the instance retains the allocation; the C caller excludes runtime mutation.
-    let context = unsafe { owner_ref(&instance.owner) };
+    // SAFETY: the instance retains the allocation; the C caller excludes every other
+    // access to it for this call.
+    let context = unsafe { owner_exclusive(&instance.owner) };
     CapiInstance {
         owner: &instance.owner,
-        core: context.core.bind_instance(&mut instance.core),
+        core: context.core.session(&mut instance.core),
         state: &mut instance.state,
     }
 }
@@ -274,7 +240,7 @@ pub(crate) unsafe fn train_instance(
     let instance = unsafe { handles::instance_mut(ptr) };
     // SAFETY: the owner retains the allocation; serialized C calls exclude other readers.
     let context = unsafe { owner_mut(&mut instance.owner) };
-    context.core.train(&instance.core, index)
+    context.core.session(&mut instance.core).train(index)
 }
 
 mod handles {
@@ -300,17 +266,6 @@ mod handles {
     pub(crate) unsafe fn context_mut<'a>(ptr: *mut ZhuyinContext) -> &'a mut ContextOwner {
         // SAFETY: Caller guarantees the pointer is valid and unique for the chosen lifetime.
         unsafe { &mut *(ptr.cast::<ContextOwner>()) }
-    }
-
-    /// Grants a shared borrow of the boxed instance.
-    ///
-    /// # Safety
-    ///
-    /// `ptr` must come from `box_instance` and remain live through `'a`.
-    /// No mutation of the boxed instance may overlap the borrow.
-    pub(crate) unsafe fn instance_ref<'a>(ptr: *mut ZhuyinInstance) -> &'a CapiInstance {
-        // SAFETY: Caller guarantees the pointer is valid for the chosen lifetime.
-        unsafe { &*(ptr.cast::<CapiInstance>()) }
     }
 
     /// Grants exclusive access to the boxed instance.

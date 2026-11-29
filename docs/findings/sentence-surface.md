@@ -155,7 +155,7 @@ Current scoring and selection:
 
 - `LanguageModel::nbest_step_costs` gives the two pre-log branches of §2
   for one step. It is a defaulted method of the `LanguageModel` trait in
-  `src/conversion/model.rs`. The default returns no cost data, so a model that
+  `src/dictionary/model.rs`. The default returns no cost data, so a model that
   keeps the default produces no rows. The blended branch answers only
   when the previous token's bigram row carries the successor (count > 0),
   as `search_bigram2` walks merged-gram successors.
@@ -393,7 +393,7 @@ truncation (`:174–178`). `g_ptr_array_sort` calls GLib's stable
 The Rust port uses hand-written libstdc++ push/pop/make-heap assignments
 and that merge; no Rust sort takes the cyclic trellis comparator. The
 remaining generation sort orders integer library identifiers only. See
-`src/editor/engine/nbest.rs` (`loses_to`, `heap_push`,
+`src/conversion/nbest.rs` (`loses_to`, `heap_push`,
 `heap_adjust`, `heap_pop`, `heap_make`, `tail_compare`, `tail_merge`,
 `GenerationView`). A `'` is a physical separator in plain and
 index-parsed full pinyin only (`InputBuffer::physical_separators`); ordinary
@@ -798,7 +798,7 @@ third pop is position 12 (䏻) for `neng` and position 11 (鐞) for `nou`:
 libstdc++'s order among equal heap elements.
 
 **Oxpinyin.** `Trellis::candidates` builds the same batch
-(`src/editor/engine/nbest.rs:427–445`) and `selection_compare`
+(`src/conversion/nbest.rs:427–445`) and `selection_compare`
 orders equal adjusted scores by earlier batch position (`:223–234`),
 selecting position 8 (㴰) and position 3 (鎒). S3 cannot change the
 selected set.

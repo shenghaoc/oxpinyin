@@ -32,8 +32,7 @@ use crate::types::ZhuyinInstance;
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zhuyin_guess_sentence(instance: *mut ZhuyinInstance) -> bool {
     let mut inst = borrow_or_return!(instance, instance_mut, false);
-    let matrix_has_keys = inst.core.zhuyin_matrix_has_keys();
-    let result = inst.core.guess_sentence_with_matrix(matrix_has_keys);
+    let result = inst.core.guess_sentence();
     oxpinyin::abi::guess_result(result, "zhuyin_guess_sentence", crate::ffi::log_warning)
 }
 
@@ -80,10 +79,7 @@ pub unsafe extern "C" fn zhuyin_guess_sentence_with_prefix(
     // each tail substring's search with the validating `reduce_tokens`
     // (`zhuyin.cpp:933`, `:953`), which asserts on more than four tokens
     // (`phrase_large_table3.h:95`).
-    let matrix_has_keys = inst.core.zhuyin_matrix_has_keys();
-    let result = inst
-        .core
-        .guess_sentence_with_prefix(prefix.as_ref(), matrix_has_keys);
+    let result = inst.core.guess_sentence_with_prefix(prefix.as_ref());
     oxpinyin::abi::guess_result(
         result,
         "zhuyin_guess_sentence_with_prefix",
@@ -125,18 +121,16 @@ pub unsafe extern "C" fn zhuyin_get_sentence(
     if !inst.core.sentence_lookup_active() {
         return false;
     }
-    match inst.core.sentence_phrases(0) {
-        Some(phrases) => {
+    inst.core
+        .with_sentence_phrases(0, |phrases| {
             // The allocator's result, NULL where the pin's would be; the
             // answer is `true` (`lookup.cpp:69`).
             // SAFETY: The entry point guarantees Out-parameters: a non-NULL sentence destination is aligned
             // and writable without conflicting with live borrows, including the phrase inputs. Its
             // contents need not be initialized.
             write_if_nonnull!(sentence, crate::ffi::sentence_text(phrases));
-            true
-        }
-        None => false,
-    }
+        })
+        .is_some()
 }
 
 // zhuyin.cpp:2148-2196, zhuyin.cpp:2110.
@@ -186,10 +180,7 @@ pub unsafe extern "C" fn zhuyin_get_character_offset(
         unsafe { crate::ffi::borrow_c_string(phrase) },
     )
     .unwrap_or_default();
-    let char_count = match inst
-        .core
-        .character_offset(&text, offset, oxpinyin::abi::Law::Zhuyin)
-    {
+    let char_count = match inst.core.character_offset(&text, offset) {
         Ok(CharacterOffset::Found(char_count)) => char_count,
         // The walk's own `false` still stores the length it reached
         // (`*plength = length`, `zhuyin.cpp:2192`); the earlier returns (no
@@ -305,10 +296,7 @@ fn lookup_window(
     normalized: usize,
     before_cursor: bool,
 ) -> Result<oxpinyin::editor::CandidateLookup, CandidateGuessRefusal> {
-    let lookup = match inst
-        .core
-        .lookup_zhuyin_candidates(normalized, before_cursor)
-    {
+    let lookup = match inst.core.lookup_candidates(normalized, before_cursor) {
         Ok(lookup) => lookup,
         // The engine terminates where the pin's toned-initial and
         // short-total asserts fire during the guess; the Kyoto Cabinet
@@ -340,7 +328,7 @@ fn guess_candidates_result(
     // sentence results intact (074a2219, zhuyin.cpp:1468-1471,1548-1551),
     // so every refusal below leaves an empty list.
     inst.state.candidates.clear();
-    if !inst.core.zhuyin_matrix_has_keys() {
+    if !inst.core.matrix_has_keys() {
         return Ok(false);
     }
     if !inst.core.is_composing() {
@@ -352,7 +340,7 @@ fn guess_candidates_result(
     // register row 66).
     let normalized = inst
         .core
-        .abi_candidate_offset(offset, oxpinyin::abi::Law::Zhuyin)
+        .abi_candidate_offset(offset)
         .unwrap_or_else(|_| std::process::abort());
     let lookup = lookup_window(inst, normalized, before_cursor)?;
     let session_offset = lookup.session_offset;

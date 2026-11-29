@@ -1,13 +1,13 @@
 //! Frozen complete full-pinyin syllable inventory.
 
-use crate::editor::options::OptionBits;
+use crate::input::options::OptionBits;
 
-include!("../table_data/syllable_inventory.rs");
+include!("table_data/syllable_inventory.rs");
 
 /// A complete full-pinyin spelling by its frozen numeric ID.
 #[must_use]
 pub(crate) fn full_pinyin_syllable(index: usize) -> Option<&'static str> {
-    crate::util::string_tables::full_pinyin_syllables().field(index, 0)
+    crate::input::string_tables::full_pinyin_syllables().field(index, 0)
 }
 
 include!(concat!(env!("OUT_DIR"), "/syllable_maps.rs"));
@@ -27,8 +27,8 @@ fn canonical_complete_syllable(text: &str) -> Option<&'static str> {
 }
 
 /// Returns the canonical spelling of an enabled correction or parser ambiguity alias.
-/// [`crate::dictionary::vocab::fuzzy::fuzzy_chewing_initials`] and
-/// [`crate::dictionary::vocab::fuzzy::fuzzy_chewing_finals`] supply matrix-level substitutions.
+/// [`crate::input::syllable_key::fuzzy::fuzzy_chewing_initials`] and
+/// [`crate::input::syllable_key::fuzzy::fuzzy_chewing_finals`] supply matrix-level substitutions.
 #[must_use]
 pub(crate) fn option_alias_canonical(text: &str, options: OptionBits) -> Option<&'static str> {
     // Most parser option words enable neither spelling corrections nor
@@ -106,5 +106,5 @@ mod tests;
 
 #[cfg(test)]
 mod reference {
-    include!("../table_data/full_pinyin_syllables.rs");
+    include!("table_data/full_pinyin_syllables.rs");
 }

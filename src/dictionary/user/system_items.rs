@@ -346,7 +346,7 @@ impl SystemItems {
         &mut self,
         original: Option<SystemLibraryRef<'_>>,
         token: PhraseToken,
-        readings: &mut impl crate::conversion::model::ReadingWalk,
+        readings: &mut impl crate::dictionary::model::ReadingWalk,
         delta: u32,
     ) -> bool {
         // `PHRASE_INDEX_LIBRARY_INDEX(token)` (`novel_types.h:44`).

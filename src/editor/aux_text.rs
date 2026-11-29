@@ -21,9 +21,9 @@
 //! renderers return `None`, and the facade methods abort the process before
 //! rendering where the pin does.
 
-use crate::editor::OptionBits;
 use crate::editor::cursor::KeyAt;
 use crate::editor::instance::{InstanceState, InstanceView};
+use crate::input::OptionBits;
 use crate::input::graph::SegmentGraph;
 use crate::input::parser::{ChewingKey, FullPinyinIndexParse, ZhuyinParse};
 
@@ -611,7 +611,7 @@ impl<
     ///
     /// A cursor walk that requires a key in an empty column aborts.
     #[must_use]
-    pub fn full_pinyin_aux_text(
+    pub(crate) fn full_pinyin_aux_text(
         &self,
         cursor: usize,
         plain_options: OptionBits,
@@ -653,7 +653,7 @@ impl<
     /// A cursor walk that requires a key in an empty column aborts. A split beyond the
     /// two bytes of a double-pinyin syllable also aborts.
     #[must_use]
-    pub fn double_pinyin_aux_text(&self, cursor: usize) -> Option<AuxText> {
+    pub(crate) fn double_pinyin_aux_text(&self, cursor: usize) -> Option<AuxText> {
         // Upstream returns false with an allocated empty string when
         // the matrix is empty (pinyin.cpp:3442-3445).
         if !self.mode_has_keys() {
@@ -672,7 +672,7 @@ impl<
     ///
     /// A cursor walk that requires a key in an empty column aborts.
     #[must_use]
-    pub fn chewing_aux_text(&self, cursor: usize) -> Option<AuxText> {
+    pub(crate) fn chewing_aux_text(&self, cursor: usize) -> Option<AuxText> {
         if !self.mode_has_keys() {
             return None;
         }

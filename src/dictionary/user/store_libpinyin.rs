@@ -52,7 +52,7 @@ use crate::dictionary::user::UserState;
 use crate::dictionary::user::phrase;
 use crate::dictionary::user::store::{StoreInner, UserStore, UserStoreError};
 use crate::dictionary::user::{
-    self as persistence, PersistenceError, SystemOriginals, UserConfLaw,
+    self as persistence, DictionaryLaw, PersistenceError, SystemOriginals,
 };
 
 /// The persistence target a session store carries: the user dir, the
@@ -68,7 +68,7 @@ pub(crate) struct Target {
     /// This build's identity triple.
     pub(crate) versions: SystemVersions,
     /// Whose `user.conf` lifecycle the profile follows.
-    pub(crate) law: UserConfLaw,
+    pub(crate) law: DictionaryLaw,
     /// The open counter the session's `user.conf` writes start from
     /// ([`crate::dictionary::user::persistence::Loaded::open_counter`]).
     pub(crate) open_counter: i32,
@@ -160,7 +160,7 @@ impl UserStore {
     pub(crate) fn open_transient(
         mut originals: SystemOriginals,
         versions: SystemVersions,
-        law: UserConfLaw,
+        law: DictionaryLaw,
     ) -> Result<Self, UserStoreError> {
         let profile = persistence::LoadedProfile {
             replayed: originals.take_live_libraries(),
@@ -195,7 +195,7 @@ impl UserStore {
         originals: &mut SystemOriginals,
         rows: &crate::dictionary::user::library_loop::LibraryLoopRows<'_>,
         versions: SystemVersions,
-        law: UserConfLaw,
+        law: DictionaryLaw,
         check: crate::dictionary::user::ProfileCheck,
     ) -> Result<Self, UserStoreError> {
         let (profile, stop) = persistence::load_session_in_loop(user_dir, originals, rows, &check);
@@ -223,7 +223,7 @@ impl UserStore {
         user_dir: &Path,
         versions: &SystemVersions,
         layout: &crate::dictionary::data::user_files::UserFileLayout,
-        law: UserConfLaw,
+        law: DictionaryLaw,
     ) -> crate::dictionary::user::ProfileCheck {
         persistence::check_format(user_dir, versions, layout, law)
     }
@@ -231,7 +231,7 @@ impl UserStore {
     /// `check_format` for an init without a user dir, whose `user.conf` the
     /// pin names `""` ([`crate::dictionary::user::check_format_unnamed`]): the
     /// pin's failed load and, under libpinyin's law, failed save.
-    pub(crate) fn check_profile_unnamed(versions: &SystemVersions, law: UserConfLaw) {
+    pub(crate) fn check_profile_unnamed(versions: &SystemVersions, law: DictionaryLaw) {
         persistence::check_format_unnamed(versions, law);
     }
 
@@ -243,7 +243,7 @@ impl UserStore {
         user_dir: Option<&Path>,
         originals: SystemOriginals,
         versions: SystemVersions,
-        law: UserConfLaw,
+        law: DictionaryLaw,
         profile: persistence::LoadedProfile,
     ) -> Result<Box<Self>, UserStoreError> {
         let persistence::LoadedProfile {

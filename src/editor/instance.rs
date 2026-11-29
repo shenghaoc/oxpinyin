@@ -1,6 +1,6 @@
-//! One instance's orchestration state: the composition and live options,
-//! the parse-mode state machine, and the snapshot-adjacent fields both
-//! facades' C layers borrow against.
+//! One instance's composition state: the input, the parse-mode state machine, the
+//! constraints and the sentence rows. The internal view pairs it with a context's
+//! readers for one operation.
 
 use crate::dictionary::user::UserStore;
 use crate::dictionary::vocab::{PhraseText, PhraseToken};
@@ -15,9 +15,9 @@ use crate::editor::runtime::{Runtime, RuntimeDict, RuntimeLm};
 use crate::input::parser::{DoublePinyinParse, FullPinyinIndexParse, ZhuyinParse};
 #[cfg(any(test, feature = "unstable-abi"))]
 use crate::marshal::SentencePhrase;
-use crate::{conversion::model::Dictionary, editor::OptionBits};
+use crate::{dictionary::model::Dictionary, input::OptionBits};
 
-use crate::editor::context::LiveOptions;
+use crate::editor::flavor::{Flavor, Live};
 
 /// What a choose reads off one published row: the pin's `m_begin`,
 /// `m_end` and `m_token` (074a2219 `pinyin.cpp:97-105`, `:2577-2590`;
@@ -46,10 +46,11 @@ pub struct PublishedRow {
 /// layers hold one of these plus their ABI-only fields (the context
 /// back-pointer, the `#[repr(C)]` key slots, the `CString` candidate
 /// snapshot).
-pub struct InstanceCore {
+pub struct Instance<F: Flavor> {
     /// Retained composition, with no dictionary or model owner.
     pub(crate) session: crate::editor::engine::SessionState,
-    state: InstanceState,
+    pub(crate) state: InstanceState,
+    flavor: core::marker::PhantomData<F>,
 }
 
 /// The parse a scheme parse call keeps: one per parse entry point that
@@ -77,16 +78,9 @@ impl ModeParse {
 }
 
 impl InstanceState {
-    /// The context's live option and scheme state.
-    #[must_use]
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub const fn live(&self) -> &LiveOptions {
-        &self.live
-    }
-
     /// Bytes of raw input the most recent parse call consumed (`m_parsed_len`).
     #[must_use]
-    pub const fn parsed_len(&self) -> usize {
+    pub(crate) const fn parsed_len(&self) -> usize {
         self.parsed_len
     }
 
@@ -128,9 +122,11 @@ impl InstanceState {
 }
 
 /// Cursor, parse and presentation state retained between calls.
-pub struct InstanceState {
-    /// The context's live option/scheme state, by handle.
-    pub(crate) live: LiveOptions,
+pub(crate) struct InstanceState {
+    /// The option word of the last libpinyin full-pinyin parse call. The auxiliary text
+    /// of a plain full-pinyin parse renders the keys of that parse: a later option
+    /// write does not replace them (`pinyin.cpp:1299-1306`, `:3381-3438`).
+    pub(crate) parse_options: OptionBits,
     /// The phrase-segment span DP's output, written by `phrase_segment`
     /// and read by the `get_n_phrase` / `get_phrase_token` pair. Cleared
     /// by the full reset and by nothing else.
@@ -176,7 +172,7 @@ struct ValidatedLayout {
 }
 
 /// One operation's composition and storage borrows.
-pub struct InstanceView<'a, S, E> {
+pub(crate) struct InstanceView<'a, S, E> {
     /// Composition borrowed with current dictionary and model readers.
     pub(crate) session: crate::editor::engine::Session<RuntimeDict<'a>, RuntimeLm<'a>, E>,
     /// Learning store borrowed for this operation.
@@ -187,13 +183,15 @@ pub struct InstanceView<'a, S, E> {
     pub(crate) lm: RuntimeLm<'a>,
     /// Borrowed cursor, parse and presentation state.
     pub(crate) state: S,
+    /// The context's option word and schemes for this operation.
+    pub(crate) live: Live,
 }
 
 /// An operation that can change composition but only read phrase storage.
-pub type InstanceMut<'a> =
+pub(crate) type InstanceMut<'a> =
     InstanceView<'a, &'a mut InstanceState, &'a mut crate::editor::engine::SessionState>;
 /// A shared operation over retained composition and current phrase storage.
-pub type InstanceRead<'a> =
+pub(crate) type InstanceRead<'a> =
     InstanceView<'a, &'a InstanceState, &'a crate::editor::engine::SessionState>;
 
 impl<S: std::borrow::Borrow<InstanceState>, E> std::ops::Deref for InstanceView<'_, S, E> {
@@ -208,7 +206,8 @@ impl<
 > InstanceView<'_, S, E>
 {
     /// Re-borrow a composition operation without taking any storage ownership.
-    pub fn read(&self) -> InstanceRead<'_> {
+    #[cfg(any(test, fuzzing))]
+    pub(crate) fn read(&self) -> InstanceRead<'_> {
         InstanceView {
             session: self
                 .session
@@ -217,6 +216,7 @@ impl<
             dict: self.dict,
             lm: self.lm,
             state: self.state.borrow(),
+            live: self.live,
         }
     }
 }
@@ -234,23 +234,22 @@ impl<
 {
     /// Ends a guess whose rows were published from `window`, each with its
     /// own span: the window goes back to the session for its storage.
-    pub fn publish_window(&mut self, window: CandidateList) {
+    pub(crate) fn publish_window(&mut self, window: CandidateList) {
         self.session.recycle_candidates(window);
     }
 }
 
-impl InstanceCore {
-    /// The retained composition, for a change.
-    pub const fn session_mut(&mut self) -> &mut crate::editor::engine::SessionState {
-        &mut self.session
-    }
-
-    /// Assemble retained state; operation readers are supplied by the context.
-    pub(crate) fn new(session: crate::editor::engine::SessionState, live: LiveOptions) -> Self {
+impl<F: Flavor> Default for Instance<F> {
+    /// An empty composition under the flavour's law. An instance needs nothing from a
+    /// context: [`Context::session`](crate::editor::Context::session) borrows both for
+    /// one operation.
+    fn default() -> Self {
+        let mut session = crate::editor::engine::SessionState::default();
+        session.set_law(F::LAW);
         Self {
             session,
             state: InstanceState {
-                live,
+                parse_options: OptionBits::default(),
                 phrase_result: Vec::new(),
                 parsed_len: 0,
                 mode_parse: None,
@@ -258,30 +257,35 @@ impl InstanceCore {
                 parse_matrix: Vec::new(),
                 validated: ValidatedLayout::default(),
             },
+            flavor: core::marker::PhantomData,
         }
     }
+}
 
+impl<F: Flavor> Instance<F> {
     /// Re-borrow storage for a shared operation.
-    pub(crate) fn read<'a>(&'a self, runtime: &'a Runtime) -> InstanceRead<'a> {
+    pub(crate) fn read<'a>(&'a self, runtime: &'a Runtime, live: Live) -> InstanceRead<'a> {
         InstanceView {
             session: self
                 .session
-                .read(runtime.dict(), runtime.lm(), self.state.live.options.get()),
+                .read(runtime.dict(), runtime.lm(), live.options),
             user: runtime.user_store(),
             dict: runtime.dict(),
             lm: runtime.lm(),
             state: &self.state,
+            live,
         }
     }
 
     /// Re-borrow storage while changing only this instance's composition state.
-    pub(crate) fn bind<'a>(&'a mut self, runtime: &'a Runtime) -> InstanceMut<'a> {
+    pub(crate) fn bind<'a>(&'a mut self, runtime: &'a Runtime, live: Live) -> InstanceMut<'a> {
         InstanceView {
-            session: runtime.session(&mut self.session, self.state.live.options.get()),
+            session: runtime.session(&mut self.session, live.options),
             user: runtime.user_store(),
             dict: runtime.dict(),
             lm: runtime.lm(),
             state: &mut self.state,
+            live,
         }
     }
 }
@@ -293,8 +297,8 @@ impl<
 {
     /// The current live option word.
     #[must_use]
-    pub fn options(&self) -> OptionBits {
-        self.live.options.get()
+    pub(crate) fn options(&self) -> OptionBits {
+        self.live.options
     }
 
     /// The generalized lookup-offset law in the active parse mode's own
@@ -342,7 +346,7 @@ impl<
 
     /// The phrase-table tokens stored for `phrase`, in library order.
     #[must_use]
-    pub fn phrase_tokens(&self, phrase: &PhraseText) -> Vec<u32> {
+    pub(crate) fn phrase_tokens(&self, phrase: &PhraseText) -> Vec<u32> {
         self.dict
             .tokens_for_ucs4(&phrase.outward_words().collect::<Vec<_>>())
     }
@@ -350,7 +354,7 @@ impl<
     /// The number of phrase libraries whose phrase table is enabled: the arrays the
     /// pin's `reduce_tokens` appends from (`phrase_large_table3.h:79-95`).
     #[must_use]
-    pub fn enabled_phrase_table_count(&self) -> usize {
+    pub(crate) fn enabled_phrase_table_count(&self) -> usize {
         (0..crate::dictionary::vocab::PHRASE_INDEX_LIBRARY_COUNT)
             .filter(|&library| {
                 self.dict.phrase_table_token_enabled(
@@ -363,19 +367,19 @@ impl<
     /// The stored length and text of `token`'s item, as the C token getters
     /// read them.
     #[must_use]
-    pub fn token_phrase(&self, token: u32) -> Option<crate::editor::runtime::TokenPhrase> {
+    pub(crate) fn token_phrase(&self, token: u32) -> Option<crate::editor::runtime::TokenPhrase> {
         self.dict.token_phrase(token)
     }
 
     /// The stored pronunciation count of `token`.
     #[must_use]
-    pub fn token_pronunciation_count(&self, token: u32) -> Option<u32> {
+    pub(crate) fn token_pronunciation_count(&self, token: u32) -> Option<u32> {
         self.dict.token_pronunciation_count(token)
     }
 
     /// The `nth` stored pronunciation of `token`, for a system library item.
     #[must_use]
-    pub fn token_nth_pronunciation(
+    pub(crate) fn token_nth_pronunciation(
         &self,
         token: u32,
         nth: usize,
@@ -385,7 +389,7 @@ impl<
 
     /// Lends the stored words of the `nth` pronunciation of a `USER_FILE` item to `read`.
     /// Returns `None` when the item or the pronunciation does not exist.
-    pub fn with_user_nth_pronunciation_words<R>(
+    pub(crate) fn with_user_nth_pronunciation_words<R>(
         &self,
         token: u32,
         nth: usize,
@@ -397,13 +401,13 @@ impl<
 
     /// The active parse's consumed input length, in its own coordinates.
     #[must_use]
-    pub fn parsed_input_length(&self) -> usize {
+    pub(crate) fn parsed_input_length(&self) -> usize {
         self.parsed_len
     }
 
     /// Whether a sentence lookup has run since the last full reset.
     #[must_use]
-    pub fn sentence_lookup_active(&self) -> bool {
+    pub(crate) fn sentence_lookup_active(&self) -> bool {
         self.session.sentence_lookup_active()
     }
 
@@ -426,7 +430,10 @@ impl<
     /// `g_ucs4_to_utf8` answers NULL for the item's words
     /// (`src/lookup/lookup.cpp:58`), which `convert_to_utf8` then leaves out.
     #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn sentence_phrases(&self, index: u8) -> Option<impl Iterator<Item = SentencePhrase> + '_> {
+    pub(crate) fn sentence_phrases(
+        &self,
+        index: u8,
+    ) -> Option<impl Iterator<Item = SentencePhrase> + '_> {
         // The last token that resolved in this read. No write can reach the
         // index while `&self` is borrowed, so reading it again answers the
         // phrase it answered.
@@ -450,19 +457,19 @@ impl<
     /// Whether this instance's decoded results hold rank `rank` and row 0,
     /// which the pin's NBEST choose asserts (074a2219 `pinyin.cpp:2517-2518`).
     #[must_use]
-    pub fn has_nbest_rank(&self, rank: u8) -> bool {
+    pub(crate) fn has_nbest_rank(&self, rank: u8) -> bool {
         self.session.has_nbest_rank(rank)
     }
 
     /// The phrase-segment result's token count.
     #[must_use]
-    pub fn phrase_count(&self) -> usize {
+    pub(crate) fn phrase_count(&self) -> usize {
         self.phrase_result.len()
     }
 
     /// The phrase-segment result's token at `index`, if the result has one.
     #[must_use]
-    pub fn phrase_token(&self, index: usize) -> Option<u32> {
+    pub(crate) fn phrase_token(&self, index: usize) -> Option<u32> {
         self.phrase_result.get(index).copied()
     }
 
@@ -479,23 +486,23 @@ impl<
     /// marked modified.
     #[cfg(any(test, fuzzing))]
     #[must_use]
-    pub fn train_aborts(&self, index: u8) -> bool {
+    pub(crate) fn train_aborts(&self, index: u8) -> bool {
         self.user.has_user_directory() && self.read().session.training_aborts(index)
     }
 
     /// Whether the pin's NBEST choose of row `rank` asserts: a missing
     /// result, or a differing phrase whose constraint write answers zero
     /// (`crate::editor::engine::Session::nbest_choose_aborts`). Reads only.
-    #[cfg(any(test, fuzzing))]
+    #[cfg(fuzzing)]
     #[must_use]
-    pub fn nbest_choose_aborts(&self, rank: u8) -> bool {
+    pub(crate) fn nbest_choose_aborts(&self, rank: u8) -> bool {
         self.session.nbest_choose_aborts(rank)
     }
 
     /// The default facade item's live unigram. Missing sub-indices and slots
     /// answer `None` (074a2219 `phrase_index.h:646-652`, `pinyin.cpp:2821-2834`).
     #[must_use]
-    pub fn token_unigram_frequency(&self, token: u32) -> Option<u64> {
+    pub(crate) fn token_unigram_frequency(&self, token: u32) -> Option<u64> {
         let token = token
             & (crate::dictionary::vocab::PHRASE_INDEX_LIBRARY_MASK
                 | crate::dictionary::vocab::PHRASE_MASK);
@@ -534,24 +541,19 @@ impl<
         self.parse_matrix.clear();
     }
 
-    /// Segment `text` and retain the result on the instance.
+    /// Segment `text` and retain the result on the instance: scalar text through the
+    /// text segmentation, text that holds a NUL over its stored words.
     ///
     /// # Errors
     ///
     /// Returns [`EngineError`] from the engine's phrase span DP.
-    pub fn segment_phrases(&mut self, text: &str) -> Result<bool, EngineError> {
-        let (matched, tokens) = self.session.phrase_segment(text)?;
-        self.phrase_result = tokens;
-        Ok(matched)
-    }
-
-    /// Segment raw UCS-4 words and retain the result on the instance.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`EngineError`] from the engine's phrase span DP.
-    pub fn segment_phrases_ucs4(&mut self, words: &[u32]) -> Result<bool, EngineError> {
-        let (matched, tokens) = self.session.phrase_segment_ucs4(words)?;
+    pub(crate) fn segment_phrases(&mut self, text: &PhraseText) -> Result<bool, EngineError> {
+        let (matched, tokens) = match text.as_str() {
+            Some(text) => self.session.phrase_segment(text)?,
+            None => self
+                .session
+                .phrase_segment_ucs4(text.stored_words().unwrap_or_default())?,
+        };
         self.phrase_result = tokens;
         Ok(matched)
     }
@@ -578,7 +580,10 @@ impl<
     ///
     /// Returns [`EngineError`] from the engine's selection.
     #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn select_published(&mut self, row: &PublishedRow) -> Result<Selection, EngineError> {
+    pub(crate) fn select_published(
+        &mut self,
+        row: &PublishedRow,
+    ) -> Result<Selection, EngineError> {
         self.note_validation();
         let (begin, end) = (usize::from(row.begin), usize::from(row.end));
         let size = if self.session.selection_constraint_size() == 0 {
@@ -623,7 +628,7 @@ impl<
     /// original span and its image in session coordinates, or `None` for
     /// plain and index-parsed full pinyin, whose session coordinates are
     /// the original ones. Only the pinyin facade parses double pinyin.
-    fn abi_key_images(&self) -> Option<Vec<KeyImage>> {
+    pub(crate) fn abi_key_images(&self) -> Option<Vec<KeyImage>> {
         match &self.mode_parse {
             Some(ModeParse::Zhuyin(parse)) => {
                 Some(key_images(parse.keys().iter().map(|item| {
@@ -639,29 +644,11 @@ impl<
         }
     }
 
-    /// Builds one bound mapper for a publication pass. It owns the base
-    /// key images, so every candidate reuses the same allocation.
-    /// The original-coordinate bound a published row carries for the
-    /// session position `offset`, the inverse of the mapping
-    /// `Self::select_published` applies: a key's column maps to its
-    /// original start, a key's text end to its original end, and a
-    /// position inside a key, such as a divided or resplit column
-    /// (`phonetic_key_matrix.cpp:150-200`), to the same distance into the
-    /// key's original span.
-    pub fn publication_bound_mapper(&self) -> impl Fn(usize) -> usize + use<S, E> {
-        let images = self.abi_key_images();
-        move |offset| {
-            images
-                .as_ref()
-                .map_or(offset, |images| published_bound(images, offset))
-        }
-    }
-
     /// The pin's NBEST choose on this instance: its own results at `rank`
     /// (074a2219 `pinyin.cpp:2515-2520`). The caller checks
     /// [`Self::has_nbest_rank`] first. It cannot fail: the choose validates
     /// no constraint.
-    pub fn select_nbest_rank(&mut self, rank: u8) -> Selection {
+    pub(crate) fn select_nbest_rank(&mut self, rank: u8) -> Selection {
         self.session.select_nbest_row(rank)
     }
 
@@ -669,7 +656,7 @@ impl<
     /// array as the last validation laid it out. An offset at or past that
     /// array's length refuses (`phonetic_lookup.cpp:88-90`). Any other
     /// offset maps through that validation's keys to session coordinates.
-    pub fn clear_abi_constraint(&mut self, offset: usize) -> bool {
+    pub(crate) fn clear_abi_constraint(&mut self, offset: usize) -> bool {
         let layout = &self.validated;
         if offset >= layout.columns {
             return false;
@@ -730,7 +717,7 @@ impl<
     /// # Errors
     ///
     /// Returns [`EngineError`] from constraint validation.
-    pub fn refuse_selection(&mut self) -> Result<Selection, EngineError> {
+    pub(crate) fn refuse_selection(&mut self) -> Result<Selection, EngineError> {
         self.note_validation();
         self.session.refuse_selection()
     }
@@ -739,7 +726,7 @@ impl<
     ///
     /// # Errors
     /// Returns a lookup error from constraint validation.
-    pub fn choose_tokenless(&mut self) -> Result<(), EngineError> {
+    pub(crate) fn choose_tokenless(&mut self) -> Result<(), EngineError> {
         self.note_validation();
         self.session.choose_tokenless()
     }
@@ -751,7 +738,7 @@ impl<
     /// # Errors
     ///
     /// Returns [`EngineError`] from the lookup.
-    pub fn guess_sentence_with_matrix(
+    pub(crate) fn guess_sentence_with_matrix(
         &mut self,
         matrix_has_keys: bool,
     ) -> Result<bool, EngineError> {
@@ -796,7 +783,7 @@ impl<
     ///
     /// Aborts where the pin's `_compute_prefixes` asserts: more than four tokens for one
     /// prefix suffix (`pinyin.cpp:1415`, `phrase_large_table3.h:95`).
-    pub fn guess_sentence_with_prefix(
+    pub(crate) fn guess_sentence_with_prefix(
         &mut self,
         prefix: Option<&PhraseText>,
         matrix_has_keys: bool,
@@ -810,7 +797,7 @@ impl<
     /// The full reset — `pinyin_reset`/`zhuyin_reset`'s law: the parse
     /// path, the phrase result, and the whole session (input, selection
     /// record, n-best rows, constraint store) all go.
-    pub fn full_reset(&mut self) {
+    pub(crate) fn full_reset(&mut self) {
         self.reset_parse_state();
         self.phrase_result.clear();
         self.validated = ValidatedLayout::default();
@@ -919,7 +906,7 @@ pub fn refuse_lookup_gram(name: &str, error: &EngineError, log: impl FnOnce(&str
 /// column its forcing starts at (0, or the `'` byte in front of it) and
 /// its canonical text's session span.
 #[derive(PartialEq, Eq)]
-struct KeyImage {
+pub(crate) struct KeyImage {
     /// The original span's start.
     begin: usize,
     /// The original span's end.
@@ -1007,7 +994,7 @@ fn session_end(images: &[KeyImage], offset: usize) -> usize {
 }
 
 /// Map one session bound through the publication pass's base key images.
-fn published_bound(images: &[KeyImage], offset: usize) -> usize {
+pub(crate) fn published_bound(images: &[KeyImage], offset: usize) -> usize {
     if let Some(image) = images.iter().find(|image| image.text_end == offset) {
         return image.end;
     }

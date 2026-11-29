@@ -63,20 +63,20 @@ The next section states which modules they may depend on.
 
 | Public module | Submodules | Owns |
 |---|---|---|
-| `input` | `parser`, `scheme`, `direct`, `chewing_key`, `chewing_key_data`, `full_pinyin_index`, `syllables`, `zhuyin_map` | The parser layer: the packed `ChewingKey` and its renderers, the syllable inventory, the scheme tables and the full-pinyin, double-pinyin and zhuyin parsers. |
+| `input` | `options`, `parser`, `scheme`, `corrections`, `direct`, `chewing_key`, `chewing_key_data`, `syllable_key`, `full_pinyin_index`, `syllables`, `zhuyin_map`, `string_tables` | The parser layer: the option bits, the packed `ChewingKey` and its renderers, the dense `SyllableKey` inventory, the scheme tables, the correction choices, and the full-pinyin, double-pinyin and zhuyin parsers. The generated table sources sit beside them (`table_data/`, `content_table_source.rs`, `chewing_key_tables.rs`, `tone_symbols.rs`). |
 | `input` | `graph` | The weighted segment graph and the decoder over it. |
-| `input` | `aux_text` | The auxiliary text of a parse. |
+| `input` | `matrix` | The key matrix of a parse: the scan keys, the scan matrix and the placed topology. |
 | `dictionary` | `vocab`, `ucs4`, `phrase_item`, `single_gram`, `packed_records` | Syllable keys, phrase tokens, UCS-4 phrase text, the `SingleGram` value layout and operations, and the `PhraseItem` view that every layer reads an item through. |
 | `dictionary` | `store` | The ordered key–value store traits and the three DBM backends, `DefaultStore` included. |
 | `dictionary` | `io` | The external-I/O boundary: the pin's C-library and GLib calls for configuration, locale, chunk files, the save path and diagnostics. |
 | `dictionary` | `data` | The shared on-disk formats and the system-data readers: the row and chunk formats, the pinyin and phrase tables, the phrase libraries, the bigram, punctuation, `table.conf` and the user-file names. |
 | `dictionary` | `user` | The user overlays, the learning state and the profile persistence of one session: the user phrase arenas, the user pinyin index and phrase table, the user bigram, the live system items and the save cycle. |
-| `dictionary` | `import`, `export_rows` | Phrase import and the phrase and bigram export of a context. |
-| `conversion` | `model`, `candidate`, `phrase`, `error`, `snapshot` | The dictionary and language-model contracts, candidates and their ranking, phrase segmentation, `EngineError` and the candidate snapshot. |
-| `editor` | `options` | The option bits. |
-| `editor` | `engine` | Session state, candidate construction, selection, constraints, the n-best decoder and training plans. It is storage-free: it reads the system and user models only through the `conversion::model` traits. |
+| `dictionary` | `model` | The dictionary and language-model contracts that the system data and the user store implement and the decoder reads. |
+| `conversion` | `candidate`, `nbest`, `constraint`, `phrase`, `error`, `snapshot` | Candidates and their ranking, the n-best sentence decoder with its constraint store, phrase segmentation, `EngineError` and the candidate snapshot. |
+| `editor` | `engine` | Session state, candidate construction, selection, constraints, the n-best decoder and training plans. It is storage-free: it reads the system and user models only through the `dictionary::model` traits. |
 | `editor` | `runtime` | The engine assembly: it opens a system data directory and a user store, and hands out sessions over the merged models. |
-| `editor` | `context`, `instance`, `cursor`, `parse`, `offsets`, `lookup`, `predict`, `choose`, `remember` | The orchestration that the two C crates share: the context and instance state machines, the parse modes, the candidate lookup, the cursor and offset laws, prediction, the remember walk and the choose-time store writes. |
+| `editor` | `flavor`, `context`, `instance`, `session` | The core types. `Flavor` is sealed, with the uninhabited markers `Pinyin` and `Zhuyin`. `Context<F>` owns the runtime, the option word and the schemes. `Instance<F>` holds only composition state. `Session<'a, F>` borrows both for one operation, and every instance operation is one of its methods. A method that one library has alone is inherent on that flavour. The engine reads the flavour through one internal `Law` value, which a constant on the sealed trait sets. |
+| `editor` | `cursor`, `parse`, `offsets`, `lookup`, `predict`, `choose`, `remember`, `aux_text`, `import`, `export_rows` | The operations behind the session and context methods: the parse modes, the candidate lookup, the cursor and offset laws, prediction, the remember walk, the choose-time store writes, the auxiliary text, and phrase import and export. |
 | (private) | `marshal` | Safe conversions between C-facing bytes and Rust values. |
 | (private) | `util` | The stable sort body and the generated string tables. |
 
@@ -84,28 +84,26 @@ The next section states which modules they may depend on.
 
 ### Module dependencies
 
-The base is the parser layer with `graph`, `conversion::model`, `single_gram` and `phrase_item`.
-Base modules may depend on each other. Inside the crate, callers name each item through its owning module.
-Every other module may depend on the base and on the modules that this table names.
+The layers are, from the bottom: `input`, then `dictionary`, then `conversion`, then `editor`. No module depends on a module above it. `marshal` sits between `dictionary` and `conversion`: it names `input` and `dictionary` only. `util` is below every module.
+Inside the crate, callers name each item through its owning module.
+Within the layers, a submodule may depend on the modules that this table names.
 The table states the rule for production code.
 
 | Module | May depend on |
 |---|---|
-| Base | Other base modules. |
-| `editor::engine` | The base and `conversion`. |
+| `editor::engine` | `input`, `dictionary::model` and the value modules of `dictionary`, and `conversion`. |
 | `dictionary::store` | No other module. |
 | `dictionary::io` | No other module. |
-| `dictionary::data` | `store`, `io`. |
-| `dictionary::user` | `data`, `store`, `io`. |
-| `editor::runtime` | `engine`, `user`, `data`, `io`. |
+| `dictionary::data` | `store`, `io`, `model`, `vocab`, `single_gram`, `phrase_item`, `input::parser`. |
+| `dictionary::user` | `data`, `store`, `io`, `model`, `vocab`, `single_gram`, `phrase_item`, `packed_records`, `input::parser`. |
+| `editor::runtime` | `engine`, `user`, `data`, `io`, `model`, `vocab`, `input`, `marshal`. |
 | The other `editor` submodules | `runtime`, `engine`, `conversion`, `user`, `data`, `io`, `marshal`. |
-| `marshal` | The base only. |
+| `marshal` | `input` and `dictionary`. |
 
 The rules that follow from the table:
 
-- `editor` depends on `conversion`; `conversion` does not depend on `editor`.
-- `input` and `dictionary` name `editor::options` for the option bits. `input::aux_text`, `dictionary::import` and `dictionary::export_rows` hold methods of the `editor` types, so they also name those types. No other submodule of `input`, `dictionary` or `conversion` names `editor`.
-- The C crates import from the four public modules and from `abi`. `abi` names the items that only the C boundary needs: the pin's abort-or-refuse classification, C string and filename decoding, and the per-library law switches. A C entry point calls a method for each operation; the engine logic behind it stays in `oxpinyin`.
+- `input` names no other public module. `dictionary` names `input`. `conversion` names `input` and `dictionary`. `editor` names all three.
+- The C crates import from the four public modules and from `abi`. `abi` names the items that only the C boundary needs: the pin's abort-or-refuse classification and C string and filename decoding. A C entry point calls a method for each operation; the engine logic behind it stays in `oxpinyin`.
 - No module below `editor::runtime` depends on it.
 - `editor::engine` depends on no storage module: not on `store`, `data`, `user` or `runtime`.
 - Only `data` and `user` name `store` directly. `runtime` and the rest of `editor` reach the backend through them, and the C crates reach it through `editor`.
@@ -267,9 +265,9 @@ Its deliberate pinned algorithms are:
 
 - The user-count overlay feed.
   The arithmetic lives in `data`'s `*_with_user_delta` methods.
-  Gate 2 merges whole rows through `load_merged_row` over `conversion::model::MergedGram`.
+  Gate 2 merges whole rows through `load_merged_row` over `dictionary::model::MergedGram`.
 - Suggestion row order through `editor::runtime::merge_suggestion_rows`.
-  `InstanceView::guess_predicted` (`src/editor/predict.rs`) consumes it.
+  `Session::guess_predicted` (`src/editor/predict.rs`) consumes it.
 
 Each algorithm's source cites the pin.
 

@@ -1,6 +1,6 @@
 use super::{matrix_columns, remember_walk};
 use crate::editor::engine::{MatrixKey, parse_time_keys};
-use crate::{editor::OptionBits, input::graph::SegmentGraph};
+use crate::{input::OptionBits, input::graph::SegmentGraph};
 
 fn full_matrix(input: &str, options: OptionBits) -> Vec<MatrixKey> {
     let graph = SegmentGraph::build_with_options(input.as_bytes(), options).unwrap();

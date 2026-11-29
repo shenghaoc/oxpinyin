@@ -17,7 +17,7 @@ use crate::dictionary::vocab::phrase_index_library_index;
 use std::path::{Path, PathBuf};
 
 use crate::{
-    conversion::model::{TokenPhrase, TrellisItem},
+    dictionary::model::{TokenPhrase, TrellisItem},
     dictionary::vocab::PhraseText,
     input::parser::ChewingKey,
 };

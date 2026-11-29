@@ -4,7 +4,7 @@ use crate::dictionary::user::native_fixture::{
     TempUserDir, craft_hash, store_rows, write_user_conf,
 };
 use crate::dictionary::user::test_session::{native_keys, native_unigram, open_native};
-use crate::dictionary::user::{UserConfLaw, UserStore};
+use crate::dictionary::user::{DictionaryLaw, UserStore};
 use contract_data::contract_data_dir;
 use std::path::Path;
 
@@ -29,11 +29,11 @@ fn user_rows(user: &Path) -> [Vec<(String, String)>; 3] {
         container_rows(&user.join("user_pinyin_index.bin"), false),
     ]
 }
-fn import(store: &mut UserStore, text: &str, reading: &str, count: u64, law: UserConfLaw) -> u32 {
+fn import(store: &mut UserStore, text: &str, reading: &str, count: u64, law: DictionaryLaw) -> u32 {
     let keys = match law {
-        UserConfLaw::Pinyin => native_keys(reading),
-        UserConfLaw::Zhuyin => {
-            crate::input::parser::parse_zhuyin_direct(reading, crate::editor::OptionBits::USE_TONE)
+        DictionaryLaw::Pinyin => native_keys(reading),
+        DictionaryLaw::Zhuyin => {
+            crate::input::parser::parse_zhuyin_direct(reading, crate::input::OptionBits::USE_TONE)
                 .into_iter()
                 .map(|(key, tone)| crate::dictionary::user::toned_key(key.index(), tone).unwrap())
                 .collect()
@@ -46,19 +46,19 @@ fn import(store: &mut UserStore, text: &str, reading: &str, count: u64, law: Use
     store.mark_modified();
     token
 }
-fn write_profile(case: &str, dir: &Path, law: UserConfLaw) {
+fn write_profile(case: &str, dir: &Path, law: DictionaryLaw) {
     match law {
-        UserConfLaw::Pinyin => {
+        DictionaryLaw::Pinyin => {
             crate::dictionary::user::native_fixture::write_pin_profile(case, dir)
         }
-        UserConfLaw::Zhuyin => {
+        DictionaryLaw::Zhuyin => {
             crate::dictionary::user::native_fixture::write_zhuyin_pin_profile(case, dir)
         }
     }
 }
 
 /// The pin's saved profile (#929) keeps the exact records and tokens after a zero-count import.
-fn saved_profile(case: &str, reading: &str, law: UserConfLaw) {
+fn saved_profile(case: &str, reading: &str, law: DictionaryLaw) {
     let user = TempUserDir::new("save-929-cross-open");
     write_profile(case, &user.path, law);
     let expected = [
@@ -96,7 +96,7 @@ fn the_pins_saved_profile_opens_with_its_records() {
     saved_profile(
         "save-929-logical-cross-open-pinyin",
         "da2'da2",
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     );
 }
 /// Basis: frozen libzhuyin profile of #929.
@@ -105,7 +105,7 @@ fn a_pin_written_profile_opens_and_saves_with_its_logical_records() {
     saved_profile(
         "save-929-logical-cross-open-zhuyin",
         "ㄉㄚˊ ㄉㄚˊ",
-        UserConfLaw::Zhuyin,
+        DictionaryLaw::Zhuyin,
     );
 }
 
@@ -141,14 +141,14 @@ fn masked(raw: &[u8]) -> Vec<u8> {
 fn collision_cycles(
     user: &Path,
     original: Option<&[u8]>,
-    law: UserConfLaw,
+    law: DictionaryLaw,
 ) -> Vec<(usize, String)> {
     let path = user.join("user_bigram.db");
     let mut expected = super::hex_rows(&collision_rows());
     expected.sort();
     let readings = match law {
-        UserConfLaw::Pinyin => ["da2'da2", "ni3'ni3"],
-        UserConfLaw::Zhuyin => ["ㄉㄚˊ ㄉㄚˊ", "ㄋㄧˇ ㄋㄧˇ"],
+        DictionaryLaw::Pinyin => ["da2'da2", "ni3'ni3"],
+        DictionaryLaw::Zhuyin => ["ㄉㄚˊ ㄉㄚˊ", "ㄋㄧˇ ㄋㄧˇ"],
     };
     let mut saves = Vec::new();
     let mut store = open_native(user, &contract_data_dir(), law);
@@ -167,7 +167,7 @@ fn collision_cycles(
     }
     saves
 }
-fn colliding_profiles(case: &str, law: UserConfLaw) {
+fn colliding_profiles(case: &str, law: DictionaryLaw) {
     let own = TempUserDir::new("issue1114-own");
     drop(open_native(&own.path, &contract_data_dir(), law));
     craft_hash(&own.path.join("user_bigram.db"), &collision_rows());
@@ -193,14 +193,17 @@ fn colliding_profiles(case: &str, law: UserConfLaw) {
 /// Basis: frozen pin profile of #1114 (keys that collide in one TinyDBM bucket).
 #[test]
 fn colliding_user_grams_survive_load_and_save() {
-    colliding_profiles("issue1114-collision-load-save-pinyin", UserConfLaw::Pinyin);
+    colliding_profiles(
+        "issue1114-collision-load-save-pinyin",
+        DictionaryLaw::Pinyin,
+    );
 }
 /// Basis: frozen pin observation #920 (`%d` takes versions 2^32 above `table.conf`; one more wipes).
 #[test]
 fn user_conf_versions_past_int_take_the_scanners_int() {
     let session = |user: &Path, extra: i64| {
         let system = contract_data_dir();
-        let mut store = open_native(user, &system, UserConfLaw::Pinyin);
+        let mut store = open_native(user, &system, DictionaryLaw::Pinyin);
         let trained = 0x0100_3e57;
         assert_eq!(
             crate::dictionary::user::test_session::native_tokens(&system, "癫痫"),
@@ -213,7 +216,7 @@ fn user_conf_versions_past_int_take_the_scanners_int() {
             "你好你好",
             "ni3'hao3'ni3'hao3",
             9,
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         );
         assert_eq!(native_unigram(&store, imported), Some(27));
         store.save_reporting().unwrap();
@@ -233,7 +236,7 @@ fn user_conf_versions_past_int_take_the_scanners_int() {
             })
             .collect();
         std::fs::write(path, edited).unwrap();
-        let store = open_native(user, &system, UserConfLaw::Pinyin);
+        let store = open_native(user, &system, DictionaryLaw::Pinyin);
         [
             native_unigram(&store, trained),
             native_unigram(&store, imported),

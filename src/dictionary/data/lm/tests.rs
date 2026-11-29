@@ -20,7 +20,7 @@ fn bigram_merge_wraps_each_field_at_the_stored_width() {
 }
 
 mod language_model {
-    use crate::conversion::model::{LanguageModel, UserCountDelta};
+    use crate::dictionary::model::{LanguageModel, UserCountDelta};
 
     use crate::dictionary::data::{
         BigramLanguageModel, BigramTables, PhraseLibraries, SYSTEM_LIBRARY_FILES, SystemDbm,
@@ -39,7 +39,7 @@ mod language_model {
         token: u32,
         user: UserCountDelta,
         item: Option<(u32, u32)>,
-    ) -> crate::conversion::model::NbestStepCosts {
+    ) -> crate::dictionary::model::NbestStepCosts {
         lm.nbest_token_costs_with(&token, user)
             .costs(item.map(|(freq, total)| (u64::from(freq), u64::from(total))))
     }
@@ -160,7 +160,7 @@ mod language_model {
         );
         assert_eq!(
             lm.nbest_step_costs(&hao, &0x0300_0001).unwrap(),
-            crate::conversion::model::NbestStepCosts::default()
+            crate::dictionary::model::NbestStepCosts::default()
         );
         let raised = lm
             .nbest_step_costs_with_user_delta(
@@ -232,8 +232,8 @@ mod language_model {
         token: u32,
         user: UserCountDelta,
         user_gram: (u64, Vec<(u32, u64)>),
-    ) -> crate::conversion::model::NbestStepCosts {
-        use crate::conversion::model::{MergedGram, NbestStepRow};
+    ) -> crate::dictionary::model::NbestStepCosts {
+        use crate::dictionary::model::{MergedGram, NbestStepRow};
         let bytes = MergedGram::new(user_gram.0, user_gram.1).to_bytes();
         let mut row = NbestStepRow::default();
         let gram = row
@@ -343,7 +343,7 @@ mod language_model {
             let step = lm
                 .nbest_step_costs_with_user_delta(&start, &0x0700_0002, absent)
                 .unwrap();
-            assert_eq!(step, crate::conversion::model::NbestStepCosts::default());
+            assert_eq!(step, crate::dictionary::model::NbestStepCosts::default());
         }
 
         let priced = lm
@@ -380,7 +380,7 @@ mod language_model {
             .unwrap();
         assert_eq!(
             stale_with_bigram,
-            crate::conversion::model::NbestStepCosts::default()
+            crate::dictionary::model::NbestStepCosts::default()
         );
 
         let mut masked_model = fix.open();
@@ -389,7 +389,7 @@ mod language_model {
         let masked = lm2
             .nbest_step_costs_with_user_delta(&start, &0x0700_0002, item(27))
             .unwrap();
-        assert_eq!(masked, crate::conversion::model::NbestStepCosts::default());
+        assert_eq!(masked, crate::dictionary::model::NbestStepCosts::default());
         let fresh_model = fix.open();
         let lm3 = fresh_model.model();
         let delta = UserCountDelta {
@@ -403,7 +403,7 @@ mod language_model {
                 .unwrap();
             assert_eq!(
                 step,
-                crate::conversion::model::NbestStepCosts::default(),
+                crate::dictionary::model::NbestStepCosts::default(),
                 "nibble {} without an item keeps the default answer",
                 token >> 24
             );
@@ -426,7 +426,7 @@ mod language_model {
     // Rust row and pair pricing agree for merged counts; only the row represents an explicit user zero.
     #[test]
     fn merged_row_items_price_as_the_pair_overlay() {
-        use crate::conversion::model::{MergedGram, NbestStepRow};
+        use crate::dictionary::model::{MergedGram, NbestStepRow};
         let fix = Fixture::new();
         let model = fix.open();
         let lm = model.model();
@@ -487,7 +487,7 @@ mod language_model {
     // Rust raw loading retains a present empty gram while checked loading refuses it.
     #[test]
     fn reusable_row_keeps_visibility_live_and_reads_an_empty_value_as_stored() {
-        use crate::conversion::model::NbestStepRow;
+        use crate::dictionary::model::NbestStepRow;
         let fix = Fixture::new();
         let store =
             DefaultStore::create_hash(&fix.dir.path().join(SystemDbm::Bigram.file_name())).unwrap();
@@ -500,9 +500,9 @@ mod language_model {
         let prev = NI;
         assert_eq!(
             lm.nbest_token_costs(&GBK).unwrap().costs(Some((1, 1))),
-            crate::conversion::model::NbestStepCosts::default()
+            crate::dictionary::model::NbestStepCosts::default()
         );
-        let Some(crate::conversion::model::NbestSuccessors::Row(gram)) =
+        let Some(crate::dictionary::model::NbestSuccessors::Row(gram)) =
             lm.nbest_successors_in_row(&prev, &mut row).unwrap()
         else {
             panic!("a present empty value is a row");
@@ -517,7 +517,7 @@ mod language_model {
     // 074a2219 ngram.cpp:231-250 searches the stored row without reordering.
     #[test]
     fn row_and_pair_read_a_stored_unsorted_row_through_the_pins_lower_bound() {
-        use crate::conversion::model::NbestSuccessors;
+        use crate::dictionary::model::NbestSuccessors;
         let fix = Fixture::new();
         let store =
             DefaultStore::create_hash(&fix.dir.path().join(SystemDbm::Bigram.file_name())).unwrap();
@@ -529,7 +529,7 @@ mod language_model {
         drop(store);
         let model = fix.open();
         let lm = model.model();
-        let mut row = crate::conversion::model::NbestStepRow::default();
+        let mut row = crate::dictionary::model::NbestStepRow::default();
         let prev = NI;
         let Some(NbestSuccessors::Row(gram)) = lm.nbest_successors_in_row(&prev, &mut row).unwrap()
         else {
@@ -605,14 +605,14 @@ mod language_model {
         // A token without an item answers the default and reads no
         // transition; neither branch steps from its costs.
         let absent = lm.nbest_token_costs_with(&0x0300_0001, UserCountDelta::ZERO);
-        assert_eq!(absent, crate::conversion::model::NbestTokenCosts::ABSENT);
+        assert_eq!(absent, crate::dictionary::model::NbestTokenCosts::ABSENT);
         assert_eq!((absent.blended(1, 1), absent.unigram()), (None, None));
         assert_eq!(
             lm.nbest_step_costs_using(&0x0300_0001, UserCountDelta::ZERO, || {
                 panic!("no transition is read without an item")
             })
             .unwrap(),
-            crate::conversion::model::NbestStepCosts::default()
+            crate::dictionary::model::NbestStepCosts::default()
         );
     }
 }

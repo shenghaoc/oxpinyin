@@ -31,7 +31,7 @@ fn scheme_separator(scheme: i32, text: &str) -> Fixture {
     assert!(unsafe {
         zhuyin_set_options(
             fixture.context,
-            oxpinyin::editor::OptionBits::USE_TONE.bits(),
+            oxpinyin::input::OptionBits::USE_TONE.bits(),
         )
     });
     assert_eq!(

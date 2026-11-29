@@ -26,13 +26,13 @@ impl FullPinyinIndex {
 /// Luoma input spellings and canonical pinyin, in pinned byte order.
 #[must_use]
 pub(crate) const fn luoma_pinyin_index() -> FullPinyinIndex {
-    FullPinyinIndex(crate::util::string_tables::luoma_pinyin_index())
+    FullPinyinIndex(crate::input::string_tables::luoma_pinyin_index())
 }
 
 /// Secondary-zhuyin input spellings and canonical pinyin, in pinned byte order.
 #[must_use]
 pub(crate) const fn secondary_zhuyin_index() -> FullPinyinIndex {
-    FullPinyinIndex(crate::util::string_tables::secondary_zhuyin_index())
+    FullPinyinIndex(crate::input::string_tables::secondary_zhuyin_index())
 }
 
 /// Lookahead bound of the pinned full-pinyin DP, tone digit included
@@ -142,10 +142,10 @@ fn propose(slot: &mut Option<Step>, value: Step) {
 fn parse_one_index_key(
     input: &[u8],
     start: usize,
-    options: crate::editor::OptionBits,
+    options: crate::input::OptionBits,
     index: FullPinyinIndex,
 ) -> Option<FullPinyinIndexKey> {
-    let use_tone = options.contains(crate::editor::OptionBits::USE_TONE);
+    let use_tone = options.contains(crate::input::OptionBits::USE_TONE);
     let mut parsed_len = input.len();
     let mut tone = 0;
     if use_tone && parsed_len > 0 && matches!(input[parsed_len - 1], b'1'..=b'5') {
@@ -153,7 +153,7 @@ fn parse_one_index_key(
         parsed_len -= 1;
     }
     if parsed_len == 0
-        || (use_tone && options.contains(crate::editor::OptionBits::FORCE_TONE) && tone == 0)
+        || (use_tone && options.contains(crate::input::OptionBits::FORCE_TONE) && tone == 0)
     {
         return None;
     }
@@ -173,7 +173,7 @@ fn parse_one_index_key(
 #[must_use]
 pub(crate) fn parse_full_pinyin_index_with_options(
     input: &[u8],
-    options: crate::editor::OptionBits,
+    options: crate::input::OptionBits,
     index: FullPinyinIndex,
 ) -> FullPinyinIndexParse {
     let mut steps: Vec<Option<Step>> = vec![None; input.len() + 1];
@@ -256,5 +256,5 @@ mod tests;
 
 #[cfg(test)]
 mod reference {
-    include!("../table_data/full_pinyin_indexes.rs");
+    include!("table_data/full_pinyin_indexes.rs");
 }

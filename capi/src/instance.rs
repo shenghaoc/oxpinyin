@@ -3,7 +3,7 @@
 use std::ptr;
 
 use crate::ffi::borrow_or_return;
-use crate::state::{CapiInstance, box_instance, context_ref, instance_mut};
+use crate::state::{CapiContext, CapiInstance, box_instance, instance_mut};
 use crate::types::{PinyinContext, PinyinInstance};
 
 /// Allocate a new pinyin instance from a context.
@@ -33,11 +33,9 @@ pub unsafe extern "C" fn pinyin_alloc_instance(context: *mut PinyinContext) -> *
     }
 
     // SAFETY: `context` is non-null, was produced by `pinyin_init` and is
-    // still live (checked above).
-    let ctx = unsafe { context_ref(context) };
-    // SAFETY: the public context is live for this serialized allocation call.
+    // still live (checked above), for this serialized allocation call.
     let owner = unsafe { crate::state::context_owner(context) };
-    box_instance(ctx.alloc_instance(context, owner))
+    box_instance(CapiContext::alloc_instance(context, owner))
 }
 
 /// Get the pinyin context from a pinyin instance.

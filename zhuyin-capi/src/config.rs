@@ -40,7 +40,8 @@ pub unsafe extern "C" fn zhuyin_set_chewing_scheme(
     scheme: c_int,
 ) -> bool {
     let ctx = borrow_or_return!(context, context_mut, false);
-    let Some(scheme) = oxpinyin::editor::zhuyin_scheme(scheme)
+    let Some(scheme) = oxpinyin::input::ZhuyinScheme::try_from(scheme)
+        .ok()
         .filter(|scheme| *scheme != oxpinyin::input::ZhuyinScheme::StandardDvorak)
     else {
         // Register rows 5c and 5d: the dvorak slot (7) falls through to
@@ -49,7 +50,7 @@ pub unsafe extern "C" fn zhuyin_set_chewing_scheme(
         // deleted in memory (`:710-711`).
         std::process::abort();
     };
-    ctx.core.live().set_zhuyin_scheme(scheme);
+    ctx.core.set_zhuyin_scheme(scheme);
     true
 }
 
@@ -79,13 +80,13 @@ pub unsafe extern "C" fn zhuyin_set_full_pinyin_scheme(
     scheme: c_int,
 ) -> bool {
     let ctx = borrow_or_return!(context, context_mut, false);
-    let Some(scheme) = oxpinyin::editor::full_scheme(scheme) else {
+    let Ok(scheme) = oxpinyin::input::FullPinyinScheme::try_from(scheme) else {
         // Register row 5d, `pinyin_parser2.cpp:398`: `abort()` in
         // `FullPinyinParser2::set_scheme`, after `zhuyin.cpp:703` stored the
         // scheme in memory.
         std::process::abort();
     };
-    ctx.core.live().set_full_scheme(scheme);
+    ctx.core.set_full_scheme(scheme);
     true
 }
 
@@ -114,7 +115,7 @@ pub unsafe extern "C" fn zhuyin_set_options(
     // The shared set_options law (the stored word, `pinyin.cpp:1299-1307`);
     // the pinyin facade's setter runs the same body. Bits without a flag are kept.
     ctx.core
-        .set_options(oxpinyin::editor::OptionBits::from_bits_retain(options));
+        .set_options(oxpinyin::input::OptionBits::from_bits_retain(options));
     true
 }
 

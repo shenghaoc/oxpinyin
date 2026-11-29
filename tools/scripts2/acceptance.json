@@ -18,7 +18,7 @@
       "sha256": "a5f9e9bd55150787db5d172ddee6c5ae50564e9d405747d745b9440a60020e59"
     },
     "CONTENT_TABLE": {
-      "source": "src/content_table_source.rs",
+      "source": "src/input/content_table_source.rs",
       "sha256": "4cd1627b16c3eee000d49cbd14866322343a1766db41bedbad68fe5aa9932afa"
     },
     "FULL_PINYIN_SYLLABLE_COUNT": {
@@ -26,35 +26,35 @@
       "sha256": "0ee83ebc9f727c52770762f20434559ce7460a2d8027a291d256e5b9ef0bb03d"
     },
     "FULL_PINYIN_SYLLABLES": {
-      "source": "src/table_data/full_pinyin_syllables.rs",
+      "source": "src/input/table_data/full_pinyin_syllables.rs",
       "sha256": "9619e23bf27b708955cbff018312106418d79e97acfc7c06eeb8a08f56810b12"
     },
     "LUOMA_PINYIN_COUNT": {
-      "source": "src/table_data/full_pinyin_indexes.rs",
+      "source": "src/input/table_data/full_pinyin_indexes.rs",
       "sha256": "a3429fe928849c3bf799c539a38bdb4c81b1f47ac7d0c6d618cd00969ef40df7"
     },
     "LUOMA_PINYIN_INDEX": {
-      "source": "src/table_data/full_pinyin_indexes.rs",
+      "source": "src/input/table_data/full_pinyin_indexes.rs",
       "sha256": "875a7d32eb3202e6e95f0be7c2d93bf9564e27840779d28394f0ccd9f74e6932"
     },
     "SECONDARY_ZHUYIN_COUNT": {
-      "source": "src/table_data/full_pinyin_indexes.rs",
+      "source": "src/input/table_data/full_pinyin_indexes.rs",
       "sha256": "a3429fe928849c3bf799c539a38bdb4c81b1f47ac7d0c6d618cd00969ef40df7"
     },
     "SECONDARY_ZHUYIN_INDEX": {
-      "source": "src/table_data/full_pinyin_indexes.rs",
+      "source": "src/input/table_data/full_pinyin_indexes.rs",
       "sha256": "46f7a12725a2125ec45593a369def8dd5d54a25d09334f0f80163a91ba115e81"
     },
     "ZHUYIN_PINYIN_MAP": {
-      "source": "src/table_data/zhuyin_indexes.rs",
+      "source": "src/input/table_data/zhuyin_indexes.rs",
       "sha256": "95a89fd1940c7e6068f6deb5f1a92b5bac8775e702eea22dadd52e249b466267"
     },
     "HSU_ZHUYIN_INDEX": {
-      "source": "src/table_data/zhuyin_indexes.rs",
+      "source": "src/input/table_data/zhuyin_indexes.rs",
       "sha256": "a8fa79745fb8485de669d61c4f0b6fb77081bc3dbdaa5aab6ad2abe8ef4187b0"
     },
     "ETEN26_ZHUYIN_INDEX": {
-      "source": "src/table_data/zhuyin_indexes.rs",
+      "source": "src/input/table_data/zhuyin_indexes.rs",
       "sha256": "f958d8501a80fb966a4f2606b989cbe9b23d07bb72d0f5ad227b6ae81d68938b"
     },
     "MAX_SYLLABLE_LEN": {

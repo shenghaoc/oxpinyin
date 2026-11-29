@@ -16,7 +16,7 @@ use crate::dictionary::user::user_phrase_table::UserPhraseTable;
 /// at 074a2219). Earlier increments survive a later prefix-total refusal.
 pub(super) fn train_readings(
     bytes: &mut [u8],
-    readings: &mut impl crate::conversion::model::ReadingWalk,
+    readings: &mut impl crate::dictionary::model::ReadingWalk,
     delta: u32,
 ) {
     let length = usize::from(bytes[0]);
@@ -380,7 +380,7 @@ impl UserLibrary {
     pub(crate) fn train(
         &mut self,
         slot: u32,
-        readings: &mut impl crate::conversion::model::ReadingWalk,
+        readings: &mut impl crate::dictionary::model::ReadingWalk,
         delta: u32,
     ) {
         let Some(item) = self.item(slot) else { return };

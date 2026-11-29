@@ -36,7 +36,7 @@ pub(super) struct Parsed {
     /// The selected key path and the parsed length read from it.
     pub(super) selected: SelectedPath,
     /// The scan matrix the parse filled.
-    pub(super) retained: super::matrix::RetainedParse,
+    pub(super) retained: crate::input::matrix::RetainedParse,
 }
 
 /// The typed input and the scheme-parse chain over it.

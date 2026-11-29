@@ -178,7 +178,7 @@ fn merge_sums_both_sides() {
     let user = gram(3, &[(2, 3), (7, 1)]);
     let system = gram(u32::MAX, &[(1, 4), (2, 5)]);
     // Both rows are present and readable, so the production entry merges them.
-    let merged = crate::conversion::model::MergedGram::merge(Some(system), Some(user))
+    let merged = crate::dictionary::model::MergedGram::merge(Some(system), Some(user))
         .expect("two rows merge")
         .into_chunk();
     assert_eq!(get_total_freq(&merged), Some(2));

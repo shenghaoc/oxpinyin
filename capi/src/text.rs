@@ -3,7 +3,7 @@
 //! Full-pinyin text separates syllable keys with spaces and places `|` at
 //! the cursor. Double-pinyin and chewing text follows the selected scheme.
 
-use oxpinyin::input::AuxText;
+use oxpinyin::editor::AuxText;
 
 use crate::ffi::{borrow_or_return, strconcat_aux, strdup, write_if_nonnull};
 use crate::state::instance_ref;
@@ -60,9 +60,7 @@ pub unsafe extern "C" fn pinyin_get_full_pinyin_auxiliary_text(
     aux_text: *mut *mut GChar,
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false);
-    let text = inst
-        .core
-        .full_pinyin_aux_text(cursor, inst.state.full_aux_options);
+    let text = inst.core.full_pinyin_aux_text(cursor);
 
     // SAFETY: The entry point guarantees Out-parameters: a non-NULL output is aligned and writable
     // without conflicting with live borrows. Its contents need not be initialized.

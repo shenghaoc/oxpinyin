@@ -340,8 +340,8 @@ pub(crate) fn snapshot_candidates(
     };
     // A row's offsets are in the session's `'`-joined coordinates under a
     // zhuyin keyboard parse; the caller's are in the original input's.
-    let transformed = inst.core.zhuyin_original_offset(0).is_some();
-    let original_end = |offset| inst.core.zhuyin_original_offset(offset).unwrap_or(offset);
+    let transformed = inst.core.original_offset(0).is_some();
+    let original_end = |offset| inst.core.original_offset(offset).unwrap_or(offset);
     // One row vector and one text buffer, each sized once for the window.
     // The size is the texts' encoded length, so each text is encoded once,
     // by the loop.

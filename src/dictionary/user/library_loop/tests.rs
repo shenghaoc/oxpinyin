@@ -6,7 +6,7 @@ use crate::dictionary::data::user_files::{SystemVersions, UserFileLayout, UserTa
 
 use super::*;
 use crate::dictionary::user::{
-    LoadedPinyinIndex, LoadedProfile, UserConfLaw, check_format, system_originals,
+    DictionaryLaw, LoadedPinyinIndex, LoadedProfile, check_format, system_originals,
 };
 
 /// Row 1 to 3 and 5 are system libraries, row 4 a user library.
@@ -78,7 +78,7 @@ impl Fixture {
         let conf = self.conf();
         let layout = UserFileLayout::from_conf(&conf);
         let versions = SystemVersions::from_conf(&conf);
-        let check = check_format(&self.user, &versions, &layout, UserConfLaw::Pinyin);
+        let check = check_format(&self.user, &versions, &layout, DictionaryLaw::Pinyin);
         let mut originals =
             system_originals(crate::dictionary::data::PhraseLibraries::empty(), layout);
         let mut profile = LoadedPinyinIndex::open(Some((&self.user, check))).load_phrase_table();

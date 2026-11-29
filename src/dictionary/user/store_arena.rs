@@ -282,7 +282,7 @@ impl UserStore {
     pub(super) fn arena_train(
         &mut self,
         token: PhraseToken,
-        readings: &mut impl crate::conversion::model::ReadingWalk,
+        readings: &mut impl crate::dictionary::model::ReadingWalk,
         delta: u32,
     ) {
         let mut phrases = self.inner.libpinyin.phrases_mut();

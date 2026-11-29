@@ -6,7 +6,7 @@
 //! Fixture selection follows the compiled backend. Initialization succeeds
 //! even after a failed system attach, so it cannot identify a file format.
 
-use crate::editor::ChewingCorrections;
+use crate::input::ChewingCorrections;
 
 use crate::editor::test_fixture::{pinyin_instance, zhuyin_instance};
 
@@ -14,9 +14,9 @@ use crate::editor::test_fixture::{pinyin_instance, zhuyin_instance};
 #[test]
 fn a_fresh_instance_is_empty_and_answers_nothing() {
     let (mut context, mut inst) = pinyin_instance();
-    assert_eq!(inst.bind(&context.runtime).parsed_len, 0);
-    assert!(!inst.bind(&context.runtime).session.is_composing());
-    assert!(inst.bind(&context.runtime).key_at(0).is_none());
+    assert_eq!(context.bind_instance(&mut inst).parsed_len, 0);
+    assert!(!context.bind_instance(&mut inst).session.is_composing());
+    assert!(context.bind_instance(&mut inst).key_at(0).is_none());
     assert!(
         !context.train(&inst, 0).expect("fresh train"),
         "no user store and no selection: train refuses"
@@ -27,19 +27,22 @@ fn a_fresh_instance_is_empty_and_answers_nothing() {
 #[test]
 fn lookup_offset_validation_follows_the_active_mode() {
     let (context, mut inst) = pinyin_instance();
-    assert_eq!(inst.bind(&context.runtime).parse_full_more("nihao"), 5);
+    assert_eq!(context.bind_instance(&mut inst).parse_full_more("nihao"), 5);
     assert!(
-        inst.bind(&context.runtime)
+        context
+            .bind_instance(&mut inst)
             .validate_lookup_offset(0)
             .is_ok()
     );
     assert!(
-        inst.bind(&context.runtime)
+        context
+            .bind_instance(&mut inst)
             .validate_lookup_offset(5)
             .is_ok()
     );
     assert!(
-        inst.bind(&context.runtime)
+        context
+            .bind_instance(&mut inst)
             .validate_lookup_offset(6)
             .is_err(),
         "past one-past-end"
@@ -47,28 +50,28 @@ fn lookup_offset_validation_follows_the_active_mode() {
 
     let (zhuyin_context, mut zhuyin) = zhuyin_instance();
     assert_eq!(
-        zhuyin
-            .bind(&zhuyin_context.runtime)
+        zhuyin_context
+            .bind_instance(&mut zhuyin)
             .parse_chewing_more("su3cl3", ChewingCorrections::FromOptions),
         6
     );
     assert_eq!(
-        zhuyin
-            .bind(&zhuyin_context.runtime)
+        zhuyin_context
+            .bind_instance(&mut zhuyin)
             .validate_lookup_offset(3)
             .expect("in range"),
         3
     );
     assert_eq!(
-        zhuyin
-            .bind(&zhuyin_context.runtime)
+        zhuyin_context
+            .bind_instance(&mut zhuyin)
             .validate_lookup_offset(6)
             .expect("terminal"),
         6
     );
     assert!(
-        zhuyin
-            .bind(&zhuyin_context.runtime)
+        zhuyin_context
+            .bind_instance(&mut zhuyin)
             .validate_lookup_offset(7)
             .is_err()
     );
@@ -84,7 +87,7 @@ fn reparse_updates_the_active_composition(
     #[case] restarted: bool,
 ) {
     let (context, mut instance) = pinyin_instance();
-    let mut view = instance.bind(&context.runtime);
+    let mut view = context.bind_instance(&mut instance);
     assert_eq!(view.parse_full_more(initial), initial.len());
     for &input in edits {
         view.begin_parse();
@@ -101,47 +104,62 @@ fn reparse_updates_the_active_composition(
 #[test]
 fn the_parse_reset_keeps_the_session_and_the_full_reset_clears_it() {
     let (context, mut inst) = pinyin_instance();
-    assert_eq!(inst.bind(&context.runtime).parse_full_more("nihao"), 5);
-    inst.bind(&context.runtime).reset_parse_state();
-    assert_eq!(inst.bind(&context.runtime).parsed_len, 0);
-    assert!(inst.bind(&context.runtime).session.is_composing());
-    assert_eq!(inst.bind(&context.runtime).session.raw_input(), "nihao");
-    assert_eq!(inst.bind(&context.runtime).parse_full_more("nihao"), 5);
-    inst.bind(&context.runtime).full_reset();
-    assert_eq!(inst.bind(&context.runtime).parsed_len, 0);
-    assert!(!inst.bind(&context.runtime).session.is_composing());
-    assert!(inst.bind(&context.runtime).phrase_result.is_empty());
+    assert_eq!(context.bind_instance(&mut inst).parse_full_more("nihao"), 5);
+    context.bind_instance(&mut inst).reset_parse_state();
+    assert_eq!(context.bind_instance(&mut inst).parsed_len, 0);
+    assert!(context.bind_instance(&mut inst).session.is_composing());
+    assert_eq!(
+        context.bind_instance(&mut inst).session.raw_input(),
+        "nihao"
+    );
+    assert_eq!(context.bind_instance(&mut inst).parse_full_more("nihao"), 5);
+    context.bind_instance(&mut inst).full_reset();
+    assert_eq!(context.bind_instance(&mut inst).parsed_len, 0);
+    assert!(!context.bind_instance(&mut inst).session.is_composing());
+    assert!(context.bind_instance(&mut inst).phrase_result.is_empty());
 }
 
 mod native {
-    use crate::dictionary::user::UserConfLaw;
-    use crate::editor::OptionBits;
+    use crate::dictionary::user::DictionaryLaw;
     use crate::editor::engine::{CandidateKind, Selection};
     use crate::editor::test_fixture::{native_fixture::*, *};
-    use crate::editor::{ChewingCorrections, ContextCore, InstanceCore};
+    use crate::editor::{Context, Instance, Pinyin};
+    use crate::input::ChewingCorrections;
+    use crate::input::OptionBits;
 
     // Register row 122 gives a leading separator an empty first column.
     #[rstest::rstest]
-    #[case::pinyin_luoma(UserConfLaw::Pinyin, 2)]
-    #[case::zhuyin_hanyu(UserConfLaw::Zhuyin, 1)]
-    fn a_leading_separator_guess_has_no_sentence(#[case] law: UserConfLaw, #[case] scheme: i32) {
+    #[case::pinyin_luoma(DictionaryLaw::Pinyin, 2)]
+    #[case::zhuyin_hanyu(DictionaryLaw::Zhuyin, 1)]
+    fn a_leading_separator_guess_has_no_sentence(#[case] law: DictionaryLaw, #[case] scheme: i32) {
+        match law {
+            DictionaryLaw::Pinyin => {
+                a_leading_separator_guess_has_no_sentence_under::<crate::editor::Pinyin>(scheme)
+            }
+            DictionaryLaw::Zhuyin => {
+                a_leading_separator_guess_has_no_sentence_under::<crate::editor::Zhuyin>(scheme)
+            }
+        }
+    }
+
+    fn a_leading_separator_guess_has_no_sentence_under<F: crate::editor::flavor::Flavor>(
+        scheme: i32,
+    ) {
+        let law = F::DICTIONARY_LAW;
         let user = TempUserDir::new("separator-sentence");
-        let mut context = native_context(&system_dir(), &user.path, law);
+        let mut context = native_context::<F>(&system_dir(), &user.path);
         context.set_options(OptionBits::from_bits_retain(0x18a));
-        context
-            .live
-            .full_scheme
-            .set(crate::input::parser::FullPinyinScheme::try_from(scheme).unwrap());
-        let mut instance = native_instance(&context, law);
-        let consumed = if law == UserConfLaw::Pinyin {
-            instance.bind(&context.runtime).parse_full_more("'ni")
+        context.set_full_scheme(crate::input::parser::FullPinyinScheme::try_from(scheme).unwrap());
+        let mut instance = native_instance(&context);
+        let consumed = if law == DictionaryLaw::Pinyin {
+            context.bind_instance(&mut instance).parse_full_more("'ni")
         } else {
-            instance
-                .bind(&context.runtime)
+            context
+                .bind_instance(&mut instance)
                 .parse_full_more_zhuyin("'ni")
         };
         assert_eq!(consumed, 3);
-        assert_eq!(instance.read(&context.runtime).parsed_input_length(), 3);
+        assert_eq!(context.read_instance(&instance).parsed_input_length(), 3);
         assert!(guess(&context, &mut instance));
         assert_eq!(sentence(&context, &instance, 0), None);
     }
@@ -151,9 +169,14 @@ mod native {
     fn a_repeat_choose_of_an_accepted_row_forces_its_own_span_again() {
         let start = |tag| {
             let user = TempUserDir::new(tag);
-            let context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
-            let mut instance = context.alloc_instance();
-            assert_eq!(instance.bind(&context.runtime).parse_full_more("nihao"), 5);
+            let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
+            let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
+            assert_eq!(
+                context
+                    .bind_instance(&mut instance)
+                    .parse_full_more("nihao"),
+                5
+            );
             let row = published(&context, &mut instance, 0, "你");
             assert_eq!(row.end, 2);
             assert_ne!(choose(&context, &mut instance, &row), Selection::Refused);
@@ -162,9 +185,9 @@ mod native {
         let (_once_dir, mut once_context, mut once, _) = start("repeat-choose-once");
         let (_twice_dir, mut twice_context, mut twice, row) = start("repeat-choose-twice");
         assert_ne!(choose(&twice_context, &mut twice, &row), Selection::Refused);
-        let selected = |context: &ContextCore, instance: &InstanceCore| {
-            instance
-                .read(&context.runtime)
+        let selected = |context: &Context<Pinyin>, instance: &Instance<Pinyin>| {
+            context
+                .read_instance(instance)
                 .session
                 .selected_tokens()
                 .to_vec()
@@ -182,7 +205,7 @@ mod native {
             .into_iter()
             .flat_map(|text| tokens(&twice_context, text))
             .collect();
-        let counts = |context: &ContextCore| {
+        let counts = |context: &Context<Pinyin>| {
             tokens
                 .iter()
                 .map(|&token| unigram(context, token))
@@ -200,10 +223,12 @@ mod native {
     #[test]
     fn a_new_sentence_lookup_trains_a_forcing() {
         let user = TempUserDir::new("train-restep");
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
-        let mut instance = context.alloc_instance();
+        let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
+        let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
         assert_eq!(
-            instance.bind(&context.runtime).parse_full_more("zhongguo"),
+            context
+                .bind_instance(&mut instance)
+                .parse_full_more("zhongguo"),
             8
         );
         assert!(guess(&context, &mut instance));
@@ -226,21 +251,26 @@ mod native {
     #[test]
     fn a_selection_committed_composition_reparses_with_its_store() {
         let (context, mut instance) = pinyin_instance();
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nihao"), 5);
+        assert_eq!(
+            context
+                .bind_instance(&mut instance)
+                .parse_full_more("nihao"),
+            5
+        );
         let row = published(&context, &mut instance, 0, "你好");
         assert_eq!(row.end, 5);
         assert_eq!(choose(&context, &mut instance, &row), Selection::Completed);
         assert_eq!(
-            instance
-                .bind(&context.runtime)
+            context
+                .bind_instance(&mut instance)
                 .parse_full_more("nihaoshijie"),
             11
         );
-        assert!(instance.bind(&context.runtime).clear_abi_constraint(0));
-        assert!(!instance.bind(&context.runtime).clear_abi_constraint(0));
+        assert!(context.bind_instance(&mut instance).clear_abi_constraint(0));
+        assert!(!context.bind_instance(&mut instance).clear_abi_constraint(0));
         assert_eq!(
-            instance
-                .bind(&context.runtime)
+            context
+                .bind_instance(&mut instance)
                 .parse_full_more("nihaoshijie"),
             11
         );
@@ -255,11 +285,18 @@ mod native {
     #[test]
     fn a_reparse_keeps_the_stale_nbest_result_until_the_next_guess() {
         let (context, mut instance) = pinyin_instance();
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nihao"), 5);
+        assert_eq!(
+            context
+                .bind_instance(&mut instance)
+                .parse_full_more("nihao"),
+            5
+        );
         assert!(guess(&context, &mut instance));
         assert_eq!(sentence(&context, &instance, 0).as_deref(), Some("你好"));
         assert_eq!(
-            instance.bind(&context.runtime).parse_full_more("zhongguo"),
+            context
+                .bind_instance(&mut instance)
+                .parse_full_more("zhongguo"),
             8
         );
         assert_eq!(sentence(&context, &instance, 0).as_deref(), Some("你好"));
@@ -290,11 +327,17 @@ mod native {
             &[(first.to_vec(), vec![]), (first.repeat(17), vec![])],
         );
         write_user_conf(&user.path, &system_dir());
-        let context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
-        let mut instance = context.alloc_instance();
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("hao"), 3);
+        let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
+        let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
+        assert_eq!(
+            context.bind_instance(&mut instance).parse_full_more("hao"),
+            3
+        );
         native_window(&context, &mut instance, 0);
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("ni"), 2);
+        assert_eq!(
+            context.bind_instance(&mut instance).parse_full_more("ni"),
+            2
+        );
     }
 
     // Rust contract: phrase getters enumerate the segmented result.
@@ -302,13 +345,13 @@ mod native {
     fn a_sentence_is_handed_out_phrase_by_phrase() {
         let (context, mut instance) = pinyin_instance();
         assert!(
-            instance
-                .bind(&context.runtime)
+            context
+                .bind_instance(&mut instance)
                 .parse_full_more("nihaonihao")
                 > 0
         );
         assert!(guess(&context, &mut instance));
-        let view = instance.read(&context.runtime);
+        let view = context.read_instance(&instance);
         let phrases = view
             .sentence_phrases(0)
             .unwrap()
@@ -328,20 +371,26 @@ mod native {
     #[test]
     fn the_length_getters_answer_the_stored_parse_length() {
         let mut context = open_context(crate::editor::PINYIN_DEFAULT_OPTION_WORD);
-        let mut instance = context.alloc_instance();
-        let lengths = |context: &ContextCore, instance: &InstanceCore| {
-            let view = instance.read(&context.runtime);
+        let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
+        let lengths = |context: &Context<Pinyin>, instance: &Instance<Pinyin>| {
+            let view = context.read_instance(instance);
             (view.pin_parsed_len(), view.pin_matrix_columns())
         };
         context.set_options(OptionBits::PINYIN_INCOMPLETE);
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nih"), 3);
+        assert_eq!(
+            context.bind_instance(&mut instance).parse_full_more("nih"),
+            3
+        );
         assert_eq!(lengths(&context, &instance), (3, 4));
         context.set_options(OptionBits::empty());
         native_window(&context, &mut instance, 0);
         assert_eq!(lengths(&context, &instance), (3, 4));
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nih"), 2);
+        assert_eq!(
+            context.bind_instance(&mut instance).parse_full_more("nih"),
+            2
+        );
         assert_eq!(lengths(&context, &instance), (2, 3));
-        instance.bind(&context.runtime).full_reset();
+        context.bind_instance(&mut instance).full_reset();
         assert_eq!(lengths(&context, &instance), (0, 0));
     }
 
@@ -349,15 +398,18 @@ mod native {
     #[test]
     fn a_guess_after_an_option_change_reads_the_parse_time_matrix() {
         let mut context = open_context(crate::editor::PINYIN_DEFAULT_OPTION_WORD);
-        let mut instance = context.alloc_instance();
+        let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
         context.set_options(OptionBits::PINYIN_INCOMPLETE);
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nih"), 3);
+        assert_eq!(
+            context.bind_instance(&mut instance).parse_full_more("nih"),
+            3
+        );
         assert!(guess(&context, &mut instance));
         let parsed = sentence(&context, &instance, 0).unwrap();
         assert_eq!(parsed.chars().count(), 2);
         context.set_options(OptionBits::empty());
         native_window(&context, &mut instance, 0);
-        assert_eq!(instance.read(&context.runtime).parsed_input_length(), 3);
+        assert_eq!(context.read_instance(&instance).parsed_input_length(), 3);
         assert!(guess(&context, &mut instance));
         assert_eq!(sentence(&context, &instance, 0), Some(parsed));
     }
@@ -366,7 +418,12 @@ mod native {
     #[test]
     fn a_guess_after_a_choice_without_a_forcing_decodes_the_whole_matrix() {
         let (context, mut instance) = pinyin_instance();
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nihaov"), 5);
+        assert_eq!(
+            context
+                .bind_instance(&mut instance)
+                .parse_full_more("nihaov"),
+            5
+        );
         assert!(guess(&context, &mut instance));
         let decoded = sentence(&context, &instance, 0);
         let window = native_window(&context, &mut instance, 0);
@@ -375,7 +432,7 @@ mod native {
             .find_map(crate::editor::engine::session::tests::nbest_rank)
             .unwrap();
         assert_ne!(
-            instance.bind(&context.runtime).select_nbest_rank(rank),
+            context.bind_instance(&mut instance).select_nbest_rank(rank),
             Selection::Refused
         );
         assert!(guess(&context, &mut instance));
@@ -393,8 +450,12 @@ mod native {
         #[case] tokens: &[(usize, Option<u32>)],
     ) {
         let (context, mut instance) = pinyin_instance();
-        let mut view = instance.bind(&context.runtime);
-        assert_eq!(view.segment_phrases(text).unwrap(), success);
+        let mut view = context.bind_instance(&mut instance);
+        assert_eq!(
+            view.segment_phrases(&crate::dictionary::PhraseText::from(text))
+                .unwrap(),
+            success
+        );
         assert_eq!(view.phrase_count(), count);
         for &(index, token) in tokens {
             assert_eq!(view.phrase_token(index), token);
@@ -404,9 +465,12 @@ mod native {
     #[test]
     fn reset_clears_the_phrase_result() {
         let (context, mut instance) = pinyin_instance();
-        let mut view = instance.bind(&context.runtime);
+        let mut view = context.bind_instance(&mut instance);
         assert_eq!(view.phrase_count(), 0);
-        assert!(view.segment_phrases("你好").unwrap());
+        assert!(
+            view.segment_phrases(&crate::dictionary::PhraseText::from("你好"))
+                .unwrap()
+        );
         assert_eq!(view.phrase_count(), 2);
         view.full_reset();
         assert_eq!(view.phrase_count(), 0);
@@ -417,12 +481,14 @@ mod native {
     #[test]
     fn training_requires_a_result_and_reset_starts_new_composition() {
         let user = TempUserDir::new("train-doubling");
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Zhuyin);
-        let mut instance = native_instance(&context, UserConfLaw::Zhuyin);
-        let select = |context: &ContextCore, instance: &mut InstanceCore, index: usize| {
+        let mut context = native_context::<crate::editor::Zhuyin>(&system_dir(), &user.path);
+        let mut instance = native_instance(&context);
+        let select = |context: &Context<crate::editor::Zhuyin>,
+                      instance: &mut Instance<crate::editor::Zhuyin>,
+                      index: usize| {
             assert_eq!(
-                instance
-                    .bind(&context.runtime)
+                context
+                    .bind_instance(instance)
                     .parse_chewing_more("su3cl3", ChewingCorrections::FromOptions),
                 6
             );
@@ -444,7 +510,7 @@ mod native {
             assert!(guess(&context, &mut instance));
             assert!(context.train(&instance, 0).unwrap());
         }
-        instance.bind(&context.runtime).full_reset();
+        context.bind_instance(&mut instance).full_reset();
         let t2 = select(&context, &mut instance, 1);
         assert_ne!(t1, t2);
         assert!(guess(&context, &mut instance));
@@ -464,7 +530,10 @@ mod native {
 
     /// Chooses a normal phrase row of the offset-0 window and re-guesses,
     /// so the decoded row carries the forced token at its span.
-    fn choose_a_phrase_and_reguess(context: &ContextCore, instance: &mut InstanceCore) {
+    fn choose_a_phrase_and_reguess<F: crate::editor::flavor::Flavor>(
+        context: &Context<F>,
+        instance: &mut Instance<F>,
+    ) {
         let text = native_window(context, instance, 0)
             .iter()
             .find(|row| row.kind() == CandidateKind::Phrase && row.token().is_some())
@@ -482,20 +551,31 @@ mod native {
     #[test]
     fn the_training_probe_answers_the_pins_own_aborts() {
         let user = TempUserDir::new("train-probe-true");
-        let context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
-        let mut instance = context.alloc_instance();
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nihao"), 5);
+        let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
+        let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
+        assert_eq!(
+            context
+                .bind_instance(&mut instance)
+                .parse_full_more("nihao"),
+            5
+        );
         assert!(guess(&context, &mut instance));
-        assert!(instance.read(&context.runtime).train_aborts(9));
-        assert!(!instance.read(&context.runtime).train_aborts(0));
+        assert!(context.read_instance(&instance).train_aborts(9));
+        assert!(!context.read_instance(&instance).train_aborts(0));
         choose_a_phrase_and_reguess(&context, &mut instance);
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("ni"), 2);
-        assert!(instance.read(&context.runtime).train_aborts(0));
+        assert_eq!(
+            context.bind_instance(&mut instance).parse_full_more("ni"),
+            2
+        );
+        assert!(context.read_instance(&instance).train_aborts(0));
 
         let (fixture, mut no_user) = pinyin_instance();
-        assert_eq!(no_user.bind(&fixture.runtime).parse_full_more("nihao"), 5);
+        assert_eq!(
+            fixture.bind_instance(&mut no_user).parse_full_more("nihao"),
+            5
+        );
         assert!(guess(&fixture, &mut no_user));
-        assert!(!no_user.read(&fixture.runtime).train_aborts(9));
+        assert!(!fixture.read_instance(&no_user).train_aborts(9));
     }
 
     // Register row 113 covers a store fault during training. Only a planted
@@ -522,12 +602,17 @@ mod native {
                 gram(&[lo, hi, lo, hi, lo]),
             )],
         );
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
-        let mut instance = context.alloc_instance();
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nihao"), 5);
+        let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
+        let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
+        assert_eq!(
+            context
+                .bind_instance(&mut instance)
+                .parse_full_more("nihao"),
+            5
+        );
         assert!(guess(&context, &mut instance));
         choose_a_phrase_and_reguess(&context, &mut instance);
-        assert!(!instance.read(&context.runtime).train_aborts(0));
+        assert!(!context.read_instance(&instance).train_aborts(0));
         let result = context.train(&instance, 0);
         assert!(
             matches!(
@@ -546,13 +631,18 @@ mod native {
     #[test]
     fn the_training_probe_observes_nothing_and_leaves_the_store_clean() {
         let user = TempUserDir::new("train-probe-pure");
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
-        let mut instance = context.alloc_instance();
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nihao"), 5);
+        let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
+        let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
+        assert_eq!(
+            context
+                .bind_instance(&mut instance)
+                .parse_full_more("nihao"),
+            5
+        );
         assert!(guess(&context, &mut instance));
         choose_a_phrase_and_reguess(&context, &mut instance);
         let modified = context.runtime.user_store().is_modified();
-        assert!(!instance.read(&context.runtime).train_aborts(0));
+        assert!(!context.read_instance(&instance).train_aborts(0));
         assert_eq!(context.runtime.user_store().is_modified(), modified);
         assert!(
             context
@@ -575,11 +665,11 @@ mod native {
 
 #[cfg(feature = "tkrzw")]
 mod native_full_data {
-    use crate::dictionary::user::UserConfLaw;
-    use crate::editor::OptionBits;
+    use crate::dictionary::user::DictionaryLaw;
     use crate::editor::engine::{CandidateKind, Selection};
     use crate::editor::test_fixture::{native_fixture::*, *};
-    use crate::editor::{ContextCore, InstanceCore};
+    use crate::editor::{Context, Instance};
+    use crate::input::OptionBits;
     const NORMAL: CandidateKind = CandidateKind::Phrase;
     const NBEST: CandidateKind = CandidateKind::Sentence;
     fn row(
@@ -589,9 +679,9 @@ mod native_full_data {
     ) -> (CandidateKind, String, Option<u8>) {
         (kind, text.to_owned(), rank)
     }
-    fn rows(
-        context: &ContextCore,
-        instance: &mut InstanceCore,
+    fn rows<F: crate::editor::flavor::Flavor>(
+        context: &Context<F>,
+        instance: &mut Instance<F>,
         offset: usize,
     ) -> Vec<(CandidateKind, String, Option<u8>)> {
         native_window(context, instance, offset)
@@ -648,15 +738,16 @@ mod native_full_data {
         ];
         for case in cases {
             let user = TempUserDir::new("pinned-deep-choose");
-            let mut context = native_context(
+            let mut context = native_context::<crate::editor::Pinyin>(
                 &contract_data::contract_data_dir(),
                 &user.path,
-                UserConfLaw::Pinyin,
             );
             context.set_options(OptionBits::from_bits_retain(0x18a));
-            let mut instance = context.alloc_instance();
+            let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
             assert_eq!(
-                instance.bind(&context.runtime).parse_full_more(case.input),
+                context
+                    .bind_instance(&mut instance)
+                    .parse_full_more(case.input),
                 case.input.len()
             );
             assert!(guess(&context, &mut instance));
@@ -684,15 +775,19 @@ mod native_full_data {
     #[test]
     fn choosing_a_nonzero_nbest_row_trains_the_selected_result() {
         let user = TempUserDir::new("nonzero-nbest");
-        let mut context = native_context(
+        let mut context = native_context::<crate::editor::Pinyin>(
             &contract_data::contract_data_dir(),
             &user.path,
-            UserConfLaw::Pinyin,
         );
         context.set_options(OptionBits::from_bits_retain(0x18a));
-        let mut instance = context.alloc_instance();
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nihao"), 5);
-        assert_eq!(instance.read(&context.runtime).parsed_input_length(), 5);
+        let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
+        assert_eq!(
+            context
+                .bind_instance(&mut instance)
+                .parse_full_more("nihao"),
+            5
+        );
+        assert_eq!(context.read_instance(&instance).parsed_input_length(), 5);
         assert!(guess(&context, &mut instance));
         let before = rows(&context, &mut instance, 0);
         assert_eq!(before.len(), 126);
@@ -708,8 +803,8 @@ mod native_full_data {
             &[row(NBEST, "你好", Some(0)), row(NBEST, "你号", Some(2))]
         );
         assert_eq!(
-            instance
-                .bind(&context.runtime)
+            context
+                .bind_instance(&mut instance)
                 .select_nbest_rank(after[1].2.unwrap()),
             Selection::Completed
         );
@@ -717,15 +812,15 @@ mod native_full_data {
         assert_eq!(sentence(&context, &instance, 0).as_deref(), Some("你号"));
         assert!(context.train(&instance, 0).unwrap());
         assert!(
-            instance
-                .bind(&context.runtime)
-                .segment_phrases("你号")
+            context
+                .bind_instance(&mut instance)
+                .segment_phrases(&crate::dictionary::PhraseText::from("你号"))
                 .unwrap()
         );
-        assert_eq!(instance.read(&context.runtime).phrase_count(), 2);
+        assert_eq!(context.read_instance(&instance).phrase_count(), 2);
         for (index, token, frequency) in [(0, 16781861, 53370), (1, 16779448, 32211)] {
             assert_eq!(
-                instance.read(&context.runtime).phrase_token(index),
+                context.read_instance(&instance).phrase_token(index),
                 Some(token)
             );
             assert_eq!(unigram(&context, token), Some(frequency));
@@ -734,19 +829,39 @@ mod native_full_data {
 
     // 074a2219 phonetic_lookup.cpp:120–167 revalidates a forcing against the current matrix.
     #[rstest::rstest]
-    #[case::pinyin(UserConfLaw::Pinyin, 0x18a)]
-    #[case::zhuyin(UserConfLaw::Zhuyin, 0x8)]
+    #[case::pinyin(DictionaryLaw::Pinyin, 0x18a)]
+    #[case::zhuyin(DictionaryLaw::Zhuyin, 0x8)]
     fn a_forcing_over_an_abbreviation_is_revalidated_as_the_pin_does(
-        #[case] law: UserConfLaw,
+        #[case] law: DictionaryLaw,
         #[case] options: u32,
     ) {
-        let zhuyin = law == UserConfLaw::Zhuyin;
+        match law {
+            DictionaryLaw::Pinyin => {
+                a_forcing_over_an_abbreviation_is_revalidated_as_the_pin_does_under::<
+                    crate::editor::Pinyin,
+                >(options)
+            }
+            DictionaryLaw::Zhuyin => {
+                a_forcing_over_an_abbreviation_is_revalidated_as_the_pin_does_under::<
+                    crate::editor::Zhuyin,
+                >(options)
+            }
+        }
+    }
+
+    fn a_forcing_over_an_abbreviation_is_revalidated_as_the_pin_does_under<
+        F: crate::editor::flavor::Flavor,
+    >(
+        options: u32,
+    ) {
+        let law = F::DICTIONARY_LAW;
+        let zhuyin = law == DictionaryLaw::Zhuyin;
         let user = TempUserDir::new("constraint-revalidation");
-        let mut context = native_context(&contract_data::contract_data_dir(), &user.path, law);
+        let mut context = native_context::<F>(&contract_data::contract_data_dir(), &user.path);
         context.set_options(OptionBits::from_bits_retain(options));
-        let mut instance = native_instance(&context, law);
-        let parse = |instance: &mut InstanceCore, text: &str| {
-            let mut view = instance.bind(&context.runtime);
+        let mut instance = native_instance(&context);
+        let parse = |instance: &mut Instance<F>, text: &str| {
+            let mut view = context.bind_instance(instance);
             let consumed = if zhuyin {
                 view.parse_full_more_zhuyin(text)
             } else {
@@ -754,11 +869,11 @@ mod native_full_data {
             };
             assert_eq!(consumed, text.len());
             assert_eq!(
-                instance.read(&context.runtime).parsed_input_length(),
+                context.read_instance(instance).parsed_input_length(),
                 text.len()
             );
         };
-        let decoded = |instance: &mut InstanceCore, text: &str| {
+        let decoded = |instance: &mut Instance<F>, text: &str| {
             parse(instance, text);
             assert!(guess(&context, instance));
             sentence(&context, instance, 0)
@@ -767,8 +882,8 @@ mod native_full_data {
         assert_eq!(
             (0..=3)
                 .map(|offset| {
-                    instance
-                        .read(&context.runtime)
+                    context
+                        .read_instance(&instance)
                         .abi_key_at(
                             offset,
                             if zhuyin {

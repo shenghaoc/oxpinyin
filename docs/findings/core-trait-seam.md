@@ -3,7 +3,7 @@
 Status: **reference**
 
 This page describes the internal `oxpinyin` trait seam
-(`src/conversion/model.rs`) and its behavioural rules: totality,
+(`src/dictionary/model.rs`) and its behavioural rules: totality,
 determinism, ordering and growth.
 It is not a compatibility contract; the traits and their rules change with the code.
 Failure behaviour is set by the [compatibility policy](compatibility-policy.md#failure-behaviour), and candidate order by the C APIs' pin-derived behaviour.
@@ -37,10 +37,10 @@ Its methods are exactly the 12 methods the engine calls:
 
 | Group | Methods | Engine callers |
 |---|---|---|
-| Sentence trellis | `trellis_ranges_continued`, `trellis_step_item`, `trellis_step_text` | `src/editor/engine/nbest.rs` |
+| Sentence trellis | `trellis_ranges_continued`, `trellis_step_item`, `trellis_step_text` | `src/conversion/nbest.rs` |
 | Candidate window | `candidate_search_into`, `search_addon_into`, `checked_extension_tokens`, `phrase_text_for_token`, `phrase_length_for_token` | `src/editor/engine/session/lookup.rs`, `src/editor/engine/session/selection.rs` |
 | Phrase segmentation | `tokens_for_ucs4`, `phrase_span_searches_are_observable`, `phrase_span_continues` | `src/conversion/phrase.rs`, `src/editor/engine/char_offset.rs` |
-| Forcing | `read_phrase_item` | `src/editor/engine/nbest.rs`, `src/editor/engine/char_offset.rs` |
+| Forcing | `read_phrase_item` | `src/conversion/nbest.rs`, `src/editor/engine/char_offset.rs` |
 
 An empty search is `Ok` with no entries.
 Implementations return entries in a stable, deterministic order.
@@ -60,7 +60,7 @@ The engine does not call them.
 - `trellis_ranges_continued(syllables, tones, ranges, scratch)` fills token-only ranges, `PhraseIndexRanges<()>`, as the pin's `convert` does, and returns the `SEARCH_CONTINUED` bit from the same read.
 - Every step prices a ranged or forced token through `trellis_step_item(syllables, tones, token, memo) -> Option<TrellisItem>`, with the memo of the path the token was found on.
   `TrellisItem { chars, pronunciation, unigram }` carries the item. `unigram` is the live unigram field where the step read the token's ordinary live item, and the language model's token costs read it.
-  This is the n-best search's only pricing path (`src/editor/engine/nbest.rs`, `Pricing::item_on_path`).
+  This is the n-best search's only pricing path (`src/conversion/nbest.rs`, `Pricing::item_on_path`).
   `SpanRanges::push_path` files a memo with every path, so every path has one.
 - `trellis_step_text(syllables, tones, token)` reads a result's stored length and text when the result is emitted.
   It takes no path memo.

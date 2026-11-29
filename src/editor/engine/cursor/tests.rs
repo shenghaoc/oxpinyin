@@ -1,10 +1,10 @@
-use crate::editor::OptionBits;
+use crate::input::OptionBits;
 use crate::input::graph::SegmentGraph;
 
 use super::*;
 use crate::conversion::error::EngineError;
 use crate::editor::engine::session::build_scan_matrix;
-use crate::editor::engine::session::matrix::ScanMatrix;
+use crate::input::matrix::ScanMatrix;
 
 /// The parity word: `PINYIN_INCOMPLETE | USE_DIVIDED_TABLE |
 /// USE_RESPLIT_TABLE` plus the harness's `0x2` bit.

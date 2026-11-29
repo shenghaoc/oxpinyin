@@ -14,9 +14,9 @@
 //! structure is trivially `Clone`, has no lifetime, and its ordering is a
 //! function of the input alone.
 
-use crate::dictionary::vocab::SyllableKey;
-use crate::editor::OptionBits;
+use crate::input::OptionBits;
 use crate::input::parser::Completeness;
+use crate::input::syllable_key::SyllableKey;
 use crate::input::syllables::MAX_SYLLABLE_LEN;
 
 /// Largest input whose byte positions fit an [`Edge`].

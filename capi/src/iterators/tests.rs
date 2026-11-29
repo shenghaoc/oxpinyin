@@ -42,7 +42,7 @@ unsafe fn export_an_unspellable_reading(page: *mut u8) {
         let ctx = unsafe { crate::state::context_mut(context) };
         let store = ctx.core.user_store_mut();
         let syllable = |text: &str| {
-            oxpinyin::dictionary::SyllableKey::from_text(text)
+            oxpinyin::__internal::input::SyllableKey::from_text(text)
                 .expect("syllable")
                 .index()
         };

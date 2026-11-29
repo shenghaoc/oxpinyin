@@ -6,11 +6,11 @@ use oxpinyin_tool_support::pinyin::Driver;
 
 /// tests/test_pinyin.cpp:34-101.
 pub fn pinyin(data: &std::ffi::CStr) {
-    let options = oxpinyin::editor::OptionBits::PINYIN_INCOMPLETE
-        | oxpinyin::editor::OptionBits::PINYIN_CORRECT_ALL
-        | oxpinyin::editor::OptionBits::USE_DIVIDED_TABLE
-        | oxpinyin::editor::OptionBits::USE_RESPLIT_TABLE
-        | oxpinyin::editor::OptionBits::DYNAMIC_ADJUST;
+    let options = oxpinyin::input::OptionBits::PINYIN_INCOMPLETE
+        | oxpinyin::input::OptionBits::PINYIN_CORRECT_ALL
+        | oxpinyin::input::OptionBits::USE_DIVIDED_TABLE
+        | oxpinyin::input::OptionBits::USE_RESPLIT_TABLE
+        | oxpinyin::input::OptionBits::DYNAMIC_ADJUST;
     let mut driver = Driver::new(data, data, Some(options.bits()));
     let mut input = LineReader::stdin();
     loop {

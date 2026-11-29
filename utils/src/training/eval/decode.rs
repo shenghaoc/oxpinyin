@@ -72,7 +72,7 @@ impl LibraryPhraseSource<'_> {
     fn text(&self, token: PhraseToken) -> Option<String> {
         self.libraries
             .phrase_text(token)
-            .and_then(|text| text.as_str().map(ToOwned::to_owned))
+            .and_then(|text| oxpinyin::__internal::phrase_text_as_str(&text).map(ToOwned::to_owned))
     }
 }
 

@@ -6,8 +6,8 @@
 
 use core::ops::Range;
 
+use oxpinyin::__internal::input::SyllableKey;
 use oxpinyin::__internal::parser::FullPinyinParser;
-use oxpinyin::dictionary::SyllableKey;
 use oxpinyin::input::ChewingKey;
 
 /// A key and its `ChewingKeyRest`, retained together so their counts agree.
@@ -58,7 +58,7 @@ pub struct Parse {
 #[must_use]
 pub fn parse_direct(
     input: &[u8],
-    options: oxpinyin::editor::OptionBits,
+    options: oxpinyin::input::OptionBits,
     law: oxpinyin::__internal::engine::Law,
 ) -> Parse {
     let mut keys = Vec::new();
@@ -93,7 +93,7 @@ mod tests;
 #[must_use]
 pub fn fuzzy_alternatives(
     key: SyllableKey,
-    options: oxpinyin::editor::OptionBits,
+    options: oxpinyin::input::OptionBits,
 ) -> Vec<SyllableKey> {
     fuzzy_chewing_alternatives(key.chewing_key(), options)
         .into_iter()
@@ -108,7 +108,7 @@ pub fn fuzzy_alternatives(
 #[must_use]
 fn fuzzy_chewing_alternatives(
     key: ChewingKey,
-    options: oxpinyin::editor::OptionBits,
+    options: oxpinyin::input::OptionBits,
 ) -> Vec<ChewingKey> {
     let initials = oxpinyin::__internal::fuzzy_chewing_initials(key, options);
     let mut out = initials.clone();

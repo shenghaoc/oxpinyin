@@ -9,7 +9,7 @@ use crate::input::parser::ChewingKey;
 
 use crate::dictionary::user::store::UserStore;
 use crate::dictionary::user::test_session::tempdir;
-use crate::dictionary::user::{SystemLibrary, SystemOriginals, UserConfLaw};
+use crate::dictionary::user::{DictionaryLaw, SystemLibrary, SystemOriginals};
 
 pub(super) const LIBRARY: u32 = 0x0100_0000;
 
@@ -91,7 +91,7 @@ impl Profile {
             &self.dir,
             self.originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .expect("open")
     }

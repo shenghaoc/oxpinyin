@@ -98,7 +98,7 @@ where
             smallvec::SmallVec::with_capacity(prefix_tokens.len() + 1);
         seeds.push(crate::dictionary::vocab::SENTENCE_START);
         seeds.extend_from_slice(prefix_tokens);
-        self.sentence.rows = crate::editor::engine::nbest::nbest_sentences_generation(
+        self.sentence.rows = crate::conversion::nbest::nbest_sentences_generation(
             &self.retained_parse().matrix,
             &self.dictionary,
             &self.model,

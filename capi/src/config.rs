@@ -32,7 +32,7 @@ pub unsafe extern "C" fn pinyin_set_options(
     // The shared set_options law (the stored word, `pinyin.cpp:1299-1307`);
     // the zhuyin facade's setter runs the same body. Bits without a flag are kept.
     ctx.core
-        .set_options(oxpinyin::editor::OptionBits::from_bits_retain(options));
+        .set_options(oxpinyin::input::OptionBits::from_bits_retain(options));
     true
 }
 
@@ -66,7 +66,7 @@ pub unsafe extern "C" fn pinyin_set_full_pinyin_scheme(
         // `default:` is an `abort()`.
         std::process::abort();
     };
-    ctx.core.live().set_full_scheme(scheme);
+    ctx.core.set_full_scheme(scheme);
     true
 }
 
@@ -106,15 +106,11 @@ pub unsafe extern "C" fn pinyin_set_double_pinyin_scheme(
         // (`:580`) fires before the switch falls through to `return false`
         // (`:614`), and the wrapper ignores that `false` and answers `true`
         // (`pinyin.cpp:1155-1159`). The scheme stays.
-        Err(_) => {
-            ctx.core.live().set_double_fallback_cleared(true);
-            return true;
-        }
-        Ok(scheme) => scheme,
+        Err(_) => None,
+        // A valid scheme brings its fallback table back.
+        Ok(scheme) => Some(scheme),
     };
-    // A valid scheme brings its fallback table back.
-    ctx.core.live().set_double_scheme(scheme);
-    ctx.core.live().set_double_fallback_cleared(false);
+    ctx.core.set_double_scheme(scheme);
     true
 }
 
@@ -145,7 +141,8 @@ pub unsafe extern "C" fn pinyin_set_zhuyin_scheme(
     scheme: c_int,
 ) -> bool {
     let ctx = borrow_or_return!(context, context_mut, false);
-    let Some(scheme) = oxpinyin::editor::zhuyin_scheme(scheme)
+    let Some(scheme) = oxpinyin::input::ZhuyinScheme::try_from(scheme)
+        .ok()
         .filter(|scheme| *scheme != oxpinyin::input::ZhuyinScheme::StandardDvorak)
     else {
         // Register rows 5c and 5d: `pinyin.cpp:1189` (`default:`) and, for
@@ -153,7 +150,7 @@ pub unsafe extern "C" fn pinyin_set_zhuyin_scheme(
         // `abort()`, with the old parser already deleted in memory.
         std::process::abort();
     };
-    ctx.core.live().set_zhuyin_scheme(scheme);
+    ctx.core.set_zhuyin_scheme(scheme);
     true
 }
 

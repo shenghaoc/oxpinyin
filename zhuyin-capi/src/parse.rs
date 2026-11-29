@@ -37,7 +37,7 @@ pub unsafe extern "C" fn zhuyin_parse_more_full_pinyins(
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(pinyins) },
     );
-    inst.core.parse_full_more_zhuyin(&text)
+    inst.core.parse_full_more(&text)
 }
 
 /// Parse multiple chewing (bopomofo) inputs.
@@ -70,7 +70,7 @@ pub unsafe extern "C" fn zhuyin_parse_more_chewings(
     // The pin preserves candidate rows and strings across parsing; only a
     // candidate guess, reset or instance destruction invalidates them.
     inst.core
-        .parse_chewing_more(&text, oxpinyin::editor::ChewingCorrections::FromOptions)
+        .parse_chewing_more(&text, oxpinyin::input::ChewingCorrections::FromOptions)
 }
 
 /// Get the parsed length of the input.

@@ -4,7 +4,7 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::conversion::model::Dictionary;
+use crate::dictionary::model::Dictionary;
 use crate::dictionary::user::UserStore;
 use crate::dictionary::vocab::{PhraseText, PhraseToken};
 use crate::editor::instance::{InstanceState, InstanceView};
@@ -301,7 +301,7 @@ impl<
     /// strings with `g_str_equal`; `phrase_text_bytes` is that string, so equal bytes
     /// are the test.
     #[must_use]
-    pub fn prefix_punctuations(&self) -> Vec<Vec<u8>> {
+    pub(crate) fn prefix_punctuations(&self) -> Vec<Vec<u8>> {
         let mut puncts: Vec<Vec<u8>> = Vec::new();
         let mut seen: FxHashSet<Vec<u8>> = FxHashSet::default();
         for token in self.session.candidate_prefixes() {
@@ -322,7 +322,7 @@ impl<
 > InstanceView<'_, S, E>
 {
     /// Empties the prediction prefixes (`m_prefixes`).
-    pub fn clear_candidate_prefixes(&mut self) {
+    pub(crate) fn clear_candidate_prefixes(&mut self) {
         self.session.set_candidate_prefixes(core::iter::empty());
     }
 
@@ -340,7 +340,7 @@ impl<
     ///
     /// Aborts where the pin asserts: more than four tokens for one prefix suffix, the
     /// gram faults of the walk, and a bigram row ranked under a zero unigram total.
-    pub fn guess_predicted(
+    pub(crate) fn guess_predicted(
         &mut self,
         prefix: Option<&PhraseText>,
         lambda: f32,

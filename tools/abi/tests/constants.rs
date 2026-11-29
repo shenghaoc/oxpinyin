@@ -2,7 +2,7 @@
 
 use super::bindings::{pinyin, zhuyin};
 use oxpinyin::dictionary;
-use oxpinyin::editor::OptionBits;
+use oxpinyin::input::OptionBits;
 
 macro_rules! check {
     ($name:ident, $value:expr) => {{

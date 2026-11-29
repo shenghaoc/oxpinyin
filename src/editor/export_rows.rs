@@ -14,7 +14,8 @@ use crate::marshal::{for_each_stored_word_utf8, stored_words_utf8_len};
 
 use std::collections::VecDeque;
 
-use crate::editor::ContextCore;
+use crate::editor::context::Context;
+use crate::editor::flavor::Flavor;
 
 /// The pin's `export_iterator_t` (`pinyin.cpp:124-130` at 074a2219): the
 /// sub-index, the token the next call reads (`null_token` when there is
@@ -241,7 +242,7 @@ impl std::ops::DerefMut for PhraseExportRead<'_> {
 }
 
 impl PhraseExportCursor {
-    fn read<'a>(&'a mut self, context: &'a ContextCore) -> PhraseExportRead<'a> {
+    fn read<'a, F: Flavor>(&'a mut self, context: &'a Context<F>) -> PhraseExportRead<'a> {
         PhraseExportRead {
             cursor: self,
             system: context.runtime.dict(),
@@ -254,9 +255,9 @@ impl PhraseExportCursor {
     /// cursor calls `read` only after checking the item and keys, then advances to the next
     /// reading or token. A failed check returns an [`ExportStep`] with the cursor still at
     /// that row.
-    pub fn get_next_with<R>(
+    pub fn get_next_with<R, F: Flavor>(
         &mut self,
-        context: &ContextCore,
+        context: &Context<F>,
         read: impl FnOnce(&ExportRow<'_>) -> R,
     ) -> ExportStep<R> {
         self.read(context).get_next_with(read)
@@ -426,7 +427,7 @@ impl PhraseExportRead<'_> {
     }
 }
 
-impl ContextCore {
+impl<F: Flavor> Context<F> {
     /// `pinyin_begin_get_phrases` (`pinyin.cpp:662-688`): the iterator over
     /// sub-index `index`, probed to its first token with a pronunciation.
     /// The probe cannot fail, as the pin's in-memory one cannot.
@@ -676,7 +677,7 @@ const EXPORT_THRESHOLD: u32 = 23 * 3 - 1;
 
 /// `_bigram_export_iterator_t` (`pinyin.cpp:132-146`) and its two
 /// operations, ported state for state over the live store
-/// (`ContextCore::bigram_export_walk`). Nothing here reorders, filters
+/// (`Context::bigram_export_walk`). Nothing here reorders, filters
 /// or repairs what the pin does: `m_items` is the container's walk order
 /// taken at begin and consumed from the front; each predecessor's gram is
 /// loaded when the walk reaches it and *appended* to `m_phrase_tokens`
@@ -742,7 +743,7 @@ impl BigramExportWalk {
     /// Returns [`BigramProbeFault::Key`] if a stored key of the next pair is outside the table,
     /// where the pin asserts (`pinyin.cpp:846`, `:859`; `chewing_key.cpp:47-50`, `:29-32`). The
     /// C adapter aborts the process on that fault. Earlier rows have already been handed out.
-    pub fn has_next(&mut self, context: &ContextCore) -> Result<bool, BigramProbeFault> {
+    pub fn has_next<F: Flavor>(&mut self, context: &Context<F>) -> Result<bool, BigramProbeFault> {
         let source = ExportSource {
             user: context.runtime.user_store(),
             dict: context.runtime.dict(),
@@ -815,7 +816,7 @@ impl BigramExportWalk {
     /// the following row. For a [`BigramProbeFault::Key`], the C adapter writes the row's
     /// out-parameters and then aborts the process, as the pin's assert does. Call
     /// [`Self::has_next`] before requesting a row.
-    pub fn get_next(&mut self, context: &ContextCore) -> BigramStep {
+    pub fn get_next<F: Flavor>(&mut self, context: &Context<F>) -> BigramStep {
         self.next_row(|walk| walk.has_next(context))
     }
 

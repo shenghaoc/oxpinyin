@@ -198,7 +198,7 @@ where
         // `search_suggestion` asserts on a toned first initial-only key
         // before its walk (`chewing_large_table2_bdb.cpp:560`, kc `:534`,
         // tkrzw `:504`; `pinyin_phrase3.h:152`).
-        crate::editor::engine::abort_toned_incomplete(keys, tones);
+        crate::conversion::error::abort_toned_incomplete(keys, tones);
         // The pin's `search_suggestion` gate: the walk reaches a user
         // index key past `MAX_PHRASE_LENGTH` syllables that extends this
         // path and `switch`'s `default: abort()` dies
@@ -502,7 +502,7 @@ where
     /// Widening is prefix-driven: a window whose sequences cannot extend to
     /// any stored phrase stops the scan (the pin's continued-search probe,
     /// the `SEARCH_CONTINUED` bit of
-    /// [`crate::conversion::model::Dictionary::candidate_search_into`]). Consecutive apostrophe
+    /// [`crate::dictionary::model::Dictionary::candidate_search_into`]). Consecutive apostrophe
     /// bytes after a searched window are skipped so the next window does not
     /// repeat the same key sequence.
     pub(super) fn collect_window_scan(
@@ -565,7 +565,7 @@ where
     /// No key can be manufactured by cutting the caller's end inside it.
     fn scan_parsed_paths(
         &self,
-        matrix: &matrix::ParsedMatrix,
+        matrix: &crate::input::matrix::ParsedMatrix,
         node: usize,
         end: usize,
         buf: &mut ScanBuf<'_>,
@@ -627,7 +627,7 @@ where
         // The table search asserts on a toned first initial-only key before
         // it reads anything (`chewing_large_table2.cpp:166-167`,
         // `pinyin_phrase3.h:152`); only the explicit guess is the pin's.
-        crate::editor::engine::abort_toned_incomplete(path, tones);
+        crate::conversion::error::abort_toned_incomplete(path, tones);
         // One search per table answers the rows and `SEARCH_CONTINUED`
         // (`search_matrix`, `pinyin.cpp:2231-2256` at 074a2219). A typed
         // tone already filters the rows there (`pinyin_phrase3.h:97-105`).

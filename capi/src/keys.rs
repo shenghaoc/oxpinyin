@@ -79,7 +79,7 @@ pub unsafe extern "C" fn pinyin_parse_full_pinyin(
         *onekey = ChewingKey::ZERO;
     }
     inst.core
-        .parse_one_full_pinyin(&text, oxpinyin::editor::PinyinCorrections::FromOptions)
+        .parse_one_full_pinyin(&text, oxpinyin::input::PinyinCorrections::FromOptions)
         .is_some_and(|key| {
             // SAFETY: Null-checked above.
             unsafe { *onekey = ChewingKey::from_core(key) };
@@ -159,7 +159,7 @@ pub unsafe extern "C" fn pinyin_parse_chewing(
     )
     .unwrap_or_default();
     inst.core
-        .parse_one_chewing(&text, oxpinyin::editor::ChewingCorrections::Masked)
+        .parse_one_chewing(&text, oxpinyin::input::ChewingCorrections::Masked)
         .is_some_and(|key| {
             // SAFETY: Null-checked above.
             unsafe { *onekey = ChewingKey::from_core(key) };

@@ -571,11 +571,7 @@ pub unsafe extern "C" fn pinyin_choose_candidate(
         // row: library 0 is reserved and never loaded, so the add meets no
         // sub-index and the pin answers `true` (`phrase_index.h:628-635`).
         let token = token.unwrap_or(0);
-        // SAFETY: the instance view is no longer used; this serialized C
-        // operation exclusively borrows its retained owner for the unigram
-        // write.
-        let ctx = unsafe { crate::state::instance_context_mut(instance) };
-        return c_int::from(ctx.core.choose_unigram_leg(token));
+        return c_int::from(inst.core.context_mut().choose_unigram_leg(token));
     }
     choose_phrase_row(&mut inst, offset, &row, token, text)
 }
@@ -679,8 +675,8 @@ unsafe fn try_promote_addon(
         // SAFETY: the caller supplies a live instance with no other view and
         // serializes this context mutation with every other operation on its
         // instances.
-        let (core, ctx) = unsafe { crate::state::instance_core_and_context_mut(instance) };
-        ctx.core.promote_addon(core, addon_token)?
+        let mut inst = unsafe { instance_mut(instance) };
+        inst.core.promote_addon(addon_token)?
     };
     // SAFETY: the context write has ended. The row is reached only through
     // this shared view, and its tag and token are cells, so the rewrite
@@ -758,9 +754,9 @@ pub unsafe extern "C" fn pinyin_choose_predicted_candidate(
     // SAFETY: `instance` is non-null and was produced by
     // `pinyin_alloc_instance`; the candidate view has ended, and the retained
     // owner is exclusively borrowed for the prediction training write.
-    let (core, ctx) = unsafe { crate::state::instance_core_and_context_mut(instance) };
+    let mut inst = unsafe { instance_mut(instance) };
     {
-        match ctx.core.choose_predicted(core, token, source) {
+        match inst.core.choose_predicted(token, source) {
             Ok(trained) => trained,
             // Register row 85, `pinyin.cpp:2630` through `memory_chunk.h:390`:
             // after the in-memory unigram add (`pinyin.cpp:2609-2612`) the pin loads
@@ -862,7 +858,7 @@ mod tests;
 /// (`pinyin.cpp:2507`); for an `NBEST_MATCH_CANDIDATE` row, a result this
 /// instance does not hold (`:2517-2518`) or a differing phrase whose
 /// constraint write answers zero (`phonetic_lookup.cpp:203`), the facade's
-/// [`oxpinyin::editor::InstanceView::nbest_choose_aborts`]; a nonzero
+/// [`oxpinyin::__internal::nbest_choose_aborts`]; a nonzero
 /// `offset` under `SORT_WITHOUT_SENTENCE_CANDIDATE` (`pinyin.cpp:2566`), which a
 /// `LONGER_CANDIDATE` row does not reach. Reads only. For the in-tree fuzz
 /// harness, which skips such a call: not in `pinyin.h`, a Rust function
@@ -893,7 +889,7 @@ pub unsafe fn oxpinyin_choose_aborts(
         lookup_candidate_type_t::PREDICTED_BIGRAM_CANDIDATE
         | lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE => true,
         lookup_candidate_type_t::NBEST_MATCH_CANDIDATE => {
-            inst.core.nbest_choose_aborts(row.nbest_index)
+            oxpinyin::__internal::nbest_choose_aborts(&inst.core, row.nbest_index)
         }
         lookup_candidate_type_t::LONGER_CANDIDATE => false,
         lookup_candidate_type_t::NORMAL_CANDIDATE
@@ -908,7 +904,7 @@ pub unsafe fn oxpinyin_choose_aborts(
 /// Whether [`pinyin_train`] of row `index` terminates at one of the pin's
 /// own training asserts that a C API call can reach: the index past the
 /// results, a stale forced phrase or a stale span.
-/// The facade's [`oxpinyin::editor::InstanceView::train_aborts`]: the checks
+/// The library's [`oxpinyin::__internal::train_aborts`]: the checks
 /// `pinyin_train`'s walk makes, in its order, without training. The store's
 /// own aborts need a planted user bigram. Reads only. For the in-tree fuzz harness, which skips
 /// such a call: not in `pinyin.h`, a Rust function compiled only with
@@ -922,5 +918,5 @@ pub unsafe fn oxpinyin_choose_aborts(
 #[must_use]
 pub unsafe fn oxpinyin_train_aborts(instance: *mut PinyinInstance, index: u8) -> bool {
     let inst = borrow_or_return!(instance, crate::state::instance_ref, false);
-    inst.core.train_aborts(index)
+    oxpinyin::__internal::train_aborts(&inst.core, index)
 }

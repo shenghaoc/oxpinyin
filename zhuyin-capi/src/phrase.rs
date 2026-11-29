@@ -51,7 +51,10 @@ pub unsafe extern "C" fn zhuyin_phrase_segment(
         // SAFETY: `instance` is non-null and was produced by
         // `zhuyin_alloc_instance`.
         let mut inst = unsafe { instance_mut(instance) };
-        return match inst.core.segment_phrases("") {
+        return match inst
+            .core
+            .segment_phrases(&oxpinyin::dictionary::PhraseText::default())
+        {
             Ok(matched) => matched,
             Err(error) => {
                 crate::sentence::refuse_lookup_gram("phrase_segment", &error);
@@ -72,13 +75,7 @@ pub unsafe extern "C" fn zhuyin_phrase_segment(
     // SAFETY: `instance` is non-null and was produced by
     // `zhuyin_alloc_instance`.
     let mut inst = unsafe { instance_mut(instance) };
-    let outcome = match text.as_str() {
-        Some(text) => inst.core.segment_phrases(text),
-        None => inst
-            .core
-            .segment_phrases_ucs4(text.stored_words().unwrap_or_default()),
-    };
-    match outcome {
+    match inst.core.segment_phrases(&text) {
         Ok(matched) => matched,
         Err(error) => {
             crate::sentence::refuse_lookup_gram("zhuyin_phrase_segment", &error);

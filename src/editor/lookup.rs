@@ -26,14 +26,14 @@ impl<
 {
     /// Whether the session holds a composition.
     #[must_use]
-    pub fn is_composing(&self) -> bool {
+    pub(crate) fn is_composing(&self) -> bool {
         self.session.is_composing()
     }
 
     /// Whether the last guess sorted without the sentence candidate
     /// (`SORT_WITHOUT_SENTENCE_CANDIDATE`, `pinyin.h:56`).
     #[must_use]
-    pub fn sorts_without_sentence_candidate(&self) -> bool {
+    pub(crate) fn sorts_without_sentence_candidate(&self) -> bool {
         self.session.sort_options() & crate::editor::engine::SORT_WITHOUT_SENTENCE_CANDIDATE != 0
     }
 
@@ -46,7 +46,7 @@ impl<
 
     /// Whether the libzhuyin parse matrix holds a key.
     #[must_use]
-    pub fn zhuyin_matrix_has_keys(&self) -> bool {
+    pub(crate) fn zhuyin_matrix_has_keys(&self) -> bool {
         if self.parsed_len == 0 {
             return false;
         }
@@ -72,7 +72,7 @@ impl<
     /// The original zhuyin offset of the session offset `offset`, or `None` when the
     /// active parse is not a zhuyin keyboard parse.
     #[must_use]
-    pub fn zhuyin_original_offset(&self, offset: usize) -> Option<usize> {
+    pub(crate) fn zhuyin_original_offset(&self, offset: usize) -> Option<usize> {
         self.zhuyin_parse()
             .map(|parse| zhuyin_original_offset(parse, offset))
     }
@@ -86,7 +86,7 @@ impl<
     /// Starts a libpinyin candidate guess: stores `sort_option` when the parse matrix
     /// holds a key. Returns whether the guess can look up, which needs a key and a
     /// composition.
-    pub fn begin_pinyin_candidate_guess(&mut self, sort_option: u32) -> bool {
+    pub(crate) fn begin_pinyin_candidate_guess(&mut self, sort_option: u32) -> bool {
         if !self.mode_has_keys() {
             return false;
         }
@@ -100,7 +100,7 @@ impl<
     /// # Errors
     ///
     /// Returns [`EngineError`] from the engine's lookup.
-    pub fn lookup_pinyin_candidates(
+    pub(crate) fn lookup_pinyin_candidates(
         &mut self,
         normalized: usize,
     ) -> Result<CandidateLookup, EngineError> {
@@ -156,7 +156,7 @@ impl<
     /// # Errors
     ///
     /// Returns [`EngineError`] from the engine's lookup.
-    pub fn lookup_zhuyin_candidates(
+    pub(crate) fn lookup_zhuyin_candidates(
         &mut self,
         normalized: usize,
         before_cursor: bool,

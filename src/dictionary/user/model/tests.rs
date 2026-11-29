@@ -14,7 +14,7 @@ fn transient() -> UserStore {
             crate::dictionary::data::user_files::UserFileLayout::stock(),
         ),
         crate::dictionary::data::user_files::SystemVersions::for_this_build(7, 14),
-        crate::dictionary::user::UserConfLaw::Pinyin,
+        crate::dictionary::user::DictionaryLaw::Pinyin,
     )
     .unwrap()
 }

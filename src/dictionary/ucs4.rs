@@ -115,7 +115,7 @@ impl PhraseText {
 
     /// The ordinary NUL-free text, or None for stored words.
     #[must_use]
-    pub fn as_str(&self) -> Option<&str> {
+    pub(crate) fn as_str(&self) -> Option<&str> {
         match &self.0 {
             TextStorage::Scalar(text) => Some(text),
             TextStorage::Stored(_) => None,
@@ -134,7 +134,7 @@ impl PhraseText {
 
     /// Full stored words, including the zero and its suffix, if present.
     #[must_use]
-    pub fn stored_words(&self) -> Option<&[u32]> {
+    pub(crate) fn stored_words(&self) -> Option<&[u32]> {
         if let TextStorage::Stored(buffer) = &self.0 {
             Some(buffer.get(1..).unwrap_or_default())
         } else {

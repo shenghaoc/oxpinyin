@@ -38,7 +38,7 @@ fn addon_without_chunk_reports_null_chunk_name() {
 mod system_dictionary {
     use crate::dictionary::vocab::PHRASE_INDEX_LIBRARY_COUNT;
     use crate::{
-        conversion::model::{Dictionary, PhraseIndexRanges},
+        dictionary::model::{Dictionary, PhraseIndexRanges},
         dictionary::vocab::SyllableKey,
         input::parser::ChewingKey,
     };

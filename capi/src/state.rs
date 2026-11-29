@@ -5,9 +5,9 @@
 //! [`crate::types`] represent the opaque handles declared in `pinyin.h`.
 //!
 //! The orchestration half of both structs — the runtime assembly, the
-//! user store, the live option/scheme word, the parse-mode state machine,
+//! user store, the option word and schemes, the parse-mode state machine,
 //! the re-anchored window — lives in [`oxpinyin::editor`]'s
-//! `ContextCore`/`InstanceCore`, shared with the zhuyin facade; this file
+//! `Context`/`Instance`, shared with the zhuyin facade; this file
 //! keeps only the C-facing shell: the context back-pointer, the ABI key
 //! slots, the `CString` candidate snapshot, and this facade's §9
 //! user-data export machinery.
@@ -20,10 +20,7 @@ use std::{
 
 use oxpinyin::conversion::{CandidateSnapshot, SnapshotRow, TextSpan};
 use oxpinyin::dictionary::{PHRASE_INDEX_LIBRARY_COUNT, PhraseToken};
-use oxpinyin::editor::OptionBits;
-use oxpinyin::editor::{ContextCore, OpenFailure};
-
-pub(crate) use oxpinyin::editor::InstanceCore;
+use oxpinyin::editor::{Context, Instance, OpenError, Pinyin, Session};
 
 use crate::types::{LookupCandidate, PinyinContext, PinyinInstance};
 
@@ -35,11 +32,8 @@ use crate::types::{LookupCandidate, PinyinContext, PinyinInstance};
 /// this allocation; every operation borrows it under the C serialization contract.
 pub(crate) struct CapiContext {
     /// The shared orchestration half: assembly, user store, layered
-    /// configuration, and the live option/scheme word.
-    pub(crate) core: ContextCore,
-    /// Prediction reads the same table.conf lambda at context construction
-    /// (`074a2219 table_info.cpp:220`), retained independently of the decoder.
-    predicted_lambda: f32,
+    /// configuration, the option word and the schemes.
+    pub(crate) core: Context<Pinyin>,
 }
 
 impl CapiContext {
@@ -48,38 +42,22 @@ impl CapiContext {
     /// Berkeley DB) plus the optional user dir, seeded with
     /// `PINYIN_INCOMPLETE` (the pinyin facade's option word).
     /// Opens a context; the failure is kept for `pinyin_init`'s log line.
-    pub(crate) fn try_new(system_dir: &Path, user_dir: Option<&Path>) -> Result<Self, OpenFailure> {
+    pub(crate) fn try_new(system_dir: &Path, user_dir: Option<&Path>) -> Result<Self, OpenError> {
         // Fork-bootstrap wiring lives in the shared assembly: the
         // constructor opens the DBM handles and chunk mappings, installs λ
         // from table.conf when present, opens the user dir's session (an
         // unreadable profile loads per file, as the pin's does), and wires
         // addons + punctuation.
-        let core = ContextCore::try_open(
-            system_dir,
-            user_dir,
-            oxpinyin::editor::PINYIN_DEFAULT_OPTION_WORD,
-            oxpinyin::dictionary::UserConfLaw::Pinyin,
-        )?;
-        // Use the `gfloat` scanned by `table_info.cpp:220` directly.
-        let predicted_lambda = core.predicted_lambda();
-        Ok(Self {
-            predicted_lambda,
-            core,
-        })
+        let core = Context::open(system_dir, user_dir)?;
+        Ok(Self { core })
     }
 
-    pub(crate) fn alloc_instance(
-        &self,
-        context: *mut PinyinContext,
-        owner: ContextOwner,
-    ) -> CapiInstance {
+    pub(crate) fn alloc_instance(context: *mut PinyinContext, owner: ContextOwner) -> CapiInstance {
         CapiInstance {
             context,
             owner,
-            core: self.core.alloc_instance(),
+            core: Instance::default(),
             state: CapiInstanceState {
-                predicted_lambda: self.predicted_lambda,
-                full_aux_options: OptionBits::default(),
                 candidates: CandidateSnapshot::new(),
             },
         }
@@ -209,7 +187,7 @@ impl SnapshotRow for CapiCandidate {
 }
 
 /// State behind `pinyin_instance_t *`.
-pub(crate) struct CapiInstance<C = InstanceCore, S = CapiInstanceState, O = ContextOwner> {
+pub(crate) struct CapiInstance<C = Instance<Pinyin>, S = CapiInstanceState, O = ContextOwner> {
     /// Retains the sole runtime allocation after the public context is finalised.
     pub(crate) owner: O,
     /// The owning context's C handle, returned by `pinyin_get_context`
@@ -217,8 +195,8 @@ pub(crate) struct CapiInstance<C = InstanceCore, S = CapiInstanceState, O = Cont
     /// pointer like every C handle here: no ownership, and using it
     /// after `pinyin_fini` is the caller's UAF, exactly upstream's.
     pub(crate) context: *mut PinyinContext,
-    /// The orchestration half — composition, live option
-    /// word, parse-mode state machine, re-anchored window — shared with
+    /// The composition half — input, parse-mode state machine,
+    /// constraints, re-anchored window — shared with
     /// the zhuyin facade.
     pub(crate) core: C,
     pub(crate) state: S,
@@ -226,10 +204,6 @@ pub(crate) struct CapiInstance<C = InstanceCore, S = CapiInstanceState, O = Cont
 
 /// ABI presentation state retained independently of phrase storage.
 pub(crate) struct CapiInstanceState {
-    /// The context's initial gfloat interpolation weight for prediction.
-    pub(crate) predicted_lambda: f32,
-    /// Options used to parse the keys that plain full-pinyin aux text displays.
-    pub(crate) full_aux_options: OptionBits,
     /// Snapshotted candidates, rebuilt by `pinyin_guess_candidates`.
     /// `lookup_candidate_t *` pointers borrow into its rows, and the
     /// strings they read into its text buffer.
@@ -237,26 +211,9 @@ pub(crate) struct CapiInstanceState {
 }
 
 pub(crate) type CapiInstanceRead<'a> =
-    CapiInstance<oxpinyin::editor::InstanceRead<'a>, &'a CapiInstanceState, &'a ContextOwner>;
+    CapiInstance<Session<'a, Pinyin>, &'a CapiInstanceState, &'a ContextOwner>;
 pub(crate) type CapiInstanceMut<'a> =
-    CapiInstance<oxpinyin::editor::InstanceMut<'a>, &'a mut CapiInstanceState, &'a ContextOwner>;
-
-impl<
-    S: std::borrow::Borrow<oxpinyin::editor::InstanceState>,
-    E: std::borrow::Borrow<oxpinyin::editor::SessionState>,
-    V: std::borrow::Borrow<CapiInstanceState>,
-    O: std::borrow::Borrow<ContextOwner>,
-> CapiInstance<oxpinyin::editor::InstanceView<'_, S, E>, V, O>
-{
-    pub(crate) fn read(&self) -> CapiInstanceRead<'_> {
-        CapiInstance {
-            context: self.context,
-            owner: self.owner.borrow(),
-            core: self.core.read(),
-            state: self.state.borrow(),
-        }
-    }
-}
+    CapiInstance<Session<'a, Pinyin>, &'a mut CapiInstanceState, &'a ContextOwner>;
 
 /// Shared ownership of one context allocation, including its sole runtime.
 /// Handles retain ownership; every access still borrows only for one C call.
@@ -327,50 +284,48 @@ pub(crate) unsafe fn instance_context_mut<'a>(ptr: *mut PinyinInstance) -> &'a m
     unsafe { owner_mut(&mut instance.owner) }
 }
 
-/// Borrow an instance's retained state with exclusive access to its context.
+/// Borrow the context that a handle retains, exclusively, through the shared owner.
 /// # Safety
-/// `ptr` is live; all earlier readers have ended and the C caller grants
-/// exclusive access across every handle sharing this runtime for this call.
-pub(crate) unsafe fn instance_core_and_context_mut<'a>(
-    ptr: *mut PinyinInstance,
-) -> (&'a InstanceCore, &'a mut CapiContext) {
-    // SAFETY: The instance is live and the caller grants exclusive access to it.
-    let instance = unsafe { handles::instance_mut(ptr) };
-    // SAFETY: The instance retains the context, and the caller excludes
-    // access through any other instance, iterator or the public context.
-    let context = unsafe { owner_mut(&mut instance.owner) };
-    (&instance.core, context)
+/// No other call or retained Rust borrow may access this allocation until the returned
+/// borrow ends, including through another owning handle.
+unsafe fn owner_exclusive<'a>(owner: &ContextOwner) -> &'a mut CapiContext {
+    // SAFETY: ownership guarantees liveness; the C caller's one-call-at-a-time
+    // contract, not uniqueness of the reference count, guarantees exclusivity.
+    unsafe { &mut *owner.get() }
 }
 
-/// Borrow this call's instance and its live context.
+/// Borrow this call's instance and its context for one operation that changes no
+/// presentation state.
 /// # Safety
-/// The instance must be live and all calls sharing its runtime serialized.
-/// No instance or context mutation may overlap the returned reader.
+/// The instance must be live and all calls sharing its runtime serialized. No other
+/// view of the instance or its context may overlap the returned one.
 pub(crate) unsafe fn instance_ref<'a>(ptr: *mut PinyinInstance) -> CapiInstanceRead<'a> {
     // SAFETY: the caller supplies a live instance and serializes all shared-handle calls.
-    let instance = unsafe { handles::instance_ref(ptr) };
-    // SAFETY: the instance retains the allocation; the C caller excludes concurrent mutation.
-    let context = unsafe { owner_ref(&instance.owner) };
+    let instance = unsafe { handles::instance_mut(ptr) };
+    // SAFETY: the instance retains the allocation; the C caller excludes every other
+    // access to it for this call.
+    let context = unsafe { owner_exclusive(&instance.owner) };
     CapiInstance {
         context: instance.context,
         owner: &instance.owner,
-        core: context.core.read_instance(&instance.core),
+        core: context.core.session(&mut instance.core),
         state: &instance.state,
     }
 }
 
-/// Borrow composition exclusively and phrase storage for this call only.
+/// Borrow this call's instance and its context for one operation.
 /// # Safety
 /// The instance must be live, with no overlapping access through any shared handle.
 pub(crate) unsafe fn instance_mut<'a>(ptr: *mut PinyinInstance) -> CapiInstanceMut<'a> {
     // SAFETY: the caller grants exclusive access to this live instance.
     let instance = unsafe { handles::instance_mut(ptr) };
-    // SAFETY: the instance retains the allocation; the C caller excludes runtime mutation.
-    let context = unsafe { owner_ref(&instance.owner) };
+    // SAFETY: the instance retains the allocation; the C caller excludes every other
+    // access to it for this call.
+    let context = unsafe { owner_exclusive(&instance.owner) };
     CapiInstance {
         context: instance.context,
         owner: &instance.owner,
-        core: context.core.bind_instance(&mut instance.core),
+        core: context.core.session(&mut instance.core),
         state: &mut instance.state,
     }
 }
@@ -386,7 +341,7 @@ pub(crate) unsafe fn train_instance(
     let instance = unsafe { handles::instance_mut(ptr) };
     // SAFETY: the owner retains the allocation; serialized C calls exclude other readers.
     let context = unsafe { owner_mut(&mut instance.owner) };
-    context.core.train(&instance.core, index)
+    context.core.session(&mut instance.core).train(index)
 }
 
 mod handles {

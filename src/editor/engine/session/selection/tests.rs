@@ -14,8 +14,8 @@ fn readings_preserve_span_tones_order_and_multiplicity() {
         crosses_separator: false,
         tone,
     };
-    let matrix = super::super::matrix::ParsedMatrix::from_scan(
-        &super::super::matrix::ScanMatrix::from_columns(vec![
+    let matrix = crate::input::matrix::ParsedMatrix::from_scan(
+        &crate::input::matrix::ScanMatrix::from_columns(vec![
             vec![edge(0, 1, 2), edge(0, 1, 3), edge(0, 2, 4)],
             vec![edge(1, 2, 1)],
             vec![],
@@ -35,8 +35,8 @@ fn readings_preserve_span_tones_order_and_multiplicity() {
             count
         );
     }
-    let trailing = super::super::matrix::ParsedMatrix::from_scan(
-        &super::super::matrix::ScanMatrix::from_columns(vec![
+    let trailing = crate::input::matrix::ParsedMatrix::from_scan(
+        &crate::input::matrix::ScanMatrix::from_columns(vec![
             vec![edge(0, 1, 2)],
             vec![],
             vec![],
@@ -55,8 +55,8 @@ fn readings_preserve_span_tones_order_and_multiplicity() {
     // walks past the stacks' inline bound: two keys per column give 2^n
     // readings of n keys, each yielded whole and in matrix order.
     let n = MAX_PHRASE_LENGTH + 2;
-    let long = super::super::matrix::ParsedMatrix::from_scan(
-        &super::super::matrix::ScanMatrix::from_columns(
+    let long = crate::input::matrix::ParsedMatrix::from_scan(
+        &crate::input::matrix::ScanMatrix::from_columns(
             (0..=n)
                 .map(|at| {
                     if at == n {
@@ -73,7 +73,7 @@ fn readings_preserve_span_tones_order_and_multiplicity() {
     let input = vec![b'x'; n];
     let mut long_readings = training_readings(&long, &input, 0, n, n, &mut stacks);
     let first =
-        crate::conversion::model::ReadingWalk::next_reading(&mut long_readings).expect("a reading");
+        crate::dictionary::model::ReadingWalk::next_reading(&mut long_readings).expect("a reading");
     assert_eq!(first.len(), n);
     assert!(first.iter().all(|key| key.tone == 1));
     assert_eq!(long_readings.count_all() + 1, 1 << n);

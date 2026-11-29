@@ -137,7 +137,7 @@ impl EngineError {
     /// `ngram_kyotodb.cpp:138-139` at 074a2219), a scoring error otherwise.
     pub(crate) fn row_read<L>(model: &L, error: &L::Error) -> Self
     where
-        L: crate::conversion::model::LanguageModel + ?Sized,
+        L: crate::dictionary::model::LanguageModel + ?Sized,
     {
         if model.is_read_after_check(error) {
             Self::ReadAfterCheck
