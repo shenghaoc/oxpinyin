@@ -24,7 +24,7 @@ use oxpinyin::facade::{
     SnapshotRow, TextSpan,
 };
 
-pub(crate) use oxpinyin::facade::{InstanceCore, RuntimeDict as SharedDict};
+pub(crate) use oxpinyin::facade::InstanceCore;
 
 use crate::types::{LookupCandidate, PinyinContext, PinyinInstance};
 
@@ -62,7 +62,7 @@ impl CapiContext {
             oxpinyin::facade::UserConfLaw::Pinyin,
         )?;
         // Use the `gfloat` scanned by `table_info.cpp:220` directly.
-        let predicted_lambda = core.runtime().table_conf().lambda_f32();
+        let predicted_lambda = core.predicted_lambda();
         Ok(Self {
             predicted_lambda,
             core,
@@ -106,7 +106,7 @@ impl CapiContext {
             // the pin dies of SIGSEGV on the empty chunk (class (b)), so
             // the call fails with one warning.
             Err(oxpinyin::facade::LibraryRowAssert::NullChunkName)
-                if oxpinyin::facade::null_chunk_asserts(self.core.runtime().system_dir()) =>
+                if self.core.null_chunk_asserts() =>
             {
                 std::process::abort()
             }
@@ -328,6 +328,21 @@ pub(crate) unsafe fn instance_context_mut<'a>(ptr: *mut PinyinInstance) -> &'a m
     unsafe { owner_mut(&mut instance.owner) }
 }
 
+/// Borrow an instance's retained state with exclusive access to its context.
+/// # Safety
+/// `ptr` is live; all earlier readers have ended and the C caller grants
+/// exclusive access across every handle sharing this runtime for this call.
+pub(crate) unsafe fn instance_core_and_context_mut<'a>(
+    ptr: *mut PinyinInstance,
+) -> (&'a InstanceCore, &'a mut CapiContext) {
+    // SAFETY: The instance is live and the caller grants exclusive access to it.
+    let instance = unsafe { handles::instance_mut(ptr) };
+    // SAFETY: The instance retains the context, and the caller excludes
+    // access through any other instance, iterator or the public context.
+    let context = unsafe { owner_mut(&mut instance.owner) };
+    (&instance.core, context)
+}
+
 /// Borrow this call's instance and its live context.
 /// # Safety
 /// The instance must be live and all calls sharing its runtime serialized.
@@ -337,11 +352,10 @@ pub(crate) unsafe fn instance_ref<'a>(ptr: *mut PinyinInstance) -> CapiInstanceR
     let instance = unsafe { handles::instance_ref(ptr) };
     // SAFETY: the instance retains the allocation; the C caller excludes concurrent mutation.
     let context = unsafe { owner_ref(&instance.owner) };
-    let runtime = &context.core.runtime();
     CapiInstance {
         context: instance.context,
         owner: &instance.owner,
-        core: instance.core.read(runtime),
+        core: context.core.read_instance(&instance.core),
         state: &instance.state,
     }
 }
@@ -354,11 +368,10 @@ pub(crate) unsafe fn instance_mut<'a>(ptr: *mut PinyinInstance) -> CapiInstanceM
     let instance = unsafe { handles::instance_mut(ptr) };
     // SAFETY: the instance retains the allocation; the C caller excludes runtime mutation.
     let context = unsafe { owner_ref(&instance.owner) };
-    let runtime = &context.core.runtime();
     CapiInstance {
         context: instance.context,
         owner: &instance.owner,
-        core: instance.core.bind(runtime),
+        core: context.core.bind_instance(&mut instance.core),
         state: &mut instance.state,
     }
 }

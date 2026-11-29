@@ -16,7 +16,7 @@
 //! GLib is already loaded by libpinyin consumers: upstream `libpinyin.so.15`
 //! records `libglib-2.0.so.0` in `DT_NEEDED`.
 
-use oxpinyin::facade::phrase_text_bytes;
+use oxpinyin::abi::phrase_text_bytes;
 use std::os::raw::{c_char, c_uint, c_void};
 
 use glib_sys::{g_array_append_vals, g_array_set_size};
@@ -55,7 +55,7 @@ pub unsafe extern "C" fn pinyin_lookup_tokens(
     tokenarray: *mut crate::types::GArray,
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false);
-    let text = oxpinyin::facade::utf8_to_ucs4(
+    let text = oxpinyin::abi::utf8_to_ucs4(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(phrase) },
@@ -76,13 +76,7 @@ pub unsafe extern "C" fn pinyin_lookup_tokens(
     // (`phrase_large_table3.h:81`) — an empty result clears too.
     let null_append_count = tokenarray.is_null().then(|| {
         // Count the pin's prepared arrays before GLib can call a log handler.
-        (0..oxpinyin::facade::PHRASE_INDEX_LIBRARY_COUNT)
-            .filter(|&library| {
-                inst.core.dict().phrase_table_token_enabled(
-                    oxpinyin::facade::phrase_index_make_token(library, 0),
-                )
-            })
-            .count()
+        inst.core.enabled_phrase_table_count()
     });
     // SAFETY: A non-null array is a caller-owned GLib GArray. GLib
     // 2.84.4 garray.c:595 checks NULL and returns after logging a critical.
@@ -273,7 +267,6 @@ pub unsafe extern "C" fn pinyin_token_get_nth_pronunciation(
     // an intermediate `Vec`.
     if inst
         .core
-        .dict()
         .with_user_nth_pronunciation_words(token, nth as usize, |length, words| {
             if !keys.is_null() {
                 // SAFETY: The caller supplies a GArray with two-byte
@@ -290,11 +283,7 @@ pub unsafe extern "C" fn pinyin_token_get_nth_pronunciation(
         }
         return true;
     }
-    let Some(reading) = inst
-        .core
-        .dict()
-        .token_nth_pronunciation(token, nth as usize)
-    else {
+    let Some(reading) = inst.core.token_nth_pronunciation(token, nth as usize) else {
         return false;
     };
     let Some(packed) = reading.keys.as_deref() else {
@@ -376,7 +365,7 @@ pub unsafe extern "C" fn pinyin_token_add_unigram_frequency(
     delta: GUint,
 ) -> bool {
     let ctx = borrow_or_return!(instance, crate::state::instance_context_mut, false);
-    ctx.core.runtime_mut().add_unigram_delta(token, delta)
+    ctx.core.add_unigram_frequency(token, delta)
 }
 
 #[cfg(test)]

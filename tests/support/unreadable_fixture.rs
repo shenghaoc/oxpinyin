@@ -44,7 +44,7 @@ pub(crate) fn dirs(case: Case) -> (tempfile::TempDir, tempfile::TempDir) {
         fs::copy(source.join(name), dir.path().join(name)).unwrap();
     }
 
-    let key = ChewingKey::from_pinyin("ni").unwrap();
+    let key = oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap();
     // Keep the library loaded independently of the indexed slots.
     for (name, total) in [
         ("gb_char.bin", total),
@@ -58,7 +58,13 @@ pub(crate) fn dirs(case: Case) -> (tempfile::TempDir, tempfile::TempDir) {
                 0x11,
                 1,
                 "你",
-                vec![(key.with_tone(3).to_packed().to_le_bytes().to_vec(), 1)],
+                vec![(
+                    ChewingKey { tone: 3, ..key }
+                        .to_packed()
+                        .to_le_bytes()
+                        .to_vec(),
+                    1,
+                )],
             );
         }
         fs::write(dir.path().join(name), chunk.build()).unwrap();
@@ -73,11 +79,14 @@ pub(crate) fn dirs(case: Case) -> (tempfile::TempDir, tempfile::TempDir) {
     } else {
         0x0100_0010
     };
-    let mut value = encode_item(token, &[key.with_tone(3)]);
+    let mut value = encode_item(token, &[ChewingKey { tone: 3, ..key }]);
     if matches!(case, Case::Pair | Case::Mixed) {
-        value.extend(encode_item(0x0100_0011, &[key.with_tone(3)]));
+        value.extend(encode_item(0x0100_0011, &[ChewingKey { tone: 3, ..key }]));
     }
-    let extension = encode_complete_key(&[key, ChewingKey::from_pinyin("hao").unwrap()]);
+    let extension = encode_complete_key(&[
+        key,
+        oxpinyin::__internal::chewing_key_from_pinyin("hao").unwrap(),
+    ]);
     let key = encode_complete_key(&[key]);
     if user_row {
         let conf = oxpinyin::facade::TableConf::load_from_dir(dir.path()).unwrap();

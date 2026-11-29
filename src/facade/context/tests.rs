@@ -173,10 +173,11 @@ fn import(ctx: &mut ContextCore, library: u8, token: u32, text: &PhraseText, ton
     let syllable = SyllableKey::from_text("a").expect("syllable").index();
     let length = text.char_count().expect("character count");
     let keys = vec![toned_key(syllable, tone).expect("key"); length];
-    ctx.user_store_mut()
+    ctx.runtime
+        .user_store_mut()
         .add_system_phrase_in(library, Some(token), text, &keys, Some(7))
         .expect("import");
-    ctx.user_store_mut().mark_modified();
+    ctx.runtime.user_store_mut().mark_modified();
 }
 
 /// The readings the session holds for `token` beyond the chunk's own.
@@ -668,7 +669,7 @@ mod library_directory {
                     law,
                 )
                 .expect("open");
-                context.user_store_mut().mark_modified();
+                context.runtime.user_store_mut().mark_modified();
                 make_directory(&system, "merged.bin");
                 let _ = context.save_user();
             },
@@ -804,8 +805,9 @@ mod library_totals {
 
 mod native {
     use crate::OptionBits;
+    use crate::facade::import::ImportPlan;
     use crate::facade::test_fixture::{native_fixture::*, *};
-    use crate::facade::{ContextCore, ImportPlan, MaskOutOutcome, SaveOutcome};
+    use crate::facade::{ContextCore, MaskOutOutcome, SaveOutcome};
     use crate::user::UserConfLaw;
     use std::path::Path;
 
@@ -1124,7 +1126,7 @@ mod native {
                 .user_store_mut()
                 .add_system_unigram_frequency(token, 7)
         );
-        context.user_store_mut().mark_modified();
+        context.runtime.user_store_mut().mark_modified();
         assert_eq!(context.save_user(), SaveOutcome::Saved);
         assert!(
             context
@@ -1409,7 +1411,13 @@ mod native {
             .filter_map(|row| row.token())
             .find(|token| token >> 24 == 7)
             .unwrap();
-        assert!(context.user_store_mut().remove_user_phrase(token).unwrap());
+        assert!(
+            context
+                .runtime
+                .user_store_mut()
+                .remove_user_phrase(token)
+                .unwrap()
+        );
         assert!(export_native(&context, 7).is_empty());
         assert_eq!(context.save_user(), SaveOutcome::NotSaved);
         context.finish();
@@ -1435,7 +1443,10 @@ mod native {
         let base = unigram(&context, token).unwrap();
         assert_eq!(context.save_user(), SaveOutcome::Saved);
         assert_eq!(
-            context.user_store_mut().add_unigram_outcome(token, 9),
+            context
+                .runtime
+                .user_store_mut()
+                .add_unigram_outcome(token, 9),
             crate::user::UnigramAdd::Accepted
         );
         assert_eq!(context.save_user(), SaveOutcome::NotSaved);
@@ -1476,9 +1487,9 @@ mod native {
         );
         assert_eq!(unigram(&context, token), Some(101));
         context.end_import();
-        assert!(context.user_store().is_modified());
+        assert!(context.runtime.user_store().is_modified());
         assert_eq!(context.save_user(), SaveOutcome::NotSaved);
-        assert!(context.user_store().is_modified());
+        assert!(context.runtime.user_store().is_modified());
         assert!(!user.path.join("gb_char.dbin.tmp").exists());
         assert!(!user.path.join("gb_char.dbin").exists());
     }
@@ -1758,7 +1769,11 @@ fn the_longer_item_unigram_is_the_models_in_every_session_state() {
 
     // A trained token: the live buffer's item.
     let before = check_item_unigrams(&ctx, &[]);
-    assert!(ctx.user_store_mut().add_system_unigram_frequency(gbk, 5));
+    assert!(
+        ctx.runtime
+            .user_store_mut()
+            .add_system_unigram_frequency(gbk, 5)
+    );
     assert_eq!(check_item_unigrams(&ctx, &[]), before);
 
     // A saved library unloaded and loaded again: the replayed log.

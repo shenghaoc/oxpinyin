@@ -870,7 +870,11 @@ impl UserStore {
     ///
     /// Returns [`UserStoreError`] when the store cannot be read.
     #[cfg(test)]
-    pub fn bigram_count(&self, prev: PhraseToken, cur: PhraseToken) -> Result<u64, UserStoreError> {
+    pub(crate) fn bigram_count(
+        &self,
+        prev: PhraseToken,
+        cur: PhraseToken,
+    ) -> Result<u64, UserStoreError> {
         Ok(self
             .bigram_row(prev)?
             .and_then(|gram| single_gram::get_freq(&gram, cur))
@@ -1187,7 +1191,10 @@ impl UserStore {
     /// Returns [`UserStoreError::UnigramTotalOverflow`] if the library total
     /// cannot accept 483. The facade-total increment is retained even on
     /// refusal, as at the pin. Other store failures return [`UserStoreError`].
-    pub fn observe_predicted_prefix(&mut self, cur: PhraseToken) -> Result<u64, UserStoreError> {
+    pub(crate) fn observe_predicted_prefix(
+        &mut self,
+        cur: PhraseToken,
+    ) -> Result<u64, UserStoreError> {
         let seed = seed::predicted_seed();
         let accepted = self.arena_add_unigram(cur, seed::unigram_delta(seed));
         self.mark_committed_write(true);
@@ -1424,7 +1431,7 @@ impl UserStore {
     /// and readings into arrays of that size (`pinyin.cpp:2548`, `:2555`),
     /// so a longer item is undefined there. Returns another
     /// [`UserStoreError`] when the promotion cannot be written.
-    pub fn promote_addon_phrase(
+    pub(crate) fn promote_addon_phrase(
         &mut self,
         token: PhraseToken,
         item: &[u8],
@@ -1510,7 +1517,7 @@ impl UserStore {
     ///
     /// Returns [`UserStoreError`] when the store cannot be read.
     #[cfg(any(test, fuzzing))]
-    pub fn token_for_phrase_in(
+    pub(crate) fn token_for_phrase_in(
         &self,
         library: u8,
         phrase: &str,
@@ -1722,6 +1729,7 @@ impl UserStore {
     ///
     /// Returns [`UserStoreError`] when the store or the container cannot
     /// be read.
+    #[cfg(test)]
     pub(crate) fn bigram_predecessors(&self) -> Result<Vec<PhraseToken>, UserStoreError> {
         Ok(self.gram_keys()?.into_iter().flatten().collect())
     }
@@ -2254,6 +2262,7 @@ impl UserStore {
     /// [`crate::user::system_items::SystemItems::live_words`] while the
     /// session holds system items; a store without them has no live
     /// buffer to read.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn live_words(
         &self,
         token: PhraseToken,

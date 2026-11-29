@@ -502,7 +502,7 @@ impl<'a> RuntimeDict<'a> {
     /// Punctuations registered for `token`, if the punct table shipped
     /// with the system dir — one point read; a failed read answers none.
     #[must_use]
-    pub fn punctuations(&self, token: u32) -> Vec<PhraseText> {
+    pub(crate) fn punctuations(&self, token: u32) -> Vec<PhraseText> {
         self.punct.punctuations(token).unwrap_or_default()
     }
 
@@ -587,7 +587,7 @@ impl<'a> RuntimeDict<'a> {
     /// (074a2219 pinyin.cpp:566-571; zhuyin.cpp:452-457). Reading spellings,
     /// frequencies and the unigram do not participate in those checks.
     #[must_use]
-    pub fn token_text(&self, token: u32) -> Option<PhraseText> {
+    pub(crate) fn token_text(&self, token: u32) -> Option<PhraseText> {
         self.read_text_item(token, |item| item.phrase_text())
     }
 
@@ -688,6 +688,7 @@ impl<'a> RuntimeDict<'a> {
     /// [`Self::token_phrase`] resolves the item: the words `convert_to_utf8`
     /// copies with `get_phrase_string` (074a2219 `lookup/lookup.cpp:45-47`).
     #[must_use]
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn token_words(&self, token: u32) -> Option<crate::marshal::SentencePhrase> {
         self.words_for_token(token)
             .map(crate::marshal::SentencePhrase::Words)
@@ -697,6 +698,7 @@ impl<'a> RuntimeDict<'a> {
     /// words into `convert_to_utf8`'s stack buffer: the system item a library
     /// mask leaves visible, else the user item. `None` where the item is
     /// absent or its bytes end before a declared word.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn words_for_token(
         &self,
         token: u32,
@@ -760,7 +762,11 @@ impl<'a> RuntimeDict<'a> {
     /// [`Self::with_user_nth_pronunciation_words`]; this answers `None` for
     /// it.
     #[must_use]
-    pub fn token_nth_pronunciation(&self, token: u32, nth: usize) -> Option<TokenPronunciation> {
+    pub(crate) fn token_nth_pronunciation(
+        &self,
+        token: u32,
+        nth: usize,
+    ) -> Option<TokenPronunciation> {
         if self.is_system_library(phrase_index_library_index(token)) {
             // A reading at or past the count is the zero-key result; one
             // below it whose bytes pass the content end answers no reading
@@ -790,7 +796,7 @@ impl<'a> RuntimeDict<'a> {
     /// reading (the pin's zeroed past-the-end result). `None` is returned
     /// when no visible `USER_FILE` item backs the token, so a caller falls
     /// back to [`Self::token_nth_pronunciation`], which serves a system item.
-    pub fn with_user_nth_pronunciation_words<R>(
+    pub(crate) fn with_user_nth_pronunciation_words<R>(
         &self,
         token: u32,
         nth: usize,
@@ -1437,8 +1443,8 @@ pub(crate) type RuntimeSession<'a> =
 /// system tables, the unigram model, λ, the learning store, and the
 /// merged backends sessions decode over.
 ///
-/// Storage has one owner. [`Runtime::dict`], [`Runtime::lm`] and
-/// [`Runtime::user_store`] borrow it for an operation; writers require
+/// Storage has one owner. `Runtime::dict`, `Runtime::lm` and
+/// `Runtime::user_store` borrow it for an operation; writers require
 /// exclusive access. A `SessionState` retains composition only.
 /// Every successful open owns a store, including when the user directory
 /// is absent: that store is transient, and its directory flag controls
@@ -1565,7 +1571,7 @@ impl Runtime {
     /// opened, and [`OpenError::UserSession`] where the user session cannot
     /// be built after the libraries were handed to it.
     #[cfg(test)]
-    pub fn open(system_dir: &Path, user_dir: Option<&Path>) -> Result<Self, OpenError> {
+    pub(crate) fn open(system_dir: &Path, user_dir: Option<&Path>) -> Result<Self, OpenError> {
         Self::open_with_law(system_dir, user_dir, UserConfLaw::Pinyin)
     }
 
@@ -1704,7 +1710,7 @@ impl Runtime {
     /// data directory without one): its rows decide which libraries exist,
     /// what they are called, and which calls the pin accepts for them.
     #[must_use]
-    pub fn table_conf(&self) -> &TableConf {
+    pub(crate) fn table_conf(&self) -> &TableConf {
         &self.conf
     }
 
@@ -1732,7 +1738,7 @@ impl Runtime {
 
     /// Borrow composition and phrase storage for one operation under the
     /// context's option word.
-    pub fn session<'a>(
+    pub(crate) fn session<'a>(
         &'a self,
         state: &'a mut crate::engine::SessionState,
         options: crate::OptionBits,
@@ -1792,7 +1798,7 @@ impl Runtime {
 
     /// Apply a unigram increment with exclusive access to the storage owner.
     #[must_use]
-    pub fn add_unigram_delta(&mut self, token: u32, delta: u32) -> bool {
+    pub(crate) fn add_unigram_delta(&mut self, token: u32, delta: u32) -> bool {
         self.add_unigram_outcome(token, delta).is_accepted()
     }
 
@@ -1802,7 +1808,7 @@ impl Runtime {
     /// from an unloaded library or a missing item, which are
     /// [`UnigramAdd::Missing`].
     #[must_use]
-    pub fn add_unigram_outcome(&mut self, token: u32, delta: u32) -> UnigramAdd {
+    pub(crate) fn add_unigram_outcome(&mut self, token: u32, delta: u32) -> UnigramAdd {
         // PHRASE_INDEX_LIBRARY_INDEX and PHRASE_MASK ignore the tag nibble
         // (074a2219 novel_types.h:41-44, phrase_index.cpp:154).
         let token = token & (crate::vocab::PHRASE_INDEX_LIBRARY_MASK | crate::vocab::PHRASE_MASK);
@@ -1821,7 +1827,7 @@ impl Runtime {
     }
 
     /// Borrow the learning store exclusively for a mutation.
-    pub fn user_store_mut(&mut self) -> &mut UserStore {
+    pub(crate) fn user_store_mut(&mut self) -> &mut UserStore {
         &mut self.user
     }
 
@@ -1837,7 +1843,7 @@ impl Runtime {
 
     /// The system directory the libraries load from.
     #[must_use]
-    pub fn system_dir(&self) -> &Path {
+    pub(crate) fn system_dir(&self) -> &Path {
         &self.system_dir
     }
 
@@ -1945,7 +1951,7 @@ impl Runtime {
     /// The bound the pin asserts on `index` is the caller's to apply; see
     /// [`AddonDictionary::unload`].
     #[must_use]
-    pub fn unload_system_addon(&mut self, index: u8) -> bool {
+    pub(crate) fn unload_system_addon(&mut self, index: u8) -> bool {
         self.addons.unload(index)
     }
 

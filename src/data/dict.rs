@@ -309,14 +309,6 @@ impl SystemDictionary<'_> {
         self.libraries().unigram_count(token)
     }
 
-    /// `FacadePhraseIndex::get_phrase_index_total_freq` over the loaded
-    /// libraries.
-    #[cfg(test)]
-    #[must_use]
-    pub fn unigram_total(&self) -> u64 {
-        u64::from(self.libraries().unigram_total())
-    }
-
     /// Tokens whose phrase text is exactly `text` — `PhraseLargeTable3::search`.
     ///
     /// # Errors

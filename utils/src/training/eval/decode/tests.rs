@@ -2,7 +2,6 @@ use super::super::tests::FixtureDictionary;
 use super::{EvalLanguageModel, LibraryPhraseSource, correction_rate};
 use oxpinyin::__internal::data::PhraseLibraries;
 use oxpinyin::__internal::data::phrase_library::{ChunkItem, build_chunk};
-use oxpinyin::facade::ChewingKey;
 
 // The hand-computable homophone fixture in eval/tests.rs exercises the
 // full decode. These tests cover the error paths.
@@ -15,12 +14,26 @@ fn fixture() -> (FixtureDictionary, PhraseLibraries) {
     let uncovered = ChunkItem {
         phrase: vec!['国' as u32],
         unigram: 1,
-        prons: vec![(vec![ChewingKey::from_pinyin("guo").unwrap().to_packed()], 1)],
+        prons: vec![(
+            vec![
+                oxpinyin::__internal::chewing_key_from_pinyin("guo")
+                    .unwrap()
+                    .to_packed(),
+            ],
+            1,
+        )],
     };
     let invalid_text = ChunkItem {
         phrase: vec![0x110000],
         unigram: 1,
-        prons: vec![(vec![ChewingKey::from_pinyin("ni").unwrap().to_packed()], 1)],
+        prons: vec![(
+            vec![
+                oxpinyin::__internal::chewing_key_from_pinyin("ni")
+                    .unwrap()
+                    .to_packed(),
+            ],
+            1,
+        )],
     };
     std::fs::write(
         &path,

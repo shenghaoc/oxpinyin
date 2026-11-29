@@ -32,39 +32,15 @@ use crate::types::ZhuyinInstance;
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zhuyin_guess_sentence(instance: *mut ZhuyinInstance) -> bool {
     let mut inst = borrow_or_return!(instance, instance_mut, false);
-    let matrix_has_keys = matrix_has_keys(&inst.read());
+    let matrix_has_keys = inst.core.zhuyin_matrix_has_keys();
     let result = inst.core.guess_sentence_with_matrix(matrix_has_keys);
-    oxpinyin::facade::guess_result(result, "zhuyin_guess_sentence", crate::ffi::log_warning)
+    oxpinyin::abi::guess_result(result, "zhuyin_guess_sentence", crate::ffi::log_warning)
 }
 
 /// Logs one warning for a lookup that would read past a predecessor's system
 /// or user bigram value. Returns `true` when it logs the warning.
 pub(crate) fn refuse_lookup_gram(name: &str, error: &oxpinyin::facade::EngineError) -> bool {
-    oxpinyin::facade::refuse_lookup_gram(name, error, crate::ffi::log_warning)
-}
-
-fn matrix_has_keys(inst: &crate::state::CapiInstanceRead<'_>) -> bool {
-    if inst.core.parsed_len() == 0 {
-        return false;
-    }
-    if let Some(parse) = inst.core.zhuyin_parse() {
-        return !parse.keys().is_empty();
-    }
-    if let Some(parse) = inst.core.double_parse() {
-        return !parse.keys().is_empty();
-    }
-    if let Some(parse) = inst.core.full_parse() {
-        return !parse.keys().is_empty();
-    }
-    // Hanyu's only consumed bytes without keys are apostrophes
-    // (074a2219, storage/pinyin_parser2.cpp:238-250,360-378).
-    // Inspect the consumed prefix without rebuilding the parse matrix.
-    inst.core
-        .session()
-        .raw_input()
-        .bytes()
-        .take(inst.core.parsed_len())
-        .any(|byte| byte != b'\'')
+    oxpinyin::abi::refuse_lookup_gram(name, error, crate::ffi::log_warning)
 }
 
 /// Guess a sentence seeded with prefix tokens.
@@ -95,7 +71,7 @@ pub unsafe extern "C" fn zhuyin_guess_sentence_with_prefix(
     let mut inst = borrow_or_return!(instance, instance_mut, false);
     // `m_prefixes` becomes `[sentence_start]` and the prefix adds what it
     // converts to (`zhuyin.cpp:949-953`); `None` adds nothing.
-    let prefix = oxpinyin::facade::prefix_text(
+    let prefix = oxpinyin::abi::prefix_text(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(prefix) },
@@ -104,14 +80,11 @@ pub unsafe extern "C" fn zhuyin_guess_sentence_with_prefix(
     // each tail substring's search with the validating `reduce_tokens`
     // (`zhuyin.cpp:933`, `:953`), which asserts on more than four tokens
     // (`phrase_large_table3.h:95`).
-    let Ok(prefixes) = oxpinyin::facade::compute_prefixes(inst.core.dict(), prefix.as_ref()) else {
-        std::process::abort();
-    };
-    let matrix_has_keys = matrix_has_keys(&inst.read());
+    let matrix_has_keys = inst.core.zhuyin_matrix_has_keys();
     let result = inst
         .core
-        .guess_sentence_with_prefix_and_matrix(&prefixes, matrix_has_keys);
-    oxpinyin::facade::guess_result(
+        .guess_sentence_with_prefix(prefix.as_ref(), matrix_has_keys);
+    oxpinyin::abi::guess_result(
         result,
         "zhuyin_guess_sentence_with_prefix",
         crate::ffi::log_warning,
@@ -207,7 +180,7 @@ pub unsafe extern "C" fn zhuyin_get_character_offset(
     if columns > 0 && offset >= columns {
         std::process::abort();
     }
-    let text = oxpinyin::facade::utf8_to_ucs4(
+    let text = oxpinyin::abi::utf8_to_ucs4(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(phrase) },
@@ -215,7 +188,7 @@ pub unsafe extern "C" fn zhuyin_get_character_offset(
     .unwrap_or_default();
     let char_count = match inst
         .core
-        .character_offset(&text, offset, oxpinyin::facade::Law::Zhuyin)
+        .character_offset(&text, offset, oxpinyin::abi::Law::Zhuyin)
     {
         Ok(CharacterOffset::Found(char_count)) => char_count,
         // The walk's own `false` still stores the length it reached
@@ -329,21 +302,14 @@ fn guess_candidates(
 /// the pin asserts on aborts.
 fn lookup_window(
     inst: &mut crate::state::CapiInstanceMut<'_>,
-    session_offset: usize,
+    normalized: usize,
     before_cursor: bool,
-    abort_on_rank: bool,
-) -> Result<oxpinyin::facade::CandidateList, CandidateGuessRefusal> {
-    let looked_up = if before_cursor {
-        inst.core
-            .session_mut()
-            .candidates_ending_at_for_abi(session_offset, abort_on_rank)
-    } else {
-        inst.core
-            .session_mut()
-            .candidates_at_for_abi(session_offset, abort_on_rank)
-    };
-    let window = match looked_up {
-        Ok(window) => window,
+) -> Result<oxpinyin::facade::CandidateLookup, CandidateGuessRefusal> {
+    let lookup = match inst
+        .core
+        .lookup_zhuyin_candidates(normalized, before_cursor)
+    {
+        Ok(lookup) => lookup,
         // The engine terminates where the pin's toned-initial and
         // short-total asserts fire during the guess; the Kyoto Cabinet
         // read that fails after its size check still arrives here.
@@ -362,7 +328,7 @@ fn lookup_window(
             return Err(CandidateGuessRefusal::Lookup(error));
         }
     };
-    Ok(window)
+    Ok(lookup)
 }
 
 fn guess_candidates_result(
@@ -374,10 +340,10 @@ fn guess_candidates_result(
     // sentence results intact (074a2219, zhuyin.cpp:1468-1471,1548-1551),
     // so every refusal below leaves an empty list.
     inst.state.candidates.clear();
-    if !matrix_has_keys(&inst.read()) {
+    if !inst.core.zhuyin_matrix_has_keys() {
         return Ok(false);
     }
-    if !inst.core.session().is_composing() {
+    if !inst.core.is_composing() {
         return Ok(false);
     }
     // `zhuyin.cpp`'s `_check_offset` asserts `zero_key != key` on the column
@@ -386,62 +352,17 @@ fn guess_candidates_result(
     // register row 66).
     let normalized = inst
         .core
-        .abi_candidate_offset(offset, oxpinyin::facade::Law::Zhuyin)
+        .abi_candidate_offset(offset, oxpinyin::abi::Law::Zhuyin)
         .unwrap_or_else(|_| std::process::abort());
-    // The before-cursor entry searches the spans ENDING at the offset
-    // (the engine's backward-anchored window builder, the pin's
-    // `search_matrix` walk over `(start, offset)`); the after-cursor
-    // entry searches the span STARTING at it. Offsets cross the seam in
-    // the session's `'`-joined raw-buffer coordinates: the original
-    // zhuyin offset maps through `zhuyin_lookup_session_offset`, whose
-    // terminal case answers the buffer's one-past-end (the pin's
-    // reserved slot). Every after-cursor guess searches again, even at
-    // the composition offset: unload may have changed library visibility
-    // without a parse (074a2219 zhuyin.cpp:1468-1512).
-    let session_offset = if let Some(parse) = inst.core.zhuyin_parse() {
-        oxpinyin::facade::zhuyin_lookup_session_offset(
-            parse,
-            inst.core.session().raw_input().len(),
-            normalized,
-            before_cursor,
-        )
-    } else {
-        normalized
-    };
-    // An after-cursor lookup strictly inside a key: the pin's matrix column
-    // there is empty (keys sit on their key rests' `m_raw_begin` only), so
-    // every `search_matrix` answers nothing and the list is the prepended
-    // sentence rows alone (`zhuyin.cpp:1498-1512`, `:1624-1626`). The
-    // mapped column is the containing key's, which would answer that key's
-    // window instead (issue #577); keep the window anchored there for a
-    // later choose, but snapshot only its sentence rows.
-    let sentence_rows_only = !before_cursor
-        && inst
-            .core
-            .zhuyin_parse()
-            .is_some_and(|parse| oxpinyin::facade::zhuyin_offset_is_mid_key(parse, normalized));
-    // The before-cursor window is re-anchored just like the after-cursor
-    // one: `snapshot_candidates` records each row's index into THIS list,
-    // so a later `zhuyin_choose_candidate` must resolve it here and not
-    // against an after-cursor window — the two differ in general, and the
-    // caller would commit a row it never displayed. The anchor is the
-    // buffer start rather than the lookup offset because the ending-at
-    // window is END-anchored; see `oxpinyin::facade::BEFORE_CURSOR_ANCHOR`.
-    let searched_here = !sentence_rows_only
-        && (!before_cursor
-            || inst.core.zhuyin_parse().is_none_or(|parse| {
-                oxpinyin::facade::zhuyin_original_offset(parse, session_offset) == normalized
-            }));
-    // The facade's `guint32` unigram total: the loaded libraries' sum, the
-    // user store's deltas and the accepted
-    // `zhuyin_token_add_unigram_frequency` deltas, wrapped.
-    let abort_on_rank = searched_here && inst.core.lm().amplified_total() == 0;
-    let window_owned = lookup_window(inst, session_offset, before_cursor, abort_on_rank)?;
+    let lookup = lookup_window(inst, normalized, before_cursor)?;
+    let session_offset = lookup.session_offset;
+    let sentence_rows_only = lookup.sentence_rows_only;
+    let window_owned = lookup.window;
     // Every snapshot row below carries its own span in this window, which a
     // later `zhuyin_choose_candidate` selects; the window's storage then
     // goes back to the session.
     let window_anchor = if before_cursor {
-        oxpinyin::facade::BEFORE_CURSOR_ANCHOR
+        oxpinyin::abi::BEFORE_CURSOR_ANCHOR
     } else {
         session_offset
     };

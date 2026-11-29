@@ -11,11 +11,11 @@ mod bigram_table;
 mod c_stderr;
 pub(crate) mod chewing_table;
 pub(crate) mod chunk_format;
-mod dict;
+pub(crate) mod dict;
 #[cfg(test)]
 pub(crate) use dict::tests as dict_tests;
 mod library_set;
-mod lm;
+pub(crate) mod lm;
 mod phrase_libraries;
 pub(crate) mod phrase_library;
 pub(crate) mod phrase_table;
@@ -43,6 +43,7 @@ pub use chewing_table::index_key as chewing_index_key;
 pub use bigram_table::BigramTable;
 pub use library_set::LibrarySet;
 
+#[cfg(any(test, feature = "unstable-abi"))]
 pub use c_stderr::table_conf_load_failed;
 
 pub(crate) use dict::{AddonDictionary, SystemDictionary};

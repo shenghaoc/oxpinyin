@@ -16,7 +16,7 @@ use crate::vocab::{PhraseText, PhraseToken};
 /// original order. For the wrapping frequency comparison to define an order, each such
 /// group must have consistent pairwise comparisons. Sorting takes O(n log n) time and
 /// O(n) auxiliary space.
-pub fn rank_by_frequency<T>(items: &mut [T], key: impl Fn(&T) -> (usize, u8, u32)) {
+pub(crate) fn rank_by_frequency<T>(items: &mut [T], key: impl Fn(&T) -> (usize, u8, u32)) {
     items.sort_by(|left, right| {
         let (left_length, left_span, _) = key(left);
         let (right_length, right_span, _) = key(right);
@@ -194,7 +194,7 @@ impl Candidate {
     /// before the separator walk) when its window is anchored at `anchor`:
     /// the lookup offset for an after-cursor window, whose rows measure
     /// `consumed_bytes` from it, and
-    /// [`BEFORE_CURSOR_ANCHOR`](crate::engine::BEFORE_CURSOR_ANCHOR) for a
+    /// `BEFORE_CURSOR_ANCHOR` for a
     /// before-cursor window, whose rows carry their absolute end.
     #[must_use]
     pub const fn span_end_at(&self, anchor: usize) -> usize {

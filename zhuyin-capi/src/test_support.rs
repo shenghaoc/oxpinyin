@@ -1,6 +1,7 @@
 //! Shared fixtures for crate tests — the zhuyin twin of
 //! `oxpinyin-capi/src/test_support.rs`.
 
+use oxpinyin::__internal::facade::InstanceViewReaders as _;
 use std::path::PathBuf;
 
 use crate::state::instance_mut;
@@ -54,7 +55,7 @@ pub unsafe fn candidate_text(instance: *mut ZhuyinInstance, index: usize) -> Str
 /// context, its instances or its iterators.
 pub unsafe fn with_store<R>(
     instance: *mut ZhuyinInstance,
-    f: impl FnOnce(&oxpinyin::facade::UserStore) -> R,
+    f: impl FnOnce(&oxpinyin::__internal::user::UserStore) -> R,
 ) -> R {
     // SAFETY: `instance` is non-null and was produced by
     // `zhuyin_alloc_instance`; the store is a value field, and the shared

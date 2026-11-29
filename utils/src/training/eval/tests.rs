@@ -58,7 +58,11 @@ fn correction_rate_is_lambda_independent_here() {
                 phrase: vec![text as u32],
                 unigram,
                 prons: vec![(
-                    vec![ChewingKey::from_pinyin(spelling).unwrap().to_packed()],
+                    vec![
+                        oxpinyin::__internal::chewing_key_from_pinyin(spelling)
+                            .unwrap()
+                            .to_packed(),
+                    ],
                     1,
                 )],
             },

@@ -37,7 +37,9 @@ pub(crate) enum Cell {
 /// start position; the interior positions it covers are null upstream).
 #[derive(Clone, Debug)]
 pub struct PhraseSpan {
+    /// The position the phrase starts at.
     pub start: usize,
+    /// The phrase token.
     pub token: PhraseToken,
     /// The item's stored phrase length, the `get_phrase_length` training
     /// walks the span's readings for (074a2219 `phonetic_lookup.h:922-927`).

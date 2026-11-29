@@ -39,6 +39,7 @@ where
     ///
     /// Returns [`EngineError::LookupOffsetOutOfRange`] for an offset beyond
     /// the raw input's one-past-end position.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn normalized_lookup_offset(&self, offset: usize) -> Result<usize, EngineError> {
         normalize_lookup_offset(self.input.as_bytes(), offset)
     }

@@ -18,14 +18,18 @@
 //! Where the pin asserts (`pinyin.cpp:3311`, `:3353`, `:3410`, `:3467`,
 //! `:3545`: a column without a key at an offset the loop reads) or aborts
 //! (`:3488`: a double-pinyin cursor three or more bytes into a key) the
-//! renderers return `None`, and the entry points abort the process before
-//! rendering where the pin does (`text.rs`).
+//! renderers return `None`, and the facade methods abort the process before
+//! rendering where the pin does.
 
-use oxpinyin::facade::{ChewingKey, KeyAt};
+use crate::OptionBits;
+use crate::facade::cursor::KeyAt;
+use crate::facade::instance::{InstanceState, InstanceView};
+use crate::graph::SegmentGraph;
+use crate::parser::{ChewingKey, FullPinyinIndexParse, ZhuyinParse};
 
 /// Which spelling the prefix and postfix keys take.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Spelling {
+enum Spelling {
     /// `ChewingKey::get_pinyin_string`, tone digit appended.
     Pinyin,
     /// `ChewingKey::get_zhuyin_string`, tone mark appended.
@@ -35,13 +39,13 @@ pub(crate) enum Spelling {
 /// An auxiliary text as the pin's final `g_strconcat(prefix, middle,
 /// postfix, NULL)` receives it (`pinyin.cpp:3431`, `:3509`, `:3569`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct AuxText {
+pub struct AuxText {
     /// The keys before the cursor, each followed by a space.
-    pub(crate) prefix: String,
+    pub prefix: String,
     /// The cursor mark, or the key it splits.
-    pub(crate) middle: String,
+    pub middle: String,
     /// The keys after the cursor, each followed by a space.
-    pub(crate) postfix: String,
+    pub postfix: String,
 }
 
 impl std::fmt::Display for AuxText {
@@ -69,7 +73,7 @@ enum Column {
 }
 
 /// The matrix the auxiliary-text functions read.
-pub(crate) struct SharedMatrix {
+struct SharedMatrix {
     keys: Vec<MatrixKey>,
     columns: Vec<Column>,
     parsed_len: usize,
@@ -80,23 +84,29 @@ impl SharedMatrix {
     /// `None` where the pin's matrix is empty (`fill_matrix` clears it for
     /// a parse without keys, `phonetic_key_matrix.cpp:34-38`) or a key has
     /// no spelling.
-    pub(crate) fn of(inst: &crate::state::CapiInstanceRead<'_>) -> Option<Self> {
-        let keys = if inst.core.double_parse().is_some() {
+    fn of<
+        S: std::borrow::Borrow<InstanceState>,
+        E: std::borrow::Borrow<crate::engine::SessionState>,
+    >(
+        view: &InstanceView<'_, S, E>,
+    ) -> Option<Self> {
+        let keys = if view.double_parse().is_some() {
             Vec::new()
         } else {
-            inst.core.mode_key_list()
+            view.mode_key_list()
         };
-        Self::of_keys(&inst.read(), &keys)
+        Self::of_keys(view, &keys)
     }
 
-    /// [`Self::of`] over the key list
-    /// [`oxpinyin::facade::InstanceView::mode_key_list`] gave for the
+    /// [`Self::of`] over the key list [`InstanceView::mode_key_list`] gave for the
     /// current parse. Double pinyin reads its parse's keys instead.
-    pub(crate) fn of_keys(
-        inst: &crate::state::CapiInstanceRead<'_>,
+    fn of_keys<
+        S: std::borrow::Borrow<InstanceState>,
+        E: std::borrow::Borrow<crate::engine::SessionState>,
+    >(
+        core: &InstanceView<'_, S, E>,
         keys: &[KeyAt],
     ) -> Option<Self> {
-        let core = &inst.core;
         let parsed_len = core.parsed_len();
         let mut placed = Vec::new();
         if let Some(parse) = core.double_parse() {
@@ -182,8 +192,8 @@ impl SharedMatrix {
 
     fn spell(key: &MatrixKey, spelling: Spelling) -> String {
         match spelling {
-            Spelling::Pinyin => key.key.pinyin_string(),
-            Spelling::Zhuyin => key.key.zhuyin_string(),
+            Spelling::Pinyin => key.key.pinyin_text().to_string(),
+            Spelling::Zhuyin => key.key.zhuyin_text().to_string(),
         }
     }
 
@@ -232,7 +242,7 @@ impl SharedMatrix {
 
     /// `pinyin_get_full_pinyin_auxiliary_text`'s body
     /// (`pinyin.cpp:3381-3438`).
-    pub(crate) fn full(&self, cursor: usize) -> Option<AuxText> {
+    fn full(&self, cursor: usize) -> Option<AuxText> {
         let cursor = cursor.min(self.parsed_len);
         let prefix = self.prefix(cursor, Spelling::Pinyin)?;
         let postfix = self.postfix(cursor, Spelling::Pinyin)?;
@@ -249,7 +259,7 @@ impl SharedMatrix {
             let key = self.key_at(offset)?;
             // In the middle of a key.
             if key.begin < cursor && cursor < key.end {
-                let pinyin = key.key.pinyin_string();
+                let pinyin = key.key.pinyin_text().to_string();
                 let len = cursor - key.begin;
                 // `g_strndup(pinyin, len)` and `pinyin + len`: the pinyin
                 // spelling is ASCII, so the scalar cut is the byte cut.
@@ -277,7 +287,7 @@ impl SharedMatrix {
     /// `pinyin_get_double_pinyin_auxiliary_text`'s body
     /// (`pinyin.cpp:3440-3516`): a key the cursor splits is cut into its
     /// shengmu and yunmu, one or two bytes in; further in, the pin aborts.
-    pub(crate) fn double(&self, cursor: usize) -> Option<AuxText> {
+    fn double(&self, cursor: usize) -> Option<AuxText> {
         let cursor = cursor.min(self.parsed_len);
         let prefix = self.prefix(cursor, Spelling::Pinyin)?;
         let postfix = self.postfix(cursor, Spelling::Pinyin)?;
@@ -322,7 +332,7 @@ impl SharedMatrix {
     /// the zhuyin spelling cut by scalar, `g_utf8_substring(zhuyin, len,
     /// end)` for the right half. The cut point is the raw byte delta used
     /// as a scalar index; see [`split_zhuyin`].
-    pub(crate) fn chewing(&self, cursor: usize) -> Option<AuxText> {
+    fn chewing(&self, cursor: usize) -> Option<AuxText> {
         let cursor = cursor.min(self.parsed_len);
         let prefix = self.prefix(cursor, Spelling::Zhuyin)?;
         let postfix = self.postfix(cursor, Spelling::Zhuyin)?;
@@ -338,7 +348,7 @@ impl SharedMatrix {
                 offset = end;
                 continue;
             };
-            let zhuyin = key.key.zhuyin_string();
+            let zhuyin = key.key.zhuyin_text().to_string();
             let (left, right) = split_zhuyin(&zhuyin, cursor - begin);
             middle = Some(format!("{left}|{right} "));
             break;
@@ -372,7 +382,7 @@ impl SharedMatrix {
 /// starting at the terminator. Past that scalar the pin's
 /// `g_utf8_offset_to_pointer` walks off the allocation; this
 /// cut stays at the string's end instead.
-pub(crate) fn split_zhuyin(spelling: &str, split: usize) -> (&str, &str) {
+fn split_zhuyin(spelling: &str, split: usize) -> (&str, &str) {
     let end = spelling
         .char_indices()
         .nth(split)
@@ -408,3 +418,275 @@ fn tone_digit(key: ChewingKey) -> Option<char> {
         _ => None,
     }
 }
+
+/// A key's spelling as `ChewingKey::get_pinyin_string` renders it
+/// (`chewing_key.cpp:47-58`): the canonical table spelling with the tone
+/// digit appended for a non-zero tone.
+fn toned(text: &str, tone: u8) -> String {
+    if tone == 0 {
+        text.to_owned()
+    } else {
+        format!("{text}{tone}")
+    }
+}
+
+/// Lays out `(display, start, end)` keys as space-separated spellings with
+/// `|` at `cursor`; a cursor inside a key cuts its spelling at the byte
+/// distance from the key start. Every full-pinyin spelling is ASCII, so the
+/// byte cut is the character cut.
+fn keys_aux_text(keys: impl IntoIterator<Item = (String, usize, usize)>, cursor: usize) -> AuxText {
+    let mut aux = AuxText::default();
+    let mut inserted = false;
+
+    for (display, start, end) in keys {
+        if !inserted && cursor <= start {
+            aux.middle.push('|');
+            inserted = true;
+            aux.postfix.push_str(&display);
+            aux.postfix.push(' ');
+        } else if !inserted && cursor < end {
+            let split = (cursor - start).min(display.len());
+            aux.middle.push_str(&display[..split]);
+            aux.middle.push('|');
+            aux.middle.push_str(&display[split..]);
+            aux.middle.push(' ');
+            inserted = true;
+        } else {
+            let part = if inserted {
+                &mut aux.postfix
+            } else {
+                &mut aux.prefix
+            };
+            part.push_str(&display);
+            part.push(' ');
+        }
+    }
+
+    if !inserted {
+        aux.middle.push('|');
+    }
+    aux
+}
+
+/// Aux text for the full-pinyin index schemes: walks the stored parse's
+/// raw spans, rendering each key's canonical spelling plus its tone digit.
+fn full_index_aux_text(input: &str, parse: &FullPinyinIndexParse, cursor: usize) -> AuxText {
+    let parsed_len = parse.consumed().min(input.len());
+    keys_aux_text(
+        parse
+            .keys()
+            .iter()
+            .map(|key| (toned(key.canonical(), key.tone()), key.start(), key.end())),
+        cursor.min(parsed_len),
+    )
+}
+
+/// Formats the parsed prefix of `raw` the way the pinned C++ backend does:
+/// space-separated syllable spellings with `|` at the byte cursor.
+///
+/// The selected keys come from [`SegmentGraph::fewest_keys`] with incomplete
+/// edges admitted, so `nih` renders `ni h` and the initial-only tail stays
+/// visible. Apostrophes are never rendered: a cursor on the apostrophe byte
+/// or on the following key start both land on that key's `syllable_start`
+/// (`ni'hao` cursor 2 and 3 both render `ni |hao `).
+fn full_aux_text(
+    raw: &str,
+    parsed_len: usize,
+    cursor: usize,
+    options: OptionBits,
+) -> Option<AuxText> {
+    let parsed = &raw[..parsed_len.min(raw.len())];
+    let cursor = cursor.min(parsed.len());
+    let graph = SegmentGraph::build_with_options(parsed.as_bytes(), options)?;
+    let keys = graph.fewest_keys(options);
+    if keys.first()?.syllable_start() != 0 {
+        // A leading separator leaves the first column empty. The pin's
+        // prefix walk asserts there (074a2219 pinyin.cpp:3307-3311).
+        std::process::abort();
+    }
+    // Carrying the tone digit keeps raw and canonical lengths equal on
+    // HANYU under USE_TONE, which is the invariant that holds the #130 aux
+    // over-read closed; the clamp in the cut is the belt, not the excuse.
+    Some(keys_aux_text(
+        keys.into_iter().map(|edge| {
+            (
+                toned(edge.key().text(), edge.tone()),
+                edge.syllable_start(),
+                edge.to(),
+            )
+        }),
+        cursor,
+    ))
+}
+
+fn chewing_aux_text(input: &str, parse: &ZhuyinParse, parsed_len: usize, cursor: usize) -> AuxText {
+    let parsed_len = parsed_len.min(input.len());
+    let cursor = cursor.min(parsed_len);
+    let keys = parse.keys();
+
+    let mut prefix = String::new();
+    for item in keys {
+        if cursor < item.end() {
+            break;
+        }
+        prefix.push_str(&item.display());
+        prefix.push(' ');
+    }
+
+    let mut postfix = String::new();
+    for item in keys {
+        if cursor > item.start() {
+            continue;
+        }
+        postfix.push_str(&item.display());
+        postfix.push(' ');
+    }
+
+    let mut middle = String::new();
+    let mut offset = 0;
+    for item in keys {
+        if cursor == offset {
+            middle.push('|');
+            break;
+        }
+
+        let begin = item.start();
+        let end = item.end();
+        if begin < cursor && cursor < end {
+            let display = item.display();
+            let (left, right) = split_zhuyin(&display, cursor - begin);
+            middle.push_str(left);
+            middle.push('|');
+            middle.push_str(right);
+            middle.push(' ');
+            break;
+        }
+        offset = end;
+    }
+    if middle.is_empty() {
+        middle.push('|');
+    }
+
+    AuxText {
+        prefix,
+        middle,
+        postfix,
+    }
+}
+
+impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine::SessionState>>
+    InstanceView<'_, S, E>
+{
+    /// Renders the instance's shared matrix. A matrix the renderer then refuses
+    /// is the pin's abort — `pinyin.cpp:3311` (`assert(get_column_size(offset)
+    /// >= 1)`) or `:3488` (`abort()` for a cut past two bytes) — and the process
+    /// aborts there; no matrix is the silent `None`.
+    fn render_shared(
+        &self,
+        render: impl FnOnce(&SharedMatrix) -> Option<AuxText>,
+    ) -> Option<AuxText> {
+        let matrix = SharedMatrix::of(self)?;
+        let Some(text) = render(&matrix) else {
+            std::process::abort();
+        };
+        Some(text)
+    }
+
+    /// The index-based full-pinyin renderer walks the stored parser keys.
+    /// Check the corresponding parse-time matrix for the pin's aborts first
+    /// (`pinyin.cpp:3311`).
+    fn abort_on_full_walk(&self, cursor: usize) {
+        if SharedMatrix::of(self).is_some_and(|matrix| matrix.full(cursor).is_none()) {
+            std::process::abort();
+        }
+    }
+
+    /// The text of `pinyin_get_full_pinyin_auxiliary_text` for `cursor`
+    /// (`pinyin.cpp:3381-3438`). `plain_options` is the option word of the last plain
+    /// full-pinyin parse. `None` is an empty key matrix.
+    ///
+    /// # Aborts
+    ///
+    /// A cursor walk that requires a key in an empty column aborts.
+    #[must_use]
+    pub fn full_pinyin_aux_text(
+        &self,
+        cursor: usize,
+        plain_options: OptionBits,
+    ) -> Option<AuxText> {
+        // Upstream returns false with an allocated empty string when
+        // the matrix is empty — no parse, or a parse that placed no key
+        // (`pinyin.cpp:3382-3386`).
+        if self.parsed_len() == 0 {
+            return None;
+        }
+        if let Some(parse) = self.full_parse() {
+            if !self.mode_has_keys() {
+                return None;
+            }
+            self.abort_on_full_walk(cursor);
+            Some(full_index_aux_text(self.parse_input(), parse, cursor))
+        } else if self.double_parse().is_some() || self.zhuyin_parse().is_some() {
+            // A double or chewing parse filled the matrix; the pin renders it
+            // all the same.
+            self.render_shared(|m| m.full(cursor))
+        } else {
+            // The pin uses the matrix made by the last parse. A context
+            // option write or candidate refresh does not replace those keys
+            // (pinyin.cpp:1299-1306, 1497-1524, 3381-3438).
+            full_aux_text(
+                self.session.raw_input(),
+                self.parsed_len(),
+                cursor,
+                plain_options,
+            )
+        }
+    }
+
+    /// The text of `pinyin_get_double_pinyin_auxiliary_text` for `cursor`
+    /// (`pinyin.cpp:3441-3515`). `None` is an empty key matrix.
+    ///
+    /// # Aborts
+    ///
+    /// A cursor walk that requires a key in an empty column aborts. A split beyond the
+    /// two bytes of a double-pinyin syllable also aborts.
+    #[must_use]
+    pub fn double_pinyin_aux_text(&self, cursor: usize) -> Option<AuxText> {
+        // Upstream returns false with an allocated empty string when
+        // the matrix is empty (pinyin.cpp:3442-3445).
+        if !self.mode_has_keys() {
+            return None;
+        }
+        // The pin renders the shared matrix whichever parser filled it.
+        // The keys of a double-pinyin parse carry their tone, which the
+        // renderer appends after a cut key.
+        self.render_shared(|m| m.double(cursor))
+    }
+
+    /// The text of `pinyin_get_chewing_auxiliary_text` for `cursor`
+    /// (`pinyin.cpp:3518-3576`). `None` is an empty key matrix.
+    ///
+    /// # Aborts
+    ///
+    /// A cursor walk that requires a key in an empty column aborts.
+    #[must_use]
+    pub fn chewing_aux_text(&self, cursor: usize) -> Option<AuxText> {
+        if !self.mode_has_keys() {
+            return None;
+        }
+        match self.zhuyin_parse() {
+            Some(parse) => Some(chewing_aux_text(
+                self.parse_input(),
+                parse,
+                self.parsed_len(),
+                cursor,
+            )),
+            // Another parser filled the matrix; the pin renders it all the
+            // same.
+            None => self.render_shared(|m| m.chewing(cursor)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

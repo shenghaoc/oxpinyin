@@ -81,7 +81,7 @@ impl ExactSegment {
 /// Classifies a match as a complete syllable, a shorter segmentation alternative or an
 /// initial.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum EdgeKind {
+pub(crate) enum EdgeKind {
     /// The longest complete syllable that matches at this position.
     Exact,
     /// A shorter complete syllable at a position where a longer one also
@@ -91,7 +91,7 @@ pub enum EdgeKind {
     Incomplete,
 }
 
-/// A key match spanning a byte range. [`Self::from`] precedes [`Self::syllable_start`] by
+/// A key match spanning a byte range. `Self::from` precedes [`Self::syllable_start`] by
 /// the length of any apostrophe run consumed before the syllable.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct Edge {
@@ -107,7 +107,7 @@ pub struct Edge {
 impl Edge {
     /// Node this edge leaves.
     #[must_use]
-    pub const fn from(&self) -> usize {
+    pub(crate) const fn from(&self) -> usize {
         self.from as usize
     }
 
@@ -131,7 +131,7 @@ impl Edge {
 
     /// What kind of match this is.
     #[must_use]
-    pub const fn kind(&self) -> EdgeKind {
+    pub(crate) const fn kind(&self) -> EdgeKind {
         self.kind
     }
 

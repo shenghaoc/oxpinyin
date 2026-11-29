@@ -29,10 +29,12 @@ use crate::vocab::MAX_PHRASE_LENGTH;
 /// buffer; resolving the row's index against the after-cursor window at
 /// the composition offset instead reads a different list — the caller
 /// would commit a row it never displayed.
+#[cfg(any(test, feature = "unstable-abi"))]
 pub const BEFORE_CURSOR_ANCHOR: usize = 0;
 
 /// Whether `Session::select_row` checks the chosen item before selecting.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg(any(test, feature = "unstable-abi"))]
 pub enum RowText {
     /// Resolve the token's item; an unreadable item takes only the constraint write.
     Resolve,
@@ -289,7 +291,7 @@ where
     /// slice as the predecessor for predicted-candidate training (§2.3).
     #[cfg(test)]
     #[must_use]
-    pub fn selected_tokens(&self) -> &[PhraseToken] {
+    pub(crate) fn selected_tokens(&self) -> &[PhraseToken] {
         self.record.history()
     }
 }
@@ -308,6 +310,7 @@ where
     /// # Errors
     ///
     /// Propagates constraint validation errors.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn select_target(
         &mut self,
         start: usize,
@@ -365,6 +368,7 @@ where
 
     /// Choose a previously published row whose item is currently unreadable.
     /// Apply its constraint and validate it without decoding a sentence.
+    #[cfg(any(test, feature = "unstable-abi"))]
     fn choose_unreadable_step(
         &mut self,
         start: usize,
@@ -427,6 +431,7 @@ where
     /// # Errors
     ///
     /// [`EngineError`] from the validations.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn select_row(
         &mut self,
         start: usize,
@@ -455,6 +460,7 @@ where
     /// # Errors
     ///
     /// [`EngineError`] from either validation.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn choose_unspellable_span(
         &mut self,
         start: usize,
@@ -542,6 +548,7 @@ where
     /// re-derived from the store
     /// ([`Session::rebuild_selection_from_constraints`]), so the
     /// composition offset moves back to the end of the forced prefix.
+    #[cfg(any(test, feature = "unstable-abi"))]
     fn select_behind(
         &mut self,
         start: usize,
@@ -560,6 +567,7 @@ where
     /// spell its span, and the selection record is rebuilt from the
     /// forcings that survive. The pin's choose writes no candidate list
     /// (`pinyin.cpp:2578-2590`; its getters read `m_candidates`, `:2845-2864`).
+    #[cfg(any(test, feature = "unstable-abi"))]
     fn settle_written_forcing(&mut self) -> Result<Selection, EngineError> {
         // The record is a function of the forcings, so a validation that
         // rebuilt it already left the record the rebuild below would make.

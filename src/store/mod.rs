@@ -670,12 +670,12 @@ mod read_faults;
 pub(crate) use read_faults::fail_point_read_of;
 
 #[cfg(feature = "tkrzw")]
-mod tkrzw;
+pub(crate) mod tkrzw;
 #[cfg(feature = "tkrzw")]
 pub(crate) use tkrzw::{TkrzwStore, TkrzwUserBigramDb};
 
 #[cfg(feature = "bdb")]
-mod bdb;
+pub(crate) mod bdb;
 #[cfg(feature = "bdb")]
 pub(crate) use bdb::{BdbStore, BdbUserBigramDb};
 

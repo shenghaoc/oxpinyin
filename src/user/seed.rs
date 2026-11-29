@@ -55,7 +55,7 @@ pub(crate) const fn predicted_seed() -> u32 {
 /// Multiplies the seed by `UNIGRAM_FACTOR`. Every seed is at most
 /// [`CEILING_SEED`], so the product (at most 154560) fits.
 #[must_use]
-pub const fn unigram_delta(seed: u32) -> u32 {
+pub(crate) const fn unigram_delta(seed: u32) -> u32 {
     seed * UNIGRAM_FACTOR
 }
 

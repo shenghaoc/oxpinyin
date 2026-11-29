@@ -13,7 +13,8 @@
 //! [`lookup_candidate_type_t`].
 //! Its discriminants differ from the pinyin candidate enum.
 
-use oxpinyin::facade::{CandidateKind, phrase_text_bytes, phrase_text_len};
+use oxpinyin::abi::{phrase_text_bytes, phrase_text_len};
+use oxpinyin::facade::CandidateKind;
 use std::os::raw::c_int;
 
 use crate::ffi::{borrow_or_return, write_if_nonnull};
@@ -223,11 +224,11 @@ pub unsafe extern "C" fn zhuyin_choose_candidate(
         }
     };
     let outcome = match token {
-        Some(token) => inst.core.select_published(&oxpinyin::facade::PublishedRow {
+        Some(token) => inst.core.select_published(&oxpinyin::abi::PublishedRow {
             begin,
             end,
             token,
-            text: oxpinyin::facade::RowText::Resolve,
+            text: oxpinyin::abi::RowText::Resolve,
         }),
         None => inst.core.refuse_selection(),
     };
@@ -298,8 +299,8 @@ pub unsafe extern "C" fn zhuyin_train(instance: *mut ZhuyinInstance) -> bool {
 /// `zhuyin_train`'s answer for its training result: the process aborts where the
 /// pin dies, and a refused over-read is `false` with one warning.
 fn train_answer(result: Result<bool, oxpinyin::facade::EngineError>) -> bool {
-    use oxpinyin::facade::TrainingRefusal;
-    match oxpinyin::facade::training_answer(result) {
+    use oxpinyin::abi::TrainingRefusal;
+    match oxpinyin::abi::training_answer(result) {
         Ok(trained) => trained,
         Err(TrainingRefusal::Abort) => std::process::abort(),
         Err(TrainingRefusal::PartialBigram) => {
@@ -320,7 +321,7 @@ fn train_answer(result: Result<bool, oxpinyin::facade::EngineError>) -> bool {
 /// law. `None` keeps every candidate (the after-cursor window). `anchor` is
 /// the session-coordinate origin the window's rows are measured from (the
 /// lookup offset, the composition offset, or
-/// [`oxpinyin::facade::BEFORE_CURSOR_ANCHOR`]), so each row's absolute span
+/// [`oxpinyin::abi::BEFORE_CURSOR_ANCHOR`]), so each row's absolute span
 /// start is `anchor + span_start()`. `sentence_rows_only` keeps the
 /// sentence rows and nothing else — the after-cursor window at a mid-key
 /// offset, where the pin's matrix column is empty (issue #577).
@@ -339,12 +340,8 @@ pub(crate) fn snapshot_candidates(
     };
     // A row's offsets are in the session's `'`-joined coordinates under a
     // zhuyin keyboard parse; the caller's are in the original input's.
-    let parse = inst.core.zhuyin_parse();
-    let original_end = |offset| {
-        parse.map_or(offset, |parse| {
-            oxpinyin::facade::zhuyin_original_offset(parse, offset)
-        })
-    };
+    let transformed = inst.core.zhuyin_original_offset(0).is_some();
+    let original_end = |offset| inst.core.zhuyin_original_offset(offset).unwrap_or(offset);
     // One row vector and one text buffer, each sized once for the window.
     // The size is the texts' encoded length, so each text is encoded once,
     // by the loop.
@@ -379,7 +376,7 @@ pub(crate) fn snapshot_candidates(
             continue;
         }
         let span_begin_session = anchor.saturating_add(cand.span_start());
-        let span_begin = if parse.is_some() {
+        let span_begin = if transformed {
             span_begin_session.checked_sub(1).map_or(0, original_end)
         } else {
             span_begin_session

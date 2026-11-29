@@ -17,7 +17,7 @@ pub(crate) fn parse(pinyin: &CStr) -> Vec<ChewingKey> {
     oxpinyin_tool_support::parser::parse_direct(
         pinyin.to_bytes(),
         oxpinyin::OptionBits::USE_TONE,
-        oxpinyin::facade::Law::Pinyin,
+        oxpinyin::__internal::engine::Law::Pinyin,
     )
     .keys
     .into_iter()
@@ -33,12 +33,15 @@ pub(crate) fn parse_zhuyin(pinyin: &CStr) -> Vec<ChewingKey> {
     let Ok(text) = std::str::from_utf8(pinyin.to_bytes()) else {
         return Vec::new();
     };
-    oxpinyin::facade::parse_zhuyin_direct(
+    oxpinyin::__internal::parser::parse_zhuyin_direct(
         text,
         oxpinyin::OptionBits::USE_TONE | oxpinyin::OptionBits::FORCE_TONE,
     )
     .into_iter()
-    .filter_map(|(key, tone)| ChewingKey::from_pinyin(key.text()).map(|key| key.with_tone(tone)))
+    .filter_map(|(key, tone)| {
+        oxpinyin::__internal::chewing_key_from_pinyin(key.text())
+            .map(|key| ChewingKey { tone, ..key })
+    })
     .collect()
 }
 

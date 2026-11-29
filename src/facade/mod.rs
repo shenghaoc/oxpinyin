@@ -32,16 +32,19 @@
 #![cfg_attr(not(test), deny(clippy::unreachable))]
 #![warn(missing_docs)]
 
-mod context;
-mod cursor;
-mod export_rows;
-mod import;
-mod instance;
-mod live;
-mod offsets;
-mod parse;
-mod predict;
-mod snapshot;
+pub(crate) mod aux_text;
+pub(crate) mod choose;
+pub(crate) mod context;
+pub(crate) mod cursor;
+pub(crate) mod export_rows;
+pub(crate) mod import;
+pub(crate) mod instance;
+pub(crate) mod lookup;
+pub(crate) mod offsets;
+pub(crate) mod parse;
+pub(crate) mod predict;
+pub(crate) mod remember;
+pub(crate) mod snapshot;
 #[cfg(test)]
 use crate::user::test_child;
 #[cfg(test)]
@@ -49,53 +52,35 @@ mod test_fixture;
 #[cfg(test)]
 mod tests;
 
+pub use aux_text::AuxText;
 pub use context::{
-    ContextCore, InitRefusal, LibraryLoadFault, LibraryRowAssert, LiveOptions, LiveOptionsInner,
-    MaskOutOutcome, OpenFailure, SaveOutcome, null_chunk_asserts,
+    ContextCore, LibraryLoadFault, LibraryRowAssert, MaskOutOutcome, OpenFailure, SaveOutcome,
+    null_chunk_asserts,
 };
-pub use cursor::{CursorFault, CursorLaw, KeyAt, ModeKeys, SpanSource};
 pub use export_rows::{
     BigramExportWalk, BigramProbeFault, BigramStep, ExportAssert, ExportRow, ExportStep,
     ExportedBigramRow, GramLoadFault, PhraseExportCursor,
 };
-pub use import::ImportPlan;
-pub use instance::{
-    InstanceCore, InstanceMut, InstanceRead, InstanceState, InstanceView, PublishedRow,
-    TrainingRefusal, guess_result, refuse_lookup_gram, training_answer,
-};
-pub use live::LiveContexts;
-pub use offsets::{
-    double_offset_is_mid_key, double_session_offset, zhuyin_lookup_session_offset,
-    zhuyin_offset_is_mid_key, zhuyin_original_offset, zhuyin_session_offset,
-};
+pub use import::ImportError;
+pub use instance::{InstanceCore, InstanceMut, InstanceRead, InstanceState, InstanceView};
+pub use lookup::CandidateLookup;
 pub use parse::{ChewingCorrections, PinyinCorrections, full_scheme, zhuyin_scheme};
-pub use predict::{compute_prefixes, merged_suggestions, predicted_bigram_items};
+pub use predict::{PredictedRow, PredictedSource, PredictionFault};
 pub use snapshot::{CandidateSnapshot, SnapshotRow, TextSpan};
 
-// The items of the modules below that the two C crates name. The C crates import
-// them from here; no other module is part of the library's interface.
-pub use crate::data::{TableConf, TableConfSite, table_conf_load_failed};
+// The items of the modules below that are part of the library's interface. The C crates
+// import them from here.
+pub use crate::data::{TableConf, TableConfSite};
 pub use crate::engine::{
-    BEFORE_CURSOR_ANCHOR, Candidate, CandidateKind, CandidateList, CharacterOffset, EngineError,
-    Law, MatrixKey, RowText, SORT_WITHOUT_SENTENCE_CANDIDATE, Selection, SessionState,
-    amplified_frequency, key_pronounced_by, rank_by_frequency, remember_walk,
+    Candidate, CandidateKind, CandidateList, CharacterOffset, EngineError, Selection, SessionState,
 };
-pub use crate::graph::SegmentGraph;
-pub use crate::input::filename;
-pub use crate::marshal::{
-    SentencePhrase, direct_zhuyin_reading, parser_prefix, phrase_text_bytes, phrase_text_len,
-    prefix_text, scalar_text, utf8_to_ucs4,
-};
-pub use crate::model::Dictionary;
-pub use crate::parser::{
-    ChewingKey, DoublePinyinScheme, FullPinyinIndexParse, FullPinyinScheme, KeyText, ZhuyinParse,
-    ZhuyinScheme, parse_zhuyin_direct,
-};
-pub use crate::runtime::RuntimeDict;
-pub use crate::user::{
-    INITIAL_SEED, PinyinKey, UnigramAdd, UserConfLaw, UserStore, UserStoreError, is_user_token,
-    toned_key, unigram_delta,
-};
+pub use crate::model::TokenPhrase;
+pub use crate::parser::{ChewingKey, DoublePinyinScheme, FullPinyinScheme, KeyText, ZhuyinScheme};
+pub use crate::runtime::{OpenError, TokenPronunciation};
+pub use crate::ucs4::OutwardWords;
+pub use crate::user::library_loop::LibraryLoopStop;
+pub use crate::user::replay::JournalFault;
+pub use crate::user::{UserConfLaw, UserStoreError, is_user_token};
 pub use crate::vocab::{
     ADDON_DICTIONARY, GBK_DICTIONARY, MAX_PHRASE_LENGTH, NETWORK_DICTIONARY, NULL_TOKEN,
     PHRASE_INDEX_LIBRARY_COUNT, PHRASE_INDEX_LIBRARY_MASK, PHRASE_MASK, PhraseText, PhraseToken,

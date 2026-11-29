@@ -53,7 +53,7 @@ pub struct Session<D, L, S = SessionState> {
 /// A facade retains this state and borrows its storage anew for each operation.
 #[derive(Clone, Debug)]
 pub struct SessionState {
-    /// The surface's upstream law ([`Law`]), set via [`SessionState::set_law`];
+    /// The surface's upstream law ([`Law`]), set via `SessionState::set_law`;
     /// [`Law::Pinyin`] by default. Surface config, set once and surviving
     /// every reset — not part of [`Self::sentence`].
     law: Law,
@@ -111,7 +111,12 @@ impl<D, L, S: std::borrow::BorrowMut<SessionState>> std::ops::DerefMut for Sessi
 impl SessionState {
     /// Borrow the composition and storage without allowing composition
     /// changes, under the context's option word.
-    pub fn read<D, L>(&self, dictionary: D, model: L, options: OptionBits) -> Session<D, L, &Self> {
+    pub(crate) fn read<D, L>(
+        &self,
+        dictionary: D,
+        model: L,
+        options: OptionBits,
+    ) -> Session<D, L, &Self> {
         Session {
             dictionary,
             model,
@@ -122,7 +127,7 @@ impl SessionState {
 
     /// Borrow this composition for an operation over the supplied readers,
     /// under the context's option word.
-    pub fn bind<D, L>(
+    pub(crate) fn bind<D, L>(
         &mut self,
         dictionary: D,
         model: L,
@@ -187,6 +192,7 @@ mod buffer;
 pub(crate) mod matrix;
 mod record;
 mod sentence;
+#[cfg(any(test, feature = "unstable-abi"))]
 pub(crate) use sentence::SentencePart;
 
 use buffer::{InputBuffer, Parsed, SelectedPath};
@@ -204,6 +210,7 @@ mod lookup;
 mod offsets;
 mod selection;
 
+#[cfg(any(test, feature = "unstable-abi"))]
 pub use selection::{BEFORE_CURSOR_ANCHOR, RowText};
 mod state;
 
@@ -325,7 +332,7 @@ const PIN_LAMBDA_F32: f32 = 0.312_699;
 /// When `total` is nonzero, the scaled score must be finite and its
 /// truncated integer must fit in `u32`. A zero total returns zero.
 #[must_use]
-pub fn amplified_frequency(unigram: u64, total: u64, lambda: f32) -> u32 {
+pub(crate) fn amplified_frequency(unigram: u64, total: u64, lambda: f32) -> u32 {
     amplified_frequency_with_bigram(unigram, total, 0.0, lambda)
 }
 
@@ -763,6 +770,7 @@ fn append_split(columns: &mut [Vec<ScanKey>], key: ScanKey, end: usize, left: &s
 ///
 /// Returns [`EngineError::LookupOffsetOutOfRange`] for an offset beyond
 /// the input's one-past-end position.
+#[cfg(any(test, feature = "unstable-abi"))]
 pub(crate) fn normalize_lookup_offset(input: &[u8], offset: usize) -> Result<usize, EngineError> {
     check_lookup_offset_range(input.len(), offset)?;
     let mut normalized = offset;
@@ -841,7 +849,7 @@ fn dynamic_adjust_bigram_possibility(
 /// behaviours together:
 ///
 /// - the sentence rows: pinyin prepends one row per n-best sentence, while
-///   zhuyin collapses them onto the 1-best row ([`SessionState::set_law`]);
+///   zhuyin collapses them onto the 1-best row (`SessionState::set_law`);
 /// - the candidate comparator: the pinyin facade's sort word, or libzhuyin's
 ///   `compare_item_with_length_and_frequency` (`zhuyin.cpp:1129-1144`):
 ///   phrase length, then frequency, whatever the sort word;
@@ -899,7 +907,7 @@ const SORT_BY_FREQUENCY: u32 = 0x10;
 /// `sort_option_t::SORT_WITHOUT_SENTENCE_CANDIDATE` (`pinyin.h:56`): set →
 /// the n-best rows are not prepended (`pinyin.cpp:2295-2296`), so the
 /// phrase-string dedup after it never sees them (`:2298-2300`).
-pub const SORT_WITHOUT_SENTENCE_CANDIDATE: u32 = 0x1;
+pub(crate) const SORT_WITHOUT_SENTENCE_CANDIDATE: u32 = 0x1;
 /// `sort_option_t::SORT_WITHOUT_LONGER_CANDIDATE` (`pinyin.h`): set →
 /// the LONGER row is suppressed (`pinyin.cpp:2292-2293`).
 const SORT_WITHOUT_LONGER_CANDIDATE: u32 = 0x2;

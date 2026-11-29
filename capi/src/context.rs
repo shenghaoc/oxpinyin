@@ -42,7 +42,7 @@ pub unsafe extern "C" fn pinyin_init(
     // bytes, so the names are paths, not text (#587). g_build_filename
     // stops at NULL but drops an empty element (074a2219 pinyin.cpp:335,
     // zhuyin.cpp:279): NULL names no file; "" names cwd/table.conf.
-    let Some(system_path) = oxpinyin::facade::filename(
+    let Some(system_path) = oxpinyin::abi::filename(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(systemdir) },
@@ -51,13 +51,13 @@ pub unsafe extern "C" fn pinyin_init(
         // `setlocale` and failed `fopen("")` with its `open  failed.` line,
         // then the init's `load  failed!` (`table_info.cpp:197-202`).
         let _ = oxpinyin::facade::TableConf::load(c"");
-        oxpinyin::facade::table_conf_load_failed(None);
+        oxpinyin::abi::table_conf_load_failed(None);
         return ptr::null_mut();
     };
     // The pin's guards test the user pointer (`pinyin.cpp:1133`, `:2671`):
     // NULL is no user dir, while "" is one — the working directory (#619) —
     // so the two stay apart.
-    let user_path = oxpinyin::facade::filename(
+    let user_path = oxpinyin::abi::filename(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(userdir) },
@@ -74,7 +74,7 @@ pub unsafe extern "C" fn pinyin_init(
             error.refuse_init(
                 &system_path,
                 "pinyin_init",
-                |path| oxpinyin::facade::table_conf_load_failed(Some(path)),
+                |path| oxpinyin::abi::table_conf_load_failed(Some(path)),
                 crate::ffi::log_warning,
             );
             ptr::null_mut()

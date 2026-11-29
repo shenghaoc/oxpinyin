@@ -102,7 +102,7 @@ fn build_columns(
 /// # Errors
 ///
 /// The dictionary's backend failure as [`EngineError::Failure`].
-pub fn key_pronounced_by<D>(
+pub(crate) fn key_pronounced_by<D>(
     dictionary: &D,
     key: MatrixKey,
     token: PhraseToken,
@@ -130,7 +130,7 @@ where
 
 /// The pin's matrix columns for one parse, owned so a walk can alternate
 /// dictionary reads with writes to the store behind them.
-pub struct MatrixColumns {
+pub(crate) struct MatrixColumns {
     columns: Vec<Column>,
     /// `matrix.size() - 1`: the parsed length, where a complete walk ends.
     end: usize,
@@ -170,7 +170,7 @@ pub(crate) fn matrix_columns(
 ///
 /// Propagates the first error from either callback. Earlier callback effects are
 /// retained.
-pub fn remember_walk<E>(
+pub(crate) fn remember_walk<E>(
     columns: &MatrixColumns,
     phrase_length: usize,
     pronounces: &mut dyn FnMut(MatrixKey, usize) -> Result<bool, E>,

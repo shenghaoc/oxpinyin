@@ -2,8 +2,9 @@
 
 use crate::parser::{Key, Parse};
 use oxpinyin::__internal::graph::Edge;
+use oxpinyin::__internal::graph::SegmentGraph;
 use oxpinyin::OptionBits;
-use oxpinyin::facade::{SegmentGraph, SyllableKey};
+use oxpinyin::facade::{ChewingKey, SyllableKey};
 
 /// Converts a selected path into the consumed byte prefix and key spans.
 #[must_use]
@@ -59,7 +60,10 @@ impl PreparedLookup {
                 .unwrap_or_default()
                 .iter()
                 .map(|key| Key {
-                    key: key.key.chewing_key().with_tone(key.tone),
+                    key: ChewingKey {
+                        tone: key.tone,
+                        ..key.key.chewing_key()
+                    },
                     span: key.syllable_start..key.to,
                 });
             zero.into_iter().chain(keys).map(move |key| (position, key))
@@ -97,7 +101,7 @@ pub fn lookup<D, L>(
     model: &L,
 ) -> Result<Vec<LookupRow>, oxpinyin::facade::EngineError>
 where
-    D: oxpinyin::facade::Dictionary<Syllable = SyllableKey>,
+    D: oxpinyin::__internal::model::Dictionary<Syllable = SyllableKey>,
     L: oxpinyin::__internal::model::LanguageModel,
 {
     oxpinyin::__internal::nbest_sentences_generation(
@@ -135,7 +139,7 @@ pub fn phrase_lookup<D, L>(
     model: &L,
 ) -> Result<Vec<oxpinyin::facade::PhraseToken>, oxpinyin::facade::EngineError>
 where
-    D: oxpinyin::facade::Dictionary<Syllable = SyllableKey>,
+    D: oxpinyin::__internal::model::Dictionary<Syllable = SyllableKey>,
     L: oxpinyin::__internal::model::LanguageModel,
 {
     oxpinyin::__internal::phrase_segment_ucs4(dictionary, model, words).map(|(_, tokens)| tokens)

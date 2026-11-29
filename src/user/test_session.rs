@@ -526,7 +526,8 @@ pub(crate) fn native_exports(store: &UserStore, library: u8) -> Vec<(String, Str
                                     keys.iter()
                                         .map(|&key| {
                                             crate::parser::ChewingKey::from_packed(key)
-                                                .pinyin_string()
+                                                .pinyin_text()
+                                                .to_string()
                                         })
                                         .collect::<Vec<_>>()
                                         .join("'"),

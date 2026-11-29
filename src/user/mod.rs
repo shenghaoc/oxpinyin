@@ -21,14 +21,14 @@
 #![cfg_attr(not(test), deny(clippy::panic_in_result_fn))]
 #![cfg_attr(not(test), deny(clippy::unreachable))]
 
-mod phrase;
+pub(crate) mod phrase;
 mod phrase_table;
 mod seed;
 
-mod library_loop;
-mod library_table;
-mod live_system;
-mod lookup;
+pub(crate) mod library_loop;
+pub(crate) mod library_table;
+pub(crate) mod live_system;
+pub(crate) mod lookup;
 mod model;
 pub(crate) mod persistence;
 mod records;
@@ -64,7 +64,7 @@ pub use phrase::{
     KEY_TONE_SHIFT, MAX_KEY_TONE, PinyinKey, is_user_token, key_pinyin_string, toned_key,
 };
 pub(crate) use replay::JournalFault;
-pub use replay::UnigramAdd;
+pub(crate) use replay::UnigramAdd;
 pub use store::{UserStore, UserStoreError, add_system_reading};
 #[cfg(test)]
 pub(crate) use test_session::UserState;
@@ -78,7 +78,8 @@ pub(crate) mod native_fixture;
 pub(crate) mod contract_data;
 
 pub(crate) use persistence::{PersistenceError, SystemLibraryRef, check_format_unnamed, fini};
-pub use seed::{CEILING_SEED, INITIAL_SEED, unigram_delta};
+pub(crate) use seed::unigram_delta;
+pub use seed::{CEILING_SEED, INITIAL_SEED};
 
 pub(crate) use phrase_table::key_ucs4 as phrase_key_ucs4;
 

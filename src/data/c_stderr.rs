@@ -8,6 +8,7 @@ use std::path::Path;
 /// `SystemTableInfo2::load` refused (074a2219 `pinyin.cpp:338`,
 /// `zhuyin.cpp:282`), naming `system_dir/table.conf` as `g_build_filename`
 /// spells it; `None` for a NULL system dir, whose name is `""`.
+#[cfg(any(test, feature = "unstable-abi"))]
 pub fn table_conf_load_failed(system_dir: Option<&Path>) {
     crate::input::diagnostic::report_load_failed(&crate::input::build_c_string(
         system_dir,

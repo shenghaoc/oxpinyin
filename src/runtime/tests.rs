@@ -2207,7 +2207,9 @@ fn a_journal_removed_item_adds_no_candidate() {
         .0
         .iter()
         .map(|bytes| {
-            crate::parser::ChewingKey::from_packed(u16::from_le_bytes(*bytes)).pinyin_string()
+            crate::parser::ChewingKey::from_packed(u16::from_le_bytes(*bytes))
+                .pinyin_text()
+                .to_string()
         })
         .collect();
     drop(runtime);

@@ -4,7 +4,9 @@
 //! Pure Rust over the context's user store and optional runtime — no C
 //! types cross this boundary.
 
-use crate::marshal::{for_each_stored_word_utf8, phrase_text_bytes, stored_words_utf8_len};
+#[cfg(test)]
+use crate::marshal::phrase_text_bytes;
+use crate::marshal::{for_each_stored_word_utf8, stored_words_utf8_len};
 use crate::parser::ChewingKey;
 use crate::runtime::{PhraseItemView, RuntimeDict};
 use crate::user::{MAX_KEY_TONE, UserPronunciation, UserStore};
@@ -133,8 +135,9 @@ fn reading_assert(mut keys: impl Iterator<Item = ChewingKey>) -> Option<ExportAs
 
 impl ExportRow<'_> {
     /// The row's stored phrase text. The C encoding is applied only in
-    /// [`Self::with_text_bytes`]; [`Self::for_each_text_utf8`] hands out the
+    /// `Self::with_text_bytes`; [`Self::for_each_text_utf8`] hands out the
     /// same bytes without this text.
+    #[cfg(test)]
     fn phrase_text(&self) -> Option<PhraseText> {
         self.item.phrase_text()
     }
@@ -142,12 +145,13 @@ impl ExportRow<'_> {
     /// Lends the phrase's outward bytes, encoded once, to `with`, or answers
     /// `None` where the pin's `g_ucs4_to_utf8` hands the caller a NULL phrase
     /// (`pinyin.cpp:715-716`), the row's other fields intact.
-    pub fn with_text_bytes<R>(&self, with: impl FnOnce(&[u8]) -> R) -> Option<R> {
+    #[cfg(test)]
+    pub(crate) fn with_text_bytes<R>(&self, with: impl FnOnce(&[u8]) -> R) -> Option<R> {
         let text = self.phrase_text()?;
         Some(with(&phrase_text_bytes(&text)))
     }
 
-    /// The length of [`Self::with_text_bytes`]'s bytes, read from the item's
+    /// The length of `Self::with_text_bytes`'s bytes, read from the item's
     /// stored words with no intermediate text, or `None` where the pin's
     /// `g_ucs4_to_utf8` hands the caller a NULL phrase (`pinyin.cpp:715-716`).
     #[must_use]
@@ -155,7 +159,7 @@ impl ExportRow<'_> {
         stored_words_utf8_len(self.item.phrase_codes())
     }
 
-    /// Hands [`Self::with_text_bytes`]'s bytes to `emit` straight from the
+    /// Hands `Self::with_text_bytes`'s bytes to `emit` straight from the
     /// item's stored words, one word at a time. Together they are
     /// [`Self::text_utf8_len`] bytes.
     pub fn for_each_text_utf8(&self, emit: impl FnMut(&[u8])) {
@@ -170,7 +174,7 @@ impl ExportRow<'_> {
     /// inside the dimensions with no table row is not a site: its index is
     /// zero and the content-table assert (`:50`) holds.
     #[must_use]
-    pub fn key_assert(&self) -> Option<ExportAssert> {
+    pub(crate) fn key_assert(&self) -> Option<ExportAssert> {
         reading_assert(packed_keys(self.keys))
     }
 
@@ -241,7 +245,7 @@ impl PhraseExportCursor {
         PhraseExportRead {
             cursor: self,
             system: context.runtime.dict(),
-            user: context.user_store(),
+            user: context.runtime.user_store(),
         }
     }
 
@@ -451,8 +455,9 @@ impl ContextCore {
     /// (`pinyin.cpp:885-890`), from the live store. `None` when the
     /// predecessor list cannot be read.
     #[must_use]
-    pub fn bigram_export_walk(&self) -> Option<BigramExportWalk> {
-        let store = self.user_store();
+    #[cfg(test)]
+    pub(crate) fn bigram_export_walk(&self) -> Option<BigramExportWalk> {
+        let store = self.runtime.user_store();
         let items = store.bigram_predecessors().ok()?;
         Some(BigramExportWalk {
             items: items.into(),
@@ -462,14 +467,14 @@ impl ContextCore {
 
     /// `pinyin_begin_get_bigram_phrases` (`pinyin.cpp:775-787`): one
     /// `get_all_items` walk of the user bigram container (`:779`) gives
-    /// [`Self::bigram_export_walk`]'s walk. `None` when the walk meets a key
+    /// `Self::bigram_export_walk`'s walk. `None` when the walk meets a key
     /// that is not a four-byte `phrase_token_t`: the pin's walk asserts
     /// (`ngram_bdb.cpp:199`; Kyoto Cabinet `:173`, tkrzw `:150`) before the
     /// begin returns. A container whose keys cannot be read gives an empty
     /// walk.
     #[must_use]
     pub fn bigram_export_begin(&self) -> Option<BigramExportWalk> {
-        match self.user_store().bigram_export_predecessors() {
+        match self.runtime.user_store().bigram_export_predecessors() {
             Ok(Some(items)) => Some(BigramExportWalk {
                 items: items.into(),
                 ..BigramExportWalk::default()
@@ -618,7 +623,7 @@ impl ExportSource<'_> {
 }
 /// One rendered bigram-export row: the `'`-joined pronunciation of the
 /// pair and the scaled count. The row's phrase is the pin's `m_phrase`, the
-/// conversion of the pair `has_next` loaded ([`BigramExportWalk::pair`]),
+/// conversion of the pair `has_next` loaded ([`BigramExportWalk::take_loaded_pair`]),
 /// which the C adapter converts and keeps on its handle.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExportedBigramRow {
@@ -671,7 +676,7 @@ const EXPORT_THRESHOLD: u32 = 23 * 3 - 1;
 
 /// `_bigram_export_iterator_t` (`pinyin.cpp:132-146`) and its two
 /// operations, ported state for state over the live store
-/// ([`ContextCore::bigram_export_walk`]). Nothing here reorders, filters
+/// (`ContextCore::bigram_export_walk`). Nothing here reorders, filters
 /// or repairs what the pin does: `m_items` is the container's walk order
 /// taken at begin and consumed from the front; each predecessor's gram is
 /// loaded when the walk reaches it and *appended* to `m_phrase_tokens`
@@ -689,8 +694,9 @@ pub struct BigramExportWalk {
     /// the pin converts into `m_phrase` (`pinyin.cpp:810-832`). `None`
     /// before the first load and after [`Self::drop_phrase`].
     pair: Option<(PhraseText, PhraseText)>,
-    /// How many pairs `has_next` has loaded.
-    loads: u64,
+    /// Whether `has_next` has loaded a pair since the last
+    /// [`Self::take_loaded_pair`].
+    fresh: bool,
     pinyins: Vec<String>,
     pinyin_index: usize,
     count: u32,
@@ -738,7 +744,7 @@ impl BigramExportWalk {
     /// C adapter aborts the process on that fault. Earlier rows have already been handed out.
     pub fn has_next(&mut self, context: &ContextCore) -> Result<bool, BigramProbeFault> {
         let source = ExportSource {
-            user: context.user_store(),
+            user: context.runtime.user_store(),
             dict: context.runtime.dict(),
         };
         self.advance(|token| source.gram(token), |token| source.render(token))
@@ -832,18 +838,14 @@ impl BigramExportWalk {
         BigramStep::Row(row, more)
     }
 
-    /// The pair the last load read, predecessor then successor, for the C
-    /// adapter's conversion into the pin's `m_phrase`.
-    #[must_use]
-    pub fn pair(&self) -> Option<(&PhraseText, &PhraseText)> {
+    /// The pair that `has_next` or `get_next` has loaded since the last call,
+    /// predecessor then successor, for the C adapter's conversion into the pin's
+    /// `m_phrase`. `None` where no pair has been loaded since the last call.
+    pub fn take_loaded_pair(&mut self) -> Option<(&PhraseText, &PhraseText)> {
+        if !std::mem::take(&mut self.fresh) {
+            return None;
+        }
         self.pair.as_ref().map(|(first, second)| (first, second))
-    }
-
-    /// How many pairs have been loaded; a change after `has_next` or
-    /// `get_next` means [`Self::pair`] is a new pair.
-    #[must_use]
-    pub const fn loads(&self) -> u64 {
-        self.loads
     }
 
     /// The pin's `m_phrase` NULL after a failed `g_ucs4_to_utf8` of the
@@ -885,7 +887,7 @@ impl BigramExportWalk {
             })
             .collect();
         self.pair = Some((first.text, second.text));
-        self.loads = self.loads.wrapping_add(1);
+        self.fresh = true;
         self.count = count;
         Ok(())
     }

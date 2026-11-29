@@ -13,7 +13,8 @@ where
     /// The option word and backend handles arrive as data; the session
     /// reads no environment and discovers no path. Construction cannot
     /// fail: it reads no dictionary or model record.
-    pub fn new(dictionary: D, model: L, options: OptionBits) -> Self {
+    #[cfg(test)]
+    pub(crate) fn new(dictionary: D, model: L, options: OptionBits) -> Self {
         Self {
             dictionary,
             model,
@@ -61,13 +62,13 @@ where
 
     /// The context's option word this operation runs under.
     #[must_use]
-    pub fn options(&self) -> OptionBits {
+    pub(crate) fn options(&self) -> OptionBits {
         self.options
     }
 
     /// The last sort-option word applied ([`Self::set_sort_options`]).
     #[must_use]
-    pub fn sort_options(&self) -> u32 {
+    pub(crate) fn sort_options(&self) -> u32 {
         self.sort_word
     }
 
@@ -108,6 +109,7 @@ where
     /// the sentence. `None` when fewer rows exist. A NULL or empty string
     /// still has a row (`lookup/lookup.cpp:27-70`).
     #[must_use]
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn sentence_phrases(
         &self,
         index: u8,
@@ -120,7 +122,7 @@ where
     /// `check_result(results.get_result(...))` asserts of the pin's NBEST
     /// choose (074a2219 `pinyin.cpp:2517-2518`).
     #[must_use]
-    pub fn has_nbest_rank(&self, rank: u8) -> bool {
+    pub(crate) fn has_nbest_rank(&self, rank: u8) -> bool {
         usize::from(rank) < self.sentence.rows.len()
     }
 
@@ -137,13 +139,13 @@ where
 
     /// The raw input typed so far.
     #[must_use]
-    pub fn raw_input(&self) -> &str {
+    pub(crate) fn raw_input(&self) -> &str {
         self.input.as_str()
     }
 
     /// Whether a composition is in progress.
     #[must_use]
-    pub fn is_composing(&self) -> bool {
+    pub(crate) fn is_composing(&self) -> bool {
         !self.input.is_empty()
     }
 
@@ -157,13 +159,13 @@ where
     /// own `m_begin` and `m_end` as the pin does.
     #[cfg(test)]
     #[must_use]
-    pub fn composition_offset(&self) -> usize {
+    pub(crate) fn composition_offset(&self) -> usize {
         self.record.consumed()
     }
 
     /// Retained suffix tokens in the order the last prefix guess found them.
     #[must_use]
-    pub fn candidate_prefixes(&self) -> &[PhraseToken] {
+    pub(crate) fn candidate_prefixes(&self) -> &[PhraseToken] {
         &self.candidate_prefixes
     }
 
@@ -181,7 +183,10 @@ where
 {
     /// Replaces the retained prefixes after a sentence or prediction guess.
     /// This can change the candidate ranking at offset zero.
-    pub fn set_candidate_prefixes(&mut self, prefixes: impl IntoIterator<Item = PhraseToken>) {
+    pub(crate) fn set_candidate_prefixes(
+        &mut self,
+        prefixes: impl IntoIterator<Item = PhraseToken>,
+    ) {
         self.candidate_prefixes.clear();
         self.candidate_prefixes.extend(prefixes);
     }
@@ -189,7 +194,7 @@ where
     // pinyin_reset clears m_constraints and m_nbest_results, pinyin.cpp:2693–2704.
     /// Clears the input, selection record, constraints, retained prefixes and n-best sentence
     /// rows.
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.discard_composition();
         self.sentence.reset();
         self.candidate_prefixes.clear();
@@ -357,7 +362,7 @@ where
     /// The word takes effect at the next candidate window: the pin takes it
     /// as a `pinyin_guess_candidates` argument and builds once under it
     /// (`pinyin.cpp:2184-2198` at 074a2219).
-    pub fn set_sort_options(&mut self, sort_word: u32) {
+    pub(crate) fn set_sort_options(&mut self, sort_word: u32) {
         self.sort_word = sort_word;
     }
 }
@@ -390,6 +395,7 @@ impl SessionState {
     /// Like the option word, that reaches the matrix at the next parse. The
     /// comparator applies at the next list build, and the trellis shape at
     /// the next sentence lookup.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub fn set_law(&mut self, law: Law) {
         self.law = law;
     }

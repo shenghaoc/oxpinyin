@@ -264,7 +264,7 @@ impl PhraseList for FixtureDictionary {
     /// is answered the way the runtime dictionaries' incomplete-projected
     /// index answers it (`ChewingLargeTable2::search`,
     /// `chewing_large_table2.cpp:161-172` at 074a2219): every entry of the
-    /// same length whose keys pass [`ChewingKey::matches_with_tones`] at
+    /// same length whose keys pass [`key_matches_with_tones`] at
     /// each position, in key order and then fixture order.
     fn lookup(&self, syllables: &[SyllableKey]) -> Result<Vec<PhraseEntry>, FixtureError> {
         if !has_incomplete(syllables) {
@@ -290,7 +290,13 @@ impl PhraseList for FixtureDictionary {
             keys.len() >= syllables.len()
                 && syllables.iter().zip(keys).all(|(query, stored)| {
                     let query = query.chewing_key();
-                    ChewingKey::new(query.initial, 0, 0, 0).matches_with_tones(stored.chewing_key())
+                    let initial = ChewingKey {
+                        initial: query.initial,
+                        middle: 0,
+                        final_: 0,
+                        tone: 0,
+                    };
+                    key_matches_with_tones(initial, stored.chewing_key())
                 })
         }))
     }
@@ -340,12 +346,24 @@ fn has_incomplete(syllables: &[SyllableKey]) -> bool {
         .any(|key| key.completeness() == Completeness::Partial)
 }
 
-/// [`ChewingKey::matches_with_tones`] at every position of `query`.
+/// Whether the query key `query` matches the stored key `stored` as the pin's
+/// `pinyin_compare_with_tones` decides (`pinyin_phrase3.h:68-144` at 074a2219):
+/// the initials match; the middles and finals match unless one key has both at
+/// zero; the tones match unless one of them is zero.
+const fn key_matches_with_tones(query: ChewingKey, stored: ChewingKey) -> bool {
+    query.initial == stored.initial
+        && ((query.middle == stored.middle && query.final_ == stored.final_)
+            || (query.middle == 0 && query.final_ == 0)
+            || (stored.middle == 0 && stored.final_ == 0))
+        && (query.tone == stored.tone || query.tone == 0 || stored.tone == 0)
+}
+
+/// [`key_matches_with_tones`] at every position of `query`.
 fn keys_match(query: &[SyllableKey], stored: &[SyllableKey]) -> bool {
     query
         .iter()
         .zip(stored)
-        .all(|(query, stored)| query.chewing_key().matches_with_tones(stored.chewing_key()))
+        .all(|(query, stored)| key_matches_with_tones(query.chewing_key(), stored.chewing_key()))
 }
 
 /// An in-memory unigram model read from fixtures.

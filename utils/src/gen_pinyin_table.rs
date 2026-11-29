@@ -15,10 +15,10 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, OsString, c_int};
 
+use oxpinyin::__internal::graph::SegmentGraph;
 use oxpinyin::OptionBits;
 use oxpinyin::facade::{
-    ChewingKey, MAX_PHRASE_LENGTH, PHRASE_INDEX_LIBRARY_COUNT, PHRASE_MASK, SegmentGraph,
-    phrase_index_make_token,
+    ChewingKey, MAX_PHRASE_LENGTH, PHRASE_INDEX_LIBRARY_COUNT, PHRASE_MASK, phrase_index_make_token,
 };
 use oxpinyin_tool_support::data::exact_compare2;
 use oxpinyin_tool_support::input::gen_pinyin_table::{self as edge, TableInput};
@@ -121,7 +121,10 @@ fn parse_keys(pinyin: &[u8]) -> Vec<ChewingKey> {
         .fewest_keys(options)
         .iter()
         .map(|edge| {
-            ChewingKey::from_pinyin(edge.key().text()).map(|key| key.with_tone(edge.tone()))
+            oxpinyin::__internal::chewing_key_from_pinyin(edge.key().text()).map(|key| ChewingKey {
+                tone: edge.tone(),
+                ..key
+            })
         })
         .collect::<Option<Vec<_>>>()
         .unwrap_or_default()
@@ -229,7 +232,7 @@ impl Sorted<'_> {
         self.write_with(
             output,
             phrase_index,
-            ChewingKey::pinyin_string,
+            |key: ChewingKey| key.pinyin_text().to_string(),
             edge::report_unconverted_phrase,
         );
     }

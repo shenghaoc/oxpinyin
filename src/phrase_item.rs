@@ -54,7 +54,7 @@ impl<'a> PhraseItemView<'a> {
     /// Borrows an item beginning at `bytes`. The six-byte header must be present. A view can
     /// end before the last declared field, so check each field before using it.
     #[must_use]
-    pub fn fields(bytes: &'a [u8]) -> Option<Self> {
+    pub(crate) fn fields(bytes: &'a [u8]) -> Option<Self> {
         let header = bytes.get(..ITEM_HEADER_SIZE)?;
         let total = PhraseItemView { bytes: header }.total_size()?;
         Some(Self {
@@ -65,7 +65,7 @@ impl<'a> PhraseItemView<'a> {
     /// The item's bytes as `get_phrase_item` hands them out: the header-derived
     /// length from its offset, nothing beyond it.
     #[must_use]
-    pub const fn as_bytes(&self) -> &'a [u8] {
+    pub(crate) const fn as_bytes(&self) -> &'a [u8] {
         self.bytes
     }
 }
@@ -115,6 +115,7 @@ impl PhraseItemView<'_> {
     /// The item's stored words, as `get_phrase_string` copies them into the
     /// caller's buffer (074a2219 `phrase_index.h:105-110`). `None` where the
     /// bytes end before a declared word.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn stored_words(
         &self,
     ) -> Option<smallvec::SmallVec<[u32; crate::vocab::MAX_PHRASE_LENGTH]>> {

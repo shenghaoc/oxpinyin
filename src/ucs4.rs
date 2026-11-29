@@ -45,6 +45,7 @@ impl PhraseText {
     /// rejects the phrase. A zero ends the outward text. That zero and its suffix remain
     /// available through [`Self::stored_words`].
     #[must_use]
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn from_words(words: impl IntoIterator<Item = u32>) -> Option<Self> {
         Self::from_stored_words(words.into_iter().map(Some))
     }
@@ -157,7 +158,7 @@ impl PhraseText {
     // each call site.
     #[inline(never)]
     #[must_use]
-    pub fn phrase_length(&self) -> usize {
+    pub(crate) fn phrase_length(&self) -> usize {
         match &self.0 {
             TextStorage::Scalar(text) => text.chars().count(),
             TextStorage::Stored(buffer) => match buffer.first().copied().unwrap_or(0) {
@@ -170,9 +171,9 @@ impl PhraseText {
     /// The text after count characters; stored words retain their declared
     /// remaining length, even when a zero cut the outward prefix earlier.
     #[must_use]
-    pub fn skip_chars(&self, count: usize) -> Self {
+    pub(crate) fn skip_chars(&self, count: usize) -> Self {
         match self.as_str() {
-            Some(text) => Self::from(text.chars().skip(count).collect::<CompactString>()),
+            Some(text) => Self::from_compact(text.chars().skip(count).collect::<CompactString>()),
             None => Self::stored(
                 self.outward_words().skip(count).collect(),
                 self.phrase_length().saturating_sub(count),
@@ -182,13 +183,13 @@ impl PhraseText {
 
     /// Scalar count, or None for stored words.
     #[must_use]
-    pub fn char_count(&self) -> Option<usize> {
+    pub(crate) fn char_count(&self) -> Option<usize> {
         matches!(self.0, TextStorage::Scalar(_)).then(|| self.phrase_length())
     }
 
     /// Whether the outward text is empty.
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.outward_bytes()
             .map_or_else(|| self.outward_words().next().is_none(), <[u8]>::is_empty)
     }
@@ -286,7 +287,7 @@ impl Default for PhraseText {
 }
 impl From<&str> for PhraseText {
     fn from(text: &str) -> Self {
-        Self::from(CompactString::from(text))
+        Self::from_compact(CompactString::from(text))
     }
 }
 impl From<&String> for PhraseText {
@@ -296,11 +297,12 @@ impl From<&String> for PhraseText {
 }
 impl From<String> for PhraseText {
     fn from(text: String) -> Self {
-        Self::from(CompactString::from(text))
+        Self::from_compact(CompactString::from(text))
     }
 }
-impl From<CompactString> for PhraseText {
-    fn from(text: CompactString) -> Self {
+impl PhraseText {
+    /// The text of `text`: scalar storage, or stored words where it holds a NUL.
+    pub(crate) fn from_compact(text: CompactString) -> Self {
         if text.as_bytes().contains(&0) {
             let words: Vec<u32> = text.chars().map(u32::from).collect();
             let length = words.len();

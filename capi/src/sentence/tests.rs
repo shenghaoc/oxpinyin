@@ -4,7 +4,9 @@
 )]
 
 use crate::test_support::{Fixture, n_candidate};
-use oxpinyin::facade::{Dictionary as _, PhraseText};
+use oxpinyin::__internal::facade::InstanceViewReaders as _;
+use oxpinyin::__internal::model::Dictionary as _;
+use oxpinyin::facade::PhraseText;
 
 use crate::test_support::{alloc, open_at, parse, wrap_facade_total_to_zero};
 
@@ -89,7 +91,7 @@ fn the_character_offset_after_a_separator_aborts() {
             // uses it.
             let walk = unsafe { crate::state::instance_ref(fixture.instance()) }
                 .core
-                .character_offset(&"你好".into(), 3, oxpinyin::facade::Law::Pinyin);
+                .character_offset(&"你好".into(), 3, oxpinyin::abi::Law::Pinyin);
             // Not `eprintln!`: libtest captures it and the abort drops it.
             writeln!(std::io::stderr(), "walk: {walk:?}").expect("write to stderr");
             let mut length = 0;
@@ -132,7 +134,7 @@ fn a_read_failure_after_the_size_check_aborts() {
 /// pin's NULL.
 #[test]
 fn the_chain_joins_each_phrase_and_no_phrase_is_null() {
-    use oxpinyin::facade::SentencePhrase;
+    use oxpinyin::abi::SentencePhrase;
     // Item words `g_ucs4_to_utf8` refuses: a word at or above 0x8000_0000
     // before the first zero.
     let null = || SentencePhrase::Words([0x4f60, 0x8000_0000].into_iter().collect());

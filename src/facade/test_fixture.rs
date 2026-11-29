@@ -72,7 +72,7 @@ pub(crate) fn plan(
     library: u8,
     text: &str,
     reading: &str,
-) -> crate::facade::ImportPlan {
+) -> crate::facade::import::ImportPlan {
     context.plan_add(library, text.into(), native_keys(reading))
 }
 
@@ -84,7 +84,7 @@ pub(crate) fn import_native(
     let result = rows
         .iter()
         .map(|&(text, reading, count)| {
-            let crate::facade::ImportPlan::Add {
+            let crate::facade::import::ImportPlan::Add {
                 phrase,
                 keys,
                 original,
@@ -151,9 +151,9 @@ fn native_offset(context: &ContextCore, instance: &InstanceCore, offset: usize) 
     let view = instance.read(&context.runtime);
     let offset = view.validate_lookup_offset(offset).unwrap();
     if let Some(parse) = view.double_parse() {
-        crate::facade::double_session_offset(parse, offset)
+        crate::facade::offsets::double_session_offset(parse, offset)
     } else if let Some(parse) = view.zhuyin_parse() {
-        crate::facade::zhuyin_session_offset(parse, offset)
+        crate::facade::offsets::zhuyin_session_offset(parse, offset)
     } else {
         offset
     }
@@ -173,7 +173,7 @@ pub(crate) fn published(
     instance: &mut InstanceCore,
     offset: usize,
     text: &str,
-) -> crate::facade::PublishedRow {
+) -> crate::facade::instance::PublishedRow {
     let window = native_window(context, instance, offset);
     let row = window
         .iter()
@@ -181,7 +181,7 @@ pub(crate) fn published(
         .expect("normal row");
     let end = row.span_end_at(native_offset(context, instance, offset));
     let mapper = instance.bind(&context.runtime).publication_bound_mapper();
-    crate::facade::PublishedRow {
+    crate::facade::instance::PublishedRow {
         begin: u16::try_from(offset).unwrap(),
         end: u16::try_from(mapper(end)).unwrap(),
         token: row.token().unwrap(),
@@ -192,7 +192,7 @@ pub(crate) fn published(
 pub(crate) fn choose(
     context: &ContextCore,
     instance: &mut InstanceCore,
-    row: &crate::facade::PublishedRow,
+    row: &crate::facade::instance::PublishedRow,
 ) -> Selection {
     instance
         .bind(&context.runtime)

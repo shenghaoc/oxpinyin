@@ -127,7 +127,9 @@ impl Tables {
                             if !key.tone_in_dims() || !key.elements_in_dims() {
                                 tool::abort();
                             }
-                            output::pronunciation(&present(CString::new(key.pinyin_string()).ok()));
+                            output::pronunciation(&present(
+                                CString::new(key.pinyin_text().to_string()).ok(),
+                            ));
                         }
                         output::frequency(frequency);
                     }

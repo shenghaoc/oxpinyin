@@ -52,7 +52,7 @@ impl CapiContext {
         // `compare_item_with_length_and_frequency` (`zhuyin.cpp:1129-1144`),
         // and the trellis is `PhoneticLookup<1, 1>` (`zhuyin.cpp:50`) — see
         // `SessionState::set_law`.
-        core.session_mut().set_law(oxpinyin::facade::Law::Zhuyin);
+        core.session_mut().set_law(oxpinyin::abi::Law::Zhuyin);
         CapiInstance {
             owner,
             core,
@@ -241,10 +241,9 @@ pub(crate) unsafe fn instance_ref<'a>(ptr: *mut ZhuyinInstance) -> CapiInstanceR
     let instance = unsafe { handles::instance_ref(ptr) };
     // SAFETY: the instance retains the allocation; the C caller excludes concurrent mutation.
     let context = unsafe { owner_ref(&instance.owner) };
-    let runtime = &context.core.runtime();
     CapiInstance {
         owner: &instance.owner,
-        core: instance.core.read(runtime),
+        core: context.core.read_instance(&instance.core),
         state: &instance.state,
     }
 }
@@ -257,10 +256,9 @@ pub(crate) unsafe fn instance_mut<'a>(ptr: *mut ZhuyinInstance) -> CapiInstanceM
     let instance = unsafe { handles::instance_mut(ptr) };
     // SAFETY: the instance retains the allocation; the C caller excludes runtime mutation.
     let context = unsafe { owner_ref(&instance.owner) };
-    let runtime = &context.core.runtime();
     CapiInstance {
         owner: &instance.owner,
-        core: instance.core.bind(runtime),
+        core: context.core.bind_instance(&mut instance.core),
         state: &mut instance.state,
     }
 }

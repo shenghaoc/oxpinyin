@@ -981,27 +981,9 @@ fn window_flush_is_token_ascending_and_one_row_per_token() {
     use crate::engine::candidate::Candidate;
 
     let mut batch = vec![
-        Candidate::new(
-            compact_str::CompactString::from("狗狗"),
-            CandidateKind::Phrase,
-            4,
-            Some(0x0300_16df),
-            None,
-        ),
-        Candidate::new(
-            compact_str::CompactString::from("沟谷"),
-            CandidateKind::Phrase,
-            4,
-            Some(0x0100_4c41),
-            None,
-        ),
-        Candidate::new(
-            compact_str::CompactString::from("沟谷"),
-            CandidateKind::Phrase,
-            3,
-            Some(0x0100_4c41),
-            None,
-        ),
+        Candidate::new("狗狗", CandidateKind::Phrase, 4, Some(0x0300_16df), None),
+        Candidate::new("沟谷", CandidateKind::Phrase, 4, Some(0x0100_4c41), None),
+        Candidate::new("沟谷", CandidateKind::Phrase, 3, Some(0x0100_4c41), None),
     ];
     let mut into = Vec::new();
     flush_window_batch(&mut batch, &mut into);
@@ -1116,20 +1098,8 @@ fn addon_candidates_rank_on_their_own_amplified_scale() {
         },
     );
     let collected = vec![
-        Candidate::new(
-            compact_str::CompactString::from("股"),
-            CandidateKind::Phrase,
-            3,
-            Some(1),
-            None,
-        ),
-        Candidate::new(
-            compact_str::CompactString::from("附"),
-            CandidateKind::Addon,
-            3,
-            Some(2),
-            None,
-        ),
+        Candidate::new("股", CandidateKind::Phrase, 3, Some(1), None),
+        Candidate::new("附", CandidateKind::Addon, 3, Some(2), None),
     ];
     let mut frequencies = vec![7; 5];
     session

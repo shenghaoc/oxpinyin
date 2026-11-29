@@ -12,7 +12,7 @@ enum Parser {
     Full,
     Double,
     Zhuyin(ZhuyinScheme),
-    Direct(oxpinyin::facade::Law),
+    Direct(oxpinyin::__internal::engine::Law),
 }
 
 impl Parser {
@@ -92,8 +92,8 @@ pub fn main(args: impl IntoIterator<Item = OsString>) {
             b"dachen26" => Parser::Zhuyin(ZhuyinScheme::DachenCp26),
             _ => Parser::Full,
         },
-        b"pinyindirect" => Parser::Direct(oxpinyin::facade::Law::Pinyin),
-        b"zhuyindirect" => Parser::Direct(oxpinyin::facade::Law::Zhuyin),
+        b"pinyindirect" => Parser::Direct(oxpinyin::__internal::engine::Law::Pinyin),
+        b"zhuyindirect" => Parser::Direct(oxpinyin::__internal::engine::Law::Zhuyin),
         _ => Parser::Full,
     };
     let mut options =
@@ -112,7 +112,7 @@ pub fn main(args: impl IntoIterator<Item = OsString>) {
         // at :132 is an invariant of this representation.
         for key in result.keys {
             // The frozen chewing inventory and tone digits contain no NUL.
-            if let Ok(pinyin) = CString::new(key.key.pinyin_string()) {
+            if let Ok(pinyin) = CString::new(key.key.pinyin_text().to_string()) {
                 tool::parser::print_key(&pinyin, key.span.start, key.span.end);
             }
         }

@@ -7,10 +7,9 @@
 use std::os::raw::{c_char, c_int};
 use std::ptr;
 
-use oxpinyin::OptionBits;
+use oxpinyin::abi::phrase_text_bytes;
 use oxpinyin::facade::{
-    BigramExportWalk, BigramProbeFault, BigramStep, ExportStep, GramLoadFault, ImportPlan,
-    PinyinKey, SegmentGraph, phrase_text_bytes, toned_key,
+    BigramExportWalk, BigramProbeFault, BigramStep, ExportStep, GramLoadFault, ImportError,
 };
 
 use crate::ffi::{
@@ -37,8 +36,6 @@ struct BigramHandle {
     /// conversion, which every row of the pair duplicates; NULL before the
     /// first load and where the predecessor's conversion failed.
     phrase: *mut c_char,
-    /// The walk's load count `phrase` was converted at.
-    loads: u64,
 }
 
 impl BigramHandle {
@@ -50,11 +47,7 @@ impl BigramHandle {
     /// conversions. A NULL result is the pin's NULL `m_phrase`, which the
     /// walk then drops.
     fn convert_loaded_pair(&mut self) {
-        if self.walk.loads() == self.loads {
-            return;
-        }
-        self.loads = self.walk.loads();
-        let Some((first, second)) = self.walk.pair() else {
+        let Some((first, second)) = self.walk.take_loaded_pair() else {
             return;
         };
         let encode = |text: &oxpinyin::facade::PhraseText| {
@@ -190,61 +183,43 @@ pub unsafe extern "C" fn pinyin_iterator_add_phrase(
     // `if (-1 == count) count = default_count;` (`pinyin.cpp:523-524`);
     // otherwise the `gint` is used as the `guint32` it becomes.
     let count = (count != -1).then(|| u64::from(count.cast_unsigned()));
+    let index = handle.index;
     // A NULL-context handle: `_add_phrase` would read the NULL context
     // (`pinyin.cpp:526`), and the early returns before it answer `false`.
-    let Some(owner) = handle.owner.as_ref() else {
+    let Some(owner) = handle.owner.as_mut() else {
         return false;
     };
-    let plan = {
-        // SAFETY: the iterator retains the allocation; the C caller excludes concurrent mutation.
-        let context = unsafe { owner_ref(owner) };
-
-        // SAFETY: The entry point guarantees Strings: both pointers are NULL or live NUL-terminated
-        // strings, unchanged for this call.
-        unsafe { plan_import(&context.core, handle.index, phrase, pinyin) }
-    };
-    let (phrase, keys, original) = match plan {
-        ImportPlan::Refuse => return false,
-        ImportPlan::LookupFailed => {
+    // SAFETY: The entry point guarantees Strings: both pointers are NULL or live NUL-terminated
+    // strings, unchanged for this call.
+    let (phrase, pinyin) = unsafe { import_pair(phrase, pinyin) };
+    // SAFETY: the iterator retains the allocation; this call owns the context mutation.
+    let context = unsafe { owner_mut(owner) };
+    match context.core.import_pinyin(index, phrase, &pinyin, count) {
+        Ok(added) => added,
+        Err(ImportError::LookupFailed) => {
             crate::ffi::log_warning("pinyin_iterator_add_phrase: phrase-table lookup failed");
-            return false;
+            false
         }
         // Register rows 74 and 93: the pin's `reduce_tokens` count assert
         // (`phrase_large_table3.h:95`) and `_add_phrase`'s asserts
         // (`pinyin.cpp:554`, `:568`, `:571`), before either add call.
-        ImportPlan::Abort => std::process::abort(),
-        ImportPlan::Add {
-            phrase,
-            keys,
-            original,
-        } => (phrase, keys, original),
-    };
-    let Some(owner) = handle.owner.as_mut() else {
-        return false;
-    };
-    // SAFETY: the planning readers ended above; this call now owns the context mutation.
-    let context = unsafe { owner_mut(owner) };
-    context
-        .core
-        .commit_import(handle.index, &phrase, &keys, original, count)
+        Err(ImportError::Abort) => std::process::abort(),
+    }
 }
 
-/// `pinyin.cpp:614-652` and `_add_phrase` (`:514-611`) up to the add calls:
-/// the parse, the length gates and the phrase-table checks, in the pin's
-/// order. Reads only.
+/// The phrase and the reading of `pinyin_iterator_add_phrase` (`pinyin.cpp:614-638`), for
+/// the library's parse, length gates and phrase-table checks in the pin's order.
 ///
 /// # Safety
 ///
 /// Under the crate-level rules, Strings: both pointers are NULL or live
 /// NUL-terminated strings, unchanged for this call.
-unsafe fn plan_import(
-    core: &oxpinyin::facade::ContextCore,
-    index: u8,
+unsafe fn import_pair(
     phrase: *const c_char,
     pinyin: *const c_char,
-) -> ImportPlan {
+) -> (oxpinyin::facade::PhraseText, String) {
     // Scalar input conversion; raw-word import is tracked by #1279.
-    let phrase = oxpinyin::facade::utf8_to_ucs4(
+    let phrase = oxpinyin::abi::utf8_to_ucs4(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(phrase) },
@@ -252,35 +227,12 @@ unsafe fn plan_import(
     .unwrap_or_default();
     // The reading is parsed from the raw bytes (`pinyin.cpp:638`): the
     // keys before an invalid sequence stand, as they do at the pin.
-    let pinyin = oxpinyin::facade::parser_prefix(
+    let pinyin = oxpinyin::abi::parser_prefix(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(pinyin) },
     );
-    let Some(keys) = parse_import_pinyin(&pinyin) else {
-        return ImportPlan::Refuse;
-    };
-    // The facade checks the phrase/key lengths, then plans the add.
-    core.plan_import(index, phrase, keys)
-}
-
-/// `FullPinyinParser2::parse` under `PINYIN_CORRECT_ALL | USE_TONE`
-/// (`pinyin.cpp:629-637`, `pinyin_parser2.cpp:217-381`): the longest
-/// parsable prefix, fewest keys, as toned store keys. `None` when a key
-/// does not fit the store's key layout.
-///
-/// The whole reading is parsed. The pin's `parse_value_t` keeps its steps
-/// in `gint16`s (`pinyin_parser2.cpp:67-70`), so its parse stops at byte
-/// 32767; that width is a language artefact
-/// (`docs/findings/upstream-divergences.md#the-full-pinyin-parses-16-bit-steps`).
-fn parse_import_pinyin(pinyin: &str) -> Option<Vec<PinyinKey>> {
-    let options = OptionBits::PINYIN_CORRECT_ALL | OptionBits::USE_TONE;
-    let graph = SegmentGraph::build_with_options(pinyin.as_bytes(), options)?;
-    graph
-        .fewest_keys(options)
-        .iter()
-        .map(|edge| toned_key(edge.key().index(), edge.tone()))
-        .collect()
+    (phrase, pinyin)
 }
 
 // pinyin.cpp:657-658.
@@ -520,7 +472,6 @@ pub unsafe extern "C" fn pinyin_begin_get_bigram_phrases(
         owner,
         walk,
         phrase: ptr::null_mut(),
-        loads: 0,
     }))
     .cast()
 }
@@ -672,7 +623,7 @@ pub unsafe extern "C" fn pinyin_end_get_bigram_phrases(iter: *mut BigramExportIt
 mod tests;
 
 /// Whether [`pinyin_iterator_add_phrase`] of this pair reaches one of the
-/// pin's asserts ([`oxpinyin::facade::ImportPlan::Abort`]). Reads only. For the in-tree fuzz
+/// pin's asserts ([`oxpinyin::facade::ImportError::Abort`]). Reads only. For the in-tree fuzz
 /// harness, which skips such a call: not in `pinyin.h`, a Rust function
 /// compiled only with `--cfg fuzzing` and never into the shipped artifact.
 ///
@@ -700,11 +651,9 @@ pub unsafe fn oxpinyin_import_aborts(
     {
         // SAFETY: the iterator retains the allocation; the C caller excludes concurrent mutation.
         let context = unsafe { owner_ref(owner) };
-        matches!(
-            // SAFETY: This fuzz API guarantees Strings: both pointers name live
-            // NUL-terminated strings, unchanged for this call.
-            unsafe { plan_import(&context.core, handle.index, phrase, pinyin) },
-            ImportPlan::Abort
-        )
+        // SAFETY: This fuzz API guarantees Strings: both pointers name live
+        // NUL-terminated strings, unchanged for this call.
+        let (phrase, pinyin) = unsafe { import_pair(phrase, pinyin) };
+        oxpinyin::__internal::import_pinyin_aborts(&context.core, handle.index, phrase, &pinyin)
     }
 }

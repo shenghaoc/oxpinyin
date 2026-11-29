@@ -38,7 +38,7 @@ where
     /// The longest readable phrase wins, with the first token kept on a tie.
     /// If none can be read, use sentence_start.
     #[must_use]
-    pub fn prefix_predecessor(&self) -> PhraseToken {
+    pub(crate) fn prefix_predecessor(&self) -> PhraseToken {
         let mut previous = crate::vocab::SENTENCE_START;
         let mut longest = 0;
         for &token in &self.candidate_prefixes {
@@ -808,7 +808,7 @@ where
         if collected.is_empty() || empty_phrase_scan {
             let remaining = &self.input.as_str()[anchor..];
             collected.push(Candidate::new(
-                compact_str::CompactString::from(remaining),
+                remaining,
                 CandidateKind::Fallback,
                 remaining.len(),
                 None,
@@ -858,7 +858,7 @@ where
     ///
     /// When `abort_on_rank` is `true`, ranking any searched phrase row aborts,
     /// including a row with an unreadable item.
-    pub fn candidates_at_for_abi(
+    pub(crate) fn candidates_at_for_abi(
         &mut self,
         offset: usize,
         abort_on_rank: bool,
@@ -870,7 +870,7 @@ where
         self.build_window(|session, items| {
             if offset < session.input.len() && !session.spans_a_matrix_key(offset) {
                 items.push(Candidate::new(
-                    compact_str::CompactString::from(&session.input.as_str()[offset..]),
+                    &session.input.as_str()[offset..],
                     CandidateKind::Fallback,
                     session.input.len() - offset,
                     None,
@@ -935,7 +935,7 @@ where
     ///
     /// When `abort_on_rank` is `true`, ranking any searched phrase row aborts,
     /// including a row with an unreadable item.
-    pub fn candidates_ending_at_for_abi(
+    pub(crate) fn candidates_ending_at_for_abi(
         &mut self,
         offset: usize,
         abort_on_rank: bool,

@@ -8,11 +8,12 @@
 
 pub use crate::chewing_key::{ChewingKey, KeyText};
 pub(crate) use crate::full_pinyin_index::FullPinyinIndex;
-pub use crate::full_pinyin_index::FullPinyinIndexParse;
+pub(crate) use crate::full_pinyin_index::FullPinyinIndexParse;
+pub(crate) use crate::scheme::ZhuyinParse;
 pub(crate) use crate::scheme::{DoublePinyinKey, DoublePinyinParse, ZhuyinKey};
 pub use crate::scheme::{
-    DoublePinyinParser, DoublePinyinScheme, FullPinyinScheme, ZhuyinParse, ZhuyinParser,
-    ZhuyinScheme, parse_zhuyin_direct,
+    DoublePinyinParser, DoublePinyinScheme, FullPinyinScheme, ZhuyinParser, ZhuyinScheme,
+    parse_zhuyin_direct,
 };
 
 use crate::OptionBits;

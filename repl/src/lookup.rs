@@ -38,7 +38,7 @@ fn dump(matrix: impl IntoIterator<Item = (usize, Key)>) {
             previous = Some(position);
         }
         output::key(
-            &present(CString::new(key.key.pinyin_string()).ok()),
+            &present(CString::new(key.key.pinyin_text().to_string()).ok()),
             key.span.start as u16,
             key.span.end as u16,
         );
@@ -225,11 +225,19 @@ fn physical_matrix(parsed: &Parse, options: OptionBits) -> Vec<Vec<Key>> {
         let Some(origin) = column.first().cloned() else {
             continue;
         };
-        let spelling = origin.key.with_tone(0).pinyin_string();
+        let spelling = ChewingKey {
+            tone: 0,
+            ..origin.key
+        }
+        .pinyin_text()
+        .to_string();
         if let Some(key) = SyllableKey::from_canonical_text(&spelling) {
             for alternate in oxpinyin_tool_support::parser::fuzzy_alternatives(key, options) {
                 column.push(Key {
-                    key: alternate.chewing_key().with_tone(origin.key.tone),
+                    key: ChewingKey {
+                        tone: origin.key.tone,
+                        ..alternate.chewing_key()
+                    },
                     span: origin.span.clone(),
                 });
             }

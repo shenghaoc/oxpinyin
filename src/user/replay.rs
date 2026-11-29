@@ -130,7 +130,7 @@ impl JournalFault {
 /// What `FacadePhraseIndex::add_unigram_frequency` answers, through
 /// `SubPhraseIndex::add_unigram_frequency`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum UnigramAdd {
+pub(crate) enum UnigramAdd {
     /// The field and the sub-index total took the delta.
     Accepted,
     /// `ERROR_INTEGER_OVERFLOW`: the total cannot take the delta; nothing was
@@ -858,6 +858,7 @@ impl ReplayedLibrary {
     /// (`phrase_index.cpp:180-206`). `None` for an empty or out-of-content
     /// offset and for a record too short for its header, where
     /// [`Self::item_field_bytes`] answers no item with a header either.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn field_view(&self, slot: u32) -> Option<PhraseItemView<'_>> {
         let content = self.content();
         let at = self.word(slot) as usize;

@@ -25,6 +25,7 @@ pub fn phrase_text_bytes(text: &PhraseText) -> Cow<'_, [u8]> {
 /// The length of [`phrase_text_bytes`]`(text)`, without encoding it.
 #[must_use]
 #[inline]
+#[cfg(any(test, feature = "unstable-abi"))]
 pub fn phrase_text_len(text: &PhraseText) -> usize {
     match text.outward_bytes() {
         Some(bytes) => bytes.len(),
@@ -84,6 +85,7 @@ pub(crate) fn for_each_stored_word_utf8(
 /// One phrase of a sentence row as the pin's `convert_to_utf8` converts it
 /// (074a2219 `lookup/lookup.cpp:37-58`).
 #[derive(Clone, Debug)]
+#[cfg(any(test, feature = "unstable-abi"))]
 pub enum SentencePhrase {
     /// An item's stored UCS-4 words, copied as `get_phrase_string` copies
     /// them into a stack buffer (`:46-47`). Up to `MAX_PHRASE_LENGTH` words
@@ -94,11 +96,13 @@ pub enum SentencePhrase {
     Text(PhraseText),
 }
 
+#[cfg(any(test, feature = "unstable-abi"))]
 impl SentencePhrase {
     /// The length of the phrase's `g_ucs4_to_utf8` bytes (`:58`), or `None`
     /// where that conversion answers NULL. Text has the length
     /// [`phrase_text_len`] gives.
     #[must_use]
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub fn utf8_len(&self) -> Option<usize> {
         match self {
             Self::Words(words) => stored_words_utf8_len(words.iter().copied().map(Some)),
@@ -108,6 +112,7 @@ impl SentencePhrase {
 
     /// Hands the [`Self::utf8_len`] bytes to `emit`, with no intermediate
     /// text. For text, the bytes are those of [`phrase_text_bytes`].
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub fn for_each_utf8(&self, mut emit: impl FnMut(&[u8])) {
         match self {
             Self::Words(words) => for_each_stored_word_utf8(words.iter().copied().map(Some), emit),
@@ -117,7 +122,8 @@ impl SentencePhrase {
 
     /// The phrase as text, `None` where its conversion answers NULL.
     #[must_use]
-    pub fn text(&self) -> Option<PhraseText> {
+    #[cfg(test)]
+    pub(crate) fn text(&self) -> Option<PhraseText> {
         match self {
             Self::Words(words) => PhraseText::from_stored_words(words.iter().copied().map(Some)),
             Self::Text(text) => Some(text.clone()),

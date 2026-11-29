@@ -229,7 +229,7 @@ pub unsafe extern "C" fn pinyin_unload_addon_phrase_library(
     }
     let ctx = borrow_or_return!(context, context_mut, false);
     // In range, the pin answers an unconditional `true`.
-    ctx.core.runtime_mut().unload_system_addon(index)
+    ctx.core.unload_system_addon(index)
 }
 
 // pinyin.cpp:457.

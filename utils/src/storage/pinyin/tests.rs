@@ -3,7 +3,7 @@ use super::parse;
 fn spellings(text: &str) -> Vec<String> {
     parse(&std::ffi::CString::new(text).unwrap())
         .iter()
-        .map(|key| key.pinyin_string())
+        .map(|key| key.pinyin_text().to_string())
         .collect()
 }
 
