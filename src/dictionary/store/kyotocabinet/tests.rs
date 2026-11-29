@@ -326,3 +326,32 @@ fn hash_paths_create_and_reopen_tree_and_hash_files() {
         }
     }
 }
+
+// 074a2219 ngram_kyotodb.cpp:60-61 returns false when the StashDB does not open; the object stays.
+#[test]
+fn a_stash_that_does_not_open_leaves_the_pins_failed_container() {
+    use crate::dictionary::store::UserBigramDb as _;
+    let db = KcUserBigramDb::over(
+        super::Db::new_unopened(super::DbType::Stash, false).expect("a supported library"),
+        false,
+    );
+    assert!(db.is_failed());
+    let key = 7_u32.to_le_bytes();
+    let mut value = vec![9];
+    assert!(!db.get(&key, &mut value).unwrap());
+    assert!(value.is_empty());
+    assert!(db.store(&key, &[1, 2, 3, 4]).is_err());
+    assert!(db.remove(&key).is_err());
+    assert!(db.keys().unwrap().is_empty());
+    assert!(db.is_empty().unwrap());
+
+    // `save_db` unlinks the file, and `dump_snapshot` then answers false.
+    let dir = tempfile::tempdir().unwrap();
+    let tmp = dir.path().join("user_bigram.db.tmp");
+    std::fs::write(&tmp, b"stale").unwrap();
+    assert!(db.save_db(&tmp).is_err());
+    assert_ne!(
+        std::fs::read(&tmp).ok().as_deref(),
+        Some(b"stale".as_slice())
+    );
+}

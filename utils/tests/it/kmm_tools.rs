@@ -177,7 +177,7 @@ fn unknown_table_conf_tokens_abort_before_the_model_opens() {
 }
 
 fn expected_text(text: &str) -> String {
-    text.replace('\n', oxpinyin::__internal::TEXT_NEWLINE)
+    text.replace('\n', crate::support::TEXT_NEWLINE)
 }
 
 fn block(export: &str, header: &str, until: &str) -> Vec<String> {

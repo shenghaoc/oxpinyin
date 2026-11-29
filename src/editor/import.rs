@@ -55,7 +55,7 @@ impl<F: Flavor> Context<F> {
         &mut self,
         index: u8,
         phrase: PhraseText,
-        pinyin: &str,
+        pinyin: &[u8],
         count: Option<u64>,
     ) -> Result<bool, ImportError> {
         let plan = self.plan_import_pinyin(index, phrase, pinyin);
@@ -79,7 +79,7 @@ impl<F: Flavor> Context<F> {
         &mut self,
         index: u8,
         phrase: PhraseText,
-        reading: &str,
+        reading: &[u8],
         count: Option<u64>,
     ) -> Result<bool, ImportError> {
         let plan = self.plan_import_zhuyin(index, phrase, reading);
@@ -145,9 +145,9 @@ impl<F: Flavor> Context<F> {
         &self,
         index: u8,
         phrase: PhraseText,
-        pinyin: &str,
+        pinyin: &[u8],
     ) -> Result<ImportPlan, &'static str> {
-        let Some(keys) = pinyin_import_keys(pinyin) else {
+        let Some(keys) = pinyin_import_keys(crate::editor::parse::utf8_prefix(pinyin)) else {
             return Ok(ImportPlan::Refuse);
         };
         self.probe_import(index, phrase, keys)
@@ -155,6 +155,9 @@ impl<F: Flavor> Context<F> {
 
     /// Plans an import of `phrase` with the full-pinyin reading `pinyin`. A reading that
     /// does not parse refuses. A parsed reading proceeds to `Self::plan_import`.
+    ///
+    /// The parser reads bytes, as the pin's does (`pinyin.cpp:638`): the keys before an
+    /// invalid UTF-8 sequence stand, and what follows it is never parsed.
     ///
     /// The parse is `FullPinyinParser2::parse` under `PINYIN_CORRECT_ALL | USE_TONE`
     /// (`pinyin.cpp:629-637`, `pinyin_parser2.cpp:217-381`): the longest
@@ -176,7 +179,7 @@ impl<F: Flavor> Context<F> {
         &self,
         index: u8,
         phrase: PhraseText,
-        pinyin: &str,
+        pinyin: &[u8],
     ) -> ImportPlan {
         asserted(self.probe_import_pinyin(index, phrase, pinyin))
     }
@@ -189,13 +192,17 @@ impl<F: Flavor> Context<F> {
         &self,
         index: u8,
         phrase: PhraseText,
-        pinyin: &str,
+        pinyin: &[u8],
     ) -> bool {
         self.probe_import_pinyin(index, phrase, pinyin).is_err()
     }
 
     /// Plans an import of `phrase` with the direct zhuyin reading `reading`. A reading
     /// that does not parse refuses. A parsed reading proceeds to `Self::plan_import`.
+    ///
+    /// A reading that is UTF-8 is parsed in full. Before an invalid sequence, the reading
+    /// ends after its last ASCII space or apostrophe, or is empty when it has none: the
+    /// invalid sequence spoils the key that holds it.
     ///
     /// # Panics
     ///
@@ -207,8 +214,14 @@ impl<F: Flavor> Context<F> {
         &self,
         index: u8,
         phrase: PhraseText,
-        reading: &str,
+        reading: &[u8],
     ) -> ImportPlan {
+        let valid = crate::editor::parse::utf8_prefix(reading);
+        let reading = if valid.len() == reading.len() {
+            valid
+        } else {
+            valid.rfind([' ', '\'']).map_or("", |end| &valid[..=end])
+        };
         let options = crate::input::OptionBits::USE_TONE | crate::input::OptionBits::FORCE_TONE;
         let Some(keys) = crate::input::parser::parse_zhuyin_direct(reading, options)
             .into_iter()

@@ -44,7 +44,7 @@ impl CapiContext {
         // from table.conf when present, opens the user dir's session (an
         // unreadable profile loads per file, as the pin's does), and wires
         // addons + punctuation.
-        let core = Context::open(system_dir, user_dir)?;
+        let core = Context::open(system_dir, user_dir, &mut crate::ffi::stderr_event)?;
         Ok(Self { core })
     }
 
@@ -70,16 +70,19 @@ impl CapiContext {
         if index >= PHRASE_INDEX_LIBRARY_COUNT {
             return Ok(false);
         }
-        match self.core.load_addon_phrase_library(index) {
+        match self
+            .core
+            .load_addon_phrase_library(index, &mut crate::ffi::stderr_event)
+        {
             Ok(loaded) => Ok(loaded),
             // Register row 79, `memory_chunk.h:493`: a row naming no chunk
             // maps the system directory, and where that directory reads as
             // a chunk the pin asserts on its length word, in the library.
-            // Where it does not, the library has written the pin's
-            // `mmap %s failed!` line and the pin dies of SIGSEGV on the empty
-            // chunk (class (b)), so the call fails with one warning.
+            // Where it does not, the pin writes its `mmap %s failed!` line
+            // (the event above) and dies of SIGSEGV on the empty chunk
+            // (class (b)), so the call fails with one warning.
             Err(oxpinyin::editor::AddonLoadError::NullChunk) => {
-                Err(oxpinyin::dictionary::TableConfSite::NullSystemFile.warning())
+                Err("MemoryChunk::mmap: assertion 'ret_len == sizeof(length)' failed")
             }
         }
     }
@@ -99,10 +102,6 @@ pub(crate) trait CandidateRow {
     /// The row's `lookup_candidate_type_t`.
     fn candidate_type(&self) -> crate::types::lookup_candidate_type_t;
 
-    /// The row's string bytes, for the in-crate tests.
-    #[cfg(test)]
-    fn text_bytes(&self) -> &[u8];
-
     /// The row's string, for the in-crate tests.
     #[cfg(test)]
     fn text_str(&self) -> Result<&str, std::str::Utf8Error>;
@@ -114,15 +113,8 @@ impl CandidateRow for CapiCandidate {
     }
 
     #[cfg(test)]
-    fn text_bytes(&self) -> &[u8] {
-        // SAFETY: the row's pointer addresses its NUL-terminated string
-        // inside the owning list's buffer, which outlives the row.
-        unsafe { std::ffi::CStr::from_ptr(self.text_ptr()) }.to_bytes()
-    }
-
-    #[cfg(test)]
     fn text_str(&self) -> Result<&str, std::str::Utf8Error> {
-        std::str::from_utf8(self.text_bytes())
+        std::str::from_utf8(self.text_c_str().to_bytes())
     }
 }
 

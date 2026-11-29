@@ -7,7 +7,6 @@
 
 use crate::dict::pinyin_token_add_unigram_frequency;
 use crate::state::CandidateRow as _;
-use oxpinyin::__internal::readers::InstanceViewReaders as _;
 
 use crate::state::instance_ref;
 
@@ -99,20 +98,36 @@ pub unsafe fn token_of(instance: *mut PinyinInstance, cand: *mut LookupCandidate
 /// rule).
 pub unsafe fn wrap_facade_total_to_zero(instance: *mut PinyinInstance) {
     // SAFETY: `instance` is a live `pinyin_alloc_instance` handle.
-    let total = unsafe { crate::state::instance_ref(instance) }
-        .core
-        .lm()
-        .amplified_total();
+    let total = unsafe { unigram_total(instance) };
     let total = u32::try_from(total).expect("a guint32 total");
     assert!(unsafe {
         pinyin_token_add_unigram_frequency(instance, 0x0100_0001, total.wrapping_neg())
     });
     // SAFETY: as above.
-    let after = unsafe { crate::state::instance_ref(instance) }
-        .core
-        .lm()
-        .amplified_total();
+    let after = unsafe { unigram_total(instance) };
     assert_eq!(after, 0, "the facade total wraps to zero");
+}
+
+/// The total of the unigram frequencies that the model of `instance` divides by.
+///
+/// # Safety
+///
+/// As [`wrap_facade_total_to_zero`].
+pub(crate) unsafe fn unigram_total(instance: *mut PinyinInstance) -> u64 {
+    // SAFETY: the instance is live and no other borrow of its context overlaps this read.
+    oxpinyin::__internal::unigram_total(
+        &unsafe { crate::state::instance_context_mut(instance) }.core,
+    )
+}
+
+/// Whether the profile of `instance` changed since the last save.
+///
+/// # Safety
+///
+/// As [`wrap_facade_total_to_zero`].
+pub(crate) unsafe fn is_modified(instance: *mut PinyinInstance) -> bool {
+    // SAFETY: the instance is live and no other borrow of its context overlaps this read.
+    oxpinyin::__internal::is_modified(&unsafe { crate::state::instance_context_mut(instance) }.core)
 }
 
 pub(crate) fn ucs4(text: &str) -> Vec<u8> {
@@ -126,43 +141,40 @@ pub(crate) fn ucs4(text: &str) -> Vec<u8> {
 pub(crate) mod contract_data;
 
 use crate::types::lookup_candidate_type_t;
-use oxpinyin::__internal::user::UserStore;
 use std::ptr;
 
-/// Read the live store for one assertion; no storage reference escapes.
+/// Raises the stored user bigram of `word` after the last token of `prefix` by one
+/// training step, through the session method that `pinyin_choose_predicted_candidate`
+/// calls for a bigram row (`pinyin.cpp:2591-2640`). The call leaves the prediction of
+/// `prefix` in the instance and raises the unigram of `word` too.
 ///
 /// # Safety
 ///
-/// `instance` is a live instance, not NULL: `pinyin_alloc_instance` returned it and
-/// `pinyin_free_instance` has not freed it.
-///
-/// Calls are serial across the context, its sibling instances and its iterators: no other call
-/// through any of them, and no borrow of their state, overlaps this call (the crate's Serial calls
-/// rule). `read` runs while this helper holds the store reference, so it must not call through the
-/// context, its instances or its iterators.
-pub(crate) unsafe fn with_store<R>(
+/// As [`wrap_facade_total_to_zero`].
+pub(crate) unsafe fn train_predicted_bigram(
     instance: *mut PinyinInstance,
-    read: impl FnOnce(&UserStore) -> R,
-) -> R {
-    // SAFETY: tests call this only with a live instance, between serialized
-    // C operations. The closure cannot return a borrow into the store.
-    let inst = unsafe { instance_ref(instance) };
-    read(inst.core.user())
-}
-
-/// Read the instance's dictionary for one assertion; no reference escapes.
-///
-/// # Safety
-///
-/// As [`with_store`].
-pub(crate) unsafe fn with_dict<R>(
-    instance: *mut PinyinInstance,
-    read: impl FnOnce(&oxpinyin::__internal::runtime::RuntimeDict<'_>) -> R,
-) -> R {
-    // SAFETY: as `with_store`'s: a live instance, between serialized C
-    // operations. The closure cannot return a borrow into the dictionary.
-    let inst = unsafe { instance_ref(instance) };
-    read(&inst.core.dict())
+    prefix: &str,
+    word: u32,
+) {
+    let prefix = cstr(prefix);
+    assert!(unsafe {
+        crate::predict::pinyin_guess_predicted_candidates(instance, prefix.as_ptr())
+    });
+    // SAFETY: the instance is live and no other borrow of it overlaps this call.
+    let mut inst = unsafe { crate::state::instance_mut(instance) };
+    let key = oxpinyin::editor::CandidateKey {
+        token: Some(word),
+        begin: oxpinyin::input::Column::new(0),
+        end: oxpinyin::input::Column::new(0),
+        nbest_index: 0,
+    };
+    assert!(matches!(
+        inst.core.choose_predicted_candidate(
+            key,
+            oxpinyin::editor::PinyinCandidateKind::PredictedBigram
+        ),
+        Ok(true)
+    ));
 }
 
 /// The first snapshot row of `kind`, with its token.

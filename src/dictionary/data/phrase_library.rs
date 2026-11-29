@@ -132,38 +132,19 @@ pub enum LibraryError {
         #[source]
         cause: Box<LibraryError>,
     },
-    /// The library's `table.conf` row is one the pin `assert`s on at this
-    /// call (`pinyin.cpp:491`, `memory_chunk.h:493`).
-    #[error("{0}")]
-    Row(RowFault),
-}
-
-/// What is wrong with a library's `table.conf` row, where the pin's load
-/// path dies.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RowFault {
-    /// The row names no system chunk (`NULL`), so the path is the
-    /// directory itself and `MemoryChunk::mmap` asserts on reading it
-    /// (`memory_chunk.h:493`).
-    NullChunkName,
-    /// The path is a directory whose `lseek(SEEK_END)` size is a header or
-    /// more: the header check passes, `read` fails with `EISDIR`, and
-    /// `MemoryChunk::mmap` asserts on the length word
-    /// (`memory_chunk.h:493`). Which pin site a directory reaches follows
-    /// the size the file system reports for it; a smaller one is the
-    /// ordinary [`LibraryError::Unmappable`].
-    ChunkHeaderRead,
-}
-
-impl fmt::Display for RowFault {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NullChunkName => f.write_str("table.conf row names no chunk file"),
-            Self::ChunkHeaderRead => {
-                f.write_str("chunk path is a directory the header cannot be read from")
-            }
-        }
-    }
+    /// The library's `table.conf` row names no system chunk (`NULL`), so the
+    /// path is the directory itself, and the directory does not read as a
+    /// chunk: the pin writes `mmap %s failed!` and goes on with an empty chunk.
+    /// Where the directory reads as a chunk, the pin asserts
+    /// (`memory_chunk.h:493`), and so does the load.
+    #[error("table.conf row names no chunk file")]
+    NullChunk,
+    /// A header word of the chunk cannot be read, in the prefetch of a mask
+    /// walk only. The pin asserts there (`memory_chunk.h:493`) after it has
+    /// replayed the libraries before this one, so the walk asserts when it
+    /// reaches this library. Every other load asserts at the read.
+    #[error("chunk path is a directory the header cannot be read from")]
+    DeferredHeaderRead,
 }
 
 impl LibraryError {
@@ -173,7 +154,11 @@ impl LibraryError {
     pub(crate) fn unmappable_path(&self) -> Option<&Path> {
         match self {
             Self::Unmappable { path, .. } => Some(path),
-            Self::Io(_) | Self::Format(_) | Self::Layout(_) | Self::Row(_) => None,
+            Self::Io(_)
+            | Self::Format(_)
+            | Self::Layout(_)
+            | Self::NullChunk
+            | Self::DeferredHeaderRead => None,
         }
     }
 }
@@ -265,7 +250,7 @@ fn map_header(
             word.is_ok() || header_fault == HeaderFault::Defer,
             "the pin asserts at memory_chunk.h:493"
         );
-        word.map_err(|_| LibraryError::Row(RowFault::ChunkHeaderRead))
+        word.map_err(|_| LibraryError::DeferredHeaderRead)
     };
     let length = read()?;
     let checksum = read()?;
@@ -287,7 +272,7 @@ fn directory_end(dir: &Path) -> std::io::Result<u64> {
 /// refuses `SEEK_END` on a directory), the load is an ordinary `false`
 /// instead (`:427-430`, `:486-489`).
 #[must_use]
-pub fn directory_reads_as_a_chunk(dir: &Path) -> bool {
+pub(crate) fn directory_reads_as_a_chunk(dir: &Path) -> bool {
     directory_size_reads_as_a_chunk(directory_end(dir))
 }
 

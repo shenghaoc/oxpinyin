@@ -24,19 +24,19 @@ pub(crate) const ADD_PHRASE_UNIGRAM_FACTOR: u64 = 3;
 // PhraseItem::add_pronunciation copies tones with the parsed keys
 // (phrase_index.cpp:56–91). Import reads tone under USE_TONE (pinyin.cpp:630).
 /// A pronunciation key with a syllable identifier or tagged phonetic fields in the low 13
-/// bits and the tone in the upper three. [`toned_key`] constructs this representation.
+/// bits and the tone in the upper three. `toned_key` constructs this representation.
 /// Use [`crate::input::parser::ChewingKey`] for the packed C key.
 pub type PinyinKey = u16;
 
 /// Bit position of the tone inside a [`PinyinKey`].
-pub const KEY_TONE_SHIFT: u32 = 13;
+pub(crate) const KEY_TONE_SHIFT: u32 = 13;
 
 /// The syllable-index bits of a [`PinyinKey`].
 pub(crate) const KEY_SYLLABLE_MASK: PinyinKey = (1 << KEY_TONE_SHIFT) - 1;
 
 /// `CHEWING_NUMBER_OF_TONES` less one: the highest tone a key carries
 /// (`chewing_enum.h`, tones 0..=5).
-pub const MAX_KEY_TONE: u8 = 5;
+pub(crate) const MAX_KEY_TONE: u8 = 5;
 
 /// Marks syllable bits that are a packed `ChewingKey`'s initial, middle and
 /// final fields, not a dense id: a key with no syllable-table row. The pin
@@ -56,7 +56,7 @@ const SYLLABLE_PACKED_TAG: usize = 0x8000;
 /// must fit their representation. A representable index still needs a corresponding
 /// inventory entry or usable packed fields to resolve.
 #[must_use]
-pub fn toned_key(syllable: usize, tone: u8) -> Option<PinyinKey> {
+pub(crate) fn toned_key(syllable: usize, tone: u8) -> Option<PinyinKey> {
     let syllable = if syllable & SYLLABLE_PACKED_TAG == 0 {
         PinyinKey::try_from(syllable).ok()?
     } else {
@@ -104,7 +104,7 @@ pub(crate) const fn key_tone(key: PinyinKey) -> u8 {
 /// non-zero tone. `None` when the syllable bits name no key or the tone
 /// is out of range.
 #[must_use]
-pub fn key_pinyin_string(key: PinyinKey) -> Option<String> {
+pub(crate) fn key_pinyin_string(key: PinyinKey) -> Option<String> {
     let text = key_chewing(key)?.pinyin_spelling();
     match key_tone(key) {
         0 => Some(text.to_owned()),

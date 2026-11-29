@@ -4,7 +4,6 @@
 )]
 
 use crate::candidates::{zhuyin_get_candidate, zhuyin_get_candidate_type, zhuyin_get_n_candidate};
-use oxpinyin::__internal::readers::InstanceViewReaders as _;
 
 use crate::parse::zhuyin_parse_more_chewings;
 
@@ -33,11 +32,10 @@ use std::ptr;
 unsafe fn zero_total(context: *mut ZhuyinContext) -> *mut ZhuyinInstance {
     // SAFETY: `context` meets this function's `# Safety` contract; only this thread calls into it.
     let instance = unsafe { chewing(context, "su3cl3") };
-    // SAFETY: `instance` is live; the reference ends in this block.
-    let total = unsafe { crate::state::instance_ref(instance) }
-        .core
-        .lm()
-        .amplified_total();
+    // SAFETY: `instance` is live; the borrow ends with this statement.
+    let total = oxpinyin::__internal::unigram_total(
+        &unsafe { crate::state::instance_context_mut(instance) }.core,
+    );
     let total = u32::try_from(total).expect("a guint32 total");
     assert!(unsafe {
         crate::dict::zhuyin_token_add_unigram_frequency(instance, 0x0100_0001, total.wrapping_neg())

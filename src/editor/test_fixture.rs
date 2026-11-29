@@ -11,13 +11,30 @@ pub(crate) fn fixture_dir() -> PathBuf {
     native_fixture::system_dir()
 }
 
+/// Writes `event` to stderr in its `Debug` form, one line for each. A test passes it as
+/// the sink of an operation, so the stderr of a child holds the events that the
+/// operation gave, in order with the lines that the library writes itself.
+pub(crate) fn print_event(event: crate::editor::Event<'_>) {
+    // Not `eprintln!`: the test harness captures it, and a parent reads the stream.
+    use std::io::Write as _;
+    std::io::stderr()
+        .write_all(event_line(event).as_bytes())
+        .expect("stderr");
+}
+
+/// The line that [`print_event`] writes for `event`.
+pub(crate) fn event_line(event: crate::editor::Event<'_>) -> String {
+    format!("{event:?}\n")
+}
+
 /// Opens a context of the flavour `F` and stores `option_word`.
 pub(crate) fn open_with<F: Flavor>(
     system: &Path,
     user: Option<&Path>,
     option_word: crate::input::OptionBits,
 ) -> Result<Context<F>, crate::editor::OpenError> {
-    let mut context = Context::<F>::open(system, user)?;
+    let mut context =
+        Context::<F>::open(system, user, &mut crate::editor::test_fixture::print_event)?;
     context.set_options(option_word);
     Ok(context)
 }
@@ -43,7 +60,12 @@ use crate::editor::engine::{CandidateKind, RowText, Selection};
 use crate::input::OptionBits;
 
 pub(crate) fn native_context<F: Flavor>(system: &Path, user: &Path) -> Context<F> {
-    Context::open(system, Some(user)).unwrap()
+    Context::open(
+        system,
+        Some(user),
+        &mut crate::editor::test_fixture::print_event,
+    )
+    .unwrap()
 }
 
 pub(crate) fn native_keys(reading: &str) -> Vec<crate::dictionary::user::PinyinKey> {
@@ -156,7 +178,7 @@ pub(crate) fn native_window<F: Flavor>(
 
 fn native_offset<F: Flavor>(context: &Context<F>, instance: &Instance<F>, offset: usize) -> usize {
     let view = context.read_instance(instance);
-    let offset = view.validate_lookup_offset(offset).unwrap();
+    let offset = view.validate_lookup_offset(offset);
     if let Some(parse) = view.double_parse() {
         crate::editor::offsets::double_session_offset(parse, offset)
     } else if let Some(parse) = view.zhuyin_parse() {
@@ -239,7 +261,10 @@ pub(crate) fn saved_user_phrase(user: &std::path::Path) -> u32 {
         [true]
     );
     let token = tokens(&context, "龘龘")[0];
-    assert_eq!(context.save_user(), Ok(()));
+    assert_eq!(
+        context.save_user(&mut crate::editor::test_fixture::print_event),
+        Ok(())
+    );
     context.finish();
     token
 }

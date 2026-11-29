@@ -42,24 +42,10 @@ pub(crate) struct PredictedRow<'a> {
 
 /// Why a prediction refuses.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PredictionFault {
+pub enum PredictError {
     /// A user bigram value has a partial item tail after a whole item. The pin reads
     /// past it (`retrieve_all`, `ngram.cpp:143`).
     PartialBigramTail,
-}
-
-#[cfg(any(test, feature = "unstable-abi"))]
-impl PredictionFault {
-    /// The warning line the libpinyin C facade logs for this refusal.
-    #[must_use]
-    pub const fn warning(self) -> &'static str {
-        match self {
-            Self::PartialBigramTail => {
-                "pinyin_guess_predicted_candidates: a user bigram value has a partial item tail \
-                 (upstream reads past it, ngram.cpp:143)"
-            }
-        }
-    }
 }
 
 /// One predicted item before sort/dedup.
@@ -156,7 +142,7 @@ pub(crate) fn merged_suggestions(
 ///
 /// # Errors
 ///
-/// Returns [`PredictionFault::PartialBigramTail`] when a gram has a partial item tail.
+/// Returns [`PredictError::PartialBigramTail`] when a gram has a partial item tail.
 ///
 /// # Aborts
 ///
@@ -166,7 +152,7 @@ pub(crate) fn merged_suggestions(
 pub(crate) fn predicted_bigram_items(
     user: &UserStore,
     prefixes: &[PhraseToken],
-) -> Result<Vec<(u32, u32)>, PredictionFault> {
+) -> Result<Vec<(u32, u32)>, PredictError> {
     let mut merged = crate::dictionary::single_gram::new_gram();
     for prev in prefixes.iter().rev() {
         if let Ok(Some(row)) = user.bigram_row(*prev) {
@@ -188,7 +174,7 @@ pub(crate) fn predicted_bigram_items(
     if !(merged.len() - crate::dictionary::single_gram::TOTAL_LEN)
         .is_multiple_of(crate::dictionary::single_gram::ITEM_LEN)
     {
-        return Err(PredictionFault::PartialBigramTail);
+        return Err(PredictError::PartialBigramTail);
     }
     Ok(crate::dictionary::single_gram::retrieve_all(&merged).collect())
 }
@@ -302,7 +288,7 @@ impl<
     ///
     /// # Errors
     ///
-    /// Returns [`PredictionFault`] when the gram walk refuses. No row is published.
+    /// Returns [`PredictError`] when the gram walk refuses. No row is published.
     ///
     /// # Aborts
     ///
@@ -313,7 +299,7 @@ impl<
         prefix: Option<&PhraseText>,
         lambda: f32,
         mut publish: impl FnMut(PredictedRow<'_>),
-    ) -> Result<bool, PredictionFault> {
+    ) -> Result<bool, PredictError> {
         // `_compute_prefixes`' validating `reduce_tokens` (`pinyin.cpp:2424`,
         // `:1415`; `phrase_large_table3.h:95`) asserts on a tail substring with
         // more than four tokens, before the empty check.

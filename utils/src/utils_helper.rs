@@ -3,9 +3,9 @@
 use std::ffi::{CStr, CString, c_int};
 use std::path::Path;
 
+use oxpinyin::__internal::data::TableConf;
 use oxpinyin::__internal::data::phrase_library::{LibraryError, PhraseLibrary};
 use oxpinyin::__internal::data::{FileName, FileType, PhraseLibraries, TableRow};
-use oxpinyin::dictionary::TableConf;
 use oxpinyin_tool_support::input as tool;
 
 pub mod taglib;
@@ -83,9 +83,12 @@ impl TaggedModel {
     }
 }
 
+/// Why the library loop of a utility stopped (`utils_helper.h:73-95`).
 pub(crate) enum SystemLibraryError<'a> {
+    /// The row names no file: `chunk->load(NULL)` at the pin.
     MissingName,
-    Chunk(&'a FileName, LibraryError),
+    /// `chunk->load(binfile)` answered false for this file.
+    Chunk(&'a FileName),
 }
 
 /// Which half of `table.conf` a utility walks: the default tables, or the
@@ -122,7 +125,7 @@ pub(crate) fn load_library_rows<'a>(
             continue;
         };
         let name = row.system.as_ref().ok_or(SystemLibraryError::MissingName)?;
-        load(index, name).map_err(|error| SystemLibraryError::Chunk(name, error))?;
+        load(index, name).map_err(|_| SystemLibraryError::Chunk(name))?;
     }
     Ok(())
 }

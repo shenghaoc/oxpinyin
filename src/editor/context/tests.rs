@@ -1,6 +1,10 @@
 use crate::dictionary::data::phrase_library::writes_null_chunk_line;
 use std::path::Path;
 
+/// The newline a native text-mode `fopen("w")` writes: CRLF on Windows, LF on Unix.
+/// The pin's `user.conf` and generated text tables inherit it.
+const TEXT_NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+
 // Rust contract: the mmap diagnostic depends on the host directory probe.
 #[rstest::rstest]
 #[case::readable(true)]
@@ -22,60 +26,7 @@ use crate::editor::PINYIN_DEFAULT_OPTION_WORD as WORD;
 use crate::editor::runtime::OpenError;
 use crate::editor::{Context, Pinyin};
 
-// 074a2219 table_info.cpp:119,132,142,156,175,276 classifies malformed rows.
-#[test]
-fn every_table_conf_abort_site_refuses_the_init_with_an_abort() {
-    use super::InitRefusal;
-    use crate::dictionary::data::{TableConfError, TableConfSite};
-    let refusal = |error| OpenError::TableConf(error).init_refusal(Path::new("system"));
-    // The pin calls `abort()` at these sites.
-    for site in [
-        TableConfSite::SourceFormat,
-        TableConfSite::DatabaseFormat,
-        TableConfSite::Target,
-        TableConfSite::DefaultIndex,
-        TableConfSite::FileType,
-    ] {
-        assert_eq!(
-            refusal(TableConfError::Abort(site)),
-            InitRefusal::Abort,
-            "{site:?}"
-        );
-    }
-    // The pin asserts at these sites.
-    for (site, pin) in [
-        (TableConfSite::AddonIndex, "table_info.cpp:276"),
-        (TableConfSite::DefaultDictionary, "pinyin.cpp:388"),
-        (TableConfSite::NullUserFile, "memory_chunk.h:434"),
-    ] {
-        assert_eq!(
-            refusal(TableConfError::Abort(site)),
-            InitRefusal::Assert(pin),
-            "{site:?}"
-        );
-    }
-    for silent in [TableConfError::Unopenable, TableConfError::Header] {
-        assert_eq!(
-            refusal(silent),
-            InitRefusal::TableConfLoadFailed,
-            "{silent:?}"
-        );
-    }
-    assert!(matches!(
-        refusal(TableConfError::UninitialisedSourceFormat),
-        InitRefusal::TableConfWarning(_)
-    ));
-    // A session the library loop cannot build (`OpenError::UserSession`)
-    // is the pin's death at each counterpart too. No input reaches it
-    // through `pinyin_init`, so the classification is checked here.
-    assert_eq!(
-        OpenError::UserSession(crate::dictionary::user::UserStoreError::SessionSeed)
-            .init_refusal(Path::new("system")),
-        InitRefusal::Assert("ngram_bdb.cpp:51-52"),
-    );
-}
-
-// Rust contract: OpenFailure retains the underlying runtime error.
+// Rust contract: the open error names the cause and the path of `table.conf`.
 #[test]
 fn missing_system_dir_carries_the_runtime_error() {
     let root = tempfile::Builder::new()
@@ -90,13 +41,16 @@ fn missing_system_dir_carries_the_runtime_error() {
     assert!(
         matches!(
             error,
-            OpenError::TableConf(crate::editor::runtime::TableConfError::Unopenable)
+            OpenError::TableConf {
+                cause: crate::editor::runtime::TableConfError::Unopenable,
+                path,
+            } if *path == dir.join("table.conf")
         ),
         "got {error:?}"
     );
 }
 
-// Rust contract: refuse_init includes the open error and system path in the warning.
+// Rust contract: the open error's text keeps the dictionary and model details.
 #[test]
 fn init_warning_keeps_dictionary_and_model_details() {
     use crate::dictionary::data::phrase_library::LibraryError;
@@ -108,34 +62,24 @@ fn init_warning_keeps_dictionary_and_model_details() {
             OpenError::Dict(Box::new(DictError::Table(TableError::Store(
                 StoreError::Backend("dictionary backend failed".into()),
             )))),
-            "pinyin_init",
-            "pinyin_init: dictionary error: table error: store error: store error: dictionary backend failed (systemdir \"system\")",
+            "dictionary error: table error: store error: store error: dictionary backend failed",
         ),
         (
             OpenError::Dict(Box::new(DictError::Library(LibraryError::Unmappable {
                 path: "system/gb_char.bin".into(),
                 cause: Box::new(LibraryError::Format("chunk shorter than its header".into())),
             }))),
-            "pinyin_init",
-            "pinyin_init: dictionary error: phrase library error: phrase library format error: chunk shorter than its header (systemdir \"system\")",
+            "dictionary error: phrase library error: phrase library format error: chunk shorter than its header",
         ),
         (
             OpenError::Lm(Box::new(LmError::Table(TableError::Store(
                 StoreError::Backend("model backend failed".into()),
             )))),
-            "pinyin_init",
-            "pinyin_init: language model error: table error: store error: store error: model backend failed (systemdir \"system\")",
+            "language model error: table error: store error: store error: model backend failed",
         ),
     ];
-    for (error, name, expected) in cases {
-        let mut warnings = Vec::new();
-        error.refuse_init(
-            Path::new("system"),
-            name,
-            |_| panic!("unexpected table.conf diagnostic"),
-            |warning| warnings.push(warning.to_owned()),
-        );
-        assert_eq!(warnings, [expected]);
+    for (error, expected) in cases {
+        assert_eq!(error.to_string(), expected);
     }
 }
 
@@ -210,7 +154,6 @@ fn readings<F: crate::editor::flavor::Flavor>(ctx: &Context<F>, token: u32) -> u
 // 074a2219 pinyin.cpp:1260–1294 visits each library and journal in order.
 #[test]
 fn mask_out_preserves_the_first_fault_and_its_effects() {
-    use super::MaskOutOutcome;
     let scratch = tempfile::tempdir().unwrap();
     let system = system_with_gbk_naming_no_user_file(scratch.path());
     let conf = system.join("table.conf");
@@ -249,17 +192,10 @@ fn mask_out_preserves_the_first_fault_and_its_effects() {
         merged.seek(SeekFrom::Start(4)).unwrap();
         merged.write_all(&checksum.map(|byte| !byte)).unwrap();
     }
-    let result = ctx.mask_out_outcome(0, 0);
-    assert!(
-        matches!(
-            result,
-            MaskOutOutcome::Journal(crate::dictionary::user::JournalFault::HeaderToken {
-                library: 1,
-                ..
-            })
-        ),
-        "{result:?}"
-    );
+    let result = crate::conversion::error::pin_site_of(|| {
+        ctx.mask_out(0, 0, &mut crate::editor::test_fixture::print_event)
+    });
+    assert_eq!(result, Err("phrase_index_logger.h:202".to_owned()));
 }
 
 // 074a2219 pinyin.cpp:963–971 skips unloaded libraries on save.
@@ -271,7 +207,10 @@ fn unload_then_save_leaves_the_unloaded_librarys_log_alone() {
     let (gbk, gbk_text) = first_item(&ctx, GBK);
     import(&mut ctx, GB, gb, &gb_text, 1);
     import(&mut ctx, GBK, gbk, &gbk_text, 1);
-    assert_eq!(ctx.save_user(), Ok(()));
+    assert_eq!(
+        ctx.save_user(&mut crate::editor::test_fixture::print_event),
+        Ok(())
+    );
     let gb_log = user.path().join("gb_char.dbin");
     let gbk_log = user.path().join("gbk_char.dbin");
     let saved_gb = std::fs::read(&gb_log).expect("gb log");
@@ -281,7 +220,10 @@ fn unload_then_save_leaves_the_unloaded_librarys_log_alone() {
     let with_unsaved = readings(&ctx, gbk);
     assert!(ctx.unload_phrase_library(GBK));
     assert_eq!(readings(&ctx, gbk), 0, "unload drops the sub-index");
-    assert_eq!(ctx.save_user(), Ok(()));
+    assert_eq!(
+        ctx.save_user(&mut crate::editor::test_fixture::print_event),
+        Ok(())
+    );
     assert_eq!(
         std::fs::read(&gbk_log).expect("gbk log"),
         saved_gbk,
@@ -292,9 +234,9 @@ fn unload_then_save_leaves_the_unloaded_librarys_log_alone() {
         saved_gb,
         "the loaded library is saved"
     );
-    assert!(ctx.load_phrase_library(GBK));
+    assert!(ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
     assert_eq!(readings(&ctx, gbk), with_unsaved - 1);
-    assert!(!ctx.load_phrase_library(GBK));
+    assert!(!ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
 }
 
 // Rust contract: reloading a saved library restores its live readings.
@@ -304,13 +246,16 @@ fn unload_then_reload_restores_the_saved_library() {
     let mut ctx = open(user.path());
     let (gbk, text) = first_item(&ctx, GBK);
     import(&mut ctx, GBK, gbk, &text, 1);
-    assert_eq!(ctx.save_user(), Ok(()));
+    assert_eq!(
+        ctx.save_user(&mut crate::editor::test_fixture::print_event),
+        Ok(())
+    );
     let saved = readings(&ctx, gbk);
     assert!(saved > 0);
     for _ in 0..2 {
         assert!(ctx.unload_phrase_library(GBK));
         assert!(!ctx.runtime.dict().library_visible(GBK));
-        assert!(ctx.load_phrase_library(GBK));
+        assert!(ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
         assert_eq!(readings(&ctx, gbk), saved);
     }
 }
@@ -323,7 +268,10 @@ fn reload_after_an_unreadable_log_loads_the_system_chunk_alone() {
     let (gbk, text) = first_item(&ctx, GBK);
     let original_readings = readings(&ctx, gbk);
     import(&mut ctx, GBK, gbk, &text, 1);
-    assert_eq!(ctx.save_user(), Ok(()));
+    assert_eq!(
+        ctx.save_user(&mut crate::editor::test_fixture::print_event),
+        Ok(())
+    );
     assert!(readings(&ctx, gbk) > original_readings);
     let log = user.path().join("gbk_char.dbin");
     for unreadable in [None, Some(&b"abc"[..])] {
@@ -332,7 +280,7 @@ fn reload_after_an_unreadable_log_loads_the_system_chunk_alone() {
             None => std::fs::remove_file(&log).expect("remove log"),
             Some(bytes) => std::fs::write(&log, bytes).expect("short log"),
         }
-        assert!(ctx.load_phrase_library(GBK));
+        assert!(ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
         assert_eq!(
             readings(&ctx, gbk),
             original_readings,
@@ -401,7 +349,7 @@ fn a_reload_maps_a_system_row_that_names_no_user_file() {
 
     let chunk = system.join("gbk_char.bin");
     std::fs::remove_file(&chunk).expect("remove the system file");
-    assert!(ctx.load_phrase_library(GBK));
+    assert!(ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
     assert!(!visible(&ctx), "the remap mapped nothing, so nothing shows");
     assert_eq!(mapped_total(&ctx), Some(shipped));
 
@@ -414,7 +362,7 @@ fn a_reload_maps_a_system_row_that_names_no_user_file() {
         )],
     };
     std::fs::write(&chunk, build_chunk(&[(1, &item)]).expect("chunk")).expect("repair");
-    assert!(ctx.load_phrase_library(GBK));
+    assert!(ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
     assert!(visible(&ctx));
     assert_eq!(mapped_total(&ctx), Some(7), "the repaired chunk was mapped");
 }
@@ -488,7 +436,6 @@ mod library_directory {
 
     use std::path::{Path, PathBuf};
 
-    use crate::editor::context::MaskOutOutcome;
     use crate::editor::test_fixture::fixture_dir;
     use crate::editor::{PINYIN_DEFAULT_OPTION_WORD, ZHUYIN_DEFAULT_OPTION_WORD};
 
@@ -703,7 +650,7 @@ mod library_directory {
                 .expect("open");
                 context.runtime.user_store_mut().mark_modified();
                 make_directory(&system, "merged.bin");
-                let _ = context.save_user();
+                let _ = context.save_user(&mut crate::editor::test_fixture::print_event);
             },
             |root| {
                 let user = root.join("user");
@@ -741,11 +688,17 @@ mod library_directory {
             )
             .expect("open");
             make_directory(&system, "merged.bin");
-            let outcome = context.mask_out_outcome(0xff00_0000, 0x0400_0000);
+            let outcome = crate::conversion::error::pin_site_of(|| {
+                context.mask_out(
+                    0xff00_0000,
+                    0x0400_0000,
+                    &mut crate::editor::test_fixture::print_event,
+                )
+            });
             if reaches {
-                assert_eq!(outcome, MaskOutOutcome::ChunkHeaderRead, "{law:?}");
+                assert_eq!(outcome, Err("memory_chunk.h:493".to_owned()), "{law:?}");
             } else {
-                assert_eq!(outcome, MaskOutOutcome::Done(true), "{law:?}");
+                assert_eq!(outcome, Ok(Ok(true)), "{law:?}");
             }
             drop(context);
             let _ = std::fs::remove_dir_all(&system);
@@ -763,7 +716,6 @@ mod library_totals {
 
     use std::path::{Path, PathBuf};
 
-    use crate::editor::context::MaskOutOutcome;
     use crate::editor::test_fixture::fixture_dir;
     use crate::editor::{Context, PINYIN_DEFAULT_OPTION_WORD, Pinyin};
 
@@ -835,8 +787,12 @@ mod library_totals {
         let scratch = tempfile::tempdir().expect("scratch");
         let (mut context, _) = layout_failed_gbk_context(scratch.path());
         assert_eq!(
-            context.mask_out_outcome(0xFFFF_FFFF, 0),
-            MaskOutOutcome::Done(true)
+            context.mask_out(
+                0xFFFF_FFFF,
+                0,
+                &mut crate::editor::test_fixture::print_event
+            ),
+            Ok(true)
         );
         assert!(context.unload_phrase_library(GBK));
         assert_eq!(facade_total(&context), 0);
@@ -845,7 +801,6 @@ mod library_totals {
 
 mod native {
 
-    use crate::editor::context::MaskOutOutcome;
     use crate::editor::import::ImportPlan;
     use crate::editor::test_fixture::{native_fixture::*, *};
     use crate::editor::{Context, Pinyin, SaveError};
@@ -921,15 +876,9 @@ mod native {
         ) else {
             return;
         };
-        let line = format!(
-            "mmap {} failed!{}",
-            user.parent()
-                .unwrap()
-                .join("system")
-                .join("merged.bin")
-                .display(),
-            crate::__internal::TEXT_NEWLINE
-        );
+        let line = crate::editor::test_fixture::event_line(crate::editor::Event::MapFailed {
+            path: &user.parent().unwrap().join("system").join("merged.bin"),
+        });
         assert!(String::from_utf8_lossy(&run.stderr).contains(&line));
     }
 
@@ -944,9 +893,13 @@ mod native {
                     .unwrap();
             assert!(context.unload_phrase_library(index));
             CHUNK_OPENS.set(0);
-            assert!(context.load_phrase_library(index));
+            assert!(
+                context.load_phrase_library(index, &mut crate::editor::test_fixture::print_event)
+            );
             assert_eq!(CHUNK_OPENS.get(), 1, "{law:?}");
-            assert!(!context.load_phrase_library(index));
+            assert!(
+                !context.load_phrase_library(index, &mut crate::editor::test_fixture::print_event)
+            );
             assert_eq!(CHUNK_OPENS.get(), 1, "{law:?}");
         }
         under::<crate::editor::Pinyin>(2);
@@ -965,20 +918,16 @@ mod native {
                 let library = system.join("gbk_char.bin");
                 std::fs::remove_file(&library).unwrap();
                 std::fs::write(&library, b"").unwrap();
-                assert!(context.load_phrase_library(2));
+                assert!(
+                    context.load_phrase_library(2, &mut crate::editor::test_fixture::print_event)
+                );
             },
         ) else {
             return;
         };
-        let line = format!(
-            "mmap {} failed!{}",
-            user.parent()
-                .unwrap()
-                .join("system")
-                .join("gbk_char.bin")
-                .display(),
-            crate::__internal::TEXT_NEWLINE
-        );
+        let line = crate::editor::test_fixture::event_line(crate::editor::Event::MapFailed {
+            path: &user.parent().unwrap().join("system").join("gbk_char.bin"),
+        });
         assert!(String::from_utf8_lossy(&run.stderr).contains(&line));
     }
 
@@ -1146,7 +1095,10 @@ mod native {
             import_native(&mut context, 2, &[("龘龘", "da2'da2", 9)]),
             [true]
         );
-        assert_eq!(context.save_user(), Ok(()));
+        assert_eq!(
+            context.save_user(&mut crate::editor::test_fixture::print_event),
+            Ok(())
+        );
         assert!(context.unload_phrase_library(2));
         assert_eq!(context.runtime.lm().amplified_total(), total);
         context.finish();
@@ -1175,7 +1127,10 @@ mod native {
                 .add_system_unigram_frequency(token, 7)
         );
         context.runtime.user_store_mut().mark_modified();
-        assert_eq!(context.save_user(), Ok(()));
+        assert_eq!(
+            context.save_user(&mut crate::editor::test_fixture::print_event),
+            Ok(())
+        );
         assert!(
             context
                 .user_store_mut()
@@ -1192,13 +1147,19 @@ mod native {
             .unwrap();
         }
         let before = files_of(&user.path);
-        let result = context.mask_out_outcome(0x0100_0001, 0x0100_0000);
+        let result = crate::conversion::error::pin_site_of(|| {
+            context.mask_out(
+                0x0100_0001,
+                0x0100_0000,
+                &mut crate::editor::test_fixture::print_event,
+            )
+        });
         assert_eq!(
             result,
             if header_stop {
-                MaskOutOutcome::ChunkHeaderRead
+                Err("memory_chunk.h:493".to_owned())
             } else {
-                MaskOutOutcome::Done(true)
+                Ok(Ok(true))
             }
         );
         assert_eq!(unigram(&context, token), Some(original + 7));
@@ -1217,7 +1178,10 @@ mod native {
         )
         .unwrap();
         assert!(context.unload_phrase_library(2));
-        assert_eq!(context.mask_out_outcome(0, 0), MaskOutOutcome::Done(true));
+        assert_eq!(
+            context.mask_out(0, 0, &mut crate::editor::test_fixture::print_event),
+            Ok(true)
+        );
     }
 
     // Register row 76 retains the mmap diagnostic and prevents partial masking.
@@ -1233,7 +1197,10 @@ mod native {
                     import_native(&mut context, 1, &[("龘龘", "da2'da2", 1)]),
                     [true]
                 );
-                assert_eq!(context.save_user(), Ok(()));
+                assert_eq!(
+                    context.save_user(&mut crate::editor::test_fixture::print_event),
+                    Ok(())
+                );
                 assert_eq!(
                     import_native(&mut context, 7, &[("龘龘龘", "da2'da2'da2", 1)]),
                     [true]
@@ -1249,7 +1216,10 @@ mod native {
                 let library = system.join("gb_char.bin");
                 let original = std::fs::read(&library).unwrap();
                 std::fs::remove_file(&library).unwrap();
-                assert_eq!(context.mask_out_outcome(0, 0), MaskOutOutcome::Done(true));
+                assert_eq!(
+                    context.mask_out(0, 0, &mut crate::editor::test_fixture::print_event),
+                    Ok(true)
+                );
                 assert_eq!(files_of(user), files);
                 assert_eq!(unigram(&context, 0x0100_1225), count);
                 assert_eq!(
@@ -1257,22 +1227,19 @@ mod native {
                     items
                 );
                 std::fs::write(&library, original).unwrap();
-                assert_eq!(context.save_user(), Ok(()));
+                assert_eq!(
+                    context.save_user(&mut crate::editor::test_fixture::print_event),
+                    Ok(())
+                );
             },
         ) else {
             return;
         };
         assert_eq!(
             String::from_utf8_lossy(&run.stderr),
-            format!(
-                "mmap {} failed!{}",
-                user.parent()
-                    .unwrap()
-                    .join("system")
-                    .join("gb_char.bin")
-                    .display(),
-                crate::__internal::TEXT_NEWLINE
-            )
+            crate::editor::test_fixture::event_line(crate::editor::Event::MapFailed {
+                path: &user.parent().unwrap().join("system").join("gb_char.bin"),
+            })
         );
     }
 
@@ -1294,18 +1261,31 @@ mod native {
             import_native(&mut context, 7, &[("达达", "da2'da2", 100)]),
             [true]
         );
-        assert_eq!(context.save_user(), Ok(()));
         assert_eq!(
-            context.mask_out_outcome(0x0f00_0000, 0x0700_0000),
-            MaskOutOutcome::Done(true)
+            context.save_user(&mut crate::editor::test_fixture::print_event),
+            Ok(())
         );
-        assert_eq!(context.save_user(), Err(SaveError::NotModified));
+        assert_eq!(
+            context.mask_out(
+                0x0f00_0000,
+                0x0700_0000,
+                &mut crate::editor::test_fixture::print_event
+            ),
+            Ok(true)
+        );
+        assert_eq!(
+            context.save_user(&mut crate::editor::test_fixture::print_event),
+            Err(SaveError::NotModified)
+        );
         assert_eq!(stored(), Some(gram));
         assert_eq!(
             import_native(&mut context, 7, &[("你你", "ni3'ni3", 100)]),
             [true]
         );
-        assert_eq!(context.save_user(), Ok(()));
+        assert_eq!(
+            context.save_user(&mut crate::editor::test_fixture::print_event),
+            Ok(())
+        );
         assert_eq!(stored(), None);
     }
 
@@ -1402,14 +1382,14 @@ mod native {
         assert!(context.unload_phrase_library(2));
         let library = system.join("gbk_char.bin");
         std::fs::remove_file(&library).unwrap();
-        assert!(context.load_phrase_library(2));
+        assert!(context.load_phrase_library(2, &mut crate::editor::test_fixture::print_event));
         assert!(
             !context
                 .user_store_mut()
                 .add_system_unigram_frequency(gbk, 1)
         );
         link_file(&system_dir().join("gbk_char.bin"), &library);
-        assert!(context.load_phrase_library(2));
+        assert!(context.load_phrase_library(2, &mut crate::editor::test_fixture::print_event));
         assert!(
             context
                 .user_store_mut()
@@ -1446,7 +1426,7 @@ mod native {
         );
         assert_eq!(context.runtime.lm().amplified_total(), total);
         context.end_import();
-        assert!(context.load_phrase_library(2));
+        assert!(context.load_phrase_library(2, &mut crate::editor::test_fixture::print_event));
         assert!(
             context
                 .user_store_mut()
@@ -1465,7 +1445,10 @@ mod native {
         );
         let saved = export_native(&context, 7);
         assert_eq!(saved.len(), 1);
-        assert_eq!(context.save_user(), Ok(()));
+        assert_eq!(
+            context.save_user(&mut crate::editor::test_fixture::print_event),
+            Ok(())
+        );
         context.finish();
         drop(context);
         let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
@@ -1488,7 +1471,10 @@ mod native {
                 .unwrap()
         );
         assert!(export_native(&context, 7).is_empty());
-        assert_eq!(context.save_user(), Err(SaveError::NotModified));
+        assert_eq!(
+            context.save_user(&mut crate::editor::test_fixture::print_event),
+            Err(SaveError::NotModified)
+        );
         context.finish();
         drop(context);
         let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
@@ -1510,7 +1496,10 @@ mod native {
             .unwrap()
             .unwrap();
         let base = unigram(&context, token).unwrap();
-        assert_eq!(context.save_user(), Ok(()));
+        assert_eq!(
+            context.save_user(&mut crate::editor::test_fixture::print_event),
+            Ok(())
+        );
         assert_eq!(
             context
                 .runtime
@@ -1518,9 +1507,15 @@ mod native {
                 .add_unigram_outcome(token, 9),
             crate::dictionary::user::UnigramAdd::Accepted
         );
-        assert_eq!(context.save_user(), Err(SaveError::NotModified));
+        assert_eq!(
+            context.save_user(&mut crate::editor::test_fixture::print_event),
+            Err(SaveError::NotModified)
+        );
         context.end_import();
-        assert_eq!(context.save_user(), Ok(()));
+        assert_eq!(
+            context.save_user(&mut crate::editor::test_fixture::print_event),
+            Ok(())
+        );
         context.finish();
         drop(context);
         let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
@@ -1557,7 +1552,10 @@ mod native {
         assert_eq!(unigram(&context, token), Some(101));
         context.end_import();
         assert!(context.runtime.user_store().is_modified());
-        assert_eq!(context.save_user(), Err(SaveError::Store));
+        assert_eq!(
+            context.save_user(&mut crate::editor::test_fixture::print_event),
+            Err(SaveError::Store)
+        );
         assert!(context.runtime.user_store().is_modified());
         assert!(!user.path.join("gb_char.dbin.tmp").exists());
         assert!(!user.path.join("gb_char.dbin").exists());
@@ -1602,7 +1600,10 @@ mod native_files {
             assert_eq!(bytes, [0x2b, 0x30, 0x86, 0x32]);
         };
         shown(&context);
-        assert_eq!(context.save_user(), Ok(()));
+        assert_eq!(
+            context.save_user(&mut crate::editor::test_fixture::print_event),
+            Ok(())
+        );
         assert!(context.unload_phrase_library(7));
         assert_eq!(
             context.runtime.dict().token_pronunciation_count(token),
@@ -1610,7 +1611,7 @@ mod native_files {
         );
         assert_eq!(context.runtime.dict().token_text(token), None);
         assert_eq!(context.runtime.dict().token_nth_keys(token, 0), None);
-        assert!(context.load_phrase_library(7));
+        assert!(context.load_phrase_library(7, &mut crate::editor::test_fixture::print_event));
         shown(&context);
     }
 
@@ -1659,7 +1660,10 @@ mod native_files {
             import_native(&mut context, 7, &[("测试词", reading, 1)]),
             [true]
         );
-        assert_eq!(context.save_user(), Ok(()));
+        assert_eq!(
+            context.save_user(&mut crate::editor::test_fixture::print_event),
+            Ok(())
+        );
         context.finish();
         let mut sizes = files_of(user)
             .into_iter()
@@ -1691,7 +1695,7 @@ mod native_files {
             assert_eq!(sizes[name], size, "{name}");
         }
         let marker = std::fs::read_to_string(user.join("user.conf")).unwrap();
-        let nl = crate::__internal::TEXT_NEWLINE;
+        let nl = super::TEXT_NEWLINE;
         assert!(
             marker.starts_with(&format!(
                 "binary format version:7{nl}model data version:14{nl}"
@@ -1721,12 +1725,15 @@ mod native_files {
             return;
         };
         let sep = std::path::MAIN_SEPARATOR;
-        let nl = crate::__internal::TEXT_NEWLINE;
+        let dir = user.clone();
         let user = user.display();
         let mut expected = format!("open {user}{sep}user.conf failed.");
         if law == DictionaryLaw::Pinyin {
-            expected.push_str(&format!(
-                "rename {user}{sep}gbk_char.dbin.tmp to {user}{sep}gbk_char.dbin failed.{nl}"
+            expected.push_str(&crate::editor::test_fixture::event_line(
+                crate::editor::Event::RenameFailed {
+                    from: &dir.join("gbk_char.dbin.tmp"),
+                    to: &dir.join("gbk_char.dbin"),
+                },
             ));
         }
         assert_eq!(String::from_utf8_lossy(&run.stderr), expected);
@@ -1750,7 +1757,10 @@ mod native_files {
                 let mut context = native_context::<crate::editor::Pinyin>(&system, user);
                 train_once(&mut context);
                 replace_with_failed_layout(&system.join("merged.bin"), 123);
-                assert_eq!(context.save_user(), Ok(()));
+                assert_eq!(
+                    context.save_user(&mut crate::editor::test_fixture::print_event),
+                    Ok(())
+                );
             },
         ) else {
             return;
@@ -1858,9 +1868,12 @@ fn the_longer_item_unigram_is_the_models_in_every_session_state() {
 
     // A saved library unloaded and loaded again: the replayed log.
     import(&mut ctx, GBK, gbk, &text, 1);
-    assert_eq!(ctx.save_user(), Ok(()));
+    assert_eq!(
+        ctx.save_user(&mut crate::editor::test_fixture::print_event),
+        Ok(())
+    );
     assert!(ctx.unload_phrase_library(GBK));
-    assert!(ctx.load_phrase_library(GBK));
+    assert!(ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
     assert_eq!(check_item_unigrams(&ctx, &[]), before);
 
     // A user-library phrase: its own item, with no shipped chunk.

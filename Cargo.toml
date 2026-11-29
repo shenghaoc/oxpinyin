@@ -99,9 +99,6 @@ kyotocabinet = ["dep:cc", "dep:cxx", "dep:cxx-build", "dep:system-deps"]
 # libdb 5.3 the distro already ships (Debian libdb-dev, Fedora
 # libdb-devel), the same library that wrote the files it must read.
 bdb = ["dep:bindgen", "dep:system-deps"]
-# The `abi` module, which serves the oxpinyin C crates and is not public API.
-# cargo-semver-checks leaves `unstable-` features out by default.
-unstable-abi = []
 
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation"] }

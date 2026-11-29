@@ -34,7 +34,7 @@ pub unsafe extern "C" fn pinyin_parse_more_full_pinyins(
 ) -> usize {
     let mut inst = borrow_or_return!(instance, instance_mut, 0);
     // The pin parses the raw bytes: what follows an invalid sequence is
-    // never reached (`input::parser_prefix`).
+    // never reached (`Session::parse`).
     let keys =
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.

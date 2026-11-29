@@ -16,7 +16,6 @@ pub(crate) use crate::conversion::candidate::rank_by_frequency;
 #[cfg(test)]
 pub(crate) use crate::conversion::candidate::{Candidate, CandidateKind};
 pub(crate) use crate::conversion::error::EngineError;
-pub(crate) use crate::conversion::error::TrainingStop;
 pub use crate::conversion::nbest::NbestShape;
 pub(crate) use char_offset::CharacterOffset;
 pub(crate) use char_offset::matrix_columns;
@@ -28,12 +27,12 @@ pub(crate) use cursor::{
     KeySpans, MatrixKeys, left_word_offset_over_spans, right_word_offset_over_spans,
 };
 pub(crate) use session::BEFORE_CURSOR_ANCHOR;
+pub use session::Law;
 pub(crate) use session::RowText;
 pub(crate) use session::Selection;
-#[cfg(any(test, feature = "unstable-abi"))]
 pub(crate) use session::SentencePart;
-pub use session::{Law, Session, SessionState};
 pub(crate) use session::{SORT_WITHOUT_SENTENCE_CANDIDATE, amplified_frequency};
+pub(crate) use session::{Session, SessionState};
 
 pub(crate) use session::normalize_lookup_offset;
 pub(crate) use session::{check_lookup_offset_range, parse_time_keys};

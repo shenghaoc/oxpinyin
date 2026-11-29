@@ -25,7 +25,8 @@ fn ffi_output_helpers_preserve_ownership_and_bytes() {
     assert!(symbol_vector(&[] as &[&str]).is_null());
 
     let sentence = sentence_text(
-        ["你", "好"].map(|text| oxpinyin::abi::SentencePhrase::Text(PhraseText::from(text))),
+        ["你", "好"]
+            .map(|text| oxpinyin::__internal::sentence_phrase_from_text(PhraseText::from(text))),
     );
     // SAFETY: The helper returned a NUL-terminated GLib string.
     let sentence_bytes = unsafe { CStr::from_ptr(sentence) }.to_bytes();
@@ -48,4 +49,26 @@ fn ffi_output_helpers_preserve_ownership_and_bytes() {
         .is_null()
     );
     log_warning("a\0b"); // Interior NUL is dropped before GLib sees it.
+}
+
+// The NULL-prefix ruling and 074a2219 pinyin.cpp:1397–1398 admit only nonempty decoded prefixes.
+#[test]
+fn prefix_text_is_none_where_no_prefix_is_added() {
+    for (input, expected) in [
+        (None, None),
+        (Some(c""), None),
+        (Some(c"\xe7\x94\xb2\xff"), None),
+        (Some(c"甲乙"), Some(&[0x7532, 0x4e59][..])),
+        (
+            Some(c"\xe7\x94\xb2\xed\xa0\x80"),
+            Some(&[0x7532, 0xd800][..]),
+        ),
+    ] {
+        let text = crate::ffi::prefix_text(input);
+        assert_eq!(
+            text.map(|text| oxpinyin::__internal::outward_words(&text).collect::<Vec<_>>())
+                .as_deref(),
+            expected
+        );
+    }
 }

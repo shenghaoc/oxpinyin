@@ -8,11 +8,24 @@ const STOCK: &str = "binary format version:7\nmodel data version:14\n\
         default USER_DICTIONARY NULL NULL user.bin USER_FILE\n\n\
         addon 4 art.table art.bin NULL DICTIONARY\n";
 
-fn parse_bytes(bytes: &[u8]) -> Result<TableConf, TableConfError> {
+/// The scan of `bytes`, with the place where the pin dies as data.
+fn scan(bytes: &[u8]) -> Result<TableConf, Stop> {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("table.conf");
     std::fs::write(&path, bytes).expect("write");
-    TableConf::load_path(&path)
+    let input = SystemTableInfoReader::open(path.as_path()).expect("open");
+    TableConf::read(input)
+}
+
+fn parse_bytes(bytes: &[u8]) -> Result<TableConf, TableConfError> {
+    scan(bytes).map_err(|stop| match stop {
+        Stop::Refused(error) => error,
+        Stop::Abort(_) | Stop::Assert(_) => panic!("the pin dies: {stop:?}"),
+    })
+}
+
+fn stop(text: &str) -> Stop {
+    scan(text.as_bytes()).unwrap_err()
 }
 
 fn parse(text: &str) -> Result<TableConf, TableConfError> {
@@ -54,7 +67,7 @@ fn null_chunk_names_follow_directory_size_decision() {
     );
     assert_eq!(
         row_seven(directory_size_reads_as_a_chunk(Ok(8))),
-        Some(DefaultRowStep::Stop(TableConfSite::NullUserFile))
+        Some(DefaultRowStep::NullUserFile)
     );
     let system = parse(&STOCK.replace("gb_char.bin gb_char.dbin", "NULL gb_char.dbin")).unwrap();
     for reads in [false, true] {
@@ -63,7 +76,7 @@ fn null_chunk_names_follow_directory_size_decision() {
                 .default_row_steps_with(reads)
                 .first()
                 .map(|row| row.1),
-            Some(DefaultRowStep::Stop(TableConfSite::NullSystemFile))
+            Some(DefaultRowStep::NullSystemFile)
         );
     }
 }
@@ -134,10 +147,7 @@ fn addon_indexes_are_atoi_cut_to_a_byte() {
         );
     }
     let text = format!("{STOCK}addon 16 w.table w.bin NULL DICTIONARY\n");
-    assert_eq!(
-        parse(&text).unwrap_err(),
-        TableConfError::Abort(TableConfSite::AddonIndex)
-    );
+    assert_eq!(stop(&text), Stop::Assert("table_info.cpp:276"));
 }
 
 // 074a2219 table_info.cpp:254-287 checks the sixth scanned word as the file type.
@@ -145,10 +155,7 @@ fn addon_indexes_are_atoi_cut_to_a_byte() {
 fn rows_are_six_words_across_line_breaks() {
     let text =
         format!("{STOCK}default GBK_DICTIONARY a b c\ndefault RESERVED NULL NULL NULL NOT_USED\n");
-    assert_eq!(
-        parse(&text).unwrap_err(),
-        TableConfError::Abort(TableConfSite::FileType)
-    );
+    assert_eq!(stop(&text), Stop::Abort("table_info.cpp:175"));
 }
 
 // 074a2219 table_info.cpp:110-176,254-287 distinguishes the conversion abort sites.
@@ -158,35 +165,28 @@ fn each_abort_site_is_named() {
         (
             "source table format:pinyin",
             "source table format:foo",
-            TableConfSite::SourceFormat,
+            "table_info.cpp:119",
         ),
         (
             "database format:BerkeleyDB",
             "database format:LMDB",
-            TableConfSite::DatabaseFormat,
+            "table_info.cpp:132",
         ),
     ];
     for (from, to, site) in cases {
         let text = STOCK.replace(from, to);
-        assert_eq!(parse(&text).unwrap_err(), TableConfError::Abort(site));
+        assert_eq!(stop(&text), Stop::Abort(site));
     }
     for (row, site) in [
-        ("foo GB_DICTIONARY a b c SYSTEM_FILE", TableConfSite::Target),
+        ("foo GB_DICTIONARY a b c SYSTEM_FILE", "table_info.cpp:142"),
         (
             "default FOO_DICTIONARY a b c SYSTEM_FILE",
-            TableConfSite::DefaultIndex,
+            "table_info.cpp:156",
         ),
-        (
-            "default GB_DICTIONARY a b c FOO_FILE",
-            TableConfSite::FileType,
-        ),
+        ("default GB_DICTIONARY a b c FOO_FILE", "table_info.cpp:175"),
     ] {
         let text = format!("{STOCK}{row}\n");
-        assert_eq!(
-            parse(&text).unwrap_err(),
-            TableConfError::Abort(site),
-            "{row}"
-        );
+        assert_eq!(stop(&text), Stop::Abort(site), "{row}");
     }
 }
 
@@ -194,21 +194,33 @@ fn each_abort_site_is_named() {
 #[test]
 fn header_misses_are_the_ordinary_false_or_the_uninitialised_read() {
     for (from, to, expected) in [
-        ("version:7", "version:x", TableConfError::Header),
-        ("version:7", "version:7x", TableConfError::Header),
-        ("lambda parameter:0.312699\n", "", TableConfError::Header),
+        (
+            "version:7",
+            "version:x",
+            Stop::Refused(TableConfError::Header),
+        ),
+        (
+            "version:7",
+            "version:7x",
+            Stop::Refused(TableConfError::Header),
+        ),
+        (
+            "lambda parameter:0.312699\n",
+            "",
+            Stop::Refused(TableConfError::Header),
+        ),
         (
             "source table format:pinyin\n",
             "",
-            TableConfError::UninitialisedSourceFormat,
+            Stop::Refused(TableConfError::UninitialisedSourceFormat),
         ),
         (
             "database format:BerkeleyDB\n",
             "",
-            TableConfError::Abort(TableConfSite::DatabaseFormat),
+            Stop::Abort("table_info.cpp:132"),
         ),
     ] {
-        assert_eq!(parse(&STOCK.replace(from, to)).unwrap_err(), expected);
+        assert_eq!(stop(&STOCK.replace(from, to)), expected);
     }
 }
 

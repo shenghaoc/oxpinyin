@@ -7,7 +7,7 @@
 //! and the punctuation prefix of
 //! `pinyin_guess_predicted_candidates_with_punctuations` (`:2454-2498`).
 
-use oxpinyin::editor::PredictionFault;
+use oxpinyin::editor::PredictError;
 use std::os::raw::c_char;
 
 use crate::ffi::borrow_or_return;
@@ -32,7 +32,7 @@ pub(crate) fn clear_borrowed_prefix(
             .core
             .candidates()
             .iter()
-            .any(|candidate| std::ptr::eq(candidate.text_ptr(), prefix));
+            .any(|candidate| std::ptr::eq(candidate.text_c_str().as_ptr(), prefix));
     if borrowed {
         // The no-prefix prediction empties both and adds no row.
         let outcome = inst.core.guess_predicted(None);
@@ -73,7 +73,7 @@ pub unsafe extern "C" fn pinyin_guess_predicted_candidates(
     if clear_borrowed_prefix(&mut inst, prefix) {
         return false;
     }
-    let prefix = oxpinyin::abi::prefix_text(
+    let prefix = crate::ffi::prefix_text(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(prefix) },
@@ -83,11 +83,16 @@ pub unsafe extern "C" fn pinyin_guess_predicted_candidates(
 }
 
 /// Finish prediction after the instance view's last use.
-pub(crate) fn prediction_answer(outcome: Result<bool, PredictionFault>) -> bool {
+pub(crate) fn prediction_answer(outcome: Result<bool, PredictError>) -> bool {
     match outcome {
         Ok(answer) => answer,
         Err(fault) => {
-            crate::ffi::log_warning(fault.warning());
+            match fault {
+                PredictError::PartialBigramTail => crate::ffi::log_warning(
+                    "pinyin_guess_predicted_candidates: a user bigram value has a partial \
+                     item tail (upstream reads past it, ngram.cpp:143)",
+                ),
+            }
             false
         }
     }

@@ -19,27 +19,16 @@ pub struct Column(usize);
 macro_rules! position {
     ($name:ident) => {
         impl $name {
-            /// The first position.
-            pub const START: Self = Self(0);
-
             /// The position as a number.
             #[must_use]
             pub const fn get(self) -> usize {
                 self.0
             }
 
-            /// The position that a C caller gave as a number. The C interface does not
-            /// keep the two position types apart. Without the `unstable-abi` feature a
-            /// caller has only the positions that the library returns, so a cursor inside
-            /// a key has no position yet.
+            /// The position for the number `value`. An operation checks the position that
+            /// it gets, as its documentation says.
             #[must_use]
-            #[cfg(any(test, feature = "unstable-abi"))]
-            pub const fn from_abi(value: usize) -> Self {
-                Self(value)
-            }
-
-            /// The position for a number that this crate computed.
-            pub(crate) const fn new(value: usize) -> Self {
+            pub const fn new(value: usize) -> Self {
                 Self(value)
             }
         }

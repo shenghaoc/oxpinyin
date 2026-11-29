@@ -45,7 +45,6 @@ impl PhraseText {
     /// rejects the phrase. A zero ends the outward text. That zero and its suffix remain
     /// available through [`Self::stored_words`].
     #[must_use]
-    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn from_words(words: impl IntoIterator<Item = u32>) -> Option<Self> {
         Self::from_stored_words(words.into_iter().map(Some))
     }
@@ -122,16 +121,6 @@ impl PhraseText {
         }
     }
 
-    /// Ordinary outward UTF-8 bytes without validation, decoding or a NUL scan.
-    #[must_use]
-    #[inline]
-    pub fn outward_bytes(&self) -> Option<&[u8]> {
-        match &self.0 {
-            TextStorage::Scalar(text) => Some(text.as_bytes()),
-            TextStorage::Stored(_) => None,
-        }
-    }
-
     /// Full stored words, including the zero and its suffix, if present.
     #[must_use]
     pub(crate) fn stored_words(&self) -> Option<&[u32]> {
@@ -144,7 +133,7 @@ impl PhraseText {
 
     /// Code points before the first zero, in either representation.
     #[must_use]
-    pub fn outward_words(&self) -> OutwardWords<'_> {
+    pub(crate) fn outward_words(&self) -> OutwardWords<'_> {
         OutwardWords(match &self.0 {
             TextStorage::Stored(buffer) => OutwardSource::Stored(stored_outward(buffer).iter()),
             TextStorage::Scalar(text) => OutwardSource::Scalar(text.chars()),
@@ -189,9 +178,9 @@ impl PhraseText {
 
     /// Whether the outward text is empty.
     #[must_use]
-    pub(crate) fn is_empty(&self) -> bool {
-        self.outward_bytes()
-            .map_or_else(|| self.outward_words().next().is_none(), <[u8]>::is_empty)
+    pub fn is_empty(&self) -> bool {
+        self.as_str()
+            .map_or_else(|| self.outward_words().next().is_none(), str::is_empty)
     }
 }
 
@@ -345,8 +334,8 @@ impl Eq for PhraseText {}
 impl PartialEq<str> for PhraseText {
     fn eq(&self, other: &str) -> bool {
         let other = scalar_outward(other);
-        match self.outward_bytes() {
-            Some(bytes) => bytes == other.as_bytes(),
+        match self.as_str() {
+            Some(text) => text == other,
             None => self.outward_words().eq(other.chars().map(u32::from)),
         }
     }

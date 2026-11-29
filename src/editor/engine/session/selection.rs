@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::conversion::constraint::PhraseSpan;
-use crate::conversion::error::{PinAbort, TrainingStop};
 use crate::dictionary::vocab::MAX_PHRASE_LENGTH;
 
 /// The anchor of a **before-cursor** window — the buffer start, not the
@@ -52,22 +51,28 @@ impl SessionState {
     ///
     /// # Errors
     ///
-    /// [`TrainingStop::PinAbort`] at the pin's own aborts, which production
-    /// terminates on, and [`TrainingStop::User`] where the user model
-    /// refuses a step. The steps before either stay recorded.
-    pub(crate) fn train<U: UserModel>(
-        &self,
-        index: u8,
-        user: &mut U,
-    ) -> Result<bool, TrainingStop<U::Error>> {
-        let Some(row) = self.training_row(index)? else {
+    /// Returns the error of the user model where it refuses a step. The steps before
+    /// it stay recorded.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: an index past the results (`pinyin.cpp:2684`), a
+    /// forced token that differs from the decoded one (`phonetic_lookup.h:868`), and a
+    /// span outside the matrix (`phonetic_key_matrix.cpp:661`, `:663`, `:664`). The
+    /// steps before the assert stay recorded.
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
+    pub(crate) fn train<U: UserModel>(&self, index: u8, user: &mut U) -> Result<bool, U::Error> {
+        let row = self.training_row(index);
+        if let Err(site) = row {
+            assert!(site.is_empty(), "the pin asserts at {site}");
+        }
+        let Ok(Some(row)) = row else {
             return Ok(false);
         };
         if row.spans.is_empty() {
             let history = self.record.history();
             for (index, token) in history.iter().enumerate() {
-                user.observe(&history[..index], token)
-                    .map_err(TrainingStop::User)?;
+                user.observe(&history[..index], token)?;
             }
             return Ok(true);
         }
@@ -84,7 +89,13 @@ impl SessionState {
         // Made at the first step that trains.
         let mut stacks: Option<ReadingStacks> = None;
         for step in self.training_steps(&row.spans) {
-            let step = step?;
+            if let Err(site) = step {
+                assert!(site.is_empty(), "the pin asserts at {site}");
+            }
+            // Not reached for an `Err`: the assert above.
+            let Ok(step) = step else {
+                std::process::abort();
+            };
             let mut readings = training_readings(
                 matrix,
                 self.input.as_bytes(),
@@ -93,14 +104,12 @@ impl SessionState {
                 step.span.phrase_length,
                 stacks.get_or_insert_with(ReadingStacks::default),
             );
-            user.observe_with_keys(step.last, &step.span.token, &mut readings)
-                .map_err(TrainingStop::User)?;
+            user.observe_with_keys(step.last, &step.span.token, &mut readings)?;
         }
         Ok(true)
     }
 
-    /// Whether `pinyin_train(index)` meets one of the pin's own aborts
-    /// ([`PinAbort`]): the checks [`Self::train`] makes, in its order,
+    /// Whether `pinyin_train(index)` meets one of the pin's own asserts: the checks [`Self::train`] makes, in its order,
     /// without the user model. The prediction does not model the store's
     /// refusals: where a partial-tail refusal comes before a stale span, it
     /// predicts an abort that [`Self::train`] does not reach. That cannot
@@ -110,7 +119,7 @@ impl SessionState {
     #[cfg(any(test, fuzzing))]
     pub(crate) fn training_aborts(&self, index: u8) -> bool {
         match self.training_row(index) {
-            Err(PinAbort) => true,
+            Err(_) => true,
             Ok(None) => false,
             Ok(Some(row)) => self.training_steps(&row.spans).any(|step| step.is_err()),
         }
@@ -123,7 +132,7 @@ impl SessionState {
     fn training_row(
         &self,
         index: u8,
-    ) -> Result<Option<&crate::conversion::nbest::NbestRow>, PinAbort> {
+    ) -> Result<Option<&crate::conversion::nbest::NbestRow>, &'static str> {
         if self.sentence.rows.is_empty() {
             return Ok(None);
         }
@@ -131,7 +140,7 @@ impl SessionState {
             .rows
             .get(usize::from(index))
             .map(Some)
-            .ok_or(PinAbort)
+            .ok_or("pinyin.cpp:2684")
     }
 
     /// The steps `train_result3` trains over `spans`, each after the pin's
@@ -185,7 +194,8 @@ struct TrainingSteps<'a> {
 }
 
 impl<'a> Iterator for TrainingSteps<'a> {
-    type Item = Result<TrainingStep<'a>, PinAbort>;
+    /// A step, or the pin site of the assert that the walk meets in its place.
+    type Item = Result<TrainingStep<'a>, &'static str>;
 
     fn next(&mut self) -> Option<Self::Item> {
         while let Some(span) = self.spans.get(self.next) {
@@ -211,7 +221,7 @@ impl<'a> Iterator for TrainingSteps<'a> {
                     .one_step_token_at(span.start)
                     .is_some_and(|forced_token| forced_token != span.token)
             {
-                return Some(self.abort());
+                return Some(self.stop_at("phonetic_lookup.h:868"));
             }
             self.train_next = forced;
             // :911-920 scans to the next non-null result token, not the
@@ -229,11 +239,14 @@ impl<'a> Iterator for TrainingSteps<'a> {
             // filled end column. The pin reaches them after the step's
             // gram is stored; an abort leaves nothing it wrote observable,
             // so they are checked before the step's writes.
-            if end >= self.matrix.column_count()
-                || self.matrix.column_is_empty(span.start)
-                || self.matrix.column_is_empty(end)
-            {
-                return Some(self.abort());
+            if end >= self.matrix.column_count() {
+                return Some(self.stop_at("phonetic_key_matrix.cpp:661"));
+            }
+            if self.matrix.column_is_empty(span.start) {
+                return Some(self.stop_at("phonetic_key_matrix.cpp:663"));
+            }
+            if self.matrix.column_is_empty(end) {
+                return Some(self.stop_at("phonetic_key_matrix.cpp:664"));
             }
             return Some(Ok(TrainingStep { last, span, end }));
         }
@@ -242,10 +255,10 @@ impl<'a> Iterator for TrainingSteps<'a> {
 }
 
 impl TrainingSteps<'_> {
-    /// Ends the walk at an abort.
-    fn abort<T>(&mut self) -> Result<T, PinAbort> {
+    /// Ends the walk at the pin's assert at `site`.
+    fn stop_at<T>(&mut self, site: &'static str) -> Result<T, &'static str> {
         self.next = self.spans.len();
-        Err(PinAbort)
+        Err(site)
     }
 }
 

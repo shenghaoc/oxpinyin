@@ -38,7 +38,7 @@ use crate::{
 };
 
 use super::{Selection, Session};
-use crate::conversion::error::{EngineError, OffsetFault, TrainingStop};
+use crate::conversion::error::{EngineError, pin_site_of};
 use crate::fixture_doubles::{FixtureDictionary, FixtureLanguageModel, FrequencyFixtureModel};
 
 /// A backend that answers nothing, so these tests measure the state
@@ -300,20 +300,20 @@ fn train_session() -> Session<FixtureDictionary, FixtureLanguageModel> {
 }
 
 /// Trains row `index` through the production walk
-/// ([`SessionState::train`]). `Runtime::train_session` terminates on
-/// [`TrainingStop::PinAbort`]; the tests read the stop itself.
+/// ([`SessionState::train`]). The outer `Err` is the pin site of the assert that the
+/// walk panics at.
 fn train_prepared<D, L, U>(
     session: &Session<D, L>,
     index: u8,
     user: &mut U,
-) -> Result<bool, TrainingStop<U::Error>>
+) -> Result<Result<bool, U::Error>, String>
 where
     D: Dictionary<Syllable = SyllableKey>,
     L: LanguageModel,
     U: UserModel,
 {
     let state: &crate::editor::engine::SessionState = session;
-    state.train(index, user)
+    pin_site_of(|| state.train(index, user))
 }
 
 /// Selects the candidate carrying `token` after typing `text` (the
@@ -352,10 +352,18 @@ fn train_observes_each_recorded_token_after_its_prefix() {
     let mut recorder = Recorder {
         observed: Vec::new(),
     };
-    assert!(train_prepared(&session, 0, &mut recorder).expect("training cannot fail"));
+    assert!(
+        train_prepared(&session, 0, &mut recorder)
+            .expect("training cannot fail")
+            .expect("the model takes each step")
+    );
     assert_eq!(recorder.observed, vec![(Vec::new(), 1), (vec![1], 2),]);
 
-    assert!(train_prepared(&session, 0, &mut recorder).expect("training cannot fail"));
+    assert!(
+        train_prepared(&session, 0, &mut recorder)
+            .expect("training cannot fail")
+            .expect("the model takes each step")
+    );
     assert_eq!(recorder.observed.len(), 4);
 }
 
@@ -369,7 +377,11 @@ fn training_without_results_does_not_observe_selection_history() {
     let mut recorder = Recorder {
         observed: Vec::new(),
     };
-    assert!(!train_prepared(&session, 0, &mut recorder).expect("empty results are quiet"));
+    assert!(
+        !train_prepared(&session, 0, &mut recorder)
+            .expect("empty results are quiet")
+            .expect("the model takes each step")
+    );
     assert!(recorder.observed.is_empty());
 }
 
@@ -377,10 +389,10 @@ fn training_without_results_does_not_observe_selection_history() {
 #[test]
 fn training_checks_reparsed_span_columns() {
     for (raw, expected) in [
-        ("ni", Err(TrainingStop::PinAbort)),
-        ("'ni", Err(TrainingStop::PinAbort)),
-        ("ni'hao", Err(TrainingStop::PinAbort)),
-        ("ni'ha", Ok(true)),
+        ("ni", Err("phonetic_key_matrix.cpp:661".to_owned())),
+        ("'ni", Err("phonetic_key_matrix.cpp:663".to_owned())),
+        ("ni'hao", Err("phonetic_key_matrix.cpp:664".to_owned())),
+        ("ni'ha", Ok(Ok(true))),
     ] {
         let mut session = trellis_session();
         session.replace_raw("nihao").expect("initial parse");
@@ -437,7 +449,9 @@ fn train_after_a_reparse_and_a_choose_stops_the_walk_at_the_store_length() {
         observed: Vec::new(),
     };
     assert!(
-        train_prepared(&session, 0, &mut recorder).expect("the walk stops at the store length"),
+        train_prepared(&session, 0, &mut recorder)
+            .expect("the walk stops at the store length")
+            .expect("the model takes each step"),
         "the stale row trains"
     );
     assert!(
@@ -470,16 +484,13 @@ fn an_earlier_steps_store_refusal_precedes_a_later_pin_abort() {
     // The steps run in order: the first span's store refuses before the
     // walk reaches the stale second span, which aborts once the store
     // takes the first.
-    assert_eq!(
-        train_prepared(&session, 0, &mut Failing),
-        Err(TrainingStop::User(()))
-    );
+    assert_eq!(train_prepared(&session, 0, &mut Failing), Ok(Err(())));
     let mut recorder = Recorder {
         observed: Vec::new(),
     };
     assert_eq!(
         train_prepared(&session, 0, &mut recorder),
-        Err(TrainingStop::PinAbort)
+        Err("phonetic_key_matrix.cpp:661".to_owned())
     );
     assert_eq!(recorder.observed.len(), 1, "the first step stays recorded");
     assert!(session.training_aborts(0));
@@ -498,7 +509,7 @@ fn training_refuses_a_stale_forced_token_at_a_later_span() {
         observed: Vec::new(),
     };
     let error = train_prepared(&session, 0, &mut recorder).expect_err("the later forcing refuses");
-    assert_eq!(error, TrainingStop::PinAbort);
+    assert_eq!(error, "phonetic_lookup.h:868");
 }
 
 // Basis: phonetic_lookup.h:847–932 and phonetic_key_matrix.cpp:603–664 at 074a2219.
@@ -549,7 +560,11 @@ fn a_stored_phrase_trains_with_its_stored_length() {
         span: 2,
     }];
     let mut model = Readings(Vec::new());
-    assert!(train_prepared(&session, 0, &mut model).expect("the forced span trains"));
+    assert!(
+        train_prepared(&session, 0, &mut model)
+            .expect("the forced span trains")
+            .expect("the model takes each step")
+    );
     assert_eq!(model.0.len(), 2, "each complete matrix path is observed");
     assert_eq!(model.0[0], model.0[1], "identical paths both write");
     assert!(!model.0.is_empty(), "the two-key reading of nihao trains");
@@ -585,7 +600,7 @@ fn train_reports_a_failing_user_model() {
     }];
     assert_eq!(
         train_prepared(&session, 0, &mut Failing),
-        Err(TrainingStop::User(())),
+        Ok(Err(())),
         "a user-model failure is the model's own, not a pin abort"
     );
 }
@@ -700,15 +715,11 @@ fn normalized_lookup_offset_walks_only_physical_separator_runs() {
     let mut session = session();
     for (raw, offset, expected) in [("ni''hao", 4, 2), ("'ni", 1, 1), ("ni'", 3, 2)] {
         session.replace_raw(raw).expect("parse");
-        assert_eq!(
-            session.normalized_lookup_offset(offset),
-            Ok(expected),
-            "{raw}"
-        );
+        assert_eq!(session.normalized_lookup_offset(offset), expected, "{raw}");
     }
     assert_eq!(
-        session.normalized_lookup_offset(4),
-        Err(OffsetFault::OutOfRange { offset: 4, len: 3 })
+        crate::conversion::error::pin_site_of(|| session.normalized_lookup_offset(4)),
+        Err("phonetic_key_matrix.h:103".to_owned())
     );
 }
 
@@ -1773,7 +1784,11 @@ fn a_row_zero_choose_trains_nothing_even_with_recorded_tokens() {
     let mut recorder = Recorder {
         observed: Vec::new(),
     };
-    assert!(train_prepared(&session, 0, &mut recorder).expect("train cannot fail"));
+    assert!(
+        train_prepared(&session, 0, &mut recorder)
+            .expect("train cannot fail")
+            .expect("the model takes each step")
+    );
     assert!(
         recorder.observed.is_empty(),
         "a result without OneStep trains nothing"
@@ -1792,7 +1807,11 @@ fn a_decoded_continuation_trains_through_the_constraint_walk() {
     let mut recorder = Recorder {
         observed: Vec::new(),
     };
-    assert!(train_prepared(&session, 0, &mut recorder).expect("train cannot fail"));
+    assert!(
+        train_prepared(&session, 0, &mut recorder)
+            .expect("train cannot fail")
+            .expect("the model takes each step")
+    );
     assert_eq!(
         recorder.observed,
         vec![(Vec::new(), 1), (vec![1], 2),],
@@ -2226,9 +2245,9 @@ fn retained_full_pinyin_cursor_keys_match_the_pin_spans() {
             .collect::<Vec<_>>(),
         vec![("li", 0, 2), ("sh", 3, 5), ("ba", 6, 8), ("kua", 9, 12)]
     );
-    assert_eq!(session.right_word_offset(2).expect("right"), Some(5));
-    assert_eq!(session.left_word_offset(5).expect("left"), 2);
-    assert_eq!(session.lookup_offset_for_cursor(4).expect("lookup"), 2);
+    assert_eq!(session.right_word_offset(2), Some(5));
+    assert_eq!(session.left_word_offset(5), 2);
+    assert_eq!(session.lookup_offset_for_cursor(4), 2);
 }
 
 // Basis: phonetic_key_matrix.cpp:30–84,87–318 at 074a2219 and the Rust scan-matrix contract.

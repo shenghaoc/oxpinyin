@@ -245,15 +245,17 @@ pub(crate) mod phrase_index {
     ///
     /// `g_utf8_to_ucs4` produces a `gunichar[]` (= `guint32[]`), stored
     /// as raw bytes in native (LE) byte order.
+    #[cfg(test)]
     #[must_use]
-    pub fn encode_ucs4_key(text: &str) -> Vec<u8> {
+    pub(crate) fn encode_ucs4_key(text: &str) -> Vec<u8> {
         let mut buf = Vec::with_capacity(text.len() * 4);
         append_u32_le(&mut buf, text.chars().map(u32::from));
         buf
     }
 
-    /// [`encode_ucs4_key`] over code points already decoded — the form
-    /// the compiler carries phrase text in.
+    /// Encodes code points already decoded into a UCS-4 DBM key, each as a
+    /// `u32` LE: how libpinyin encodes phrase text for the phrase index, from
+    /// the form the compiler carries phrase text in.
     #[must_use]
     pub fn encode_ucs4_key_scalars(codes: &[u32]) -> Vec<u8> {
         let mut buf = Vec::with_capacity(codes.len() * 4);

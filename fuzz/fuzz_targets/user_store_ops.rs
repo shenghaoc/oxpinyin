@@ -84,16 +84,17 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::OnceLock;
 
+use oxpinyin::__internal::data::TableConf;
 use oxpinyin::__internal::data::user_files::{SystemVersions, UserFileLayout};
 use oxpinyin::__internal::input::SyllableKey;
 use oxpinyin::__internal::user::{
     CEILING_SEED, DictionaryLaw, INITIAL_SEED, LibraryLoopRows, PinyinKey, SystemOriginals,
-    UserStore,
+    UserStore, UserStoreError,
 };
 use oxpinyin::__internal::vocab::phrase_index_library_index;
 use oxpinyin::dictionary::{
-    NETWORK_DICTIONARY, PHRASE_INDEX_LIBRARY_MASK, PHRASE_MASK, PhraseText, TableConf,
-    USER_DICTIONARY, UserStoreError, phrase_index_make_token,
+    NETWORK_DICTIONARY, PHRASE_INDEX_LIBRARY_MASK, PHRASE_MASK, PhraseText, USER_DICTIONARY,
+    phrase_index_make_token,
 };
 
 const FIRST_USER_TOKEN: u32 = phrase_index_make_token(USER_DICTIONARY, 1);

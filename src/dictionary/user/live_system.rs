@@ -398,7 +398,6 @@ impl<'a> LiveSystemItems<'a> {
     /// answers the same item. `None` for a token outside a loaded system
     /// library and for an item whose bytes end before a declared word. The
     /// caller has checked that `token`'s library is a system library.
-    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn phrase_words(
         &self,
         token: PhraseToken,

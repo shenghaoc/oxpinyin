@@ -7,7 +7,6 @@
 use std::os::raw::{c_char, c_int};
 use std::ptr;
 
-use oxpinyin::abi::phrase_text_bytes;
 use oxpinyin::editor::{BigramExportError, BigramExportWalk, BigramStep, ImportError};
 
 use crate::ffi::{
@@ -49,7 +48,7 @@ impl BigramHandle {
             return;
         };
         let encode = |text: &oxpinyin::dictionary::PhraseText| {
-            let bytes = phrase_text_bytes(text);
+            let bytes = text.text_bytes();
             malloc_cstr(&bytes)
         };
         let (first, second) = (encode(first), encode(second));
@@ -195,7 +194,7 @@ pub unsafe extern "C" fn pinyin_iterator_add_phrase(
     // The library asserts where the pin does: the `reduce_tokens` count
     // (`phrase_large_table3.h:95`) and `_add_phrase`'s asserts
     // (`pinyin.cpp:554`, `:568`, `:571`), before either add call.
-    match context.core.import_pinyin(index, phrase, &pinyin, count) {
+    match context.core.import_pinyin(index, phrase, pinyin, count) {
         Ok(added) => added,
         Err(ImportError::LookupFailed) => {
             crate::ffi::log_warning("pinyin_iterator_add_phrase: phrase-table lookup failed");
@@ -210,25 +209,22 @@ pub unsafe extern "C" fn pinyin_iterator_add_phrase(
 /// # Safety
 ///
 /// Under the crate-level rules, Strings: both pointers are NULL or live
-/// NUL-terminated strings, unchanged for this call.
-unsafe fn import_pair(
+/// NUL-terminated strings, unchanged for this call. The reading borrows the caller's
+/// string for `'a`, which must not outlast the call.
+unsafe fn import_pair<'a>(
     phrase: *const c_char,
     pinyin: *const c_char,
-) -> (oxpinyin::dictionary::PhraseText, String) {
+) -> (oxpinyin::dictionary::PhraseText, &'a [u8]) {
     // Scalar input conversion; raw-word import is tracked by #1279.
-    let phrase = oxpinyin::abi::utf8_to_ucs4(
+    let phrase = crate::ffi::utf8_to_ucs4(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(phrase) },
     )
     .unwrap_or_default();
-    // The reading is parsed from the raw bytes (`pinyin.cpp:638`): the
-    // keys before an invalid sequence stand, as they do at the pin.
-    let pinyin = oxpinyin::abi::parser_prefix(
-        // SAFETY: Strings guarantees valid, unchanged storage.
-        // The borrow ends in this statement.
-        unsafe { crate::ffi::borrow_c_string(pinyin) },
-    );
+    // SAFETY: Strings guarantees valid, unchanged storage for the call.
+    let pinyin =
+        unsafe { crate::ffi::borrow_c_string(pinyin) }.map_or(&[][..], std::ffi::CStr::to_bytes);
     (phrase, pinyin)
 }
 
@@ -365,8 +361,8 @@ pub unsafe extern "C" fn pinyin_iterator_get_next_phrase(
         // The bytes go straight from the item's stored words into the
         // string of their exact length.
         let text = (!phrase.is_null()).then(|| {
-            row.text_utf8_len().map_or(ptr::null_mut(), |len| {
-                malloc_cstr_chunks(len, |emit| row.for_each_text_utf8(emit))
+            row.text_len().map_or(ptr::null_mut(), |len| {
+                malloc_cstr_chunks(len, |emit| row.for_each_text_bytes(emit))
             })
         });
         // `:726-733`: the key strings joined by `g_strjoinv("'", …)`, which
@@ -640,5 +636,5 @@ pub unsafe fn oxpinyin_import_aborts(
     // SAFETY: This fuzz API guarantees Strings: both pointers name live
     // NUL-terminated strings, unchanged for this call.
     let (phrase, pinyin) = unsafe { import_pair(phrase, pinyin) };
-    oxpinyin::__internal::import_pinyin_asserts(&context.core, handle.index, phrase, &pinyin)
+    oxpinyin::__internal::import_pinyin_asserts(&context.core, handle.index, phrase, pinyin)
 }

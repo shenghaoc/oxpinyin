@@ -1,5 +1,6 @@
 //! Output allocation and diagnostics for the exposed C boundary.
-//! The input conversion functions are shared in [`oxpinyin::abi`].
+//! This crate has its own copy of the glue's input conversions and of the lines that
+//! the pin's glue writes to stderr. `PhraseText` has the GLib text encodings.
 
 use std::ffi::{CStr, CString};
 use std::mem::MaybeUninit;
@@ -218,7 +219,7 @@ pub(crate) fn symbol_vector(items: &[impl AsRef<str>]) -> *mut *mut c_char {
 /// result are then freed (`:66-67`). GLib aborts if its own allocation
 /// fails. NULL when every conversion failed.
 pub(crate) fn sentence_text(
-    phrases: impl IntoIterator<Item = impl core::borrow::Borrow<oxpinyin::abi::SentencePhrase>>,
+    phrases: impl IntoIterator<Item = impl core::borrow::Borrow<oxpinyin::editor::SentencePhrase>>,
 ) -> *mut c_char {
     let mut result: *mut c_char = ptr::null_mut();
     for phrase in phrases {
@@ -226,8 +227,8 @@ pub(crate) fn sentence_text(
         // A phrase whose words GLib does not convert is NULL here. The
         // bytes go straight from the phrase's words into the string of
         // their exact length.
-        let converted = phrase.utf8_len().map_or(ptr::null_mut(), |len| {
-            malloc_cstr_chunks(len, |emit| phrase.for_each_utf8(emit))
+        let converted = phrase.text_len().map_or(ptr::null_mut(), |len| {
+            malloc_cstr_chunks(len, |emit| phrase.for_each_text_bytes(emit))
         });
         let previous = result;
         result = if previous.is_null() {
@@ -266,8 +267,8 @@ pub(crate) fn sentence_text(
 /// with no warning and no abort; it also answers NULL when `fill` wrote
 /// another length. `fill` writes each of the `len` bytes into the
 /// uninitialized buffer, none of them NUL: every caller writes phrase text,
-/// whose bytes hold no NUL (`oxpinyin::abi::phrase_text_bytes`,
-/// `write_stored_words_utf8`). The buffer is neither zeroed nor scanned.
+/// whose bytes hold no NUL (`PhraseText::text_bytes`,
+/// `write_stored_words_bytes`). The buffer is neither zeroed nor scanned.
 /// The caller frees the result with `g_free`.
 pub(crate) fn malloc_cstr_with(
     len: usize,
@@ -398,6 +399,166 @@ pub(crate) fn strjoinv<'a>(
     // NUL-terminated strings in `bytes`, which outlives the call;
     // `g_strjoinv` only reads them.
     unsafe { glib_sys::g_strjoinv(separator.as_ptr(), array.as_mut_ptr()) }
+}
+
+/// C's `FILE`, behind a pointer only.
+#[repr(C)]
+struct CFile {
+    _opaque: [u8; 0],
+}
+
+#[cfg(target_os = "linux")]
+unsafe extern "C" {
+    // `extern FILE *stderr;` (glibc and musl `stdio.h`).
+    static mut stderr: *mut CFile;
+}
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" {
+    // `#define stderr __stderrp` (macOS `stdio.h`, Apple Libc).
+    #[link_name = "__stderrp"]
+    static mut stderr: *mut CFile;
+}
+
+#[cfg(windows)]
+unsafe extern "C" {
+    // `#define stderr (__acrt_iob_func(2))` (UCRT `corecrt_wstdio.h`).
+    fn __acrt_iob_func(index: core::ffi::c_uint) -> *mut CFile;
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+compile_error!("no declaration of the C library's `stderr` object for this target");
+
+unsafe extern "C" {
+    fn fputs(text: *const c_char, stream: *mut CFile) -> core::ffi::c_int;
+}
+
+/// Writes the pieces of one line to C `stderr` with `fputs`: the stream that the pin's
+/// glue writes with `fprintf(stderr, …)`. A piece ends at its first NUL, as a `%s`
+/// argument does.
+fn stderr_line(pieces: &[&[u8]]) {
+    let mut line = Vec::new();
+    for piece in pieces {
+        let end = piece
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(piece.len());
+        line.extend_from_slice(&piece[..end]);
+    }
+    line.push(0);
+    #[cfg(not(windows))]
+    // SAFETY: the C library initialises `stderr` before `main`, and nothing here
+    // assigns it.
+    let stream = unsafe { stderr };
+    #[cfg(windows)]
+    // SAFETY: index 2 is the UCRT's standard error stream, which the runtime keeps
+    // for the lifetime of the process.
+    let stream = unsafe { __acrt_iob_func(2) };
+    // SAFETY: `line` ends with the NUL pushed above and holds no other NUL, and
+    // `stream` is the C library's open standard error stream.
+    unsafe { fputs(line.as_ptr().cast(), stream) };
+}
+
+/// The bytes of `path` as the pin's `%s` writes its file name. Unix keeps the bytes.
+/// Windows gives the encoded bytes of the path, which are UTF-8 for a well-formed name.
+fn path_bytes(path: &std::path::Path) -> &[u8] {
+    path.as_os_str().as_encoded_bytes()
+}
+
+/// The init's `load %s failed!` for a `table.conf` that the load refused
+/// (`pinyin.cpp:338`). The path is `g_build_filename(system_dir, "table.conf")`, and the
+/// empty path for a NULL system directory.
+pub(crate) fn stderr_load_failed(table_conf: &std::path::Path) {
+    stderr_line(&[b"load ", path_bytes(table_conf), b" failed!\n"]);
+}
+
+#[cfg(target_os = "linux")]
+// `LC_NUMERIC` is 1 in glibc `bits/locale.h` (`__LC_NUMERIC`) and in musl `locale.h`.
+const LC_NUMERIC: c_int = 1;
+
+#[cfg(any(target_os = "macos", windows))]
+// `#define LC_NUMERIC 4` (macOS `locale.h`, UCRT `locale.h`).
+const LC_NUMERIC: c_int = 4;
+
+unsafe extern "C" {
+    fn setlocale(category: c_int, locale: *const c_char) -> *mut c_char;
+    fn fopen(filename: *const c_char, mode: *const c_char) -> *mut CFile;
+    fn fclose(stream: *mut CFile) -> c_int;
+}
+
+/// `SystemTableInfo2::load("")` for a NULL system directory, whose
+/// `g_build_filename(NULL, "table.conf", NULL)` is `""` (`pinyin.cpp:335-337`):
+/// `setlocale(LC_NUMERIC, "C")`, then the failed `fopen("", "r")` and its
+/// `open  failed.` line (`table_info.cpp:197-202`). The locale stays `"C"`, as the pin
+/// leaves it on this return.
+pub(crate) fn stderr_empty_table_conf() {
+    // SAFETY: both arguments are NUL-terminated literals; `setlocale` only reads them.
+    unsafe { setlocale(LC_NUMERIC, c"C".as_ptr()) };
+    // SAFETY: both arguments are NUL-terminated literals; `fopen` only reads them.
+    let stream = unsafe { fopen(c"".as_ptr(), c"r".as_ptr()) };
+    // An empty path names no file (POSIX `open`: ENOENT), so the pin's load returns
+    // here. A C library that opened it gets its stream back, unread.
+    if !stream.is_null() {
+        // SAFETY: `stream` is the open stream `fopen` answered, closed once.
+        unsafe { fclose(stream) };
+    }
+    stderr_line(&[b"open ", b"", b" failed.\n"]);
+}
+
+/// Writes the line of the pin's glue for `event`, when the library reports it, so the
+/// lines keep the pin's order on the stream.
+pub(crate) fn stderr_event(event: oxpinyin::editor::Event<'_>) {
+    match event {
+        // `mmap %s failed!`
+        oxpinyin::editor::Event::MapFailed { path } => {
+            stderr_line(&[b"mmap ", path_bytes(path), b" failed!\n"]);
+        }
+        // `rename %s to %s failed.`
+        oxpinyin::editor::Event::RenameFailed { from, to } => {
+            stderr_line(&[
+                b"rename ",
+                path_bytes(from),
+                b" to ",
+                path_bytes(to),
+                b" failed.\n",
+            ]);
+        }
+    }
+}
+
+/// `g_utf8_to_ucs4` of a nullable C string, as the glue calls it (`pinyin.cpp:1397`,
+/// `zhuyin.cpp:918`): NULL or rejected bytes give `None`, and an empty string gives an
+/// empty phrase.
+pub(crate) fn utf8_to_ucs4(
+    input: Option<&std::ffi::CStr>,
+) -> Option<oxpinyin::dictionary::PhraseText> {
+    oxpinyin::dictionary::PhraseText::from_text_bytes(input?.to_bytes())
+}
+
+// _compute_prefixes calls g_utf8_to_ucs4 (pinyin.cpp:1397–1398, zhuyin.cpp:918). A NULL
+// prefix dereferences NULL at gutf8.c:950. See the “NULL prediction prefix” divergence.
+/// A nonempty C prefix as phrase text. Empty or rejected input gives `None`.
+pub(crate) fn prefix_text(
+    prefix: Option<&std::ffi::CStr>,
+) -> Option<oxpinyin::dictionary::PhraseText> {
+    utf8_to_ucs4(prefix).filter(|text| !text.is_empty())
+}
+
+/// A nullable C filename as the path that opens it. Unix keeps the bytes. Windows
+/// decodes UTF-8 and replaces invalid input with U+FFFD, because its C paths are UTF-8.
+pub(crate) fn filename(input: Option<&std::ffi::CStr>) -> Option<std::path::PathBuf> {
+    let bytes = input?.to_bytes();
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt as _;
+        Some(std::path::PathBuf::from(std::ffi::OsStr::from_bytes(bytes)))
+    }
+    #[cfg(not(unix))]
+    {
+        Some(std::path::PathBuf::from(
+            String::from_utf8_lossy(bytes).into_owned(),
+        ))
+    }
 }
 
 #[cfg(test)]

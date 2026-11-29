@@ -1,6 +1,6 @@
-use super::{decode, prefix_text};
+use super::decode;
 
-// Rust utf8_to_ucs4 accepts canonical historical UTF-8, including nonscalars and five-/six-byte forms.
+// PhraseText::from_text_bytes accepts canonical historical UTF-8, including nonscalars and five-/six-byte forms.
 #[test]
 fn accepts_scalars_and_surrogates() {
     for (bytes, expected) in [
@@ -15,8 +15,7 @@ fn accepts_scalars_and_surrogates() {
             &[0x7fff_ffff][..],
         ),
     ] {
-        let input = std::ffi::CString::new(bytes).unwrap();
-        let text = crate::marshal::utf8_to_ucs4(Some(&input)).unwrap();
+        let text = crate::dictionary::vocab::PhraseText::from_text_bytes(bytes).unwrap();
         assert_eq!(
             text.outward_words().collect::<Vec<_>>(),
             expected,
@@ -39,27 +38,5 @@ fn rejects_malformed_and_overlong_forms() {
         &[0xed, 0xa0],
     ] {
         assert!(decode(bytes).is_err(), "accepted {bytes:02x?}");
-    }
-}
-
-// The NULL-prefix ruling and 074a2219 pinyin.cpp:1397–1398 admit only nonempty decoded prefixes.
-#[test]
-fn prefix_text_is_none_where_no_prefix_is_added() {
-    for (input, expected) in [
-        (None, None),
-        (Some(c""), None),
-        (Some(c"\xe7\x94\xb2\xff"), None),
-        (Some(c"甲乙"), Some(&[0x7532, 0x4e59][..])),
-        (
-            Some(c"\xe7\x94\xb2\xed\xa0\x80"),
-            Some(&[0x7532, 0xd800][..]),
-        ),
-    ] {
-        let text = prefix_text(input);
-        assert_eq!(
-            text.map(|text| text.outward_words().collect::<Vec<_>>())
-                .as_deref(),
-            expected
-        );
     }
 }

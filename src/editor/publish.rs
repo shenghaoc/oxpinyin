@@ -7,15 +7,15 @@ use crate::editor::candidates::{CandidateKey, Candidates};
 use crate::editor::engine::{BEFORE_CURSOR_ANCHOR, EngineError};
 use crate::editor::flavor::{Pinyin, PinyinCandidateKind, Zhuyin, ZhuyinCandidateKind};
 use crate::editor::instance::{InstanceState, InstanceView, published_bound};
-use crate::editor::predict::{PredictedSource, PredictionFault};
+use crate::editor::predict::{PredictError, PredictedSource};
 use crate::input::Column;
 use crate::marshal::{phrase_text_bytes, phrase_text_len};
 
 /// The key of a row with no token, no span and no rank.
 const NO_KEY: CandidateKey = CandidateKey {
     token: None,
-    begin: Column::START,
-    end: Column::START,
+    begin: Column::new(0),
+    end: Column::new(0),
     nbest_index: 0,
 };
 
@@ -211,13 +211,13 @@ impl<
     ///
     /// # Errors
     ///
-    /// Returns [`PredictionFault`] when the gram walk refuses. No row is added.
+    /// Returns [`PredictError`] when the gram walk refuses. No row is added.
     pub(crate) fn publish_predicted(
         &mut self,
         prefix: Option<&PhraseText>,
         lambda: f32,
         out: &mut Candidates<Pinyin>,
-    ) -> Result<bool, PredictionFault> {
+    ) -> Result<bool, PredictError> {
         self.guess_predicted(prefix, lambda, |row| {
             push_row(
                 out,
@@ -253,7 +253,7 @@ impl<
                 let bytes = phrase_text_bytes(&punct);
                 if out[first..]
                     .iter()
-                    .any(|row| out.text_bytes(row) == &*bytes)
+                    .any(|row| row.text_c_str().to_bytes() == &*bytes)
                 {
                     continue;
                 }

@@ -89,7 +89,7 @@ pub unsafe extern "C" fn pinyin_get_pinyin_key_rest(
     // `pinyin_alloc_instance`; this call only reads the instance and writes
     // only the process-wide key slot.
     let inst = unsafe { instance_ref(instance) };
-    let Some(found) = inst.core.key_at(oxpinyin::input::Column::from_abi(offset)) else {
+    let Some(found) = inst.core.key_at(oxpinyin::input::Column::new(offset)) else {
         return false;
     };
     // `m_raw_begin`/`m_raw_end` are `guint16` (`chewing_key.h:102-103`),
@@ -389,7 +389,7 @@ pub unsafe extern "C" fn pinyin_get_pinyin_offset(
     // library.
     let normalized = inst
         .core
-        .lookup_offset(oxpinyin::input::InputPos::from_abi(cursor));
+        .lookup_offset(oxpinyin::input::InputPos::new(cursor));
     write_if_nonnull!(offset, normalized.get());
     true
 }
@@ -427,9 +427,7 @@ pub unsafe extern "C" fn pinyin_get_left_pinyin_offset(
     // The library asserts where the pin does: `_check_offset`'s read of
     // column `offset - 1` past the matrix (`phonetic_key_matrix.h:103`) and
     // its zero-key answer (register rows 14 and 66).
-    let result = inst
-        .core
-        .left_offset(oxpinyin::input::Column::from_abi(offset));
+    let result = inst.core.left_offset(oxpinyin::input::Column::new(offset));
     write_if_nonnull!(left, result.get());
     true
 }
@@ -467,10 +465,7 @@ pub unsafe extern "C" fn pinyin_get_right_pinyin_offset(
     // `offset` past the matrix, an empty matrix included
     // (`phonetic_key_matrix.h:103`), and `_check_offset`'s zero-key answer
     // (register rows 14 and 66).
-    let Some(result) = inst
-        .core
-        .right_offset(oxpinyin::input::Column::from_abi(offset))
-    else {
+    let Some(result) = inst.core.right_offset(oxpinyin::input::Column::new(offset)) else {
         // The pin's own graceful `false` (`pinyin.cpp:3087-3088`,
         // `zhuyin.cpp:2050-2051`).
         return false;
@@ -531,7 +526,7 @@ pub unsafe extern "C" fn pinyin_get_pinyin_key(
     // `pinyin_alloc_instance`; this call only reads the instance and writes
     // only the process-wide key slot.
     let inst = unsafe { instance_ref(instance) };
-    let Some(found) = inst.core.key_at(oxpinyin::input::Column::from_abi(offset)) else {
+    let Some(found) = inst.core.key_at(oxpinyin::input::Column::new(offset)) else {
         return false;
     };
     let packed = found.key.to_packed();

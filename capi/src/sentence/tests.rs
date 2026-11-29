@@ -5,8 +5,6 @@
 
 use crate::state::CandidateRow as _;
 use crate::test_support::{Fixture, n_candidate};
-use oxpinyin::__internal::model::Dictionary as _;
-use oxpinyin::__internal::readers::InstanceViewReaders as _;
 use oxpinyin::dictionary::PhraseText;
 
 use crate::test_support::{alloc, open_at, parse, wrap_facade_total_to_zero};
@@ -110,17 +108,17 @@ fn the_character_offset_after_a_separator_aborts() {
 /// pin's NULL.
 #[test]
 fn the_chain_joins_each_phrase_and_no_phrase_is_null() {
-    use oxpinyin::abi::SentencePhrase;
+    use oxpinyin::__internal::{sentence_phrase_from_text, sentence_phrase_from_words};
     // Item words `g_ucs4_to_utf8` refuses: a word at or above 0x8000_0000
     // before the first zero.
-    let null = || SentencePhrase::Words([0x4f60, 0x8000_0000].into_iter().collect());
-    let words = |text: &str| SentencePhrase::Words(text.chars().map(u32::from).collect());
+    let null = || sentence_phrase_from_words([0x4f60, 0x8000_0000]);
+    let words = |text: &str| sentence_phrase_from_words(text.chars().map(u32::from));
     let phrases = [
         null(),
         words("你好"),
-        SentencePhrase::Text(PhraseText::from("")),
+        sentence_phrase_from_text(PhraseText::from("")),
         null(),
-        SentencePhrase::Text(PhraseText::from("世界")),
+        sentence_phrase_from_text(PhraseText::from("世界")),
         words("！"),
     ];
     assert_eq!(
@@ -140,13 +138,8 @@ fn dynamic_ranking_uses_the_longest_retained_prefix(#[values(false, true)] predi
     let user = TempUserDir::new("prefix-ranking");
     let (context, instance) = open(user.path.to_str().expect("UTF-8 path"));
     let (short, long, hao, number) = {
-        // SAFETY: the newly allocated instance is live; no mutation overlaps.
-        let inst = unsafe { crate::state::instance_ref(instance) };
-        let token = |text: &str| {
-            inst.core
-                .dict()
-                .tokens_for_ucs4(&text.chars().map(u32::from).collect::<Vec<_>>())[0]
-        };
+        // SAFETY: the newly allocated instance is live; only this thread calls into it.
+        let token = |text: &str| unsafe { crate::test_support::lookup(instance, text) }[0];
         (token("好"), token("你好"), token("好"), token("号"))
     };
     // SAFETY: both setup handles are live and are unused after closing them.

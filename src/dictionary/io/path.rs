@@ -18,13 +18,6 @@ pub(crate) fn decode_filename(name: &CStr) -> PathBuf {
     path_from_bytes(name.to_bytes())
 }
 
-/// Decode a nullable C filename at either C API boundary.
-#[must_use]
-#[cfg(any(test, feature = "unstable-abi"))]
-pub fn filename(input: Option<&CStr>) -> Option<PathBuf> {
-    input.map(decode_filename)
-}
-
 /// A pin byte path as the Rust path that opens it.
 ///
 /// Unix keeps the bytes. Windows decodes UTF-8 and replaces invalid input
@@ -82,16 +75,6 @@ pub(crate) fn build_filename(dir: Option<&CStr>, name: Option<&CStr>) -> CString
 pub fn build_path(dir: &Path, name: &OsStr) -> PathBuf {
     let joined = build_filename(Some(&c_string(dir.as_os_str())), Some(&c_string(name)));
     path_from_c_string(joined)
-}
-
-/// `g_build_filename(dir, name, NULL)` as the C string `fprintf("%s")`
-/// writes. `None` is the pin's `NULL` element.
-#[must_use]
-#[cfg(any(test, feature = "unstable-abi"))]
-pub(crate) fn build_c_string(dir: Option<&Path>, name: Option<&str>) -> CString {
-    let dir = dir.map(|dir| c_string(dir.as_os_str()));
-    let name = name.map(|name| c_string(OsStr::new(name)));
-    build_filename(dir.as_deref(), name.as_deref())
 }
 
 /// `path` as a C string, cut at a NUL as the pin's `%s` input would be.

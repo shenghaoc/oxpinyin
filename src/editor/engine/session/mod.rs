@@ -37,7 +37,7 @@ pub(crate) enum Selection {
 /// `L` and nothing else.
 ///
 #[derive(Clone, Debug)]
-pub struct Session<D, L, S = SessionState> {
+pub(crate) struct Session<D, L, S = SessionState> {
     // Backends and configuration for one operation; never composition state.
     dictionary: D,
     model: L,
@@ -52,7 +52,7 @@ pub struct Session<D, L, S = SessionState> {
 /// Composition and query bookkeeping, without dictionary or model ownership.
 /// A facade retains this state and borrows its storage anew for each operation.
 #[derive(Clone, Debug)]
-pub struct SessionState {
+pub(crate) struct SessionState {
     /// The surface's law ([`Law`]), set via `SessionState::set_law`;
     /// [`Law::Pinyin`] by default. Surface config, set once and surviving
     /// every reset — not part of [`Self::sentence`].
@@ -193,7 +193,6 @@ mod matrix;
 use crate::input::matrix::{ParsedMatrix, RetainedParse, ScanKey, ScanMatrix};
 mod record;
 mod sentence;
-#[cfg(any(test, feature = "unstable-abi"))]
 pub(crate) use sentence::SentencePart;
 
 use buffer::{InputBuffer, Parsed, SelectedPath};
@@ -737,15 +736,12 @@ fn append_split(columns: &mut [Vec<ScanKey>], key: ScanKey, end: usize, left: &s
 /// zhuyin keyboards bind `'` to the content symbols ㄥ/ㄘ — there only
 /// [`check_lookup_offset_range`] applies.
 ///
-/// # Errors
+/// # Panics
 ///
-/// Returns [`OffsetFault::OutOfRange`] for an offset beyond
+/// Panics, where the pin asserts, for an offset beyond
 /// the input's one-past-end position.
-pub(crate) fn normalize_lookup_offset(
-    input: &[u8],
-    offset: usize,
-) -> Result<usize, crate::conversion::error::OffsetFault> {
-    check_lookup_offset_range(input.len(), offset)?;
+pub(crate) fn normalize_lookup_offset(input: &[u8], offset: usize) -> usize {
+    check_lookup_offset_range(input.len(), offset);
     let mut normalized = offset;
     let mut index = offset.saturating_sub(1);
     while index > 0 && input.get(index) == Some(&b'\'') {
@@ -756,9 +752,9 @@ pub(crate) fn normalize_lookup_offset(
     // columns (074a2219 phonetic_key_matrix.cpp:68-78).
     let leading = input.iter().take_while(|byte| **byte == b'\'').count();
     if normalized <= leading {
-        Ok(offset)
+        offset
     } else {
-        Ok(normalized)
+        normalized
     }
 }
 
@@ -769,19 +765,17 @@ pub(crate) fn normalize_lookup_offset(
 /// This is the whole law for parse modes whose compositions hold no
 /// zero-key columns (double pinyin, the zhuyin keyboards).
 ///
-/// # Errors
+/// # Panics
 ///
-/// [`OffsetFault::OutOfRange`] when `offset > len` — upstream
+/// The pin's range assert when `offset > len`: the pin
 /// reads its matrix out of bounds there, so no pinned behaviour exists
 /// and the offset is refused.
-pub(crate) const fn check_lookup_offset_range(
-    len: usize,
-    offset: usize,
-) -> Result<usize, crate::conversion::error::OffsetFault> {
-    if offset > len {
-        return Err(crate::conversion::error::OffsetFault::OutOfRange { offset, len });
-    }
-    Ok(offset)
+pub(crate) fn check_lookup_offset_range(len: usize, offset: usize) -> usize {
+    assert!(
+        offset <= len,
+        "the pin asserts at phonetic_key_matrix.h:103"
+    );
+    offset
 }
 
 /// The bigram possibility the `DYNAMIC_ADJUST` term is built from — the pin's

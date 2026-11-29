@@ -4,12 +4,10 @@
 )]
 
 #[cfg(unix)]
-use crate::test_support::directory_reads_as_a_chunk_here;
-#[cfg(unix)]
-use oxpinyin::__internal::readers::ContextCoreStorage as _;
-
 #[cfg(unix)]
 use crate::context::zhuyin_init;
+#[cfg(unix)]
+use crate::test_support::directory_reads_as_a_chunk_here;
 
 #[cfg(unix)]
 use crate::context::zhuyin_save;
@@ -39,7 +37,9 @@ fn map_a_directory_library(site: &str) -> bool {
             // SAFETY: `context` is a live `zhuyin_init` handle, borrowed
             // uniquely for this statement.
             let ctx = unsafe { crate::state::context_mut(context) };
-            ctx.core.user_store_mut().mark_modified();
+            // An import that adds nothing still makes the profile modified
+            // (`zhuyin.cpp:543`).
+            ctx.core.end_import();
             crate::test_support::directory_library(&system, "merged.bin");
             unsafe { zhuyin_save(context) }
         }

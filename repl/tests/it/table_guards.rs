@@ -4,6 +4,10 @@ use std::fs;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+/// The newline a native text-mode `fopen("w")` writes: CRLF on Windows, LF on Unix.
+/// The pin's `user.conf` and generated text tables inherit it.
+const TEXT_NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+
 fn run(mode: &str, input: &[u8]) -> std::process::Output {
     let root = tempfile::tempdir().unwrap();
     let cwd = root.path().join("tests/storage");
@@ -34,7 +38,7 @@ fn run(mode: &str, input: &[u8]) -> std::process::Output {
 /// at 074a2219 tests/storage/test_chewing_table.cpp:71-102.
 #[test]
 fn overlong_chewing_query_keeps_the_previous_result() {
-    let newline = oxpinyin::__internal::TEXT_NEWLINE;
+    let newline = TEXT_NEWLINE;
     let input = format!("ni3\n{}\n", ["ni3"; 17].join("'"));
     let result = run("chewing_table", input.as_bytes());
     assert_eq!(result.status.code(), Some(22));

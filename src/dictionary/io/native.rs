@@ -506,37 +506,6 @@ pub(crate) fn report_user_write_failed(filename: &CStr) {
     }
 }
 
-/// `fprintf(stderr, "rename %s to %s failed.\n", from, to)`.
-pub(crate) fn report_rename_failed(from: &CStr, to: &CStr) {
-    // SAFETY: as `report_system_open_failed`, with the format's two `%s`
-    // the two names.
-    unsafe {
-        libc::fprintf(
-            c_stderr(),
-            c"rename %s to %s failed.\n".as_ptr(),
-            from.as_ptr(),
-            to.as_ptr(),
-        );
-    }
-}
-
-/// `fprintf(stderr, "load %s failed!\n", filename)`.
-#[cfg(any(test, feature = "unstable-abi"))]
-pub(crate) fn report_load_failed(filename: &CStr) {
-    // SAFETY: as `report_system_open_failed`.
-    unsafe {
-        libc::fprintf(c_stderr(), c"load %s failed!\n".as_ptr(), filename.as_ptr());
-    }
-}
-
-/// `fprintf(stderr, "mmap %s failed!\n", filename)`.
-pub(crate) fn report_mmap_failed(filename: &CStr) {
-    // SAFETY: as `report_system_open_failed`.
-    unsafe {
-        libc::fprintf(c_stderr(), c"mmap %s failed!\n".as_ptr(), filename.as_ptr());
-    }
-}
-
 /// `g_build_filename(dir, name, NULL)` with the pin's C arguments.
 pub(crate) fn build_filename(dir: Option<&CStr>, name: Option<&CStr>) -> std::ffi::CString {
     let dir = dir.map_or(core::ptr::null(), CStr::as_ptr);

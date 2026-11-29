@@ -12,6 +12,9 @@ use std::ops::Bound;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 pub type Failure = Box<dyn Error>;
+/// The newline a native text-mode `fopen("w")` writes: CRLF on Windows, LF on Unix.
+/// The pin's `user.conf` and generated text tables inherit it.
+pub const TEXT_NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
 pub const CELL: &str = match oxpinyin::__internal::DEFAULT_STORE_EXT.as_bytes() {
     b"db" => "bdb",
     b"kct" => "kc",

@@ -108,6 +108,12 @@ pub(crate) fn open_system(
 }
 
 impl BdbStore {
+    /// The file extension of this backend's native tables. The DBM files that libpinyin
+    /// itself uses carry its own names (`bigram.db`, `pinyin_index.bin`, …); this
+    /// extension names this backend's session-scratch containers and the `fixtures/w3`
+    /// directory of this backend.
+    pub const FILE_EXTENSION: &str = "db";
+
     /// Empty each value in cursor order for the REPL table mask.
     ///
     /// # Aborts

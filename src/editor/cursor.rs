@@ -14,7 +14,6 @@
 //! same separator); double pinyin and the zhuyin keyboards hold no
 //! zero-key columns, so the law steps their parse's key spans only.
 
-use crate::conversion::error::OffsetFault;
 use crate::editor::engine::Law;
 use crate::editor::engine::{KeySpans, MatrixKey};
 
@@ -234,7 +233,7 @@ impl<
     /// # Errors
     ///
     /// Forwards [`EngineError`] where the pin aborts.
-    pub(crate) fn lookup_offset(&self, cursor: usize) -> Result<usize, OffsetFault> {
+    pub(crate) fn lookup_offset(&self, cursor: usize) -> usize {
         match self.span_source() {
             Some(source) => crate::editor::engine::lookup_offset_over_spans(
                 source.input,
@@ -247,7 +246,7 @@ impl<
         }
     }
 
-    fn left_offset_impl(&self, offset: usize) -> Result<usize, OffsetFault> {
+    fn left_offset_impl(&self, offset: usize) -> usize {
         match self.span_source() {
             Some(source) => crate::editor::engine::left_word_offset_over_spans(
                 source.input,
@@ -267,7 +266,7 @@ impl<
     /// # Errors
     ///
     /// Forwards [`EngineError`] where the pin aborts.
-    pub(crate) fn right_offset(&self, offset: usize) -> Result<Option<usize>, OffsetFault> {
+    pub(crate) fn right_offset(&self, offset: usize) -> Option<usize> {
         match self.span_source() {
             Some(source) => crate::editor::engine::right_word_offset_over_spans(
                 source.input,
@@ -371,7 +370,7 @@ impl<
         phrase: &crate::dictionary::vocab::PhraseText,
         offset: usize,
         law: Law,
-    ) -> Result<crate::editor::engine::CharacterOffset, OffsetFault> {
+    ) -> crate::editor::engine::CharacterOffset {
         let Some(source) = self.span_source() else {
             return self.session.character_offset_with_walk(phrase, offset, law);
         };
@@ -438,66 +437,52 @@ impl<
     ///
     /// # Errors
     /// Returns the pin's zhuyin zero-column assertion as an error.
-    pub(crate) fn abi_key_at(
-        &self,
-        offset: usize,
-        law: Law,
-    ) -> Result<Option<AbiItem>, OffsetFault> {
+    pub(crate) fn abi_key_at(&self, offset: usize, law: Law) -> Option<AbiItem> {
         let columns = self.abi_columns();
         if offset >= columns.len().saturating_sub(1) {
-            return Ok(None);
+            return None;
         }
         // An empty column answers before `_check_offset` (`zhuyin.cpp:1895-1898`,
         // `:1917-1920`).
-        let Some(mut item) = columns.get(offset) else {
-            return Ok(None);
-        };
-        if law == Law::Zhuyin && offset > 0 && columns.packs_zero(offset - 1) {
-            return Err(OffsetFault::ZeroKey);
-        }
+        let mut item = columns.get(offset)?;
+        // The libpinyin glue discards the answer of `_check_offset` here
+        // (`pinyin.cpp:2933`, `:2956`).
+        assert!(
+            law == Law::Pinyin || offset == 0 || !columns.packs_zero(offset - 1),
+            "the pin asserts at zhuyin.cpp:1453"
+        );
         if law == Law::Pinyin {
             let mut at = offset;
             while item.packed == 0 && at + 1 < columns.len() {
                 at += 1;
-                let Some(next) = columns.get(at) else {
-                    return Ok(None);
-                };
-                item = next;
+                item = columns.get(at)?;
             }
         }
-        Ok(Some(item))
+        Some(item)
     }
 
     /// Validate the caller's original column before any facade mapping.
     ///
     /// # Errors
     /// Returns out-of-range or the pin's zhuyin zero-column assertion.
-    pub(crate) fn validate_abi_lookup_offset(
-        &self,
-        offset: usize,
-        law: Law,
-    ) -> Result<usize, OffsetFault> {
+    pub(crate) fn validate_abi_lookup_offset(&self, offset: usize, law: Law) -> usize {
         self.validate_abi_lookup_offset_in(self.mode_key_source(), offset, law)
     }
 
-    fn validate_abi_lookup_offset_in(
-        &self,
-        keys: ModeKeys<'_>,
-        offset: usize,
-        law: Law,
-    ) -> Result<usize, OffsetFault> {
+    fn validate_abi_lookup_offset_in(&self, keys: ModeKeys<'_>, offset: usize, law: Law) -> usize {
         let columns = self.abi_columns_over(keys);
-        crate::editor::engine::check_lookup_offset_range(self.parsed_len, offset)?;
+        crate::editor::engine::check_lookup_offset_range(self.parsed_len, offset);
         if law == Law::Zhuyin {
-            if offset > 0 && columns.packs_zero(offset - 1) {
-                return Err(OffsetFault::ZeroKey);
-            }
-            return Ok(offset);
+            assert!(
+                offset == 0 || !columns.packs_zero(offset - 1),
+                "the pin asserts at zhuyin.cpp:1453"
+            );
+            return offset;
         }
         if columns.input.first() == Some(&b'\'') && columns.get(0).is_none() {
             // pinyin.cpp:2226 ignores _check_offset's Boolean result and
             // searches this original column, including leading empties.
-            return Ok(offset);
+            return offset;
         }
         self.validate_lookup_offset_impl(offset)
     }
@@ -528,52 +513,43 @@ impl<
             offset <= self.pin_matrix_columns(),
             "the pin asserts at phonetic_key_matrix.h:103"
         );
-        match self.validate_abi_lookup_offset(offset, law) {
-            Ok(normalized) => normalized,
-            Err(OffsetFault::OutOfRange { offset, len })
-                if law == Law::Pinyin && offset == len + 1 =>
-            {
-                // `len` is in range, and the libpinyin law has no other fault.
-                self.validate_lookup_offset(len).unwrap_or(len)
-            }
-            // Only the libzhuyin law gives `ZeroKey`.
-            Err(fault) => {
-                assert!(
-                    fault != OffsetFault::ZeroKey,
-                    "the pin asserts at zhuyin.cpp:1453"
-                );
-                assert!(
-                    !matches!(fault, OffsetFault::OutOfRange { .. }),
-                    "the pin asserts at phonetic_key_matrix.h:103"
-                );
-                // Not reached: the two asserts cover every fault.
-                std::process::abort()
-            }
-        }
+        // The libpinyin glue goes on at the offset one past the reserved slot
+        // (`pinyin.cpp:2226`): an ordinary lookup that finds nothing, answered as the
+        // end-of-input lookup.
+        let offset = if law == Law::Pinyin && offset == self.parsed_len + 1 {
+            self.parsed_len
+        } else {
+            offset
+        };
+        self.validate_abi_lookup_offset(offset, law)
     }
 
     /// Facade-specific left movement, retaining zhuyin.cpp:2019's typo.
     ///
     /// # Errors
     /// Returns the pin's zero-column assertion as an error.
-    pub(crate) fn abi_left_offset(&self, offset: usize, law: Law) -> Result<usize, OffsetFault> {
+    pub(crate) fn abi_left_offset(&self, offset: usize, law: Law) -> usize {
         if law == Law::Pinyin {
             return self.left_offset_impl(offset);
         }
         let columns = self.abi_columns();
-        crate::editor::engine::check_lookup_offset_range(self.parsed_len, offset)?;
-        if offset > 0 && columns.packs_zero(offset - 1) {
-            return Err(OffsetFault::ZeroKey);
-        }
+        crate::editor::engine::check_lookup_offset_range(self.parsed_len, offset);
+        // `_check_offset(matrix, offset)` (`zhuyin.cpp:1998`).
+        assert!(
+            offset == 0 || !columns.packs_zero(offset - 1),
+            "the pin asserts at zhuyin.cpp:1453"
+        );
         let mut left = offset.saturating_sub(1);
         while left > 0 && columns.get(left).is_none_or(|item| item.end != offset) {
             left -= 1;
         }
-        // The pin normalizes offset, not left. Validate the unnormalized left.
-        if left > 0 && columns.packs_zero(left - 1) {
-            return Err(OffsetFault::ZeroKey);
-        }
-        Ok(left)
+        // The pin normalizes offset, not left. Validate the unnormalized left
+        // (`zhuyin.cpp:2020`).
+        assert!(
+            left == 0 || !columns.packs_zero(left - 1),
+            "the pin asserts at zhuyin.cpp:1453"
+        );
+        left
     }
 
     /// The key the pin's `get_pinyin_key`/`get_zhuyin_key` family answers
@@ -586,7 +562,7 @@ impl<
     #[cfg(test)]
     #[must_use]
     pub(crate) fn key_at(&self, offset: usize) -> Option<KeyAt> {
-        let AbiItem { packed, begin, end } = self.abi_key_at(offset, Law::Pinyin).ok()??;
+        let AbiItem { packed, begin, end } = self.abi_key_at(offset, Law::Pinyin)?;
         if packed == 0 {
             return None;
         }

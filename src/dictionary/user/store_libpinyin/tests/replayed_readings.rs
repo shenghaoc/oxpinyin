@@ -263,9 +263,7 @@ fn a_mask_leaves_nothing_of_the_replayed_counts() {
         .mask_out(0xff00_0000, LIBRARY)
         .expect("mask library 1");
     let mut remapped = base.fixture_copy();
-    store
-        .reload_system_libraries_retaining(&mut remapped, 0xff00_0000, LIBRARY)
-        .expect("reload");
+    store.reload_system_libraries_retaining(&mut remapped, 0xff00_0000, LIBRARY);
     assert!(
         store
             .with_effective_system_item(LIBRARY | 1, |_| ())
@@ -513,14 +511,10 @@ fn the_gate_never_hides_a_count_or_a_gram_after_a_mask_removal_reload_or_import(
     assert_the_gate_suppresses_nothing(&mut store, &tokens, "a removal");
     store.mask_out(0xff00_0000, LIBRARY).expect("mask 1");
     assert_the_gate_suppresses_nothing(&mut store, &tokens, "a mask of the replayed library");
-    store
-        .load_system_libraries(base.fixture_copy())
-        .expect("reload");
+    store.load_system_libraries(base.fixture_copy());
     assert_the_gate_suppresses_nothing(&mut store, &tokens, "a reload");
     store.unload_system_libraries(base.fixture_copy());
-    store
-        .load_system_libraries(base.fixture_copy())
-        .expect("load");
+    store.load_system_libraries(base.fixture_copy());
     assert_the_gate_suppresses_nothing(&mut store, &tokens, "an unload and load");
     drop(store);
     std::fs::remove_dir_all(dir).expect("cleanup");
@@ -531,7 +525,7 @@ fn the_gate_never_hides_a_count_or_a_gram_after_a_mask_removal_reload_or_import(
         .observe_selection(LIBRARY | 1, LIBRARY | 2)
         .expect("gram");
     assert_the_gate_suppresses_nothing(&mut store, &tokens, "a gram");
-    store.load_system_libraries(base).expect("reload");
+    store.load_system_libraries(base);
     assert!(
         store.bigram_row(LIBRARY | 1).expect("row").is_some(),
         "the gram outlives the reload of the library it points into"

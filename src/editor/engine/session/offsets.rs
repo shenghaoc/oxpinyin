@@ -1,7 +1,6 @@
 //! Cursor and offset laws: lookup-offset normalisation, the word-boundary helpers, character offsets, and the parse-continuation rules a re-parse applies.
 
 use super::*;
-use crate::conversion::error::OffsetFault;
 
 impl<D, L, S: std::borrow::Borrow<SessionState>> Session<D, L, S>
 where
@@ -36,11 +35,11 @@ where
     /// folds the ranking bigram term to zero today,
     /// `dynamic_adjust_bigram_term`).
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// Returns [`OffsetFault::OutOfRange`] for an offset beyond
+    /// Panics, where the pin asserts, for an offset beyond
     /// the raw input's one-past-end position.
-    pub(crate) fn normalized_lookup_offset(&self, offset: usize) -> Result<usize, OffsetFault> {
+    pub(crate) fn normalized_lookup_offset(&self, offset: usize) -> usize {
         normalize_lookup_offset(self.input.as_bytes(), offset)
     }
 
@@ -48,13 +47,13 @@ where
     /// session's own buffer and options — the `pinyin_get_pinyin_offset`
     /// law ([`crate::editor::engine::lookup_offset_over_spans`]).
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// [`OffsetFault::ZeroKey`] where the pin's `_check_offset`
+    /// the pin's zero-key assert where the pin's `_check_offset`
     /// aborts. A cursor past one-past-end is NOT an
     /// error: like the pin, the cursor is clamped to the parsed length, so
     /// there is no out-of-range shape here.
-    pub(crate) fn lookup_offset_for_cursor(&self, cursor: usize) -> Result<usize, OffsetFault> {
+    pub(crate) fn lookup_offset_for_cursor(&self, cursor: usize) -> usize {
         let keys = self.matrix_keys();
         let parsed = self.retained_parse().matrix.bound;
         crate::editor::engine::cursor::lookup_offset_over_spans(
@@ -70,15 +69,15 @@ where
     /// — the `pinyin_get_left_pinyin_offset` law
     /// ([`crate::editor::engine::left_word_offset_over_spans`]).
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// [`OffsetFault::ZeroKey`] where the pin's
+    /// the pin's zero-key assert where the pin's
     /// `_check_offset` aborts (an input offset one past a lone zero-key
     /// column, or the second check on the computed result); and
-    /// [`OffsetFault::OutOfRange`] when the offset exceeds the
+    /// The pin's range assert when the offset exceeds the
     /// buffer's one-past-end position (upstream reads its matrix out of
     /// bounds there).
-    pub(crate) fn left_word_offset(&self, offset: usize) -> Result<usize, OffsetFault> {
+    pub(crate) fn left_word_offset(&self, offset: usize) -> usize {
         let keys = self.matrix_keys();
         let parsed = self.retained_parse().matrix.bound;
         crate::editor::engine::cursor::left_word_offset_over_spans(
@@ -95,15 +94,15 @@ where
     /// ([`crate::editor::engine::right_word_offset_over_spans`]). `Ok(None)` is the pin's graceful
     /// false: no key starts at the position.
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// [`OffsetFault::ZeroKey`] where the pin's
+    /// the pin's zero-key assert where the pin's
     /// `_check_offset` aborts (an input offset one past a lone zero-key
     /// column, or the second check on the computed result); and
-    /// [`OffsetFault::OutOfRange`] when the offset exceeds the
+    /// The pin's range assert when the offset exceeds the
     /// buffer's one-past-end position (upstream reads its matrix out of
     /// bounds there).
-    pub(crate) fn right_word_offset(&self, offset: usize) -> Result<Option<usize>, OffsetFault> {
+    pub(crate) fn right_word_offset(&self, offset: usize) -> Option<usize> {
         let keys = self.matrix_keys();
         let parsed = self.retained_parse().matrix.bound;
         crate::editor::engine::cursor::right_word_offset_over_spans(
@@ -133,16 +132,16 @@ where
     /// Paired with whether its recursive walk ran, so a facade need not
     /// repeat phrase-table reads to decide whether to write its output.
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// [`OffsetFault::OutOfRange`] and [`OffsetFault::ZeroKey`] where the pin asserts on
+    /// The pin's range assert and the pin's zero-key assert where the pin asserts on
     /// the offset.
     pub(crate) fn character_offset_with_walk(
         &self,
         phrase: &crate::dictionary::vocab::PhraseText,
         offset: usize,
         law: Law,
-    ) -> Result<crate::editor::engine::CharacterOffset, OffsetFault> {
+    ) -> crate::editor::engine::CharacterOffset {
         // The retained working matrix, not the parsed-only one `matrix_keys`
         // builds for scheme modes: pre-parsed scheme segments keep their
         // boundaries and gain no divided/resplit alternates, as every other

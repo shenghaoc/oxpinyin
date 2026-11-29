@@ -578,7 +578,7 @@ and space, with two item reads per qualifying pair, as at the pin.
 | --- | --- | --- | --- |
 | Context and instance | The context owns the tables and lookup scratch, which instances borrow (`pinyin.cpp:39-95`). | Instances and iterators retain the context allocation through `Rc`. The instance owns composition state (`capi/src/state.rs:249-273,323`, §0 above). Fini closes every native file attachment (`Runtime::finish`, `src/editor/runtime/mod.rs`); the in-memory state stays with the surviving owners, whose reads through a closed attachment are misses ([row 42](compatibility-policy.md#classification-table)). | different / follows |
 | Edits between saves | Mutations of in-memory chunks and DBs. Updating an imported reading removes and reinserts its item (`pinyin.cpp:563-582`). | Packed user arenas, live system items and native bigram storage. An exact reading update copies the edited body (`src/dictionary/user/user_library.rs`). | edited slot gets its own body (#1975) |
-| Init's library loop | Each default row in index order: judge it (`pinyin.cpp:388`), map the chunk (`:254-256`), merge the log (`:268-276`) or read the `USER_FILE` chunk (`:303-318`), then the next row; the bigram attaches after the loop (`:394-397`). `zhuyin.cpp:318-334`, `:198-220`, `:336-339` likewise. O(rows) steps, each linear in its chunk and log | `library_loop::run` over `TableConf::default_row_steps`, with the first fault in `LibraryLoopStop`. Same order and complexity; on a fault nothing past that row is touched | same / follows |
+| Init's library loop | Each default row in index order: judge it (`pinyin.cpp:388`), map the chunk (`:254-256`), merge the log (`:268-276`) or read the `USER_FILE` chunk (`:303-318`), then the next row; the bigram attaches after the loop (`:394-397`). `zhuyin.cpp:318-334`, `:198-220`, `:336-339` likewise. O(rows) steps, each linear in its chunk and log | `library_loop::run` over `TableConf::default_row_steps`, which asserts or returns at the first fault. Same order and complexity; on a fault nothing past that row is touched | same / follows |
 | Save | `pinyin_save` (`pinyin.cpp:1132`), `_write_files` (`:922`), rename, `mark_version` | `save_reporting` (`src/dictionary/user/persistence.rs`) with the pin's file set and rename order | same / follows |
 | Aborts | asserts and `abort()` on caller-reachable input | `Result`, then the C adapters abort, except the accepted unsorted-gram training case (row 85, [record](upstream-divergences.md#stored-gram-partitions-training)) | same / follows |
 
@@ -905,8 +905,8 @@ copies each validated `view.as_bytes()` directly, including empty items.
 Public phrase-import validation stays separate. Within the current arena
 limits, empty items retain slot identity, ordered pronunciation frequencies,
 and the separate item sum, sub-index total and facade total through reload
-and save. `load_system_libraries` and `reload_system_libraries` retain their
-`JournalFault`-only results and existing journal handling.
+and save. `load_system_libraries` and `reload_system_libraries` return nothing: a
+log that the pin asserts on asserts in the merge.
 
 Both C nth-pronunciation getters append zero words and return true for an
 empty-key pronunciation, like `src/pinyin.cpp:2815-2818` and

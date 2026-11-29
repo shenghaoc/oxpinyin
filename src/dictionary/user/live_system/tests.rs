@@ -102,7 +102,7 @@ fn session_over_system_library(
         ),
     )
     .unwrap();
-    let conf = crate::dictionary::data::TableConf::load_path(&conf_path).unwrap();
+    let conf = crate::dictionary::data::TableConf::load(conf_path.as_path()).unwrap();
     let originals = SystemOriginals::new(
         crate::dictionary::user::LibraryTable::from([(
             nibble,

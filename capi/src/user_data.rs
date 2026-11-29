@@ -40,7 +40,7 @@ pub unsafe extern "C" fn pinyin_remember_user_input(
         return false;
     }
 
-    let phrase = oxpinyin::abi::utf8_to_ucs4(
+    let phrase = crate::ffi::utf8_to_ucs4(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(phrase) },

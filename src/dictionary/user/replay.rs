@@ -27,117 +27,11 @@ use crate::dictionary::user::persistence::journal_item_bytes;
 /// Why the merge ended at a record.
 pub(crate) enum Stop {
     /// `merge`'s `return false` at a header record.
-    HeaderMismatch,
+    Header,
     /// `merge`'s `return false` at the REMOVE of this token.
-    RemoveMismatch(u32),
+    Remove(u32),
     /// `merge`'s `return false` at the MODIFY of this token.
-    ModifyMismatch(u32),
-    /// An ADD payload shorter than the unigram `add_phrase_item` reads:
-    /// the pin's `get_unigram_frequency` asserts (`memory_chunk.h:390`,
-    /// reached from `phrase_index.cpp:457` through `:215`). The
-    /// caller returns [`JournalFault::ShortAdd`].
-    ShortAdd(u32),
-}
-
-/// A pin assertion a system library's `.dbin` walk reaches (074a2219). The
-/// shared Rust crates return it at the pin's point, after the records the pin
-/// applied before it; the C adapters abort on it. Each names the library
-/// (sub-index) whose log reached it.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
-pub enum JournalFault {
-    /// `PhraseIndexLogger::next_record`'s `assert(token == null_token)` on a
-    /// `MODIFY_HEADER` record (`phrase_index_logger.h:202`), reached by
-    /// `merge` and by `merge_with_mask`'s `_peek_header`.
-    #[error(
-        "library {library}'s log: MODIFY_HEADER token {token:#010x} \
-         (upstream asserts, phrase_index_logger.h:202)"
-    )]
-    HeaderToken {
-        /// The library whose log holds the record.
-        library: u8,
-        /// The record's token.
-        token: u32,
-    },
-    /// `merge`'s ADD stores a payload shorter than six bytes and
-    /// `add_phrase_item` reads its unigram through
-    /// `PhraseItem::get_unigram_frequency`, whose `check_result` asserts
-    /// (`memory_chunk.h:390` via `phrase_index.cpp:457`, `:215`).
-    #[error(
-        "library {library}'s log: ADD payload under six bytes for {token:#010x} \
-         (upstream asserts, memory_chunk.h:390)"
-    )]
-    ShortAdd {
-        /// The library whose log holds the record.
-        library: u8,
-        /// The record's token.
-        token: u32,
-    },
-    /// `_peek_header`'s `assert(1 >= header_count)` (`phrase_index.cpp:745`),
-    /// reached only by `merge_with_mask`.
-    #[error(
-        "library {library}'s log: more than one MODIFY_HEADER \
-         (upstream asserts, phrase_index.cpp:745)"
-    )]
-    MultipleHeaders {
-        /// The library whose log holds the headers.
-        library: u8,
-    },
-    /// `_compute_new_header` reads the unigram of every record the mask keeps
-    /// (`phrase_index.cpp:778`, `:785`, `:791`, `:795`): a payload shorter
-    /// than six bytes asserts in `get_unigram_frequency`'s `check_result`
-    /// (`memory_chunk.h:390`), the read of row 108 on `mask_out`'s path.
-    #[error(
-        "library {library}'s log: kept payload under six bytes for {token:#010x} \
-         (upstream asserts, memory_chunk.h:390)"
-    )]
-    ShortMaskedItem {
-        /// The library whose log holds the record.
-        library: u8,
-        /// The record's token.
-        token: u32,
-    },
-    /// `_mask_out_records` hands every kept record to `append_record` with
-    /// both chunk pointers (`phrase_index.cpp:838`): a kept ADD fails
-    /// `assert(NULL == oldone)` (`phrase_index_logger.h:245`, row 97) and a
-    /// kept REMOVE fails `assert(NULL == newone)` (`:257`).
-    #[error(
-        "library {library}'s log: kept ADD or REMOVE for {token:#010x} \
-         (upstream asserts, phrase_index_logger.h:245/257)"
-    )]
-    SurvivingRecord {
-        /// The library whose log holds the record.
-        library: u8,
-        /// The record's token.
-        token: u32,
-    },
-}
-
-impl JournalFault {
-    /// The pin assert that the log reached.
-    #[must_use]
-    pub(crate) const fn pin_site(&self) -> &'static str {
-        match self {
-            Self::HeaderToken { .. } => "phrase_index_logger.h:202",
-            Self::ShortAdd { .. } | Self::ShortMaskedItem { .. } => "memory_chunk.h:390",
-            Self::MultipleHeaders { .. } => "phrase_index.cpp:745",
-            Self::SurvivingRecord { .. } => "phrase_index_logger.h:245, :257",
-        }
-    }
-}
-
-impl JournalFault {
-    /// The library (sub-index) whose log reached the assertion.
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn library(self) -> u8 {
-        match self {
-            Self::HeaderToken { library, .. }
-            | Self::ShortAdd { library, .. }
-            | Self::MultipleHeaders { library }
-            | Self::ShortMaskedItem { library, .. }
-            | Self::SurvivingRecord { library, .. } => library,
-        }
-    }
+    Modify(u32),
 }
 
 /// What `FacadePhraseIndex::add_unigram_frequency` answers, through
@@ -232,12 +126,16 @@ impl Merge {
         }
     }
 
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
     pub(crate) fn apply(&mut self, record: LogRecord<&[u8]>) -> Result<(), Stop> {
         match record {
             LogRecord::Add { token, new_item } => {
-                if new_item.len() < ITEM_HEADER_SIZE {
-                    return Err(Stop::ShortAdd(token));
-                }
+                // `add_phrase_item` reads the unigram of the payload through
+                // `get_unigram_frequency` (`phrase_index.cpp:457`, `:215`).
+                assert!(
+                    new_item.len() >= ITEM_HEADER_SIZE,
+                    "the pin asserts at memory_chunk.h:390"
+                );
                 self.live.total = self.live.total.wrapping_add(raw_unigram(new_item));
                 let slot = token & PHRASE_MASK;
                 self.live.touch(slot);
@@ -255,7 +153,7 @@ impl Merge {
                 new_total,
             } => {
                 if self.live.total != old_total {
-                    return Err(Stop::HeaderMismatch);
+                    return Err(Stop::Header);
                 }
                 self.live.total = new_total;
                 Ok(())
@@ -268,13 +166,13 @@ impl Merge {
         if self.live.total == 0 {
             Ok(())
         } else {
-            Err(Stop::HeaderMismatch)
+            Err(Stop::Header)
         }
     }
 
     fn remove(&mut self, token: u32, old_item: &[u8]) -> Result<(), Stop> {
         let slot = token & PHRASE_MASK;
-        let mismatch = Stop::RemoveMismatch(token);
+        let mismatch = Stop::Remove(token);
         let Some(bytes) = self.live.complete_item(slot).map(|item| item.as_bytes()) else {
             // The class (b) result for an absent token is a no-op for a
             // readable old item. A removal that would read an incomplete
@@ -299,7 +197,7 @@ impl Merge {
             .complete_item(slot)
             .map(|item| item.as_bytes())
             .filter(|&bytes| bytes == old_item)
-            .ok_or(Stop::ModifyMismatch(token))?
+            .ok_or(Stop::Modify(token))?
             .len();
         self.live.touch(slot);
         // The journal's total accounts for MODIFY records of the same size
@@ -871,7 +769,6 @@ impl ReplayedLibrary {
     /// (`phrase_index.cpp:180-206`). `None` for an empty or out-of-content
     /// offset and for a record too short for its header, where
     /// [`Self::item_field_bytes`] answers no item with a header either.
-    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn field_view(&self, slot: u32) -> Option<PhraseItemView<'_>> {
         let content = self.content();
         let at = self.word(slot) as usize;

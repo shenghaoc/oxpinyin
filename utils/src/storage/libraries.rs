@@ -15,11 +15,10 @@ use std::ffi::CString;
 use std::path::Path;
 
 use oxpinyin::__internal::data::FileType;
+use oxpinyin::__internal::data::TableConf;
 use oxpinyin::__internal::data::chunk_format::chunk_checksum;
-use oxpinyin::__internal::data::phrase_library::{
-    LibraryError, PhraseItemView, PhraseLibrary, build_chunk,
-};
-use oxpinyin::dictionary::{PHRASE_MASK, TableConf};
+use oxpinyin::__internal::data::phrase_library::{PhraseItemView, PhraseLibrary, build_chunk};
+use oxpinyin::dictionary::PHRASE_MASK;
 
 use oxpinyin::__internal::vocab::phrase_index_library_index;
 use oxpinyin_tool_support::input as tool;
@@ -122,18 +121,14 @@ impl Libraries {
         });
         match loaded {
             Ok(()) => {}
-            // `MemoryChunk::load(NULL)` in the pin, or a row fault.
-            Err(
-                SystemLibraryError::MissingName
-                | SystemLibraryError::Chunk(_, LibraryError::Row(_)),
-            ) => tool::abort(),
-            Err(SystemLibraryError::Chunk(
-                name,
-                LibraryError::Io(_)
-                | LibraryError::Format(_)
-                | LibraryError::Layout(_)
-                | LibraryError::Unmappable { .. },
-            )) => {
+            // `MemoryChunk::load(NULL)` in the pin.
+            Err(SystemLibraryError::MissingName) => tool::abort(),
+            // `chunk.load(binfile)` answered false, which includes a file shorter
+            // than its header (`memory_chunk.h:426-429`): `load %s failed!` and
+            // the exit of the utility (`gen_unigram.cpp:54-57`,
+            // `gen_deleted_ngram.cpp:72-73`, `gen_ngram.cpp:71-72`). A header word
+            // that cannot be read asserts in the load (`memory_chunk.h:434`, `:438`).
+            Err(SystemLibraryError::Chunk(name)) => {
                 let c_name = name_c_string(name.as_ref());
                 tool::storage::report_load_failed(c_name.as_deref());
                 tool::exit(failure_status);

@@ -13,9 +13,7 @@
 //! - [Upstream pin](https://github.com/shenghaoc/oxpinyin/blob/main/tools/oracle/oracle-pin.txt)
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
-// The `abi` module gives a public name to items that are otherwise crate-private, so
-// the lint is exact only in a build that has the module.
-#![cfg_attr(any(test, feature = "unstable-abi"), warn(unreachable_pub))]
+#![warn(unreachable_pub)]
 // Constitution §4: keep these non-test denials. A permitted site needs the
 // narrowest justified #[expect], citing the pin's abort site or an invariant
 // making failure unreachable; see docs/rust-conventions.md.
@@ -36,14 +34,11 @@ extern crate self as oxpinyin;
 #[forbid(unsafe_code)]
 #[doc(hidden)]
 pub mod __internal;
-// The unit tests exercise the items that the module names.
-#[cfg(any(test, feature = "unstable-abi"))]
-#[forbid(unsafe_code)]
-pub mod abi;
 #[forbid(unsafe_code)]
 pub(crate) mod conversion;
 pub mod dictionary;
-#[forbid(unsafe_code)]
+// Not `forbid`: `editor::candidates::c_text` has the one `unsafe` body of the crate
+// outside `dictionary`, under its own `expect`. The crate-level `deny` holds elsewhere.
 pub mod editor;
 #[cfg(test)]
 #[path = "../tests/common/fixture_doubles.rs"]

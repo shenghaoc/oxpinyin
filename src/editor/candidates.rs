@@ -107,12 +107,10 @@ impl<F: Flavor> Candidate<F> {
         self.token.set(Some(rewrite.token));
     }
 
-    /// The address of the text of the row as a C string. The string is in the buffer of
-    /// the list that holds the row. It is valid until that list is rebuilt or dropped.
+    /// The text of the row, when its bytes are UTF-8.
     #[must_use]
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn text_ptr(&self) -> *const core::ffi::c_char {
-        self.text_ptr.cast()
+    pub fn text(&self) -> Option<&str> {
+        core::str::from_utf8(self.text_c_str().to_bytes()).ok()
     }
 }
 
@@ -163,26 +161,6 @@ impl<F: Flavor> Candidates<F> {
             rows: Vec::new(),
             text: Vec::new(),
         }
-    }
-
-    /// The exact bytes of the text of `candidate`, without the NUL. The bytes are not
-    /// always UTF-8: a stored word that is not a Unicode scalar value has the historical
-    /// width that `g_unichar_to_utf8` gives it.
-    ///
-    /// `candidate` must be a row of this list. For a row of a different list, the result
-    /// is some bytes of this list or no bytes.
-    #[must_use]
-    pub fn text_bytes(&self, candidate: &Candidate<F>) -> &[u8] {
-        let start = candidate.start as usize;
-        self.text
-            .get(start..start.saturating_add(candidate.len as usize))
-            .unwrap_or(&[])
-    }
-
-    /// The text of `candidate`, when its bytes are UTF-8.
-    #[must_use]
-    pub fn text(&self, candidate: &Candidate<F>) -> Option<&str> {
-        core::str::from_utf8(self.text_bytes(candidate)).ok()
     }
 
     /// The text of `candidate` with its NUL, as the buffer holds it.
@@ -258,6 +236,8 @@ impl<F: Flavor> Candidates<F> {
         }
     }
 }
+
+mod c_text;
 
 #[cfg(test)]
 mod tests;

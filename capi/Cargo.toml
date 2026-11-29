@@ -46,7 +46,7 @@ workspace = true
 
 [dependencies]
 num_enum.workspace = true
-oxpinyin = { workspace = true, features = ["unstable-abi"] }
+oxpinyin.workspace = true
 glib-sys.workspace = true
 
 [dev-dependencies]

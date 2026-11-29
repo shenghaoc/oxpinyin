@@ -67,7 +67,6 @@ fn abi_key_at_a_separator_reads_the_zero_key_only_for_zhuyin() {
             .bind_instance(&mut inst)
             .abi_key_at(3, law)
             .expect("no zero-column fault")
-            .expect("a key")
             .packed
     };
     assert_eq!(packed(Law::Zhuyin).to_le_bytes(), [0x00, 0x00]);
@@ -82,27 +81,14 @@ fn cursor_laws_step_by_key_in_both_modes() {
         context.bind_instance(&mut inst).parse_full_more("nihao"),
         Ok(5)
     );
+    assert_eq!(context.bind_instance(&mut inst).lookup_offset(0), 0);
     assert_eq!(
         context
             .bind_instance(&mut inst)
-            .lookup_offset(0)
-            .expect("cursor 0"),
+            .abi_left_offset(2, Law::Pinyin),
         0
     );
-    assert_eq!(
-        context
-            .bind_instance(&mut inst)
-            .abi_left_offset(2, Law::Pinyin)
-            .expect("left of hao"),
-        0
-    );
-    assert_eq!(
-        context
-            .bind_instance(&mut inst)
-            .right_offset(0)
-            .expect("right of ni"),
-        Some(2)
-    );
+    assert_eq!(context.bind_instance(&mut inst).right_offset(0), Some(2));
 
     let (zhuyin_context, mut zhuyin) = zhuyin_instance();
     assert_eq!(
@@ -123,15 +109,11 @@ fn cursor_laws_step_by_key_in_both_modes() {
     assert_eq!(
         zhuyin_context
             .bind_instance(&mut zhuyin)
-            .abi_left_offset(3, Law::Pinyin)
-            .expect("left of the second key"),
+            .abi_left_offset(3, Law::Pinyin),
         0
     );
     assert_eq!(
-        zhuyin_context
-            .bind_instance(&mut zhuyin)
-            .right_offset(0)
-            .expect("right of the first key"),
+        zhuyin_context.bind_instance(&mut zhuyin).right_offset(0),
         Some(3)
     );
     let ni = zhuyin_context
@@ -235,18 +217,15 @@ mod native {
         };
         assert_eq!(consumed, Ok(input.len()));
         assert_eq!(
-            context
-                .read_instance(&instance)
-                .character_offset(
-                    &"弄".into(),
-                    offset,
-                    if law == DictionaryLaw::Zhuyin {
-                        crate::editor::engine::Law::Zhuyin
-                    } else {
-                        crate::editor::engine::Law::Pinyin
-                    },
-                )
-                .unwrap(),
+            context.read_instance(&instance).character_offset(
+                &"弄".into(),
+                offset,
+                if law == DictionaryLaw::Zhuyin {
+                    crate::editor::engine::Law::Zhuyin
+                } else {
+                    crate::editor::engine::Law::Pinyin
+                },
+            ),
             crate::editor::engine::CharacterOffset::Found(expected)
         );
     }
@@ -258,25 +237,17 @@ mod native {
         assert_eq!(
             context
                 .read_instance(&instance)
-                .abi_left_offset(4, crate::editor::engine::Law::Pinyin)
-                .unwrap(),
+                .abi_left_offset(4, crate::editor::engine::Law::Pinyin),
             2
         );
 
-        assert_eq!(
-            context.read_instance(&instance).right_offset(2).unwrap(),
-            Some(4)
-        );
+        assert_eq!(context.read_instance(&instance).right_offset(2), Some(4));
 
-        assert_eq!(
-            context.read_instance(&instance).lookup_offset(2).unwrap(),
-            2
-        );
+        assert_eq!(context.read_instance(&instance).lookup_offset(2), 2);
 
         let key = context
             .read_instance(&instance)
             .abi_key_at(2, crate::editor::engine::Law::Pinyin)
-            .unwrap()
             .unwrap();
         assert_eq!((key.begin, key.end), (2, 4));
     }
@@ -333,9 +304,7 @@ mod native {
                 crate::editor::engine::Selection::Refused
             );
             assert_eq!(
-                context
-                    .bind_instance(&mut instance)
-                    .clear_abi_constraint(probe),
+                context.bind_instance(&mut instance).clear_constraint(probe),
                 expected
             );
         }

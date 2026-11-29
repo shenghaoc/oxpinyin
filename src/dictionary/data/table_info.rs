@@ -23,7 +23,7 @@
 //!
 //! # Malformed files
 //!
-//! Every unknown token the pin `abort()`s on is a [`TableConfError::Abort`]
+//! At every unknown token the pin `abort()`s on, the load calls `abort()`
 //! naming its site, and a header directive that does not match is the
 //! pin's ordinary `false` return ([`TableConfError::Header`]). A missing
 //! `source table format:` line leaves the pin comparing an uninitialised
@@ -54,8 +54,16 @@ pub enum FileType {
 /// ([`TableConf::default_row_steps`]).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum DefaultRowStep<'a> {
-    /// The loop dies at this row before it maps anything.
-    Stop(TableConfSite),
+    /// A `DICTIONARY` row: the loop asserts (`pinyin.cpp:388`,
+    /// `zhuyin.cpp:330`) before it maps anything.
+    Dictionary,
+    /// A `SYSTEM_FILE` row that names no system chunk: `g_build_filename`
+    /// returns the directory, and `MemoryChunk::mmap` reads it
+    /// (`memory_chunk.h:493`).
+    NullSystemFile,
+    /// A `USER_FILE` row that names no user file, where the directory reads
+    /// as a chunk: `MemoryChunk::load` asserts (`memory_chunk.h:434`).
+    NullUserFile,
     /// A `SYSTEM_FILE` row: map `file`, then merge the row's log. With
     /// `null_user_file` the mapping happens and the log's read then asserts.
     System {
@@ -185,56 +193,33 @@ impl TableRow {
     }
 }
 
-/// The place in the pin a malformed `table.conf` kills the process.
+/// Where the scan of a `table.conf` stops. [`TableConf::load`] ends each one as
+/// the pin does, at once.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum TableConfSite {
-    /// `to_table_phonetic_type`'s `abort()` (`table_info.cpp:119`).
-    SourceFormat,
-    /// `to_table_database_format_type`'s `abort()` (`:132`).
-    DatabaseFormat,
-    /// `to_table_target`'s `abort()` (`:142`).
-    Target,
-    /// `to_index_of_default_tables`'s `abort()` (`:156`).
-    DefaultIndex,
-    /// `to_file_type`'s `abort()` (`:175`).
-    FileType,
-    /// `assert(0 <= index && index < PHRASE_INDEX_LIBRARY_COUNT)` (`:276`).
-    AddonIndex,
-    /// `assert(DICTIONARY != table_info->m_file_type)` in the init loop
-    /// (`pinyin.cpp:388`, `zhuyin.cpp:330`), run after `check_format`.
-    DefaultDictionary,
-    /// A loaded row names no system chunk: `g_build_filename` returns the
-    /// directory, and `MemoryChunk::mmap` asserts `ret_len ==
-    /// sizeof(length)` on reading it (`memory_chunk.h:493`).
-    NullSystemFile,
-    /// A loaded row names no user file: the same read through
-    /// `MemoryChunk::load` (`memory_chunk.h:434`).
-    NullUserFile,
+enum Stop {
+    /// The pin returns `false`, or compares a buffer that it never wrote.
+    Refused(TableConfError),
+    /// The pin calls `abort()` at this place: `to_table_phonetic_type`
+    /// (`table_info.cpp:119`), `to_table_database_format_type` (`:132`),
+    /// `to_table_target` (`:142`), `to_index_of_default_tables` (`:156`) and
+    /// `to_file_type` (`:175`).
+    Abort(&'static str),
+    /// The pin asserts at this place: `assert(0 <= index && index <
+    /// PHRASE_INDEX_LIBRARY_COUNT)` (`table_info.cpp:276`).
+    Assert(&'static str),
 }
 
-impl TableConfSite {
-    /// The fixed warning a facade logs, once, where the pin would die.
-    #[must_use]
-    pub const fn warning(self) -> &'static str {
+impl Stop {
+    /// Ends the process where the pin dies. A refusal returns.
+    fn end(self) -> TableConfError {
         match self {
-            Self::SourceFormat => {
-                "SystemTableInfo2::load: unknown source table format in table.conf"
+            Self::Refused(error) => error,
+            Self::Abort(_) => std::process::abort(),
+            Self::Assert(site) => {
+                assert!(site.is_empty(), "the pin asserts at {site}");
+                // Not reached: the assert above.
+                std::process::abort()
             }
-            Self::DatabaseFormat => "SystemTableInfo2::load: unknown database format in table.conf",
-            Self::Target => "SystemTableInfo2::load: unknown table target in table.conf",
-            Self::DefaultIndex => {
-                "SystemTableInfo2::load: unknown default dictionary name in table.conf"
-            }
-            Self::FileType => "SystemTableInfo2::load: unknown file type in table.conf",
-            Self::AddonIndex => {
-                "SystemTableInfo2::load: assertion '0 <= index && index < \
-                 PHRASE_INDEX_LIBRARY_COUNT' failed"
-            }
-            Self::DefaultDictionary => "assertion 'DICTIONARY != table_info->m_file_type' failed",
-            Self::NullSystemFile => {
-                "MemoryChunk::mmap: assertion 'ret_len == sizeof(length)' failed"
-            }
-            Self::NullUserFile => "MemoryChunk::load: assertion 'ret_len == sizeof(length)' failed",
         }
     }
 }
@@ -257,25 +242,6 @@ pub enum TableConfError {
     /// compares a buffer it never wrote (`:228-229`): undefined behaviour.
     #[error("table.conf has no source table format line")]
     UninitialisedSourceFormat,
-    /// An invalid directive or slot, carrying its established boundary warning.
-    /// Malformed addon fields can also reach this refusal under the native grammar.
-    #[error("{}", .0.warning())]
-    Abort(TableConfSite),
-}
-
-impl TableConfError {
-    /// The warning a facade logs once for this refusal; `None` for the
-    /// pin's ordinary `false` return, which is silent.
-    #[must_use]
-    pub(crate) const fn warning(self) -> Option<&'static str> {
-        match self {
-            Self::Unopenable | Self::Header => None,
-            Self::UninitialisedSourceFormat => {
-                Some("SystemTableInfo2::load: source table format line missing in table.conf")
-            }
-            Self::Abort(site) => Some(site.warning()),
-        }
-    }
 }
 
 /// A parsed system `table.conf`.
@@ -349,16 +315,39 @@ impl TableConf {
     ///
     /// # Errors
     ///
-    /// [`TableConfError`] where the pin returns `false` or dies.
+    /// [`TableConfError`] where the pin returns `false`, or reads a buffer that it
+    /// never wrote.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: an addon index outside the libraries
+    /// (`table_info.cpp:276`). Where the pin calls `abort()` on an unknown token
+    /// (`table_info.cpp:119`, `:132`, `:142`, `:156`, `:175`), the load calls
+    /// `abort()` too.
     pub fn load(
         filename: &(impl crate::dictionary::io::FileName + ?Sized),
     ) -> Result<Self, TableConfError> {
         let input =
             SystemTableInfoReader::open(filename).map_err(|_| TableConfError::Unopenable)?;
-        Self::read(input)
+        Self::read(input).map_err(Stop::end)
     }
 
-    fn read(mut input: SystemTableInfoReader) -> Result<Self, TableConfError> {
+    /// [`Self::load`] for the fuzz harness, which must answer on every input:
+    /// `None` where the pin dies.
+    #[cfg(fuzzing)]
+    #[must_use]
+    pub fn load_or_stop(path: &Path) -> Option<Result<Self, TableConfError>> {
+        let Ok(input) = SystemTableInfoReader::open(path) else {
+            return Some(Err(TableConfError::Unopenable));
+        };
+        match Self::read(input) {
+            Ok(conf) => Some(Ok(conf)),
+            Err(Stop::Refused(error)) => Some(Err(error)),
+            Err(Stop::Abort(_) | Stop::Assert(_)) => None,
+        }
+    }
+
+    fn read(mut input: SystemTableInfoReader) -> Result<Self, Stop> {
         // Each early return drops `input`: the pin's `fclose`, without its
         // closing `setlocale` (`:209-224`).
         let mut conf = Self::read_header(&mut input)?;
@@ -375,31 +364,31 @@ impl TableConf {
 
     /// The header of `table.conf`: the two versions, the lambda and the two
     /// format directives, with every table row unused.
-    fn read_header(input: &mut SystemTableInfoReader) -> Result<Self, TableConfError> {
+    fn read_header(input: &mut SystemTableInfoReader) -> Result<Self, Stop> {
         let binary_format_version = input
             .binary_format_version()
             .assigned()
-            .ok_or(TableConfError::Header)?;
+            .ok_or(Stop::Refused(TableConfError::Header))?;
         let model_data_version = input
             .model_data_version()
             .assigned()
-            .ok_or(TableConfError::Header)?;
+            .ok_or(Stop::Refused(TableConfError::Header))?;
         let lambda = input
             .lambda_parameter()
             .assigned()
-            .ok_or(TableConfError::Header)?;
+            .ok_or(Stop::Refused(TableConfError::Header))?;
         let phonetic = match input.source_table_format().assigned().map(CStr::to_bytes) {
-            None => return Err(TableConfError::UninitialisedSourceFormat),
+            None => return Err(Stop::Refused(TableConfError::UninitialisedSourceFormat)),
             Some(b"pinyin") => PhoneticType::Pinyin,
             Some(b"zhuyin") => PhoneticType::Zhuyin,
-            Some(_) => return Err(TableConfError::Abort(TableConfSite::SourceFormat)),
+            Some(_) => return Err(Stop::Abort("table_info.cpp:119")),
         };
         let database_format = input
             .database_format()
             .assigned()
             .and_then(|token| token.to_str().ok())
             .and_then(DatabaseFormat::from_token)
-            .ok_or(TableConfError::Abort(TableConfSite::DatabaseFormat))?;
+            .ok_or(Stop::Abort("table_info.cpp:132"))?;
 
         Ok(Self {
             binary_format_version,
@@ -418,28 +407,27 @@ impl TableConf {
     fn apply_row(
         &mut self,
         [target, index, table, system, user, file_type]: [&CStr; 6],
-    ) -> Result<(), TableConfError> {
+    ) -> Result<(), Stop> {
         let is_default = match target.to_bytes() {
             b"default" => true,
             b"addon" => false,
-            _ => return Err(TableConfError::Abort(TableConfSite::Target)),
+            _ => return Err(Stop::Abort("table_info.cpp:142")),
         };
         let index = if is_default {
-            default_index(index.to_bytes())
-                .ok_or(TableConfError::Abort(TableConfSite::DefaultIndex))?
+            default_index(index.to_bytes()).ok_or(Stop::Abort("table_info.cpp:156"))?
         } else {
             // `to_index_of_addon_tables` returns `atoi` as a `guint8`.
             usize::from(crate::dictionary::io::config::atoi(index) as u8)
         };
         if index >= usize::from(PHRASE_INDEX_LIBRARY_COUNT) {
-            return Err(TableConfError::Abort(TableConfSite::AddonIndex));
+            return Err(Stop::Assert("table_info.cpp:276"));
         }
         let file_type = match file_type.to_bytes() {
             b"NOT_USED" => FileType::NotUsed,
             b"SYSTEM_FILE" => FileType::SystemFile,
             b"DICTIONARY" => FileType::Dictionary,
             b"USER_FILE" => FileType::UserFile,
-            _ => return Err(TableConfError::Abort(TableConfSite::FileType)),
+            _ => return Err(Stop::Abort("table_info.cpp:175")),
         };
         let slot = if is_default {
             self.default.get_mut(index)
@@ -457,31 +445,20 @@ impl TableConf {
         Ok(())
     }
 
-    /// [`Self::load`] of `path`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::load`]; a path holding a NUL is
-    /// [`TableConfError::Unopenable`].
-    pub fn load_path(path: &Path) -> Result<Self, TableConfError> {
-        if crate::dictionary::io::path_to_bytes(path).contains(&0) {
-            return Err(TableConfError::Unopenable);
-        }
-        Self::load(path)
-    }
-
     /// `SystemTableInfo2::load` of `table.conf` in `system_dir`, named as
     /// `g_build_filename(system_dir, "table.conf", NULL)` names it
     /// (`pinyin.cpp:335-337`, `zhuyin.cpp:279-281`).
     ///
     /// # Errors
     ///
-    /// As [`Self::load_path`].
+    /// As [`Self::load`]; a path holding a NUL is
+    /// [`TableConfError::Unopenable`].
     pub fn load_from_dir(system_dir: &Path) -> Result<Self, TableConfError> {
-        Self::load_path(&crate::dictionary::io::build_path(
-            system_dir,
-            OsStr::new("table.conf"),
-        ))
+        let path = crate::dictionary::io::build_path(system_dir, OsStr::new("table.conf"));
+        if crate::dictionary::io::path_to_bytes(&path).contains(&0) {
+            return Err(TableConfError::Unopenable);
+        }
+        Self::load(path.as_path())
     }
 
     /// `binary format version:`.
@@ -564,17 +541,18 @@ impl TableConf {
                 let null_user_file = row.user.is_none() && has_user_dir;
                 let step = match row.file_type {
                     FileType::NotUsed => return None,
-                    FileType::Dictionary => DefaultRowStep::Stop(TableConfSite::DefaultDictionary),
-                    FileType::SystemFile => row.system.as_ref().map_or(
-                        DefaultRowStep::Stop(TableConfSite::NullSystemFile),
-                        |file| DefaultRowStep::System {
-                            file,
-                            null_user_file,
-                        },
-                    ),
-                    FileType::UserFile if null_user_file => {
-                        DefaultRowStep::Stop(TableConfSite::NullUserFile)
+                    FileType::Dictionary => DefaultRowStep::Dictionary,
+                    FileType::SystemFile => {
+                        row.system
+                            .as_ref()
+                            .map_or(DefaultRowStep::NullSystemFile, |file| {
+                                DefaultRowStep::System {
+                                    file,
+                                    null_user_file,
+                                }
+                            })
                     }
+                    FileType::UserFile if null_user_file => DefaultRowStep::NullUserFile,
                     FileType::UserFile => DefaultRowStep::User,
                 };
                 Some((index, step))

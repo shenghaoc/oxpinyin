@@ -41,7 +41,7 @@ pub unsafe extern "C" fn zhuyin_lookup_tokens(
     tokenarray: *mut GArray,
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_mut, false);
-    let text = oxpinyin::abi::utf8_to_ucs4(
+    let text = crate::ffi::utf8_to_ucs4(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(phrase) },

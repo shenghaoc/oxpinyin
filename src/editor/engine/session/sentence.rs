@@ -16,7 +16,6 @@
 //! is set once per surface and survives every reset, a different lifetime
 //! from this transient decode output, so it stays on the session.
 
-#[cfg(any(test, feature = "unstable-abi"))]
 use crate::dictionary::vocab::{PhraseText, PhraseToken};
 
 use crate::conversion::nbest::NbestRow;
@@ -29,7 +28,6 @@ use crate::conversion::nbest::NbestRow;
 /// as a token and resolved at read time. A fallback row without decoded
 /// spans keeps its typed text.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg(any(test, feature = "unstable-abi"))]
 pub(crate) enum SentencePart {
     /// A phrase token, resolved through the live phrase index on each read.
     Token(PhraseToken),
@@ -68,7 +66,6 @@ impl SentenceState {
     /// `lookup/phonetic_lookup.h:370-396`). A row the trellis decoded
     /// carries those phrases as its spans. The caller resolves each token
     /// when it reads the sentence.
-    #[cfg(any(test, feature = "unstable-abi"))]
     pub(super) fn parts(row: &NbestRow) -> impl Iterator<Item = SentencePart> + Clone + '_ {
         let whole = row
             .text

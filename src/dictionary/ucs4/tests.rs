@@ -25,7 +25,10 @@ fn constructors_keep_full_lengths_and_hash_the_outward_text() {
         assert_eq!(text.phrase_length(), length);
         assert_eq!(text.char_count(), scalar.then_some(length));
         assert_eq!(text.as_str(), scalar.then_some(source));
-        assert_eq!(text.outward_bytes(), scalar.then_some(prefix.as_bytes()));
+        assert_eq!(
+            text.as_str().map(str::as_bytes),
+            scalar.then_some(prefix.as_bytes())
+        );
         if !scalar {
             assert_eq!(text.stored_words(), Some([0x61, 0, 0x7532].as_slice()));
         }
@@ -44,7 +47,7 @@ fn constructors_keep_full_lengths_and_hash_the_outward_text() {
     sentence.push(&PhraseText::from("abc"));
     let text = sentence.finish();
     assert_eq!(text.phrase_length(), 5);
-    assert_eq!(text.outward_bytes(), Some("甲乙abc".as_bytes()));
+    assert_eq!(text.as_str().map(str::as_bytes), Some("甲乙abc".as_bytes()));
 }
 
 // Rust from_words contract retains accepted nonscalar words instead of constructing Unicode scalars.

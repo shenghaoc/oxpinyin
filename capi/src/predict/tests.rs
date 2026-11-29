@@ -6,7 +6,6 @@
 // Nextest isolates the process-wide read-fault key by running each test in its own process.
 use crate::state::CandidateRow as _;
 use crate::test_support::{PREDICTED_BIGRAM, PREDICTED_PREFIX, predicted_texts};
-use oxpinyin::__internal::readers::InstanceViewReaders as _;
 
 use crate::test_support::{close, open_at, wrap_facade_total_to_zero};
 
@@ -345,7 +344,7 @@ fn tier_c_overlay_delta_flips_predicted_order_on_fixture_scale() {
         .core
         .candidates()
         .iter()
-        .map(|row| String::from_utf8_lossy(row.text_bytes()).into_owned())
+        .map(|row| String::from_utf8_lossy(row.text_c_str().to_bytes()).into_owned())
         .collect();
     let leader_before = before[0].clone();
     let trailing_token = inst
@@ -370,7 +369,7 @@ fn tier_c_overlay_delta_flips_predicted_order_on_fixture_scale() {
         .core
         .candidates()
         .iter()
-        .map(|row| String::from_utf8_lossy(row.text_bytes()).into_owned())
+        .map(|row| String::from_utf8_lossy(row.text_c_str().to_bytes()).into_owned())
         .collect();
     assert_ne!(
         after[0], leader_before,
@@ -487,16 +486,29 @@ fn a_bigram_row_under_high_bits_is_listed_and_trains_its_item() {
     assert!(unsafe { pinyin_choose_predicted_candidate(instance, row) });
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
     assert_eq!(unsafe { unigram(instance, successor) }, (true, base + 483));
-    let trained: Vec<_> = {
-        // SAFETY: the instance is live and this read ends before the close.
-        let inst = unsafe { crate::state::instance_ref(instance) };
+    // The saved grams of the prefixes: one took the step, with its total. The choice
+    // of a predicted row does not make the profile modified, so an empty import does.
+    // SAFETY: `context` is live and no borrow of it overlaps this call.
+    unsafe { crate::state::context_mut(context) }
+        .core
+        .end_import();
+    assert!(unsafe { crate::context::pinyin_save(context) });
+    let trained: Vec<_> = crate::test_support::store_rows(
+        &user
+            .path
+            .join(oxpinyin::__internal::data::user_files::UserDbm::Bigram.file_name()),
+        true,
+    )
+    .into_iter()
+    .filter(|(key, value)| {
         prefixes
             .iter()
-            .map(|prefix| inst.core.user().bigram_successors(*prefix).expect("a gram"))
-            .filter(|items| *items != [(successor | TAG, 20)])
-            .collect()
-    };
-    assert_eq!(trained, [[(successor | TAG, 89)]]);
+            .any(|prefix| prefix.to_le_bytes() == key[..])
+            && *value != gram
+    })
+    .map(|(_, value)| value)
+    .collect();
+    assert_eq!(trained, [gram_bytes(89, &[(successor | TAG, 89)])]);
     // SAFETY: `context` was opened above and is not yet freed; `instance` was opened above and is
     // not yet freed; nothing uses either handle after this call; only this thread calls into them.
     unsafe { close(context, instance) };
@@ -600,25 +612,29 @@ fn predicted_tie_groups_keep_library_then_key_order_including_user_rows() {
         pinyin_guess_predicted_candidates_with_punctuations(instance, prefix_c.as_ptr())
     });
 
-    // SAFETY: live instance immediately after the guess.
-    let inst = unsafe { instance_ref(instance) };
-    let total = inst.core.lm().amplified_total();
+    // SAFETY: live instance immediately after the guess; only this thread calls into it.
+    let total = unsafe { crate::test_support::unigram_total(instance) };
+    let listed: Vec<(u32, String)> = {
+        // SAFETY: live instance; the borrow ends with this block.
+        let inst = unsafe { instance_ref(instance) };
+        inst.core
+            .candidates()
+            .iter()
+            .filter(|c| c.candidate_type() == lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE)
+            .map(|c| {
+                (
+                    c.key().token.expect("a predicted row has a token"),
+                    c.text_str().expect("candidate text is UTF-8").to_owned(),
+                )
+            })
+            .collect()
+    };
     // (text, length, amplified frequency, library, stored-text key)
-    let rows: Vec<(String, usize, u64, usize, Vec<u8>)> = inst
-        .core
-        .candidates()
-        .iter()
-        .filter(|c| c.candidate_type() == lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE)
-        .map(|c| {
-            let token = c.key().token.expect("a predicted row has a token");
-            let baked = inst
-                .core
-                .dict()
-                .live_items()
-                .effective_unigram(token)
-                .unwrap_or(0)
-                + inst.core.user().unigram_delta(token);
-            let text = c.text_str().expect("candidate text is UTF-8").to_owned();
+    let rows: Vec<(String, usize, u64, usize, Vec<u8>)> = listed
+        .into_iter()
+        .map(|(token, text)| {
+            // SAFETY: live instance; only this thread calls into it.
+            let baked = unsafe { crate::test_support::unigram(instance, token) }.1;
             // A predicted row shows the phrase after the prefix; the
             // phrase table keys the whole stored phrase.
             let key = ucs4_le_key(&format!("{prefix}{text}"));
@@ -626,7 +642,7 @@ fn predicted_tie_groups_keep_library_then_key_order_including_user_rows() {
             (
                 text,
                 length,
-                amplified(baked, total),
+                amplified(u64::from(baked), total),
                 usize::from(phrase_index_library_index(token)),
                 key,
             )

@@ -17,7 +17,6 @@ fn transient() -> UserStore {
         crate::dictionary::data::user_files::SystemVersions::for_this_build(7, 14),
         crate::dictionary::user::DictionaryLaw::Pinyin,
     )
-    .unwrap()
 }
 
 /// Basis: `074a2219 pinyin.cpp:1627`, `phrase_index.h:647`, `phrase_index.cpp:186` (library nibble and slot mask).

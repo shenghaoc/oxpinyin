@@ -10,7 +10,7 @@ use crate::utils_helper::TableSet;
 use std::ffi::OsString;
 
 use oxpinyin::__internal::data::FileType;
-use oxpinyin::dictionary::TableConf;
+use oxpinyin::__internal::data::TableConf;
 use oxpinyin_tool_support::input as tool;
 
 use crate::storage::Libraries;

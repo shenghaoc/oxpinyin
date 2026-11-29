@@ -59,9 +59,10 @@ pub(crate) mod test_fixture;
 #[cfg(test)]
 mod tests;
 
+pub use crate::marshal::SentencePhrase;
 pub use candidates::{Candidate, CandidateKey, CandidateRewrite, Candidates};
 pub use choose::{PinyinChoice, PinyinChosen, ZhuyinChoice};
-pub use context::{AddonLoadError, Context, MaskOutError, SaveError};
+pub use context::{AddonLoadError, Context, Event, MaskOutError, SaveError};
 pub use cursor::KeySpan;
 pub use error::{
     CandidatesError, CharacterOffsetError, ChooseError, ChoosePredictedError, GuessError,
@@ -77,7 +78,7 @@ pub use flavor::{
 };
 pub use import::ImportError;
 pub use instance::Instance;
-pub use predict::PredictionFault;
+pub use predict::PredictError;
 pub use runtime::{OpenError, TokenPhraseInfo, TokenPronunciation};
 pub use session::Session;
 

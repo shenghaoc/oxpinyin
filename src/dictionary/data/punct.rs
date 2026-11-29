@@ -28,7 +28,7 @@ use crate::dictionary::data::row_format::punct::decode_puncts;
 ///
 /// Does not materialize the table at open time. Each lookup is a single
 /// point read.
-pub struct PunctTable {
+pub(crate) struct PunctTable {
     dbm: Option<DefaultDbm>,
 }
 
@@ -77,7 +77,7 @@ impl PunctTable {
     /// # Errors
     ///
     /// Returns [`DictError`] if the read fails.
-    pub fn punctuations(&self, token: u32) -> Result<Vec<PhraseText>, DictError> {
+    pub(crate) fn punctuations(&self, token: u32) -> Result<Vec<PhraseText>, DictError> {
         let Some(dbm) = self.dbm.as_ref() else {
             return Ok(Vec::new());
         };
@@ -101,7 +101,7 @@ impl PunctTable {
     ///
     /// # Errors
     /// Returns failures before native attach.
-    pub fn attach(path: &Path) -> Result<Self, DictError> {
+    pub(crate) fn attach(path: &Path) -> Result<Self, DictError> {
         Ok(Self::new(DefaultDbm::attach(
             path,
             crate::dictionary::store::DbmKind::Tree,

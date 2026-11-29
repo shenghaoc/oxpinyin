@@ -46,7 +46,7 @@ pub unsafe extern "C" fn zhuyin_init(
     // bytes, so the names are paths, not text (#587). g_build_filename
     // stops at NULL but drops an empty element (074a2219 pinyin.cpp:335,
     // zhuyin.cpp:279): NULL names no file; "" names cwd/table.conf.
-    let Some(system_path) = oxpinyin::abi::filename(
+    let Some(system_path) = crate::ffi::filename(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(systemdir) },
@@ -54,14 +54,14 @@ pub unsafe extern "C" fn zhuyin_init(
         // `g_build_filename(NULL, "table.conf", NULL)` is `""`: the load's
         // `setlocale` and failed `fopen("")` with its `open  failed.` line,
         // then the init's `load  failed!` (`table_info.cpp:197-202`).
-        let _ = oxpinyin::dictionary::TableConf::load(c"");
-        oxpinyin::abi::table_conf_load_failed(None);
+        crate::ffi::stderr_empty_table_conf();
+        crate::ffi::stderr_load_failed(std::path::Path::new(""));
         return ptr::null_mut();
     };
     // The pin's guards test the user pointer (`zhuyin.cpp:548`, `:1697`):
     // NULL is no user dir, while "" is one — the working directory (#619) —
     // so the two stay apart.
-    let user_path = oxpinyin::abi::filename(
+    let user_path = crate::ffi::filename(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(userdir) },
@@ -73,15 +73,32 @@ pub unsafe extern "C" fn zhuyin_init(
             handle
         }
         Err(error) => {
-            // The process aborts where the pin dies, and a refusal writes
-            // the pin's line or one warning.
-            error.refuse_init(
-                &system_path,
-                "zhuyin_init",
-                |path| oxpinyin::abi::table_conf_load_failed(Some(path)),
-                crate::ffi::log_warning,
-            );
+            init_failed(&error, &system_path);
             ptr::null_mut()
+        }
+    }
+}
+
+/// Reports a failed init. For a `table.conf` that the load refused, the pin's glue
+/// writes `load %s failed!` (`zhuyin.cpp:282`), after the load's own `open %s failed.` line.
+/// For an input that the pin reads out of bounds, and for a table that does not open,
+/// one warning is logged.
+fn init_failed(error: &oxpinyin::editor::OpenError, system_path: &std::path::Path) {
+    use oxpinyin::dictionary::TableConfError;
+    use oxpinyin::editor::OpenError;
+    match error {
+        OpenError::TableConf {
+            path,
+            cause: TableConfError::Unopenable | TableConfError::Header,
+        } => crate::ffi::stderr_load_failed(path),
+        OpenError::TableConf {
+            cause: TableConfError::UninitialisedSourceFormat,
+            ..
+        } => crate::ffi::log_warning(
+            "SystemTableInfo2::load: source table format line missing in table.conf",
+        ),
+        other => {
+            crate::ffi::log_warning(&format!("zhuyin_init: {other} (systemdir {system_path:?})"))
         }
     }
 }
@@ -148,7 +165,7 @@ pub unsafe extern "C" fn zhuyin_save(context: *mut ZhuyinContext) -> bool {
     // Past both guards the save's `mark_version` writes user.conf through
     // `UserTableInfo::save`, which resets LC_NUMERIC to "C"
     // (`table_info.cpp:378`). The two early returns do not reach it.
-    ctx.core.save_user().is_ok()
+    ctx.core.save_user(&mut crate::ffi::stderr_event).is_ok()
 }
 
 #[cfg(test)]

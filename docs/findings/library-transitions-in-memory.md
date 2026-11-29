@@ -83,8 +83,8 @@ or user chunk.
   for a library that the remap mapped. A `SYSTEM_FILE` row is mapped
   whether or not it names a user file (`pinyin.cpp:246-264`).
 - `UserStore::unload_system_libraries`, `load_user_library` and
-  `unload_user_library` return nothing. `load_system_libraries` returns
-  only `JournalFault`. Their replacements (`replace_system_libraries`,
+  `unload_user_library` return nothing, and so does `load_system_libraries`:
+  a log that the pin asserts on asserts in the merge. Their replacements (`replace_system_libraries`,
   `replace_user_arena`) change session memory only and cannot fail.
 - The save skips an unloaded library. `Runtime::save_disk_baseline`
   returns `SaveBaseline::Unloaded` for an unloaded system library. The

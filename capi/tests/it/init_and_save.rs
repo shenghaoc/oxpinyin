@@ -32,6 +32,10 @@ use std::path::Path;
 
 use std::ptr;
 
+/// The newline a native text-mode `fopen("w")` writes: CRLF on Windows, LF on Unix.
+/// The pin's `user.conf` and generated text tables inherit it.
+const TEXT_NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+
 /// A save cut by a four-byte file-size limit aborts after the chunk's
 /// length word: the staged log holds four bytes and the
 /// marker keeps the raised counter.
@@ -63,7 +67,7 @@ fn save_aborts_where_the_chunk_header_write_fails() {
     let staged = std::fs::metadata(run.user_dir.join("gb_char.dbin.tmp")).expect("staged log");
     assert_eq!(staged.len(), 4);
     let conf = std::fs::read_to_string(run.user_dir.join("user.conf")).expect("user.conf");
-    let newline = oxpinyin::__internal::TEXT_NEWLINE;
+    let newline = TEXT_NEWLINE;
     assert!(
         conf.ends_with(&format!("open counter:1{newline}")),
         "{conf}"

@@ -38,6 +38,10 @@ use std::path::Path;
 
 use std::ptr;
 
+/// The newline a native text-mode `fopen("w")` writes: CRLF on Windows, LF on Unix.
+/// The pin's `user.conf` and generated text tables inherit it.
+const TEXT_NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+
 /// The GLib level of a warning.
 const WARNING: u32 = 16;
 
@@ -434,7 +438,7 @@ fn zhuyin_launches_never_move_the_open_counter() {
     unsafe { zhuyin_end_add_phrases(zhuyin_begin_add_phrases(context, USER_DICTIONARY)) };
     assert!(unsafe { zhuyin_save(context) });
     let saved = std::fs::read(&marker).expect("zhuyin_save writes user.conf");
-    let newline = oxpinyin::__internal::TEXT_NEWLINE;
+    let newline = TEXT_NEWLINE;
     assert!(
         String::from_utf8_lossy(&saved).ends_with(&format!("open counter:0{newline}")),
         "zhuyin_save's marker carries a fresh counter"

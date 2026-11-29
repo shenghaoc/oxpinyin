@@ -89,7 +89,7 @@ pub(crate) fn dirs(case: Case) -> (tempfile::TempDir, tempfile::TempDir) {
     ]);
     let key = encode_complete_key(&[key]);
     if user_row {
-        let conf = oxpinyin::dictionary::TableConf::load_from_dir(dir.path()).unwrap();
+        let conf = oxpinyin::__internal::data::TableConf::load_from_dir(dir.path()).unwrap();
         let versions = oxpinyin::__internal::data::user_files::SystemVersions::from_conf(&conf);
         assert!(
             oxpinyin::__internal::data::user_files::UserTableInfo::conform_to(&versions)

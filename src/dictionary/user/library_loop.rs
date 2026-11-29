@@ -6,28 +6,9 @@
 use std::path::Path;
 
 use crate::dictionary::data::phrase_library::LibraryError;
-use crate::dictionary::data::{DefaultRowStep, TableConf, TableConfSite};
+use crate::dictionary::data::{DefaultRowStep, TableConf};
 
-use crate::dictionary::user::replay::JournalFault;
 use crate::dictionary::user::{SessionProfile, SystemOriginals};
-
-/// Where the library loop stopped: the one record of every way a default row
-/// ends the pin's init.
-#[derive(Debug, thiserror::Error)]
-pub enum LibraryLoopStop {
-    /// A row the pin dies on before or instead of reading it
-    /// (`pinyin.cpp:388`, `memory_chunk.h:434`, `:493`).
-    #[error("{0:?}")]
-    Row(TableConfSite),
-    /// The row's system chunk: unmappable (`pinyin.cpp:256`, then the empty
-    /// chunk), a directory `MemoryChunk::mmap` asserts on
-    /// (`memory_chunk.h:493`), or a layout read past it.
-    #[error("{0}")]
-    Library(#[source] LibraryError),
-    /// The row's log reached a pin assertion.
-    #[error("{0}")]
-    Journal(#[source] JournalFault),
-}
 
 /// The default rows of one init, and the directory their chunks live in.
 #[derive(Debug)]
@@ -69,45 +50,71 @@ impl<'a> LibraryLoopRows<'a> {
     /// # Errors
     ///
     /// The loop's first fault.
+    ///
+    /// # Panics
+    ///
+    /// Panics where [`run`] does.
     pub(crate) fn map_libraries(
         &self,
         originals: &mut SystemOriginals,
         unmapped: &mut dyn FnMut(&Path),
-    ) -> Result<(), LibraryLoopStop> {
+    ) -> Result<(), LibraryError> {
         run(&self.steps, self.system_dir, originals, None, unmapped)
     }
 }
 
 /// Walks `rows` in order and stops at the first fault.
+///
+/// # Errors
+///
+/// The row's system chunk: unmappable (`pinyin.cpp:256`, then the empty chunk), a
+/// layout read past it, or [`LibraryError::NullChunk`] for a row that names no chunk
+/// where the directory does not read as one.
+///
+/// # Panics
+///
+/// Panics where the pin asserts: a `DICTIONARY` row (`pinyin.cpp:388`), a row that
+/// names no system chunk where the directory reads as one (`memory_chunk.h:493`), a
+/// row that names no user file where the directory reads as a chunk
+/// (`memory_chunk.h:434`), and the sites of the row's log.
 // Out of line: init only; inlined, the loop expands to about 1,200 bytes at
 // each call site.
 #[inline(never)]
+#[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
 pub(crate) fn run(
     rows: &[(u8, DefaultRowStep<'_>)],
     system_dir: &Path,
     originals: &mut SystemOriginals,
     mut session: Option<SessionProfile<'_>>,
     unmapped: &mut dyn FnMut(&Path),
-) -> Result<(), LibraryLoopStop> {
+) -> Result<(), LibraryError> {
     for &(index, step) in rows {
+        assert!(
+            step != DefaultRowStep::Dictionary,
+            "the pin asserts at pinyin.cpp:388"
+        );
+        assert!(
+            step != DefaultRowStep::NullUserFile,
+            "the pin asserts at memory_chunk.h:434"
+        );
         match step {
-            DefaultRowStep::Stop(site) => {
-                if site == TableConfSite::NullSystemFile
-                    && crate::dictionary::data::phrase_library::null_chunk_writes_mmap_line(
-                        system_dir,
-                    )
-                {
-                    unmapped(system_dir);
-                }
-                return Err(LibraryLoopStop::Row(site));
+            // Not reached: the asserts above.
+            DefaultRowStep::Dictionary | DefaultRowStep::NullUserFile => std::process::abort(),
+            DefaultRowStep::NullSystemFile => {
+                assert!(
+                    crate::dictionary::data::phrase_library::null_chunk_writes_mmap_line(
+                        system_dir
+                    ),
+                    "the pin asserts at memory_chunk.h:493"
+                );
+                unmapped(system_dir);
+                return Err(LibraryError::NullChunk);
             }
             DefaultRowStep::System {
                 file,
                 null_user_file,
             } => {
-                originals
-                    .map_library(index, system_dir, file, unmapped)
-                    .map_err(LibraryLoopStop::Library)?;
+                originals.map_library(index, system_dir, file, unmapped)?;
                 if let Some(session) = &mut session
                     && let Some(live) = originals.take_live_library(index)
                 {
@@ -115,13 +122,9 @@ pub(crate) fn run(
                 }
                 // The chunk maps first; the log's read of the directory is
                 // what dies (`pinyin.cpp:268-271`, `memory_chunk.h:434`).
-                if null_user_file {
-                    return Err(LibraryLoopStop::Row(TableConfSite::NullUserFile));
-                }
+                assert!(!null_user_file, "the pin asserts at memory_chunk.h:434");
                 if let Some(session) = &mut session {
-                    session
-                        .merge_log(originals, index)
-                        .map_err(LibraryLoopStop::Journal)?;
+                    session.merge_log(originals, index);
                 }
             }
             DefaultRowStep::User => {

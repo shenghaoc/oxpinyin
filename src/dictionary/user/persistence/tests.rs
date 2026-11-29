@@ -46,14 +46,18 @@ fn hard_save_stops_after_the_earlier_library(
     let remap = matches!(stop, SaveBaseline::Unmappable);
     let mut stop = Some(stop);
     let mut visited = Vec::new();
-    let result = store.save_reporting_with_baseline(&[], |library, _| {
-        visited.push(library);
-        if library == 2 {
-            stop.take().unwrap()
-        } else {
-            SaveBaseline::Keep
-        }
-    });
+    let result = store.save_reporting_with_baseline(
+        &[],
+        |library, _| {
+            visited.push(library);
+            if library == 2 {
+                stop.take().unwrap()
+            } else {
+                SaveBaseline::Keep
+            }
+        },
+        &mut crate::dictionary::user::test_session::print_rename_failed,
+    );
     let error = result.unwrap_err();
     assert_eq!(
         matches!(
@@ -554,7 +558,7 @@ fn cleanup_walks_default_rows_then_libpinyins_addons_then_the_fixed_names() {
              addon 4 art.table art.bin addon-user.bin DICTIONARY\n",
     )
     .expect("table.conf");
-    let conf = crate::dictionary::data::TableConf::load_path(&conf_path).expect("parse");
+    let conf = crate::dictionary::data::TableConf::load(conf_path.as_path()).expect("parse");
     let layout = UserFileLayout::from_conf(&conf);
 
     let names = [
@@ -1150,13 +1154,17 @@ fn save_journals_empty_and_max_count_items_from_the_changed_baseline() {
     store.mark_modified();
     let mut baseline = Some(baseline);
     store
-        .save_reporting_with_baseline(&[], |library, _| {
-            if library == 1 {
-                SaveBaseline::Changed(baseline.take().expect("save remaps library 1 once"))
-            } else {
-                SaveBaseline::Keep
-            }
-        })
+        .save_reporting_with_baseline(
+            &[],
+            |library, _| {
+                if library == 1 {
+                    SaveBaseline::Changed(baseline.take().expect("save remaps library 1 once"))
+                } else {
+                    SaveBaseline::Keep
+                }
+            },
+            &mut crate::dictionary::user::test_session::print_rename_failed,
+        )
         .unwrap();
 
     let empty = [0, 2, 7, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0];
@@ -1550,22 +1558,19 @@ fn mask_log_cache_keeps_validated_payloads_and_failed_loads() {
     );
     std::fs::write(&path, build_memory_chunk(&payload).expect("frame")).expect("write");
     let mut loaded = Loaded::default();
-    assert_eq!(
-        replay_logs(
-            &dir,
-            &originals,
-            &mut loaded,
-            ReplayScope::Masked {
-                mask: 0x0f00_0000,
-                value: 0x0100_0000,
-            },
-            &mut crate::dictionary::user::LibraryTable::new(),
-            Some(&mut cached)
-        ),
-        Ok(())
+    replay_logs(
+        &dir,
+        &originals,
+        &mut loaded,
+        ReplayScope::Masked {
+            mask: 0x0f00_0000,
+            value: 0x0100_0000,
+        },
+        &mut crate::dictionary::user::LibraryTable::new(),
+        Some(&mut cached),
     );
     assert_eq!(
-        replay_logs(
+        pin_site_of(|| replay_logs(
             &dir,
             &originals,
             &mut loaded,
@@ -1575,14 +1580,18 @@ fn mask_log_cache_keeps_validated_payloads_and_failed_loads() {
             },
             &mut crate::dictionary::user::LibraryTable::new(),
             None
-        ),
-        Err(JournalFault::HeaderToken {
-            library: 1,
-            token: 0x0100_0001
-        })
+        )),
+        Err(HEADER_TOKEN.to_owned())
     );
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
+
+use crate::conversion::error::pin_site_of;
+
+/// The pin sites of a library log.
+const HEADER_TOKEN: &str = "phrase_index_logger.h:202";
+const MULTIPLE_HEADERS: &str = "phrase_index.cpp:745";
+const SURVIVING_RECORD: &str = "phrase_index_logger.h:245, :257";
 
 /// Basis: policy row 159 (a bounded short header stops its walk; later journal faults stay reachable).
 #[test]
@@ -1602,48 +1611,37 @@ fn bounded_short_header_runs_keep_later_journal_faults_reachable() {
         short.extend_from_slice(&0_u32.to_le_bytes());
         short.extend_from_slice(&width.to_le_bytes());
         short.extend_from_slice(&vec![0xff; 2 * usize::from(width)]);
-        assert_eq!(masked_log(&short, 0x0FFF_FFFF, 0x0100_0009, 1), Ok(None));
+        assert_eq!(masked_log(&short, 0x0FFF_FFFF, 0x0100_0009), Ok(None));
         assert_eq!(
             masked_log(
                 &[short.as_slice(), kept_add.as_slice()].concat(),
                 0x0FFF_FFFF,
                 0x0100_0009,
-                1,
             )
             .err(),
-            Some(JournalFault::SurvivingRecord {
-                library: 1,
-                token: 5
-            }),
+            Some(SURVIVING_RECORD),
         );
 
         let non_null = header_with_token(0x0100_0001);
         let short_then_fault = [short.as_slice(), non_null.as_slice()].concat();
-        let loaded = load_with_log("short-header-stops-nonzero-total", &short_then_fault);
-        assert_eq!(loaded.journal_fault, None, "width {width}");
+        // The merge returns: no assert.
+        let _loaded = load_with_log("short-header-stops-nonzero-total", &short_then_fault);
         assert_eq!(
-            masked_log(&short_then_fault, 0x0FFF_FFFF, 0x0100_0009, 1).err(),
-            Some(JournalFault::HeaderToken {
-                library: 1,
-                token: 0x0100_0001,
-            }),
+            masked_log(&short_then_fault, 0x0FFF_FFFF, 0x0100_0009).err(),
+            Some(HEADER_TOKEN),
             "width {width}"
         );
 
         let mut payload = [full.as_slice(), short.as_slice()].concat();
         assert_eq!(
-            masked_log(&payload, 0x0FFF_FFFF, 0x0100_0009, 1).err(),
-            Some(JournalFault::MultipleHeaders { library: 1 }),
+            masked_log(&payload, 0x0FFF_FFFF, 0x0100_0009).err(),
+            Some(MULTIPLE_HEADERS),
             "width {width}"
         );
         payload.extend_from_slice(&non_null);
-        let loaded = load_with_log("short-header-before-fault", &payload);
         assert_eq!(
-            loaded.journal_fault,
-            Some(JournalFault::HeaderToken {
-                library: 1,
-                token: 0x0100_0001,
-            }),
+            pin_site_of(|| load_with_log("short-header-before-fault", &payload)).err(),
+            Some(HEADER_TOKEN.to_owned()),
             "width {width}"
         );
     }
@@ -1660,7 +1658,6 @@ fn a_header_token_after_a_mismatch_is_never_read() {
     let mut payload = encode_log_records(&records).expect("log");
     payload.extend_from_slice(&header_with_token(0x0100_0001));
     let loaded = load_with_log("header-token-after-stop", &payload);
-    assert_eq!(loaded.journal_fault, None);
     assert_eq!(loaded.state.system_overrides[&1][&1], Some(new));
 }
 
@@ -1678,37 +1675,34 @@ fn over_read_add() -> Vec<u8> {
 fn init_and_reload_with_over_read(
     name: &str,
     records: &[LogRecord],
-) -> [Result<Loaded, JournalFault>; 2] {
+) -> [Result<Loaded, String>; 2] {
     let mut payload = encode_log_records(records).expect("log");
     payload.extend_from_slice(&over_read_add());
-    let init = load_with_log(&format!("{name}-init"), &payload);
-    let init = match init.journal_fault {
-        Some(fault) => Err(fault),
-        None => Ok(init),
-    };
+    let init = pin_site_of(|| load_with_log(&format!("{name}-init"), &payload));
     let dir = tempdir(&format!("{name}-reload"));
     std::fs::write(
         dir.join("gb_char.dbin"),
         build_memory_chunk(&payload).expect("frame"),
     )
     .expect("write");
-    let reload = load_library_logs(&dir, &originals()).map(|(replayed, library_totals)| {
-        let mut state = UserState::default();
-        for (token, item) in crate::dictionary::user::system_items::SystemItems::new(replayed)
-            .changed_items(&originals())
-        {
-            state
-                .system_overrides
-                .get_or_default(crate::dictionary::vocab::phrase_index_library_index(token))
-                .unwrap()
-                .insert(token & crate::dictionary::vocab::PHRASE_MASK, item);
-        }
-        Loaded {
-            state,
-            library_totals,
-            ..Loaded::default()
-        }
-    });
+    let reload =
+        pin_site_of(|| load_library_logs(&dir, &originals())).map(|(replayed, library_totals)| {
+            let mut state = UserState::default();
+            for (token, item) in crate::dictionary::user::system_items::SystemItems::new(replayed)
+                .changed_items(&originals())
+            {
+                state
+                    .system_overrides
+                    .get_or_default(crate::dictionary::vocab::phrase_index_library_index(token))
+                    .unwrap()
+                    .insert(token & crate::dictionary::vocab::PHRASE_MASK, item);
+            }
+            Loaded {
+                state,
+                library_totals,
+                ..Loaded::default()
+            }
+        });
     std::fs::remove_dir_all(&dir).expect("cleanup");
     [init, reload]
 }
@@ -1722,13 +1716,7 @@ fn a_short_add_before_an_over_read_is_the_fault() {
         new_item: vec![1, 0, 0, 0, 0],
     });
     for replay in init_and_reload_with_over_read("short-add-over-read", &records) {
-        assert_eq!(
-            replay.err(),
-            Some(JournalFault::ShortAdd {
-                library: 1,
-                token: 0x0100_0005,
-            })
-        );
+        assert_eq!(replay.err(), Some("memory_chunk.h:390".to_owned()));
     }
 }
 
@@ -1739,13 +1727,9 @@ fn a_header_token_before_an_over_read_is_the_fault() {
     let mut payload = encode_log_records(&records).expect("log");
     payload.extend_from_slice(&header_with_token(0x0100_0001));
     payload.extend_from_slice(&over_read_add());
-    let loaded = load_with_log("header-token-over-read", &payload);
     assert_eq!(
-        loaded.journal_fault,
-        Some(JournalFault::HeaderToken {
-            library: 1,
-            token: 0x0100_0001,
-        })
+        pin_site_of(|| load_with_log("header-token-over-read", &payload)).err(),
+        Some(HEADER_TOKEN.to_owned())
     );
 }
 
@@ -1811,7 +1795,7 @@ fn an_unknown_record_type_ends_every_masked_walk() {
     .expect("write");
     let result = load_masked_logs(&dir, &originals(), 0x0FFF_FFFF, 0x0100_0009);
     std::fs::remove_dir_all(&dir).expect("cleanup");
-    let (_, totals) = result.expect("the mask completes");
+    let (_, totals) = result;
     assert_eq!(totals.get(&1), Some(&150));
     let header = LogRecord::ModifyHeader {
         old_total: 150,
@@ -1825,12 +1809,9 @@ fn an_unknown_record_type_ends_every_masked_walk() {
         build_memory_chunk(&payload).expect("frame"),
     )
     .expect("write");
-    let result = load_masked_logs(&dir, &originals(), 0x0FFF_FFFF, 0x0100_0009);
+    let result = pin_site_of(|| load_masked_logs(&dir, &originals(), 0x0FFF_FFFF, 0x0100_0009));
     std::fs::remove_dir_all(&dir).expect("cleanup");
-    assert_eq!(
-        result.err(),
-        Some(JournalFault::MultipleHeaders { library: 1 })
-    );
+    assert_eq!(result.err(), Some(MULTIPLE_HEADERS.to_owned()));
 }
 
 /// Basis: `phrase_index.cpp:745`, `phrase_index_logger.h:245` (the mask faults come before the over-read).
@@ -1848,15 +1829,12 @@ fn mask_out_faults_before_an_over_read_come_first() {
         (
             "mask-headers-over-read",
             vec![header.clone(), header.clone()],
-            JournalFault::MultipleHeaders { library: 1 },
+            MULTIPLE_HEADERS,
         ),
         (
             "mask-surviving-over-read",
             vec![header, add],
-            JournalFault::SurvivingRecord {
-                library: 1,
-                token: 0x0100_0005,
-            },
+            SURVIVING_RECORD,
         ),
     ] {
         let mut payload = encode_log_records(&records).expect("log");
@@ -1867,9 +1845,9 @@ fn mask_out_faults_before_an_over_read_come_first() {
             build_memory_chunk(&payload).expect("frame"),
         )
         .expect("write");
-        let result = load_masked_logs(&dir, &originals(), 0x0FFF_FFFF, 0x0100_0009);
+        let result = pin_site_of(|| load_masked_logs(&dir, &originals(), 0x0FFF_FFFF, 0x0100_0009));
         std::fs::remove_dir_all(&dir).expect("cleanup");
-        assert_eq!(result.err(), Some(fault), "{name}");
+        assert_eq!(result.err(), Some(fault.to_owned()), "{name}");
     }
 }
 
@@ -1880,7 +1858,6 @@ fn an_unknown_record_type_keeps_the_records_before_it() {
     let mut payload = encode_log_records(&records).expect("log");
     payload.extend_from_slice(&[9, 0, 0, 0, 1, 0, 0, 0]);
     let loaded = load_with_log("unknown-type", &payload);
-    assert_eq!(loaded.journal_fault, None);
     assert_eq!(loaded.state.system_overrides[&1][&1], Some(new));
 }
 
@@ -2202,8 +2179,7 @@ mod save_semantics_929 {
                 }
             }
             store.mark_modified();
-            store
-                .save_reporting()
+            crate::dictionary::user::test_session::save_printing(&mut store)
                 .expect("rename and marker failures are soft");
             assert!(
                 !store.is_modified(),
@@ -2238,10 +2214,8 @@ mod save_semantics_929 {
             let mut expected = Vec::new();
             for path in save_destinations(dir.path()) {
                 let tmp = staged_path(&path);
-                expected.push(format!(
-                    "rename {} to {} failed.",
-                    tmp.display(),
-                    path.display()
+                expected.push(crate::dictionary::user::test_session::rename_failed_line(
+                    &tmp, &path,
                 ));
                 if !missing {
                     assert!(tmp.is_file(), "failed rename keeps the staged file");
@@ -2256,7 +2230,7 @@ mod save_semantics_929 {
             let actual: Vec<_> = stderr
                 .lines()
                 .filter_map(|line| {
-                    line.find("rename ")
+                    line.find("rename failed: ")
                         .or_else(|| line.find(&marker_failure))
                         .map(|start| &line[start..])
                 })
@@ -2440,12 +2414,16 @@ mod save_semantics_929 {
             }
             store.mark_modified();
             store
-                .save_reporting_with_baseline(&[], |index, _| {
-                    if index == stop_before {
-                        std::process::exit(73);
-                    }
-                    SaveBaseline::Keep
-                })
+                .save_reporting_with_baseline(
+                    &[],
+                    |index, _| {
+                        if index == stop_before {
+                            std::process::exit(73);
+                        }
+                        SaveBaseline::Keep
+                    },
+                    &mut crate::dictionary::user::test_session::print_rename_failed,
+                )
                 .unwrap();
             panic!("the selected library boundary must be reached");
         }
@@ -2660,10 +2638,14 @@ mod save_boundaries_929 {
     fn interruption_after_user_chunks_keeps_indexes_and_bigram_at_previous_save() {
         if let Some(mut store) = child_store() {
             store
-                .save_reporting_with_baseline(&[], |index, _| {
-                    assert_eq!(index, 7);
-                    std::process::exit(73);
-                })
+                .save_reporting_with_baseline(
+                    &[],
+                    |index, _| {
+                        assert_eq!(index, 7);
+                        std::process::exit(73);
+                    },
+                    &mut crate::dictionary::user::test_session::print_rename_failed,
+                )
                 .unwrap();
             panic!("late system remap boundary must be reached");
         }
@@ -3134,7 +3116,7 @@ fn a_stale_index_tmp_directory_is_renamed_unless_a_live_file_holds_the_name() {
             let tmp = user.join("user_phrase_index.bin.tmp");
             std::fs::create_dir(&tmp).unwrap();
             std::fs::write(tmp.join("stale-marker"), marker).unwrap();
-            store.save_reporting().unwrap();
+            crate::dictionary::user::test_session::save_printing(&mut store).unwrap();
             assert_eq!(tmp.exists(), !moved, "{destination}");
             assert_eq!(
                 std::fs::read(live.join("stale-marker")).ok().as_deref(),
@@ -3153,7 +3135,7 @@ fn a_stale_index_tmp_directory_is_renamed_unless_a_live_file_holds_the_name() {
     assert!(output.status.success(), "{output:?}");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(
-        stderr.matches("user_phrase_index.bin failed.").count(),
+        stderr.matches("user_phrase_index.bin\n").count(),
         if cfg!(windows) { 2 } else { 1 },
         "{stderr}"
     );
