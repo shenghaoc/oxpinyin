@@ -19,12 +19,12 @@ use crate::dictionary::data::{
 };
 pub(crate) use crate::dictionary::data::{FileType, TableConf, TableConfError, TableConfSite};
 use crate::dictionary::user::{
-    ItemOrigin, LibraryLoopRows, LibraryLoopStop, LiveSystemItems, UnigramAdd, UserConfLaw,
+    DictionaryLaw, ItemOrigin, LibraryLoopRows, LibraryLoopStop, LiveSystemItems, UnigramAdd,
     UserLookup, UserStore, UserStoreError,
 };
 use crate::editor::engine::{EngineError, Session};
 use crate::{
-    conversion::model::{
+    dictionary::model::{
         Dictionary, LanguageModel, MergedGram, NbestStepCosts, NbestTokenCosts, PhraseIndexRanges,
         TrellisItem, TrellisPathMemo, UserCountDelta,
     },
@@ -58,7 +58,7 @@ pub(crate) fn merge_suggestion_rows(system: &[u32], user_rows: &[(Vec<u8>, Vec<u
     let mut merged = Vec::with_capacity(system.len() + user_len);
     merged.extend_from_slice(system);
     merged.extend(user_rows.iter().flat_map(|(_, tokens)| tokens).copied());
-    crate::conversion::model::sort_tokens_by_library(&mut merged);
+    crate::dictionary::model::sort_tokens_by_library(&mut merged);
     merged
 }
 
@@ -137,7 +137,7 @@ pub(crate) enum RemapStep {
 
 // ── Addon libraries ─────────────────────────────────────────────────────
 
-pub(crate) use crate::conversion::model::TokenPhrase;
+pub(crate) use crate::dictionary::model::TokenPhrase;
 
 /// One token reading, without the text or any other reading's keys.
 pub struct TokenPronunciation {
@@ -190,7 +190,7 @@ impl<'a> RuntimeDict<'a> {
         tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         row: &mut Vec<u8>,
-    ) -> Result<(crate::conversion::model::UnreadableRows, bool), DictError> {
+    ) -> Result<(crate::dictionary::model::UnreadableRows, bool), DictError> {
         let (mut unreadable, system_present) = self.system.lookup_with_live(
             syllables,
             tones,
@@ -1093,7 +1093,7 @@ impl Dictionary for RuntimeDict<'_> {
         tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         row: &mut Vec<u8>,
-    ) -> Result<(crate::conversion::model::UnreadableRows, bool), Self::Error> {
+    ) -> Result<(crate::dictionary::model::UnreadableRows, bool), Self::Error> {
         // One system get per path serves the tokens and `SEARCH_CONTINUED`,
         // then the user table's search, with no early return
         // (`facade_chewing_table2.h:109-129` at 074a2219). A failed
@@ -1117,7 +1117,7 @@ impl Dictionary for RuntimeDict<'_> {
                 .unwrap_or_default(),
         );
         tokens.retain(|token| self.phrase_table_token_enabled(*token));
-        crate::conversion::model::sort_tokens_by_library(&mut tokens);
+        crate::dictionary::model::sort_tokens_by_library(&mut tokens);
         tokens
     }
 
@@ -1155,7 +1155,7 @@ impl Dictionary for RuntimeDict<'_> {
         if self.library_mask != 0 {
             tokens.retain(|token| self.library_visible(phrase_index_library_index(*token)));
         }
-        crate::conversion::model::sort_tokens_by_library(&mut tokens);
+        crate::dictionary::model::sort_tokens_by_library(&mut tokens);
         Ok(Some(tokens))
     }
 
@@ -1425,19 +1425,19 @@ impl LanguageModel for RuntimeLm<'_> {
         Ok(self.inner.nbest_token_costs_with(token, extra))
     }
 
-    fn release_row(&self, row: &mut crate::conversion::model::NbestStepRow) {
+    fn release_row(&self, row: &mut crate::dictionary::model::NbestStepRow) {
         self.inner.release_row(row);
     }
 
     fn nbest_successors_in_row<'a>(
         &self,
         prev: &PhraseToken,
-        row: &'a mut crate::conversion::model::NbestStepRow,
-    ) -> Result<Option<crate::conversion::model::NbestSuccessors<'a>>, Self::Error> {
+        row: &'a mut crate::dictionary::model::NbestStepRow,
+    ) -> Result<Option<crate::dictionary::model::NbestSuccessors<'a>>, Self::Error> {
         Ok(Some(
             row.get_or_try_init(|| self.merged_row(*prev))?.map_or(
-                crate::conversion::model::NbestSuccessors::Miss,
-                crate::conversion::model::NbestSuccessors::Row,
+                crate::dictionary::model::NbestSuccessors::Miss,
+                crate::dictionary::model::NbestSuccessors::Row,
             ),
         ))
     }
@@ -1530,7 +1530,7 @@ impl Drop for Runtime {
 fn check_profile_early(
     conf: &TableConf,
     user_dir: Option<&Path>,
-    law: UserConfLaw,
+    law: DictionaryLaw,
 ) -> Option<crate::dictionary::user::ProfileCheck> {
     let versions = SystemVersions::from_conf(conf);
     let Some(user_dir) = user_dir else {
@@ -1563,7 +1563,7 @@ impl Runtime {
     /// bad user dir cannot fail init; a tkrzw or Berkeley DB copy that fails
     /// part way fails the open, where the pin's copy asserts and the C
     /// adapters abort), under libpinyin's
-    /// `user.conf` law ([`UserConfLaw::Pinyin`]). An empty `user_dir` is
+    /// `user.conf` law ([`DictionaryLaw::Pinyin`]). An empty `user_dir` is
     /// given, not absent: it is the working directory, as `pinyin_init`'s
     /// `""` is, and stays relative for the life of the store.
     /// Without a user directory the store is transient; imports and lookup
@@ -1582,14 +1582,14 @@ impl Runtime {
     /// be built after the libraries were handed to it.
     #[cfg(test)]
     pub(crate) fn open(system_dir: &Path, user_dir: Option<&Path>) -> Result<Self, OpenError> {
-        Self::open_with_law(system_dir, user_dir, UserConfLaw::Pinyin)
+        Self::open_with_law(system_dir, user_dir, DictionaryLaw::Pinyin)
     }
 
     /// [`Runtime::open`] with the user dir's `user.conf` law named: the
-    /// pinyin facade's init passes [`UserConfLaw::Pinyin`], the zhuyin
-    /// facade's [`UserConfLaw::Zhuyin`] — the two pins share the data
+    /// pinyin facade's init passes [`DictionaryLaw::Pinyin`], the zhuyin
+    /// facade's [`DictionaryLaw::Zhuyin`] — the two pins share the data
     /// directory and the user file set but not the open counter's
-    /// lifecycle (`crate::dictionary::user::UserConfLaw`). The law also
+    /// lifecycle (`crate::dictionary::user::DictionaryLaw`). The law also
     /// selects the facade's system tables: only pinyin opens the addon
     /// indexes and punctuation table (074a2219 `pinyin.cpp:416-440`;
     /// `zhuyin.cpp:270-358`).
@@ -1601,7 +1601,7 @@ impl Runtime {
     pub(crate) fn open_with_law(
         system_dir: &Path,
         user_dir: Option<&Path>,
-        law: UserConfLaw,
+        law: DictionaryLaw,
     ) -> Result<Self, OpenError> {
         Self::open_with_law_reporting(system_dir, user_dir, law, &mut |_| {})
     }
@@ -1619,7 +1619,7 @@ impl Runtime {
     pub(crate) fn open_with_law_reporting(
         system_dir: &Path,
         user_dir: Option<&Path>,
-        law: UserConfLaw,
+        law: DictionaryLaw,
         unmapped: &mut dyn FnMut(&Path),
     ) -> Result<Self, OpenError> {
         // `SystemTableInfo2::load`, the pin's first step: every refusal,
@@ -1683,17 +1683,17 @@ impl Runtime {
         // λ is the `gfloat` table.conf's scanner read.
 
         let addons = match law {
-            UserConfLaw::Pinyin => {
+            DictionaryLaw::Pinyin => {
                 AddonDictionary::attach_with(system_dir, &conf).map_err(OpenError::Dict)?
             }
-            UserConfLaw::Zhuyin => AddonDictionary::without_indexes(&conf),
+            DictionaryLaw::Zhuyin => AddonDictionary::without_indexes(&conf),
         };
         let punct = match law {
-            UserConfLaw::Pinyin => {
+            DictionaryLaw::Pinyin => {
                 PunctTable::attach(&system_dir.join(SystemDbm::Punct.file_name()))
                     .map_err(OpenError::Dict)?
             }
-            UserConfLaw::Zhuyin => PunctTable::empty(),
+            DictionaryLaw::Zhuyin => PunctTable::empty(),
         };
 
         Ok(Self {
@@ -1751,7 +1751,7 @@ impl Runtime {
     pub(crate) fn session<'a>(
         &'a self,
         state: &'a mut crate::editor::engine::SessionState,
-        options: crate::editor::OptionBits,
+        options: crate::input::OptionBits,
     ) -> RuntimeSession<'a> {
         state.bind(self.dict(), self.lm(), options)
     }

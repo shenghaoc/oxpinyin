@@ -33,7 +33,7 @@ fn full_parsed_len_reflects_the_exact_chain() {
 }
 
 use crate::{
-    conversion::model::{Dictionary, LanguageModel, PhraseList, UserModel},
+    dictionary::model::{Dictionary, LanguageModel, PhraseList, UserModel},
     dictionary::vocab::{PhraseEntry, PhraseToken, SyllableKey},
 };
 
@@ -348,7 +348,7 @@ fn train_observes_each_recorded_token_after_its_prefix() {
     type_and_select(&mut session, "hao", 2);
     assert_eq!(session.selected_tokens(), [1, 2]);
 
-    session.sentence.rows = vec![crate::editor::engine::nbest::NbestRow {
+    session.sentence.rows = vec![crate::conversion::nbest::NbestRow {
         text: Some("\u{4f60}".into()),
         spans: Vec::new(),
         span: 2,
@@ -508,7 +508,7 @@ fn training_refuses_a_stale_forced_token_at_a_later_span() {
 // Basis: phonetic_lookup.h:847–932 and phonetic_key_matrix.cpp:603–664 at 074a2219.
 #[test]
 fn a_stored_phrase_trains_with_its_stored_length() {
-    use crate::editor::engine::constraint::PhraseSpan;
+    use crate::conversion::constraint::PhraseSpan;
 
     struct Readings(Vec<Vec<crate::input::parser::ChewingKey>>);
     impl UserModel for Readings {
@@ -526,7 +526,7 @@ fn a_stored_phrase_trains_with_its_stored_length() {
             &mut self,
             _last: Option<PhraseToken>,
             _token: &PhraseToken,
-            readings: &mut impl crate::conversion::model::ReadingWalk,
+            readings: &mut impl crate::dictionary::model::ReadingWalk,
         ) -> Result<(), Self::Error> {
             while let Some(reading) = readings.next_reading() {
                 self.0.push(reading.to_vec());
@@ -547,7 +547,7 @@ fn a_stored_phrase_trains_with_its_stored_length() {
         token: 1,
         phrase_length: text.phrase_length(),
     }];
-    session.sentence.rows = vec![crate::editor::engine::nbest::NbestRow {
+    session.sentence.rows = vec![crate::conversion::nbest::NbestRow {
         text: Some("你".into()),
         spans,
         span: 2,
@@ -582,7 +582,7 @@ fn train_reports_a_failing_user_model() {
 
     let mut session = train_session();
     type_and_select(&mut session, "ni", 1);
-    session.sentence.rows = vec![crate::editor::engine::nbest::NbestRow {
+    session.sentence.rows = vec![crate::conversion::nbest::NbestRow {
         text: Some("你".into()),
         spans: Vec::new(),
         span: 2,
@@ -597,7 +597,7 @@ fn train_reports_a_failing_user_model() {
 // Basis: Rust selection record contract and pinyin.cpp:2501–2588 at 074a2219.
 #[test]
 fn a_row_records_its_whole_token_path() {
-    use crate::editor::engine::nbest::NbestRow;
+    use crate::conversion::nbest::NbestRow;
 
     let mut session = train_session();
     session.replace_raw("nihao").expect("typing cannot fail");
@@ -605,7 +605,7 @@ fn a_row_records_its_whole_token_path() {
 
     session.sentence.rows = vec![NbestRow {
         text: Some("\u{884}".into()),
-        spans: vec![crate::editor::engine::constraint::PhraseSpan {
+        spans: vec![crate::conversion::constraint::PhraseSpan {
             start: 0,
             token: 9,
             phrase_length: 1,
@@ -627,7 +627,7 @@ fn a_row_records_its_whole_token_path() {
 // Basis: Sentence-surface SPEC §8 and pinyin.cpp:2116–2125,2515–2520 at 074a2219.
 #[test]
 fn a_shifted_row_records_its_own_rank_not_its_position() {
-    use crate::editor::engine::nbest::NbestRow;
+    use crate::conversion::nbest::NbestRow;
 
     let mut session = train_session();
     session.replace_raw("nihao").expect("typing cannot fail");
@@ -635,7 +635,7 @@ fn a_shifted_row_records_its_own_rank_not_its_position() {
     session.sentence.rows = vec![
         NbestRow {
             text: Some("\u{597d}".into()),
-            spans: vec![crate::editor::engine::constraint::PhraseSpan {
+            spans: vec![crate::conversion::constraint::PhraseSpan {
                 start: 0,
                 token: 0x100,
                 phrase_length: 1,
@@ -644,7 +644,7 @@ fn a_shifted_row_records_its_own_rank_not_its_position() {
         },
         NbestRow {
             text: Some("\u{597d}".into()),
-            spans: vec![crate::editor::engine::constraint::PhraseSpan {
+            spans: vec![crate::conversion::constraint::PhraseSpan {
                 start: 0,
                 token: 0x101,
                 phrase_length: 1,
@@ -653,7 +653,7 @@ fn a_shifted_row_records_its_own_rank_not_its_position() {
         },
         NbestRow {
             text: Some("\u{6d69}".into()),
-            spans: vec![crate::editor::engine::constraint::PhraseSpan {
+            spans: vec![crate::conversion::constraint::PhraseSpan {
                 start: 0,
                 token: 0x102,
                 phrase_length: 1,
@@ -719,7 +719,7 @@ fn normalized_lookup_offset_walks_only_physical_separator_runs() {
 // Basis: pinyin.cpp:1712–1866 and zhuyin.cpp:1250–1261 at 074a2219.
 #[test]
 fn dynamic_adjust_folds_the_bigram_term_only_with_the_bit_and_a_gram() {
-    use crate::{conversion::model::MergedGram, editor::OptionBits};
+    use crate::{dictionary::model::MergedGram, input::OptionBits};
 
     let clear = OptionBits::default();
     let set = OptionBits::DYNAMIC_ADJUST;
@@ -795,7 +795,7 @@ impl PhraseList for SystemPhrases {
 /// invisible to any output-only assertion.
 struct CountingBigrams {
     unigrams: FixedUnigrams,
-    row: Option<crate::conversion::model::MergedGram>,
+    row: Option<crate::dictionary::model::MergedGram>,
     merges: std::rc::Rc<std::cell::Cell<usize>>,
     asked_about: std::rc::Rc<std::cell::Cell<u32>>,
 }
@@ -826,7 +826,7 @@ impl LanguageModel for CountingBigrams {
     fn merged_successors(
         &self,
         prev: &PhraseToken,
-    ) -> Result<Option<crate::conversion::model::MergedGram>, EngineError> {
+    ) -> Result<Option<crate::dictionary::model::MergedGram>, EngineError> {
         self.merges.set(self.merges.get() + 1);
         self.asked_about.set(*prev);
         Ok(self.row.clone())
@@ -853,9 +853,9 @@ struct DynamicAdjustRun {
 fn dynamic_adjust_run(
     entries: usize,
     dynamic: bool,
-    row: Option<crate::conversion::model::MergedGram>,
+    row: Option<crate::dictionary::model::MergedGram>,
 ) -> DynamicAdjustRun {
-    use crate::editor::OptionBits;
+    use crate::input::OptionBits;
     use std::cell::Cell;
     use std::rc::Rc;
 
@@ -905,7 +905,7 @@ fn dynamic_adjust_run(
 // Basis: pinyin.cpp:1712–1866 and zhuyin.cpp:1250–1261 at 074a2219.
 #[test]
 fn dynamic_adjust_merges_one_row_per_guess_and_lifts_only_the_credited_token() {
-    use crate::conversion::model::MergedGram;
+    use crate::dictionary::model::MergedGram;
 
     let credits_second = || MergedGram::new(1_000, vec![(DYNAMIC_ADJUST_SECOND, 500)]);
 
@@ -1141,7 +1141,7 @@ impl PhraseList for TwoFacadeDict {
 // Basis: Rust candidate window batching and reuse contracts.
 #[test]
 fn a_refused_partial_predecessor_scan_leaves_the_next_window_as_a_fresh_one() {
-    use crate::{conversion::model::MergedGram, editor::OptionBits};
+    use crate::{dictionary::model::MergedGram, input::OptionBits};
 
     let whole = MergedGram::new(4, vec![(DYNAMIC_ADJUST_FIRST, 4)]).to_bytes();
     let mut partial = whole.clone();
@@ -1291,7 +1291,7 @@ fn a_window_ranked_after_a_training_write_reads_the_rewritten_counts() {
 // Basis: phonetic_key_matrix.cpp:30–84,87–318 at 074a2219 and the Rust scan-matrix contract.
 #[test]
 fn exact_scan_matrix_adds_fuzzy_without_full_pinyin_splits() {
-    use crate::editor::OptionBits;
+    use crate::input::OptionBits;
     use crate::input::graph::{ExactSegment, SegmentGraph};
 
     let options =
@@ -1333,7 +1333,7 @@ fn exact_scan_matrix_adds_fuzzy_without_full_pinyin_splits() {
 // Basis: phonetic_key_matrix.cpp:30–84,87–318 at 074a2219 and the Rust scan-matrix contract.
 #[test]
 fn scan_matrix_tone_rides_fuzzy_and_locks_the_split_tables() {
-    use crate::editor::OptionBits;
+    use crate::input::OptionBits;
     use crate::input::graph::SegmentGraph;
 
     let tables = OptionBits::USE_DIVIDED_TABLE | OptionBits::USE_RESPLIT_TABLE;
@@ -1418,10 +1418,10 @@ impl LanguageModel for TrellisModel {
     fn nbest_successors_in_row<'a>(
         &self,
         _prev: &PhraseToken,
-        row: &'a mut crate::conversion::model::NbestStepRow,
-    ) -> Result<Option<crate::conversion::model::NbestSuccessors<'a>>, EngineError> {
+        row: &'a mut crate::dictionary::model::NbestStepRow,
+    ) -> Result<Option<crate::dictionary::model::NbestSuccessors<'a>>, EngineError> {
         let every = || {
-            crate::conversion::model::MergedGram::new(
+            crate::dictionary::model::MergedGram::new(
                 1,
                 (1..=16)
                     .chain(0x0100_0001..=0x0100_0010)
@@ -1432,8 +1432,8 @@ impl LanguageModel for TrellisModel {
         Ok(Some(
             row.get_or_try_init::<EngineError>(|| Ok(Some(every())))?
                 .map_or(
-                    crate::conversion::model::NbestSuccessors::Miss,
-                    crate::conversion::model::NbestSuccessors::Row,
+                    crate::dictionary::model::NbestSuccessors::Miss,
+                    crate::dictionary::model::NbestSuccessors::Row,
                 ),
         ))
     }
@@ -1441,8 +1441,8 @@ impl LanguageModel for TrellisModel {
     fn nbest_token_costs(
         &self,
         _token: &PhraseToken,
-    ) -> Result<crate::conversion::model::NbestTokenCosts, EngineError> {
-        Ok(crate::conversion::model::NbestTokenCosts {
+    ) -> Result<crate::dictionary::model::NbestTokenCosts, EngineError> {
+        Ok(crate::dictionary::model::NbestTokenCosts {
             elem: Some(self.unigram),
             lambda: (self.blended - self.unigram) as f32,
             unigram_lambda: 1.0,
@@ -1719,18 +1719,18 @@ fn a_shorter_reparse_keeps_the_guessed_store_for_a_differing_row_write() {
     session.replace_raw("nihao").expect("typing cannot fail");
     session.guess_sentence().expect("guess");
     session.sentence.rows = vec![
-        crate::editor::engine::nbest::NbestRow {
+        crate::conversion::nbest::NbestRow {
             text: Some("\u{597d}".into()),
-            spans: vec![crate::editor::engine::constraint::PhraseSpan {
+            spans: vec![crate::conversion::constraint::PhraseSpan {
                 start: 0,
                 token: 0x100,
                 phrase_length: 1,
             }],
             span: 3,
         },
-        crate::editor::engine::nbest::NbestRow {
+        crate::conversion::nbest::NbestRow {
             text: Some("\u{6d69}".into()),
-            spans: vec![crate::editor::engine::constraint::PhraseSpan {
+            spans: vec![crate::conversion::constraint::PhraseSpan {
                 start: 0,
                 token: 0x102,
                 phrase_length: 1,
@@ -1747,7 +1747,7 @@ fn a_shorter_reparse_keeps_the_guessed_store_for_a_differing_row_write() {
     choose(&mut session, &chosen, 0).expect("the retained row is choosable");
     assert!(matches!(
         session.constraints.cell(0),
-        Some(crate::editor::engine::constraint::Cell::OneStep { end: 3, .. })
+        Some(crate::conversion::constraint::Cell::OneStep { end: 3, .. })
     ));
     assert!(
         session.clear_constraint(0),
@@ -1843,7 +1843,7 @@ fn candidates_at_rejects_mid_character_offsets() {
 // Basis: pinyin.cpp:2184–2308 at 074a2219 and the Rust fallback contract.
 #[test]
 fn candidates_at_mid_syllable_keeps_the_prepended_nbest_rows() {
-    use crate::editor::engine::nbest::NbestRow;
+    use crate::conversion::nbest::NbestRow;
     use crate::editor::engine::session::CandidateKind;
 
     let mut session = train_session();
@@ -1894,7 +1894,7 @@ fn candidates_at_mid_syllable_keeps_the_prepended_nbest_rows() {
 // Basis: pinyin.cpp:2004–2007 and zhuyin.cpp:1272–1291,1327–1330,1394–1438 at 074a2219.
 #[test]
 fn the_zhuyin_display_law_prepends_only_the_one_best_row() {
-    use crate::editor::engine::nbest::NbestRow;
+    use crate::conversion::nbest::NbestRow;
     use crate::editor::engine::session::CandidateKind;
 
     let row = |text: &str| NbestRow {
@@ -1984,7 +1984,7 @@ fn choosing_a_before_cursor_row_constrains_its_own_span() {
 // Basis: zhuyin.cpp:1460–1668 at 074a2219.
 #[test]
 fn candidates_ending_at_walks_the_spans_that_end_there() {
-    use crate::editor::engine::nbest::NbestRow;
+    use crate::conversion::nbest::NbestRow;
     use crate::editor::engine::session::CandidateKind;
 
     let mut session = train_session();
@@ -2069,7 +2069,7 @@ fn candidates_at_the_apostrophe_column_is_transparent() {
 // Basis: phonetic_key_matrix.cpp:30–84,87–318 at 074a2219 and the Rust scan-matrix contract.
 #[test]
 fn candidates_at_a_divided_split_column_answers_the_split_window() {
-    use crate::editor::OptionBits;
+    use crate::input::OptionBits;
 
     const SPLIT_VOCAB: &str = "token=1\tkeys=ni\ttext=你\tunigram=1000\n\
                                token=2\tkeys=hao\ttext=好\tunigram=900\n\
@@ -2180,9 +2180,9 @@ impl PhraseList for StoredTone3 {
         tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         _row: &mut Vec<u8>,
-    ) -> Result<(crate::conversion::model::UnreadableRows, bool), EngineError> {
+    ) -> Result<(crate::dictionary::model::UnreadableRows, bool), EngineError> {
         *out = self.trellis_records(syllables, tones)?;
-        Ok((crate::conversion::model::UnreadableRows::default(), true))
+        Ok((crate::dictionary::model::UnreadableRows::default(), true))
     }
 }
 
@@ -2199,7 +2199,7 @@ fn typed_tones_keep_only_user_phrases_with_a_matching_stored_tone() {
                 addon_total: 25_525_916,
             },
         );
-        session.options = crate::editor::OptionBits::from_bits_retain(0x1aa);
+        session.options = crate::input::OptionBits::from_bits_retain(0x1aa);
         session.replace_raw(input).expect("typing cannot fail");
         window(&mut session)
             .iter()
@@ -2217,7 +2217,7 @@ fn typed_tones_keep_only_user_phrases_with_a_matching_stored_tone() {
 fn parsed_full_pinyin_retains_incomplete_keys_without_enabling_incomplete_input() {
     use crate::input::graph::ExactSegment;
     let mut session = session();
-    session.options = crate::editor::OptionBits::USE_TONE;
+    session.options = crate::input::OptionBits::USE_TONE;
     let sh = SyllableKey::from_canonical_text("sh").expect("initial");
     session
         .replace_raw_full_pinyin("sh", &[ExactSegment::new(0, 2, sh, 0)])
@@ -2233,7 +2233,7 @@ fn parsed_full_pinyin_retains_incomplete_keys_without_enabling_incomplete_input(
 fn retained_full_pinyin_cursor_keys_match_the_pin_spans() {
     use crate::input::graph::ExactSegment;
     let mut session = session();
-    session.options = crate::editor::OptionBits::USE_TONE;
+    session.options = crate::input::OptionBits::USE_TONE;
     let segments: Vec<_> = [(0, 2, "li"), (3, 5, "sh"), (6, 8, "ba"), (9, 12, "kua")]
         .into_iter()
         .map(|(start, end, text)| {
@@ -2299,7 +2299,7 @@ fn retained_matrix_keeps_leading_gaps_empty_and_follows_the_last_parse() {
 // Basis: phonetic_key_matrix.cpp:30–84,87–318 at 074a2219 and the Rust scan-matrix contract.
 #[test]
 fn the_collapse_mode_reaches_the_split_windows_at_the_next_parse() {
-    use crate::editor::OptionBits;
+    use crate::input::OptionBits;
 
     const HALF_VOCAB: &str = "token=1\tkeys=an\ttext=安\tunigram=1000\n\
                               token=2\tkeys=ang\ttext=昂\tunigram=900\n";
@@ -2358,7 +2358,7 @@ fn the_collapse_mode_reaches_the_split_windows_at_the_next_parse() {
 // Basis: phonetic_key_matrix.cpp:30–84,87–318 at 074a2219 and the Rust scan-matrix contract.
 #[test]
 fn collapse_mode_selects_the_one_matrix_every_reader_projects() {
-    use crate::editor::OptionBits;
+    use crate::input::OptionBits;
 
     let mut session = session();
     session.options = OptionBits::from_bits_retain(0x18a);
@@ -2567,7 +2567,7 @@ fn an_option_change_reaches_the_matrix_at_the_next_parse() {
     let parsed = session.input.parsed.retained.matrix.bound;
     assert_eq!((keys.len(), parsed), (1, 2));
 
-    let options = session.options - crate::editor::OptionBits::PINYIN_INCOMPLETE;
+    let options = session.options - crate::input::OptionBits::PINYIN_INCOMPLETE;
     session.options = options;
     assert_eq!(session.full_parsed_len(), 2, "no re-parse");
     assert_eq!(session.input.parsed.retained.matrix.bound, 2);
@@ -2583,8 +2583,8 @@ fn an_option_change_reaches_the_matrix_at_the_next_parse() {
 // Basis: pinyin.cpp:2924,2987–3095 and phonetic_key_matrix.cpp:30–84 at 074a2219.
 #[test]
 fn the_matrix_keys_are_the_parse_in_column_order() {
-    use crate::editor::OptionBits;
     use crate::editor::engine::cursor::KeySpans as _;
+    use crate::input::OptionBits;
 
     let mut session = session();
     session.options = OptionBits::from_bits_retain(0x18a);
@@ -2716,7 +2716,7 @@ fn wide_abbreviation_session(item: Option<Rows>) -> Session<ItemDictionary, Trel
             unigram: 0.25,
         },
     );
-    session.options = session.options() | crate::editor::OptionBits::PINYIN_INCOMPLETE;
+    session.options = session.options() | crate::input::OptionBits::PINYIN_INCOMPLETE;
     session.replace_raw("zhhrm").expect("parse");
     session.constraints.resize(6);
     assert_eq!(session.constraints.add(0, 5, 7), 5);
@@ -2778,16 +2778,16 @@ fn an_overrunning_forcing_whose_item_read_fails_is_cleared() {
 
 /// The option word the engine tests open sessions under: incomplete pinyin
 /// and both split tables.
-pub(crate) const TEST_OPTIONS: crate::editor::OptionBits =
-    crate::editor::OptionBits::PINYIN_INCOMPLETE
-        .union(crate::editor::OptionBits::USE_DIVIDED_TABLE)
-        .union(crate::editor::OptionBits::USE_RESPLIT_TABLE);
+pub(crate) const TEST_OPTIONS: crate::input::OptionBits =
+    crate::input::OptionBits::PINYIN_INCOMPLETE
+        .union(crate::input::OptionBits::USE_DIVIDED_TABLE)
+        .union(crate::input::OptionBits::USE_RESPLIT_TABLE);
 
 /// A session over `dictionary` and `model` under [`TEST_OPTIONS`].
 pub(crate) fn session_over<D, L>(dictionary: D, model: L) -> Session<D, L>
 where
-    D: crate::conversion::model::Dictionary<Syllable = crate::dictionary::vocab::SyllableKey>,
-    L: crate::conversion::model::LanguageModel,
+    D: crate::dictionary::model::Dictionary<Syllable = crate::dictionary::vocab::SyllableKey>,
+    L: crate::dictionary::model::LanguageModel,
 {
     Session::new(dictionary, model, TEST_OPTIONS)
 }
@@ -2795,13 +2795,13 @@ where
 /// [`session_over`] without incomplete pinyin.
 pub(crate) fn session_over_without_incomplete<D, L>(dictionary: D, model: L) -> Session<D, L>
 where
-    D: crate::conversion::model::Dictionary<Syllable = crate::dictionary::vocab::SyllableKey>,
-    L: crate::conversion::model::LanguageModel,
+    D: crate::dictionary::model::Dictionary<Syllable = crate::dictionary::vocab::SyllableKey>,
+    L: crate::dictionary::model::LanguageModel,
 {
     Session::new(
         dictionary,
         model,
-        TEST_OPTIONS - crate::editor::OptionBits::PINYIN_INCOMPLETE,
+        TEST_OPTIONS - crate::input::OptionBits::PINYIN_INCOMPLETE,
     )
 }
 
@@ -2811,8 +2811,8 @@ pub(crate) fn window<D, L, S>(
     session: &mut Session<D, L, S>,
 ) -> crate::editor::engine::CandidateList
 where
-    D: crate::conversion::model::Dictionary<Syllable = crate::dictionary::vocab::SyllableKey>,
-    L: crate::conversion::model::LanguageModel,
+    D: crate::dictionary::model::Dictionary<Syllable = crate::dictionary::vocab::SyllableKey>,
+    L: crate::dictionary::model::LanguageModel,
     S: std::borrow::BorrowMut<super::SessionState>,
 {
     let offset = session.composition_offset();
@@ -2828,8 +2828,8 @@ pub(super) fn select_row<D, L>(
     index: usize,
 ) -> Result<Selection, EngineError>
 where
-    D: crate::conversion::model::Dictionary<Syllable = crate::dictionary::vocab::SyllableKey>,
-    L: crate::conversion::model::LanguageModel,
+    D: crate::dictionary::model::Dictionary<Syllable = crate::dictionary::vocab::SyllableKey>,
+    L: crate::dictionary::model::LanguageModel,
 {
     let candidate = window(session)
         .iter()
@@ -2850,8 +2850,8 @@ pub(crate) fn choose<D, L, S>(
     anchor: usize,
 ) -> Result<Selection, EngineError>
 where
-    D: crate::conversion::model::Dictionary<Syllable = crate::dictionary::vocab::SyllableKey>,
-    L: crate::conversion::model::LanguageModel,
+    D: crate::dictionary::model::Dictionary<Syllable = crate::dictionary::vocab::SyllableKey>,
+    L: crate::dictionary::model::LanguageModel,
     S: std::borrow::BorrowMut<super::SessionState>,
 {
     if let Some(rank) = nbest_rank(candidate) {
@@ -2899,7 +2899,7 @@ fn longer_unigram_ties_follow_library_order_before_matrix_path_order() {
 // Basis: phonetic_key_matrix.cpp:30–84,87–318 at 074a2219 and the Rust scan-matrix contract.
 #[test]
 fn matrix_appends_keep_multiplicity_and_column_wide_fuzzy_order() {
-    use crate::editor::OptionBits;
+    use crate::input::OptionBits;
     use crate::input::parser::ChewingKey;
     let options =
         OptionBits::PINYIN_AMB_L_N | OptionBits::PINYIN_AMB_L_R | OptionBits::PINYIN_AMB_AN_ANG;
@@ -2929,8 +2929,8 @@ fn matrix_appends_keep_multiplicity_and_column_wide_fuzzy_order() {
         expected
     );
     assert!(parsed.iter().all(|k| k.tone() == 2));
-    let placed = super::matrix::ParsedMatrix::from_scan(
-        &super::matrix::ScanMatrix::from_columns(scan),
+    let placed = crate::input::matrix::ParsedMatrix::from_scan(
+        &crate::input::matrix::ScanMatrix::from_columns(scan),
         3,
         true,
     );
@@ -2949,7 +2949,7 @@ fn matrix_appends_keep_multiplicity_and_column_wide_fuzzy_order() {
 // Basis: phonetic_key_matrix.cpp:30–84,87–318 at 074a2219 and the Rust scan-matrix contract.
 #[test]
 fn a_packed_fuzzy_final_without_a_syllable_row_stays_in_both_matrices() {
-    use crate::editor::OptionBits;
+    use crate::input::OptionBits;
     use crate::input::parser::ChewingKey;
     let shun = SyllableKey::from_text("shun").unwrap();
     let options = OptionBits::PINYIN_AMB_EN_ENG;
@@ -2975,8 +2975,8 @@ fn a_packed_fuzzy_final_without_a_syllable_row_stays_in_both_matrices() {
     assert_eq!((keys[0].end(), keys[1].end()), (4, 4));
     assert_eq!(
         training_readings(
-            &super::matrix::ParsedMatrix::from_scan(
-                &super::matrix::ScanMatrix::from_columns(scan),
+            &crate::input::matrix::ParsedMatrix::from_scan(
+                &crate::input::matrix::ScanMatrix::from_columns(scan),
                 4,
                 true
             ),
@@ -3012,8 +3012,8 @@ fn constraint_spelling_sums_duplicate_paths_at_the_f32_boundary() {
         (1, (1 << 23) + 1, false),
     ] {
         let scan = vec![vec![edge; paths], vec![], vec![]];
-        let matrix = super::matrix::ParsedMatrix::from_scan(
-            &super::matrix::ScanMatrix::from_columns(scan),
+        let matrix = crate::input::matrix::ParsedMatrix::from_scan(
+            &crate::input::matrix::ScanMatrix::from_columns(scan),
             2,
             true,
         );
@@ -3029,8 +3029,8 @@ fn constraint_spelling_sums_duplicate_paths_at_the_f32_boundary() {
             .into(),
             failing: false,
         };
-        let spelling = crate::editor::engine::nbest::ConstraintSpelling::new(&matrix);
-        let mut constraints = crate::editor::engine::constraint::ConstraintStore::default();
+        let spelling = crate::conversion::nbest::ConstraintSpelling::new(&matrix);
+        let mut constraints = crate::conversion::constraint::ConstraintStore::default();
         constraints.resize(3);
         constraints.add(0, 2, 1);
         constraints
@@ -3064,9 +3064,9 @@ where
         .collect::<Vec<_>>();
     let key = columns[0][0];
     columns[0].push(key);
-    parse.scan = super::matrix::ScanMatrix::from_columns(columns);
+    parse.scan = crate::input::matrix::ScanMatrix::from_columns(columns);
     parse.matrix =
-        super::matrix::ParsedMatrix::from_scan(&parse.scan, parse.matrix.bound, physical);
+        crate::input::matrix::ParsedMatrix::from_scan(&parse.scan, parse.matrix.bound, physical);
 }
 
 // Basis: Rust candidate window batching and reuse contracts.
@@ -3108,7 +3108,7 @@ pub(super) mod session_lifecycle {
     //! buffer checks use selected text and raw-input offsets; its config setters
     //! map onto `set_options`/`set_incomplete_pinyin`/`set_scoring_config`.
 
-    use crate::editor::OptionBits;
+    use crate::input::OptionBits;
 
     use crate::editor::engine::Session;
     use crate::fixture_doubles::{FixtureDictionary, FrequencyFixtureModel};
@@ -3184,7 +3184,7 @@ pub(super) mod session_lifecycle {
 /// The F-D replay fixture session and the session-level replay tests; the
 /// scenarios themselves are in `selection/tests.rs`.
 pub(super) mod session_replay {
-    use crate::conversion::model::PhraseList;
+    use crate::dictionary::model::PhraseList;
     use crate::dictionary::vocab::SyllableKey;
 
     use crate::editor::engine::Session;

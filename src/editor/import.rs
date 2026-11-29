@@ -6,7 +6,8 @@ use crate::dictionary::user::{PinyinKey, UserStore};
 use crate::dictionary::vocab::{MAX_PHRASE_LENGTH, PhraseText};
 use crate::editor::runtime::RuntimeDict;
 
-use crate::editor::ContextCore;
+use crate::editor::context::Context;
+use crate::editor::flavor::Flavor;
 
 /// Why an import did not reach its add.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,7 +44,7 @@ pub(crate) enum ImportPlan {
     },
 }
 
-impl ContextCore {
+impl<F: Flavor> Context<F> {
     /// Imports `phrase` with the full-pinyin reading `pinyin` into library `index`, as
     /// `pinyin_iterator_add_phrase` does (`pinyin.cpp:614-652`, `_add_phrase` at
     /// `:514-611`). `Self::plan_import_pinyin` parses the reading and checks the pair;
@@ -141,7 +142,7 @@ impl ContextCore {
         pinyin: &str,
     ) -> ImportPlan {
         let options =
-            crate::editor::OptionBits::PINYIN_CORRECT_ALL | crate::editor::OptionBits::USE_TONE;
+            crate::input::OptionBits::PINYIN_CORRECT_ALL | crate::input::OptionBits::USE_TONE;
         let Some(keys) =
             crate::input::graph::SegmentGraph::build_with_options(pinyin.as_bytes(), options)
                 .and_then(|graph| {
@@ -168,7 +169,7 @@ impl ContextCore {
         phrase: PhraseText,
         reading: &str,
     ) -> ImportPlan {
-        let options = crate::editor::OptionBits::USE_TONE | crate::editor::OptionBits::FORCE_TONE;
+        let options = crate::input::OptionBits::USE_TONE | crate::input::OptionBits::FORCE_TONE;
         let Some(keys) = crate::input::parser::parse_zhuyin_direct(reading, options)
             .into_iter()
             .map(|(key, tone)| crate::dictionary::user::toned_key(key.index(), tone))
@@ -306,7 +307,7 @@ fn phrase_table_tokens(
     let mut tokens = dict.system().tokens_for_ucs4(&words).map_err(|_| ())?;
     tokens.extend(user.phrase_table_tokens_for_ucs4(&words).map_err(|_| ())?);
     tokens.retain(|token| dict.phrase_table_token_enabled(*token));
-    crate::conversion::model::sort_tokens_by_library(&mut tokens);
+    crate::dictionary::model::sort_tokens_by_library(&mut tokens);
     Ok(tokens)
 }
 

@@ -2,7 +2,7 @@
 //! iterator's length gate and add calls, shared by both C-ABI facades.
 // Read faults need nextest's separate process for each test.
 use super::*;
-use crate::dictionary::user::{PinyinKey, UserConfLaw, toned_key};
+use crate::dictionary::user::{PinyinKey, toned_key};
 use crate::dictionary::vocab::{PhraseText, SyllableKey, USER_DICTIONARY};
 use crate::editor::test_fixture::{native_fixture::*, *};
 
@@ -22,7 +22,7 @@ fn keys(count: usize) -> Vec<PinyinKey> {
 #[case::sixteen_characters("阿阿阿阿阿阿阿阿阿阿阿阿阿阿阿阿", 16)]
 fn the_length_gate_refuses_before_the_phrase_table(#[case] phrase: &str, #[case] count: usize) {
     let user = tempfile::tempdir().expect("user dir");
-    let context = native_context(&system_dir(), user.path(), UserConfLaw::Pinyin);
+    let context = native_context::<crate::editor::Pinyin>(&system_dir(), user.path());
     assert!(matches!(
         context.plan_import(USER_DICTIONARY, PhraseText::from(phrase), keys(count)),
         ImportPlan::Refuse
@@ -33,7 +33,7 @@ fn the_length_gate_refuses_before_the_phrase_table(#[case] phrase: &str, #[case]
 #[test]
 fn a_committed_user_add_is_the_same_library_token_of_the_next_plan() {
     let user = tempfile::tempdir().expect("user dir");
-    let mut context = native_context(&system_dir(), user.path(), UserConfLaw::Pinyin);
+    let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), user.path());
     let phrase = PhraseText::from("阿阿");
     let ImportPlan::Add {
         phrase: planned,
@@ -59,7 +59,7 @@ fn a_committed_user_add_is_the_same_library_token_of_the_next_plan() {
 #[test]
 fn an_add_into_an_unloaded_system_library_is_refused() {
     let user = tempfile::tempdir().expect("user dir");
-    let mut context = native_context(&system_dir(), user.path(), UserConfLaw::Pinyin);
+    let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), user.path());
     assert!(context.unload_phrase_library(GBK));
     let phrase = PhraseText::from("阿阿");
     assert!(!context.commit_import(GBK, &phrase, &keys(2), None, None));
@@ -71,7 +71,7 @@ fn an_import_finds_the_token_of_its_library_under_high_bits() {
     let user = TempUserDir::new("tagged-import");
     let token = saved_user_phrase(&user.path);
     set_phrase_table_row(&user.path, "龘龘", &[token | 0x8000_0000]);
-    let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+    let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
     assert_eq!(tokens(&context, "龘龘"), [token | 0x8000_0000]);
     assert!(
         matches!(plan(&context, 7, "龘龘", "da4'da4"), ImportPlan::Add {original: Some(found), ..} if found == token | 0x8000_0000)
@@ -91,9 +91,9 @@ fn an_import_finds_the_token_of_its_library_under_high_bits() {
 #[test]
 fn import_refuses_two_tokens_of_one_library_under_high_bits() {
     let user = TempUserDir::new("tagged-import-duplicate");
-    native_context(&system_dir(), &user.path, UserConfLaw::Pinyin).finish();
+    native_context::<crate::editor::Pinyin>(&system_dir(), &user.path).finish();
     set_phrase_table_row(&user.path, "你好", &[0x0700_0001, 0x8700_0002]);
-    let context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+    let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
     assert!(matches!(
         plan(&context, 7, "你好", "ni'hao"),
         ImportPlan::Abort
@@ -104,7 +104,7 @@ fn import_refuses_two_tokens_of_one_library_under_high_bits() {
 #[test]
 fn an_import_refuses_five_tokens_before_the_library_refusal() {
     let user = TempUserDir::new("combined-unused-index");
-    let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+    let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
     for library in 1..=5 {
         assert_eq!(
             import_native(&mut context, library, &[("你好", "ni3'hao3", 100_000)]),
@@ -121,7 +121,7 @@ fn an_import_refuses_five_tokens_before_the_library_refusal() {
 #[test]
 fn adding_a_user_phrase_again_after_a_reload_refuses_the_missing_item() {
     let user = TempUserDir::new("reload-reuse");
-    let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Zhuyin);
+    let mut context = native_context::<crate::editor::Zhuyin>(&system_dir(), &user.path);
     assert_eq!(
         import_native(&mut context, 7, &[("好你", "ㄏㄠˇ ㄋㄧˇ", 50)]),
         [true]
@@ -144,7 +144,7 @@ fn an_index_token_with_another_item_refuses_import(
     #[case] imported: &str,
 ) {
     let user = TempUserDir::new("redirected-import");
-    let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+    let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
     assert_eq!(
         import_native(&mut context, 7, &[(other, reading, 1)]),
         [true]
@@ -158,7 +158,7 @@ fn an_index_token_with_another_item_refuses_import(
     context.finish();
     drop(context);
     set_phrase_table_row(&user.path, "你好", &[token]);
-    let context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+    let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
     assert!(matches!(
         plan(&context, 7, "你好", imported),
         ImportPlan::Abort
@@ -169,7 +169,7 @@ fn an_index_token_with_another_item_refuses_import(
 #[test]
 fn an_import_into_a_slot_without_a_sub_index_is_refused() {
     let user = TempUserDir::new("import-no-sub-index");
-    let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+    let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
     for library in [0, 15, 16, 255] {
         assert!(matches!(
             plan(&context, library, "你好", "nihao"),
@@ -210,7 +210,7 @@ fn a_user_file_row_at_a_system_index_is_read_and_imported_into() {
         .unwrap(),
     )
     .unwrap();
-    let mut context = native_context(&system.path, &user.path, UserConfLaw::Pinyin);
+    let mut context = native_context::<crate::editor::Pinyin>(&system.path, &user.path);
     assert_eq!(unigram(&context, 0x0100_0001), Some(17));
     assert_eq!(
         context.runtime.dict().token_text(0x0100_0001),

@@ -10,10 +10,10 @@
 //! row's `ChewingKey` triple. Source-embedded tables, copyable under
 //! the project source policy; not model-archive data.
 
-use crate::dictionary::vocab::{SYLLABLE_KEY_COUNT, SyllableKey};
-use crate::editor::OptionBits;
+use crate::input::OptionBits;
+use crate::input::syllable_key::{SYLLABLE_KEY_COUNT, SyllableKey};
 
-include!("../table_data/zhuyin_tones.rs");
+include!("table_data/zhuyin_tones.rs");
 
 /// A decoded view of one pinned zhuyin spelling index: the input
 /// spellings, each row's key and its option flags.
@@ -40,10 +40,10 @@ impl ZhuyinIndex {
 
 // Keep the generator's row counts checked in non-test builds too.
 const _: [(); ZHUYIN_PINYIN_COUNT] =
-    [(); crate::util::string_tables::ZHUYIN_PINYIN_MAP_FLAGS.len()];
-const _: [(); HSU_ZHUYIN_COUNT] = [(); crate::util::string_tables::HSU_ZHUYIN_INDEX_FLAGS.len()];
+    [(); crate::input::string_tables::ZHUYIN_PINYIN_MAP_FLAGS.len()];
+const _: [(); HSU_ZHUYIN_COUNT] = [(); crate::input::string_tables::HSU_ZHUYIN_INDEX_FLAGS.len()];
 const _: [(); ETEN26_ZHUYIN_COUNT] =
-    [(); crate::util::string_tables::ETEN26_ZHUYIN_INDEX_FLAGS.len()];
+    [(); crate::input::string_tables::ETEN26_ZHUYIN_INDEX_FLAGS.len()];
 
 /// Rows sorted by input spelling bytes — the binary-search invariant of
 /// the pinned table — each with its key and row flags.
@@ -64,9 +64,9 @@ const _: [(); ETEN26_ZHUYIN_COUNT] =
 #[must_use]
 pub(crate) const fn zhuyin_pinyin_map() -> ZhuyinIndex {
     ZhuyinIndex {
-        spellings: crate::util::string_tables::zhuyin_pinyin_map(),
-        keys: &crate::util::string_tables::ZHUYIN_PINYIN_MAP_KEYS,
-        flags: &crate::util::string_tables::ZHUYIN_PINYIN_MAP_FLAGS,
+        spellings: crate::input::string_tables::zhuyin_pinyin_map(),
+        keys: &crate::input::string_tables::ZHUYIN_PINYIN_MAP_KEYS,
+        flags: &crate::input::string_tables::ZHUYIN_PINYIN_MAP_FLAGS,
     }
 }
 
@@ -80,9 +80,9 @@ pub(crate) const fn zhuyin_pinyin_map() -> ZhuyinIndex {
 #[must_use]
 pub(crate) const fn hsu_zhuyin_index() -> ZhuyinIndex {
     ZhuyinIndex {
-        spellings: crate::util::string_tables::hsu_zhuyin_index(),
-        keys: &crate::util::string_tables::HSU_ZHUYIN_INDEX_KEYS,
-        flags: &crate::util::string_tables::HSU_ZHUYIN_INDEX_FLAGS,
+        spellings: crate::input::string_tables::hsu_zhuyin_index(),
+        keys: &crate::input::string_tables::HSU_ZHUYIN_INDEX_KEYS,
+        flags: &crate::input::string_tables::HSU_ZHUYIN_INDEX_FLAGS,
     }
 }
 
@@ -96,9 +96,9 @@ pub(crate) const fn hsu_zhuyin_index() -> ZhuyinIndex {
 #[must_use]
 pub(crate) const fn eten26_zhuyin_index() -> ZhuyinIndex {
     ZhuyinIndex {
-        spellings: crate::util::string_tables::eten26_zhuyin_index(),
-        keys: &crate::util::string_tables::ETEN26_ZHUYIN_INDEX_KEYS,
-        flags: &crate::util::string_tables::ETEN26_ZHUYIN_INDEX_FLAGS,
+        spellings: crate::input::string_tables::eten26_zhuyin_index(),
+        keys: &crate::input::string_tables::ETEN26_ZHUYIN_INDEX_KEYS,
+        flags: &crate::input::string_tables::ETEN26_ZHUYIN_INDEX_FLAGS,
     }
 }
 
@@ -108,7 +108,7 @@ mod tests;
 #[cfg(test)]
 pub(crate) mod reference {
     use super::{ETEN26_ZHUYIN_COUNT, HSU_ZHUYIN_COUNT, ZHUYIN_PINYIN_COUNT};
-    use crate::editor::options::table_row::{
+    use crate::input::options::table_row::{
         ZHUYIN_CORRECT_ETEN26, ZHUYIN_CORRECT_HSU, ZHUYIN_CORRECT_SHUFFLE, ZHUYIN_INCOMPLETE,
     };
     macro_rules! zhuyin_index {
@@ -116,5 +116,5 @@ pub(crate) mod reference {
             pub(crate) static $name: [(&str, &str, &str, u32); $count] = $rows;
         };
     }
-    include!("../table_data/zhuyin_indexes.rs");
+    include!("table_data/zhuyin_indexes.rs");
 }

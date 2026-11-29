@@ -203,7 +203,7 @@ fn a_read_crossing_the_item_boundary_follows_the_header_extent() {
     let crossing = crate::input::parser::ChewingKey::from_packed(0x0101);
     library.train(
         1,
-        &mut crate::conversion::model::lent(std::iter::once(vec![crossing])),
+        &mut crate::dictionary::model::lent(std::iter::once(vec![crossing])),
         5,
     );
     assert_eq!(library.item(1).unwrap().pronunciation(1).unwrap().freq, 7);

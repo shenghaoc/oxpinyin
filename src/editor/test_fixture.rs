@@ -1,52 +1,49 @@
 //! The committed `fixtures/w3` contexts and instances the instance, parse
 //! and cursor tests share.
 
-use crate::dictionary::user::UserConfLaw;
-use crate::editor::{
-    ContextCore, InstanceCore, PINYIN_DEFAULT_OPTION_WORD, ZHUYIN_DEFAULT_OPTION_WORD,
-};
-use std::path::PathBuf;
+use crate::editor::flavor::Flavor;
+use crate::editor::flavor::sealed::Sealed as _;
+use crate::editor::{Context, Instance, Pinyin, Zhuyin};
+use std::path::{Path, PathBuf};
 
 /// The committed fixture directory the compiled backend opens.
 pub(crate) fn fixture_dir() -> PathBuf {
     native_fixture::system_dir()
 }
 
+/// Opens a context of the flavour `F` and stores `option_word`.
+pub(crate) fn open_with<F: Flavor>(
+    system: &Path,
+    user: Option<&Path>,
+    option_word: crate::input::OptionBits,
+) -> Result<Context<F>, crate::editor::OpenError> {
+    let mut context = Context::<F>::open(system, user)?;
+    context.set_options(option_word);
+    Ok(context)
+}
+
 /// Opens the committed fixture set the compiled backend reads.
-pub(crate) fn open_context(option_word: crate::editor::OptionBits) -> ContextCore {
-    ContextCore::open(&fixture_dir(), None, option_word, UserConfLaw::Pinyin)
-        .expect("committed backend fixtures")
+pub(crate) fn open_context<F: Flavor>(option_word: crate::input::OptionBits) -> Context<F> {
+    open_with(&fixture_dir(), None, option_word).expect("committed backend fixtures")
 }
 
-pub(crate) fn pinyin_instance() -> (ContextCore, InstanceCore) {
-    let context = open_context(PINYIN_DEFAULT_OPTION_WORD);
-    let instance = context.alloc_instance();
-    (context, instance)
+pub(crate) fn pinyin_instance() -> (Context<Pinyin>, Instance<Pinyin>) {
+    (open_context(Pinyin::DEFAULT_OPTIONS), Instance::default())
 }
 
-pub(crate) fn zhuyin_instance() -> (ContextCore, InstanceCore) {
-    let context = open_context(ZHUYIN_DEFAULT_OPTION_WORD);
-    let instance = context.alloc_instance();
-    (context, instance)
+pub(crate) fn zhuyin_instance() -> (Context<Zhuyin>, Instance<Zhuyin>) {
+    (open_context(Zhuyin::DEFAULT_OPTIONS), Instance::default())
 }
 
 #[cfg(feature = "tkrzw")]
 pub(crate) use crate::dictionary::user::contract_data;
 pub(crate) use crate::dictionary::user::native_fixture;
 
-use crate::editor::OptionBits;
 use crate::editor::engine::{CandidateKind, RowText, Selection};
+use crate::input::OptionBits;
 
-pub(crate) fn native_context(
-    system: &std::path::Path,
-    user: &std::path::Path,
-    law: UserConfLaw,
-) -> ContextCore {
-    let options = match law {
-        UserConfLaw::Pinyin => PINYIN_DEFAULT_OPTION_WORD,
-        UserConfLaw::Zhuyin => ZHUYIN_DEFAULT_OPTION_WORD,
-    };
-    ContextCore::open(system, Some(user), options, law).unwrap()
+pub(crate) fn native_context<F: Flavor>(system: &Path, user: &Path) -> Context<F> {
+    Context::open(system, Some(user)).unwrap()
 }
 
 pub(crate) fn native_keys(reading: &str) -> Vec<crate::dictionary::user::PinyinKey> {
@@ -69,24 +66,24 @@ pub(crate) fn native_keys(reading: &str) -> Vec<crate::dictionary::user::PinyinK
         .collect()
 }
 
-pub(crate) fn plan(
-    context: &ContextCore,
+pub(crate) fn plan<F: Flavor>(
+    context: &Context<F>,
     library: u8,
     text: &str,
     reading: &str,
-) -> crate::dictionary::import::ImportPlan {
+) -> crate::editor::import::ImportPlan {
     context.plan_add(library, text.into(), native_keys(reading))
 }
 
-pub(crate) fn import_native(
-    context: &mut ContextCore,
+pub(crate) fn import_native<F: Flavor>(
+    context: &mut Context<F>,
     library: u8,
     rows: &[(&str, &str, u64)],
 ) -> Vec<bool> {
     let result = rows
         .iter()
         .map(|&(text, reading, count)| {
-            let crate::dictionary::import::ImportPlan::Add {
+            let crate::editor::import::ImportPlan::Add {
                 phrase,
                 keys,
                 original,
@@ -101,27 +98,31 @@ pub(crate) fn import_native(
     result
 }
 
-pub(crate) fn tokens(context: &ContextCore, text: &str) -> Vec<u32> {
-    let instance = context.alloc_instance();
-    instance.read(&context.runtime).phrase_tokens(&text.into())
+pub(crate) fn tokens<F: Flavor>(context: &Context<F>, text: &str) -> Vec<u32> {
+    let instance = Instance::<F>::default();
+    context.read_instance(&instance).phrase_tokens(&text.into())
 }
 
-pub(crate) fn unigram(context: &ContextCore, token: u32) -> Option<u64> {
+pub(crate) fn unigram<F: Flavor>(context: &Context<F>, token: u32) -> Option<u64> {
+    let instance = Instance::<F>::default();
     context
-        .alloc_instance()
-        .read(&context.runtime)
+        .read_instance(&instance)
         .token_unigram_frequency(token)
 }
 
-pub(crate) fn guess(context: &ContextCore, instance: &mut InstanceCore) -> bool {
-    let mut view = instance.bind(&context.runtime);
+pub(crate) fn guess<F: Flavor>(context: &Context<F>, instance: &mut Instance<F>) -> bool {
+    let mut view = context.bind_instance(instance);
     let has_keys = view.mode_has_keys();
     view.guess_sentence_with_matrix(has_keys).unwrap()
 }
 
-pub(crate) fn sentence(context: &ContextCore, instance: &InstanceCore, rank: u8) -> Option<String> {
-    instance
-        .read(&context.runtime)
+pub(crate) fn sentence<F: Flavor>(
+    context: &Context<F>,
+    instance: &Instance<F>,
+    rank: u8,
+) -> Option<String> {
+    context
+        .read_instance(instance)
         .sentence_phrases(rank)
         .map(|parts| {
             parts
@@ -132,13 +133,13 @@ pub(crate) fn sentence(context: &ContextCore, instance: &InstanceCore, rank: u8)
 }
 
 /// The stored phrase/sentence rows; the C fallback conversion has its own tests.
-pub(crate) fn native_window(
-    context: &ContextCore,
-    instance: &mut InstanceCore,
+pub(crate) fn native_window<F: Flavor>(
+    context: &Context<F>,
+    instance: &mut Instance<F>,
     offset: usize,
 ) -> Vec<crate::editor::engine::Candidate> {
     let offset = native_offset(context, instance, offset);
-    let mut view = instance.bind(&context.runtime);
+    let mut view = context.bind_instance(instance);
     view.session.set_sort_options(0x1e);
     view.session
         .candidates_at_for_abi(offset, false)
@@ -149,8 +150,8 @@ pub(crate) fn native_window(
         .collect()
 }
 
-fn native_offset(context: &ContextCore, instance: &InstanceCore, offset: usize) -> usize {
-    let view = instance.read(&context.runtime);
+fn native_offset<F: Flavor>(context: &Context<F>, instance: &Instance<F>, offset: usize) -> usize {
+    let view = context.read_instance(instance);
     let offset = view.validate_lookup_offset(offset).unwrap();
     if let Some(parse) = view.double_parse() {
         crate::editor::offsets::double_session_offset(parse, offset)
@@ -161,18 +162,13 @@ fn native_offset(context: &ContextCore, instance: &InstanceCore, offset: usize) 
     }
 }
 
-pub(crate) fn native_instance(context: &ContextCore, law: UserConfLaw) -> InstanceCore {
-    let mut instance = context.alloc_instance();
-    if law == UserConfLaw::Zhuyin {
-        let mut view = instance.bind(&context.runtime);
-        view.session.set_law(crate::editor::engine::Law::Zhuyin);
-    }
-    instance
+pub(crate) fn native_instance<F: Flavor>(_context: &Context<F>) -> Instance<F> {
+    Instance::default()
 }
 
-pub(crate) fn published(
-    context: &ContextCore,
-    instance: &mut InstanceCore,
+pub(crate) fn published<F: Flavor>(
+    context: &Context<F>,
+    instance: &mut Instance<F>,
     offset: usize,
     text: &str,
 ) -> crate::editor::instance::PublishedRow {
@@ -182,7 +178,12 @@ pub(crate) fn published(
         .find(|row| row.kind() == CandidateKind::Phrase && row.text().as_str() == Some(text))
         .expect("normal row");
     let end = row.span_end_at(native_offset(context, instance, offset));
-    let mapper = instance.bind(&context.runtime).publication_bound_mapper();
+    let images = context.bind_instance(instance).abi_key_images();
+    let mapper = |offset| {
+        images.as_ref().map_or(offset, |images| {
+            crate::editor::instance::published_bound(images, offset)
+        })
+    };
     crate::editor::instance::PublishedRow {
         begin: u16::try_from(offset).unwrap(),
         end: u16::try_from(mapper(end)).unwrap(),
@@ -191,22 +192,25 @@ pub(crate) fn published(
     }
 }
 
-pub(crate) fn choose(
-    context: &ContextCore,
-    instance: &mut InstanceCore,
+pub(crate) fn choose<F: Flavor>(
+    context: &Context<F>,
+    instance: &mut Instance<F>,
     row: &crate::editor::instance::PublishedRow,
 ) -> Selection {
-    instance
-        .bind(&context.runtime)
+    context
+        .bind_instance(instance)
         .select_published(row)
         .unwrap()
 }
 
-pub(crate) fn export_native(context: &ContextCore, library: u32) -> Vec<(String, String, u64)> {
+pub(crate) fn export_native<F: Flavor>(
+    context: &Context<F>,
+    library: u32,
+) -> Vec<(String, String, u64)> {
     let mut cursor = context.phrase_export_cursor(library);
     let mut result = Vec::new();
     while cursor.has_next() {
-        let crate::dictionary::ExportStep::Row(row) = cursor.get_next_with(context, |row| {
+        let crate::editor::ExportStep::Row(row) = cursor.get_next_with(context, |row| {
             let text = row
                 .with_text_bytes(|bytes| String::from_utf8(bytes.to_vec()).unwrap())
                 .unwrap();
@@ -227,7 +231,7 @@ pub(crate) fn export_native(context: &ContextCore, library: u32) -> Vec<(String,
 }
 
 pub(crate) fn saved_user_phrase(user: &std::path::Path) -> u32 {
-    let mut context = native_context(&fixture_dir(), user, UserConfLaw::Pinyin);
+    let mut context = native_context::<crate::editor::Pinyin>(&fixture_dir(), user);
     assert_eq!(
         import_native(&mut context, 7, &[("龘龘", "da2'da2", 5)]),
         [true]
@@ -239,9 +243,14 @@ pub(crate) fn saved_user_phrase(user: &std::path::Path) -> u32 {
 }
 
 #[cfg(feature = "tkrzw")]
-pub(crate) fn train_once(context: &mut ContextCore) {
-    let mut instance = context.alloc_instance();
-    assert_eq!(instance.bind(&context.runtime).parse_full_more("nihao"), 5);
+pub(crate) fn train_once<F: Flavor>(context: &mut Context<F>) {
+    let mut instance = Instance::<F>::default();
+    assert_eq!(
+        context
+            .bind_instance(&mut instance)
+            .parse_full_more("nihao"),
+        5
+    );
     assert!(guess(context, &mut instance));
     assert!(context.train(&instance, 0).unwrap());
 }

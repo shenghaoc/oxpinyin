@@ -5,15 +5,15 @@
 
 use std::path::PathBuf;
 
-use crate::conversion::model::UserModel;
 use crate::dictionary::data::phrase_library::{ChunkItem, encode_phrase_item};
 use crate::dictionary::data::user_files::{LogRecord, SystemVersions};
+use crate::dictionary::model::UserModel;
 use crate::input::parser::ChewingKey;
 
 use super::super::{export_state, packed_to_pinyin_keys};
 use crate::dictionary::user::store::UserStore;
 use crate::dictionary::user::test_session::tempdir;
-use crate::dictionary::user::{SystemLibrary, SystemOriginals, UserConfLaw};
+use crate::dictionary::user::{DictionaryLaw, SystemLibrary, SystemOriginals};
 
 const LIBRARY: u32 = 0x0100_0000;
 
@@ -84,7 +84,7 @@ fn open(dir: &std::path::Path, base: &SystemOriginals) -> UserStore {
         dir,
         base.fixture_copy(),
         versions(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open")
 }

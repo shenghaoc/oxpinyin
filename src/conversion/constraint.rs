@@ -291,7 +291,7 @@ impl ConstraintStore {
     /// under the current matrix — upstream drops at pronunciation
     /// possibility `< FLT_EPSILON`, which `still_spells` decides from the
     /// token's stored pronunciations against the matrix
-    /// ([`crate::editor::engine::nbest::ConstraintSpelling::spells`]); it is handed the
+    /// ([`crate::conversion::nbest::ConstraintSpelling::spells`]); it is handed the
     /// run's start, end, token and the forced phrase's stored length, the
     /// `get_phrase_length` the pin's check reads
     /// (`storage/phonetic_key_matrix.cpp:541-551`).

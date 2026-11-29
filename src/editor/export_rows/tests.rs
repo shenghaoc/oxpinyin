@@ -231,22 +231,22 @@ fn a_pair_asserts_in_the_pins_render_order() {
     );
 }
 
-use super::{ContextCore, ExportAssert, ExportRow, ExportStep, PhraseExportCursor};
-use crate::dictionary::user::{UserConfLaw, toned_key};
+use super::{ExportAssert, ExportRow, ExportStep, PhraseExportCursor};
+use crate::dictionary::user::toned_key;
 use crate::dictionary::vocab::{SyllableKey, USER_DICTIONARY};
+use crate::editor::{Context, Pinyin};
 use crate::input::parser::ChewingKey;
 
 /// A transient context over the committed mini tables of whichever
 /// backend this build carries (a NULL user directory: imports work, the
 /// store is in memory, #642).
-fn open() -> ContextCore {
+fn open() -> Context<Pinyin> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/w3");
     let extension = crate::__internal::DEFAULT_STORE_EXT;
-    ContextCore::open(
+    crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
         &root.join(extension),
         None,
         crate::editor::PINYIN_DEFAULT_OPTION_WORD,
-        UserConfLaw::Pinyin,
     )
     .expect("committed backend fixtures")
 }
@@ -302,7 +302,10 @@ fn render(row: &ExportRow<'_>) -> Option<Row> {
 }
 
 /// One `get_next`.
-fn next_row(ctx: &ContextCore, cursor: &mut PhraseExportCursor) -> Option<Row> {
+fn next_row<F: crate::editor::flavor::Flavor>(
+    ctx: &Context<F>,
+    cursor: &mut PhraseExportCursor,
+) -> Option<Row> {
     match cursor.get_next_with(ctx, render) {
         ExportStep::Row(row) => row,
         ExportStep::Assert(_) => None,
@@ -311,7 +314,10 @@ fn next_row(ctx: &ContextCore, cursor: &mut PhraseExportCursor) -> Option<Row> {
 
 /// Every row the cursor still yields, driven as a C caller drives the
 /// iterator (`while has_next { get_next }`); `None` once a call fails.
-fn drain(ctx: &ContextCore, cursor: &mut PhraseExportCursor) -> Option<Vec<Row>> {
+fn drain<F: crate::editor::flavor::Flavor>(
+    ctx: &Context<F>,
+    cursor: &mut PhraseExportCursor,
+) -> Option<Vec<Row>> {
     let mut rows = Vec::new();
     while cursor.has_next() {
         rows.push(next_row(ctx, cursor)?);
@@ -324,10 +330,9 @@ fn drain(ctx: &ContextCore, cursor: &mut PhraseExportCursor) -> Option<Vec<Row>>
 fn export_phrases_render_the_pinned_triples() {
     use crate::dictionary::vocab::USER_DICTIONARY;
     let user = crate::dictionary::user::native_fixture::TempUserDir::new("export-stored-triples");
-    let mut context = crate::editor::test_fixture::native_context(
+    let mut context = crate::editor::test_fixture::native_context::<crate::editor::Pinyin>(
         &crate::dictionary::user::native_fixture::system_dir(),
         &user.path,
-        crate::dictionary::user::UserConfLaw::Pinyin,
     );
     for (text, pinyin, count) in [
         ("你好", "ni'hao", None),
@@ -401,11 +406,10 @@ fn an_addon_promoted_into_a_missing_library_is_exported() {
         stock.replace(user_row, "default ADDON_DICTIONARY NULL NULL NULL NOT_USED"),
     )
     .unwrap();
-    let mut ctx = ContextCore::open(
+    let mut ctx = crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
         system.path(),
         None,
         crate::editor::PINYIN_DEFAULT_OPTION_WORD,
-        UserConfLaw::Pinyin,
     )
     .unwrap();
     assert_eq!(ctx.runtime.user_store().addon_promotion_range_end(), None);
@@ -560,8 +564,8 @@ fn a_user_library_import_after_begin_is_exported() {
 
 mod native {
     use super::super::{BigramExportWalk, BigramProbeFault, BigramStep, ExportAssert, ExportStep};
-    use crate::dictionary::user::UserConfLaw;
-    use crate::editor::ContextCore;
+
+    use crate::editor::Context;
     #[cfg(unix)]
     use crate::editor::SaveOutcome;
     use crate::editor::test_fixture::{native_fixture::*, *};
@@ -572,7 +576,10 @@ mod native {
         Row(bool, String, String, i64),
     }
 
-    fn row(context: &ContextCore, walk: &mut BigramExportWalk) -> WalkStep {
+    fn row<F: crate::editor::flavor::Flavor>(
+        context: &Context<F>,
+        walk: &mut BigramExportWalk,
+    ) -> WalkStep {
         let (first, second) = walk.pair.as_ref().unwrap();
         let text = format!("{}{}", first.as_str().unwrap(), second.as_str().unwrap());
         let BigramStep::Row(row, more) = walk.get_next(context) else {
@@ -581,7 +588,7 @@ mod native {
         WalkStep::Row(more.unwrap(), text, row.pinyin, row.count)
     }
 
-    fn walk_steps(context: &ContextCore) -> Vec<WalkStep> {
+    fn walk_steps<F: crate::editor::flavor::Flavor>(context: &Context<F>) -> Vec<WalkStep> {
         let mut walk = context.bigram_export_walk().unwrap();
         let mut steps = Vec::new();
         let mut falses = 0;
@@ -617,12 +624,12 @@ mod native {
     ) -> Vec<WalkStep> {
         let user = TempUserDir::new(tag);
         let dalong = saved_user_phrase(&user.path);
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+        let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         let [ni, hao, hao_alt] = ["你", "好", "号"].map(|text| tokens(&context, text)[0]);
         context.finish();
         drop(context);
         lay_gram(&user.path, ni, &items(hao, hao_alt, dalong));
-        let context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+        let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         walk_steps(&context)
     }
 
@@ -630,7 +637,7 @@ mod native {
     #[test]
     fn the_bigram_export_count_wraps() {
         let user = TempUserDir::new("d18-export-ffffffff");
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+        let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         let [ni, hao, zhong] = ["你", "好", "中"].map(|text| tokens(&context, text)[0]);
         context.finish();
         drop(context);
@@ -643,7 +650,7 @@ mod native {
                 (1_u32.to_le_bytes().to_vec(), vec![0; 4]),
             ],
         );
-        let context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+        let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         let mut walk = context.bigram_export_walk().unwrap();
         let mut rows = Vec::new();
         while walk.has_next(&context).unwrap() {
@@ -675,7 +682,7 @@ mod native {
             1000,
         );
         let user = TempUserDir::new("export-system-key");
-        let context = native_context(&system, &user.path, UserConfLaw::Pinyin);
+        let context = native_context::<crate::editor::Pinyin>(&system, &user.path);
         let mut cursor = context.phrase_export_cursor(1);
         assert!(
             matches!(cursor.get_next_with(&context, |_| ()), ExportStep::Assert(site) if site == expected)
@@ -706,7 +713,7 @@ mod native {
                 gram_bytes(200, &[(good, 100), (bad, 100)]),
             )],
         );
-        let context = native_context(&system, &user.path, UserConfLaw::Pinyin);
+        let context = native_context::<crate::editor::Pinyin>(&system, &user.path);
         let mut walk = context.bigram_export_walk().unwrap();
         let fault = Err(BigramProbeFault::Key(expected));
         assert_eq!(walk.has_next(&context), Ok(false));
@@ -774,7 +781,7 @@ mod native {
     #[test]
     fn the_bigram_export_crosses_both_items_readings() {
         let user = TempUserDir::new("export-cross-product");
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+        let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         assert_eq!(
             import_native(
                 &mut context,
@@ -792,7 +799,7 @@ mod native {
         context.finish();
         drop(context);
         lay_gram(&user.path, dalong, &[(dalong, 100)]);
-        let context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+        let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         let row =
             |more, pinyin: &str| WalkStep::Row(more, "龘龘龘龘".to_owned(), pinyin.to_owned(), 200);
         assert_eq!(
@@ -815,7 +822,7 @@ mod native {
         for live_successor in [false, true] {
             let user = TempUserDir::new("export-live-item");
             let user_token = saved_user_phrase(&user.path);
-            let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+            let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
             let system_token = tokens(&context, "好")[0];
             context.finish();
             drop(context);
@@ -825,7 +832,7 @@ mod native {
                 (user_token, system_token)
             };
             lay_gram(&user.path, predecessor, &[(successor, 69), (successor, 70)]);
-            let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+            let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
             let mut walk = context.bigram_export_walk().unwrap();
             assert!(!walk.has_next(&context).unwrap());
             assert!(walk.has_next(&context).unwrap());
@@ -852,15 +859,19 @@ mod native {
     #[test]
     fn ordinary_training_exports_its_grams() {
         let user = TempUserDir::new("pinned-nbest-train");
-        let mut context = native_context(
+        let mut context = native_context::<crate::editor::Pinyin>(
             &contract_data::contract_data_dir(),
             &user.path,
-            UserConfLaw::Pinyin,
         );
-        let mut instance = context.alloc_instance();
+        let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
         for second in ["浩", "好"] {
             for _ in 0..3 {
-                assert_eq!(instance.bind(&context.runtime).parse_full_more("nihao"), 5);
+                assert_eq!(
+                    context
+                        .bind_instance(&mut instance)
+                        .parse_full_more("nihao"),
+                    5
+                );
                 assert!(guess(&context, &mut instance));
                 let first = published(&context, &mut instance, 0, "你");
                 assert_eq!(first.end, 2);
@@ -877,7 +888,7 @@ mod native {
                 );
                 guess(&context, &mut instance);
                 assert!(context.train(&instance, 0).unwrap());
-                instance.bind(&context.runtime).full_reset();
+                context.bind_instance(&mut instance).full_reset();
             }
         }
         assert_eq!(export_native(&context, 7), []);

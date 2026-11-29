@@ -321,7 +321,7 @@ fn an_nbest_row_with_no_converted_phrase_answers_true_with_null() {
     assert!(!context.is_null());
     // SAFETY: `context` was opened above and is not yet freed; only this thread calls into it.
     let instance = unsafe { alloc(context) };
-    assert!(unsafe { pinyin_set_options(context, oxpinyin::editor::OptionBits::USE_TONE.bits()) });
+    assert!(unsafe { pinyin_set_options(context, oxpinyin::input::OptionBits::USE_TONE.bits()) });
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
     assert_eq!(unsafe { parse(instance, "ba1") }, 3);
     assert!(unsafe { pinyin_guess_sentence(instance) });
@@ -563,7 +563,7 @@ fn a_short_sentence_start_gram_aborts_the_guess_after_parsing() {
             let context = init_fixture_at(&user.path);
             assert!(!context.is_null());
             assert!(unsafe {
-                pinyin_set_options(context, oxpinyin::editor::OptionBits::DYNAMIC_ADJUST.bits())
+                pinyin_set_options(context, oxpinyin::input::OptionBits::DYNAMIC_ADJUST.bits())
             });
             let instance = unsafe { pinyin_alloc_instance(context) };
             assert!(!instance.is_null());

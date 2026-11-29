@@ -19,8 +19,8 @@ use oxpinyin::__internal::graph::SegmentGraph;
 use oxpinyin::dictionary::{
     MAX_PHRASE_LENGTH, PHRASE_INDEX_LIBRARY_COUNT, PHRASE_MASK, phrase_index_make_token,
 };
-use oxpinyin::editor::OptionBits;
 use oxpinyin::input::ChewingKey;
+use oxpinyin::input::OptionBits;
 use oxpinyin_tool_support::data::exact_compare2;
 use oxpinyin_tool_support::input::gen_pinyin_table::{self as edge, TableInput};
 use oxpinyin_tool_support::input::{

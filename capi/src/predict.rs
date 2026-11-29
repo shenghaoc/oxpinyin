@@ -29,9 +29,8 @@ fn guess_predicted_result(
     // Its rows carry the pin's default span, `m_begin = m_end = 0`
     // (`pinyin.cpp:114`).
     inst.state.candidates.clear();
-    let lambda = inst.state.predicted_lambda;
     let candidates = &mut inst.state.candidates;
-    inst.core.guess_predicted(prefix, lambda, |row| {
+    inst.core.guess_predicted(prefix, |row| {
         let bytes = phrase_text_bytes(row.text);
         let Some(text) = candidates.intern(&bytes) else {
             return;

@@ -130,7 +130,10 @@ fn zhuyin_open_holds_no_addon_or_punct_handles() {
     assert_ne!(conf, edited);
     std::fs::write(&conf_path, edited).unwrap();
 
-    for (law, attached) in [(UserConfLaw::Pinyin, true), (UserConfLaw::Zhuyin, false)] {
+    for (law, attached) in [
+        (DictionaryLaw::Pinyin, true),
+        (DictionaryLaw::Zhuyin, false),
+    ] {
         let runtime = Runtime::open_with_law(system.path(), None, law).unwrap();
         let addons = runtime.dict().addons;
         assert_eq!(addons.has_open_indexes(), attached);
@@ -277,7 +280,7 @@ mod backend_files {
     use crate::dictionary::vocab::SENTENCE_START;
     use crate::editor::runtime::{OpenError, Runtime, TableConfError};
     use crate::{
-        conversion::model::{Dictionary, LanguageModel},
+        dictionary::model::{Dictionary, LanguageModel},
         dictionary::vocab::SyllableKey,
     };
     use std::path::Path;
@@ -661,7 +664,7 @@ mod backend_files {
     // Basis: phonetic_lookup.h:588-599 at 074a2219.
     #[test]
     fn a_fresh_nbest_row_observes_a_reborrowed_stores_committed_write() {
-        use crate::conversion::model::{NbestStepRow, NbestSuccessors};
+        use crate::dictionary::model::{NbestStepRow, NbestSuccessors};
         let tmp = scratch_dir("oxpinyin-nbest-snapshot-");
         let dir = tmp.path().to_path_buf();
         let mut runtime = Runtime::open(&system_dir(), Some(&dir)).unwrap();
@@ -774,9 +777,9 @@ mod backend_files {
                 .map(|s| SyllableKey::from_text(s).unwrap())
                 .collect();
             let dict = runtime.dict();
-            let mut pair = crate::conversion::model::PhraseIndexRanges::new();
+            let mut pair = crate::dictionary::model::PhraseIndexRanges::new();
             dict.trellis_ranges(&keys, tones, &mut pair).unwrap();
-            let mut fused = crate::conversion::model::PhraseIndexRanges::new();
+            let mut fused = crate::dictionary::model::PhraseIndexRanges::new();
             let continued = dict
                 .trellis_ranges_continued(&keys, tones, &mut fused, &mut scratch)
                 .unwrap();
@@ -871,7 +874,7 @@ mod backend_files {
         let opened = Runtime::open_with_law_reporting(
             &dir,
             None,
-            crate::dictionary::user::UserConfLaw::Pinyin,
+            crate::dictionary::user::DictionaryLaw::Pinyin,
             &mut |path| reported.push(path.to_path_buf()),
         );
         assert!(matches!(
@@ -920,7 +923,7 @@ mod backend_files {
         let opened = Runtime::open_with_law_reporting(
             &system,
             Some(&user),
-            crate::dictionary::user::UserConfLaw::Pinyin,
+            crate::dictionary::user::DictionaryLaw::Pinyin,
             &mut |path| reported.push(path.to_path_buf()),
         );
         assert!(matches!(opened, Err(OpenError::Journal(fault)) if fault.library() == 3));
@@ -1036,7 +1039,7 @@ mod pin_data {
     use super::contract_data;
 
     use crate::{
-        conversion::model::{Dictionary, LanguageModel},
+        dictionary::model::{Dictionary, LanguageModel},
         dictionary::vocab::SyllableKey,
     };
 
@@ -1326,7 +1329,7 @@ mod sentence_surface_parity {
     fn sentence_surface_matches_supplementary_tie_order() {
         let cases = sentence_fixture::load_tie_cases(&sentence_fixture::repo_root());
         let mut owner = open_session();
-        owner.options = crate::editor::OptionBits::from_bits_retain(0x18a);
+        owner.options = crate::input::OptionBits::from_bits_retain(0x18a);
         let mut session = owner.session();
         session.set_sort_options(0x1e);
         let (mut pin_equal, mut residuals) = (0, 0);
@@ -1394,7 +1397,7 @@ mod sentence_surface_parity {
 }
 
 use crate::dictionary::user::native_fixture;
-use crate::editor::OptionBits;
+use crate::input::OptionBits;
 use native_fixture::{
     TempUserDir, craft_hash, craft_tree, gram_bytes, set_phrase_table_row, system_dir,
 };
@@ -1939,7 +1942,7 @@ fn unigram_get_and_add_ignore_the_token_tag() {
 // Basis: phrase_lookup.cpp:310,329 and phonetic_lookup.h:646,674 at 074a2219.
 #[test]
 fn a_user_file_token_without_its_item_is_skipped_and_a_zero_item_is_not() {
-    let law = UserConfLaw::Pinyin;
+    let law = DictionaryLaw::Pinyin;
     let user = TempUserDir::new("stale-user-file-token");
     let mut runtime = Runtime::open_with_law(&system_dir(), Some(&user.path), law).unwrap();
     import_rows(&mut runtime, 7, &[("龘", "ni", 0), ("龘", "ni", 1)]);
@@ -2630,7 +2633,7 @@ mod step_item {
                 &[SyllableKey::from_text(spelling).unwrap()],
                 &[],
                 token,
-                &crate::conversion::model::TrellisPathMemo::default(),
+                &crate::dictionary::model::TrellisPathMemo::default(),
             )
             .unwrap();
         assert_eq!(step, new.as_ref().map(|p| p.item));
@@ -2642,7 +2645,7 @@ mod step_item {
         let total = Cell::new(None);
         let new = lm.nbest_token_costs_read(&token, unigram, &total).unwrap();
         assert_eq!(total.get().is_some(), unigram.is_some());
-        let bits = |costs: crate::conversion::model::NbestTokenCosts| {
+        let bits = |costs: crate::dictionary::model::NbestTokenCosts| {
             (
                 costs.elem.map(f64::to_bits),
                 costs.lambda.to_bits(),

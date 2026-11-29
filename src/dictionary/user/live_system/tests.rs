@@ -10,7 +10,7 @@ fn an_overlong_live_item_never_falls_back_to_a_shipped_copy() {
         phrase_library::PhraseLibrary,
         user_files::{LogRecord, SystemVersions, UserTableInfo, encode_log_records},
     };
-    use crate::dictionary::user::{SystemLibrary, SystemOriginals, UserConfLaw};
+    use crate::dictionary::user::{DictionaryLaw, SystemLibrary, SystemOriginals};
     use std::collections::BTreeMap;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("system.bin");
@@ -55,7 +55,7 @@ fn an_overlong_live_item_never_falls_back_to_a_shipped_copy() {
         &user,
         originals,
         versions,
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .unwrap();
     let unloaded = 0;
@@ -79,7 +79,7 @@ fn session_over_system_library(
         phrase_library::PhraseLibrary,
         user_files::{SystemVersions, UserTableInfo},
     };
-    use crate::dictionary::user::{SystemLibrary, SystemOriginals, UserConfLaw};
+    use crate::dictionary::user::{DictionaryLaw, SystemLibrary, SystemOriginals};
     use std::collections::BTreeMap;
     let path = dir.join("six.bin");
     let item = ChunkItem {
@@ -123,7 +123,7 @@ fn session_over_system_library(
         &user,
         originals,
         versions,
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .unwrap();
     (libraries, store)
@@ -188,8 +188,8 @@ fn live_items_distinguish_found_absent_and_unloaded() {
     use crate::dictionary::data::user_files::{
         LogRecord, SystemVersions, UserTableInfo, encode_log_records,
     };
+    use crate::dictionary::user::{DictionaryLaw, SystemLibrary, SystemOriginals};
     use crate::dictionary::user::{ItemOrigin, SystemItem};
-    use crate::dictionary::user::{SystemLibrary, SystemOriginals, UserConfLaw};
     use crate::input::parser::ChewingKey;
     use std::collections::BTreeMap;
 
@@ -255,7 +255,7 @@ fn live_items_distinguish_found_absent_and_unloaded() {
         &user,
         originals,
         versions,
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .expect("open");
 

@@ -19,10 +19,11 @@
 use core::fmt;
 use std::collections::BTreeMap;
 
+use oxpinyin::__internal::input::SyllableKey;
 use oxpinyin::__internal::model::{LanguageModel, PhraseList};
 use oxpinyin::__internal::parser::Completeness;
 use oxpinyin::__internal::vocab::PhraseEntry;
-use oxpinyin::dictionary::{PhraseText, PhraseToken, SyllableKey};
+use oxpinyin::dictionary::{PhraseText, PhraseToken};
 use oxpinyin::input::ChewingKey;
 
 /// Why a fixture could not be read.

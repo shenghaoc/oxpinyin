@@ -6,7 +6,7 @@
 
 use std::os::raw::{c_char, c_int};
 
-use oxpinyin::dictionary::ImportError;
+use oxpinyin::editor::ImportError;
 
 use crate::state::{ContextOwner, context_owner, owner_mut};
 use crate::types::{ImportIterator, ZhuyinContext};
@@ -44,7 +44,7 @@ pub unsafe extern "C" fn zhuyin_begin_add_phrases(
     index: u8,
 ) -> *mut ImportIterator {
     // The constructor only builds the iterator (`zhuyin.cpp:392-398`); the
-    // compact is `end_add_phrases`'s (`ContextCore::end_import`). The pin
+    // compact is `end_add_phrases`'s (`Context::end_import`). The pin
     // stores a NULL context unread. Every later use that reads it is a NULL
     // dereference (row 41): `add_phrase` answers `false` and
     // `end_add_phrases` frees the handle.

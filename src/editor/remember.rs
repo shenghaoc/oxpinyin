@@ -3,15 +3,16 @@
 
 use core::cell::RefCell;
 
-use crate::conversion::model::Dictionary as _;
-use crate::dictionary::import::ImportPlan;
+use crate::dictionary::model::Dictionary as _;
 use crate::dictionary::user::{PinyinKey, toned_key};
 use crate::dictionary::vocab::{MAX_PHRASE_LENGTH, PhraseText, SyllableKey, USER_DICTIONARY};
-use crate::editor::context::ContextCore;
+use crate::editor::context::Context;
 use crate::editor::engine::{EngineError, MatrixKey, key_pronounced_by, remember_walk};
-use crate::editor::instance::InstanceCore;
+use crate::editor::flavor::Pinyin;
+use crate::editor::import::ImportPlan;
+use crate::editor::instance::Instance;
 
-impl ContextCore {
+impl Context<Pinyin> {
     // pinyin.cpp:3578-3666, phonetic_key_matrix.h:102, pinyin.cpp:554.
     /// Remembers `phrase` for each matching path through the current parse of
     /// `instance`. An absent `count` selects the default phrase count. Returns true if
@@ -29,9 +30,9 @@ impl ContextCore {
     /// An empty key matrix aborts after all phrase characters resolve. A character
     /// resolving to more than four tokens aborts. After a complete matching path, a
     /// whole phrase resolving to more than four tokens aborts.
-    pub fn remember_user_input(
+    pub(crate) fn remember_user_input(
         &mut self,
-        instance: &InstanceCore,
+        instance: &Instance<Pinyin>,
         phrase: &PhraseText,
         count: Option<u64>,
     ) -> Result<bool, EngineError> {
@@ -51,7 +52,7 @@ impl ContextCore {
         // the loaded system and user tables, as lookup_tokens does.
         let mut tokens = Vec::with_capacity(phrase_length);
         let columns = {
-            let read = instance.read(&self.runtime);
+            let read = instance.read(&self.runtime, self.live());
             for word in phrase.outward_words() {
                 let found = read.dict.tokens_for_ucs4(&[word]);
                 match found.first() {

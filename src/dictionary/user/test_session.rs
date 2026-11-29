@@ -16,7 +16,7 @@ use crate::dictionary::data::{DefaultRowStep, FileName, TableConf};
 
 use crate::dictionary::user::LibraryLoopRows;
 use crate::dictionary::user::store::{UserStore, UserStoreError};
-use crate::dictionary::user::{SystemOriginals, UserConfLaw};
+use crate::dictionary::user::{DictionaryLaw, SystemOriginals};
 
 /// The user state, in the value shapes the file set carries.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -181,7 +181,7 @@ pub(crate) fn open(
     user_dir: &Path,
     originals: SystemOriginals,
     versions: SystemVersions,
-    law: UserConfLaw,
+    law: DictionaryLaw,
 ) -> Result<UserStore, UserStoreError> {
     open_over(user_dir, &originals, versions, law)
 }
@@ -190,7 +190,7 @@ fn open_over(
     user_dir: &Path,
     originals: &SystemOriginals,
     versions: SystemVersions,
-    law: UserConfLaw,
+    law: DictionaryLaw,
 ) -> Result<UserStore, UserStoreError> {
     let layout = originals.layout().clone();
     let rows = Rows::new(originals);
@@ -206,7 +206,7 @@ pub(crate) fn load(
     dir: &Path,
     originals: &SystemOriginals,
     versions: &SystemVersions,
-    law: UserConfLaw,
+    law: DictionaryLaw,
 ) -> Result<crate::dictionary::user::Loaded, crate::dictionary::user::PersistenceError> {
     let check = crate::dictionary::user::check_format(dir, versions, originals.layout(), law);
     load_checked(dir, originals, &check)
@@ -240,7 +240,7 @@ pub(crate) fn load_profile(
     dir: &Path,
     originals: &SystemOriginals,
     versions: &SystemVersions,
-    law: UserConfLaw,
+    law: DictionaryLaw,
 ) -> crate::dictionary::user::LoadedProfile {
     let check = crate::dictionary::user::check_format(dir, versions, originals.layout(), law);
     load_profile_checked(dir, originals, &check)
@@ -338,7 +338,7 @@ pub(crate) fn seeded(
         let _ = std::fs::remove_file(dir.join(name));
     }
     assert!(UserTableInfo::conform_to(versions).save_path(&marker));
-    let mut store = open_over(dir, originals, *versions, UserConfLaw::Pinyin)?;
+    let mut store = open_over(dir, originals, *versions, DictionaryLaw::Pinyin)?;
     store.seed_from_state(state);
     store.mark_modified();
     Ok(store)
@@ -452,7 +452,7 @@ pub(crate) fn open_with_conf(
     user_dir: &Path,
     system_dir: &Path,
     conf: &TableConf,
-    law: UserConfLaw,
+    law: DictionaryLaw,
 ) -> UserStore {
     let layout = UserFileLayout::from_conf(conf);
     let versions = SystemVersions::for_this_build(
@@ -471,11 +471,11 @@ pub(crate) fn open_w3(user: &Path) -> UserStore {
     open_native(
         user,
         &crate::dictionary::user::native_fixture::system_dir(),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
 }
 
-pub(crate) fn open_native(user: &Path, system: &Path, law: UserConfLaw) -> UserStore {
+pub(crate) fn open_native(user: &Path, system: &Path, law: DictionaryLaw) -> UserStore {
     let conf = TableConf::load_from_dir(system).expect("table.conf");
     open_with_conf(user, system, &conf, law)
 }
@@ -483,12 +483,12 @@ pub(crate) fn open_native(user: &Path, system: &Path, law: UserConfLaw) -> UserS
 pub(crate) fn native_keys(reading: &str) -> Vec<crate::dictionary::user::PinyinKey> {
     let graph = crate::input::graph::SegmentGraph::build_with_options(
         reading.as_bytes(),
-        crate::editor::OptionBits::USE_TONE,
+        crate::input::OptionBits::USE_TONE,
     )
     .unwrap();
     assert_eq!(graph.consumed(), reading.len());
     let packed: Vec<_> = graph
-        .fewest_keys(crate::editor::OptionBits::empty())
+        .fewest_keys(crate::input::OptionBits::empty())
         .iter()
         .map(|edge| edge.key().chewing_key().with_tone(edge.tone()).to_packed())
         .collect();

@@ -17,7 +17,7 @@ use std::cmp::Ordering;
 use std::collections::hash_map::Entry;
 
 use crate::{
-    conversion::model::{
+    dictionary::model::{
         Dictionary, LanguageModel, MergedGram, NbestSuccessors, PhraseIndexRanges, TokenPhrase,
         TrellisItem,
     },
@@ -26,11 +26,11 @@ use crate::{
 };
 use smallvec::SmallVec;
 
+use crate::conversion::constraint::{Cell, ConstraintStore, PhraseSpan};
 use crate::conversion::error::EngineError;
 use crate::dictionary::phrase_item::{CHEWING_KEY_SIZE, PhraseItemView};
 use crate::dictionary::vocab::MAX_PHRASE_LENGTH;
-use crate::editor::engine::constraint::{Cell, ConstraintStore, PhraseSpan};
-use crate::editor::engine::session::matrix::ParsedMatrix;
+use crate::input::matrix::ParsedMatrix;
 
 /// Token map for keyed lookup only; it does not decide output order.
 type TokenMap<V> = rustc_hash::FxHashMap<u32, V>;
@@ -538,7 +538,7 @@ struct SpanEntry {
     keys: u32,
     chars: u32,
     pronunciation: f32,
-    /// The item's [`crate::conversion::model::TrellisItem::unigram`], which the
+    /// The item's [`crate::dictionary::model::TrellisItem::unigram`], which the
     /// model's token costs read.
     unigram: Option<u32>,
     /// Set at the entry's first step, when the trellis has named a text
@@ -787,7 +787,7 @@ where
 
 /// Computes the sentence rows for the input covered by `matrix`.
 ///
-/// `matrix` is the scan matrix ([`crate::editor::engine::session`]'s key columns), `bound`
+/// `matrix` is the scan matrix ([`crate::input::matrix::ScanMatrix`]'s key columns), `bound`
 /// the parsed byte bound, `history` the selected tokens (the seed bigram
 /// context of the unconstrained walk; empty means `sentence_start`).
 ///
@@ -801,7 +801,7 @@ where
 /// today's walk, bit for bit.
 #[cfg(test)]
 pub(crate) fn nbest_sentences<D, L>(
-    matrix: &crate::editor::engine::session::matrix::ScanMatrix,
+    matrix: &crate::input::matrix::ScanMatrix,
     bound: usize,
     dictionary: &D,
     model: &L,
@@ -1092,7 +1092,7 @@ impl GenerationView<'_> {
             }
             // `search_matrix_recur`'s leaf searches the table, which asserts
             // on a toned first initial-only key (`pinyin_phrase3.h:152`).
-            crate::editor::engine::abort_toned_incomplete(&path.keys, &path.tones);
+            crate::conversion::error::abort_toned_incomplete(&path.keys, &path.tones);
             let hit = dictionary
                 .trellis_ranges_continued(
                     &path.keys,
@@ -1360,7 +1360,7 @@ where
         // included (`phonetic_lookup.h:588-599` at 074a2219). No row is
         // kept for the step's next span. A model that reads no rows takes
         // no bigram step, as a loaded miss takes none.
-        let mut row = crate::conversion::model::NbestStepRow::default();
+        let mut row = crate::dictionary::model::NbestStepRow::default();
         if let Some(NbestSuccessors::Row(gram)) = model
             .nbest_successors_in_row(&prev, &mut row)
             .map_err(|error| EngineError::row_read(model, &error))?

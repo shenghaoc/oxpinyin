@@ -1,9 +1,9 @@
 //! Selection and constraints: choosing a candidate from a re-anchored window, the §3 constraint writes, the selection record and training.
 
 use super::*;
+use crate::conversion::constraint::PhraseSpan;
 use crate::conversion::error::{PinAbort, TrainingStop};
 use crate::dictionary::vocab::MAX_PHRASE_LENGTH;
-use crate::editor::engine::constraint::PhraseSpan;
 
 /// The anchor of a **before-cursor** window — the buffer start, not the
 /// lookup offset — that a caller passes to [`Candidate::span_end_at`] for a
@@ -125,7 +125,7 @@ impl SessionState {
     fn training_row(
         &self,
         index: u8,
-    ) -> Result<Option<&crate::editor::engine::nbest::NbestRow>, PinAbort> {
+    ) -> Result<Option<&crate::conversion::nbest::NbestRow>, PinAbort> {
         if self.sentence.rows.is_empty() {
             return Ok(None);
         }
@@ -174,12 +174,12 @@ struct TrainingStep<'a> {
 struct TrainingSteps<'a> {
     spans: &'a [PhraseSpan],
     next: usize,
-    constraints: &'a crate::editor::engine::constraint::ConstraintStore,
+    constraints: &'a crate::conversion::constraint::ConstraintStore,
     /// The retained topology re-applies the physical separators
     /// (`ParsedMatrix::from_scan`, the matrix the lookup indexes): the
     /// pin's `fill_matrix` leaves a leading separator gap empty
     /// (`phonetic_key_matrix.cpp:52-78`), which `:663` refuses.
-    matrix: &'a super::matrix::ParsedMatrix,
+    matrix: &'a crate::input::matrix::ParsedMatrix,
     constraint_len: usize,
     tail: usize,
     train_next: bool,
@@ -271,7 +271,7 @@ where
     /// zero (`phonetic_lookup.cpp:203`). The store and the rows are read as
     /// [`Session::select_nbest_row`] reads them, without validation. Reads
     /// only.
-    #[cfg(any(test, fuzzing))]
+    #[cfg(fuzzing)]
     pub(crate) fn nbest_choose_aborts(&self, rank: u8) -> bool {
         let state = self.state.borrow();
         let (Some(best), Some(chosen)) = (
@@ -514,7 +514,7 @@ where
         let mut store = core::mem::take(&mut self.constraints);
         let result = {
             let retained = self.retained_parse();
-            let spelling = crate::editor::engine::nbest::ConstraintSpelling::new(&retained.matrix);
+            let spelling = crate::conversion::nbest::ConstraintSpelling::new(&retained.matrix);
             store.validate(size, |start, end, token| {
                 spelling.spells(&self.dictionary, start, end, token)
             })
@@ -633,9 +633,9 @@ where
 /// and multiplicity survive; separator zero keys are folded into scan edges.
 /// `compute_pronunciation_possibility_recur` (`:534-585`), which revalidates
 /// a forcing, walks the columns the same way, so
-/// [`crate::editor::engine::nbest::ConstraintSpelling`] reads its paths from here too.
+/// [`crate::conversion::nbest::ConstraintSpelling`] reads its paths from here too.
 pub(crate) fn training_readings<'a>(
-    matrix: &'a super::matrix::ParsedMatrix,
+    matrix: &'a crate::input::matrix::ParsedMatrix,
     input: &'a [u8],
     start: usize,
     end: usize,
@@ -669,7 +669,7 @@ pub(crate) struct ReadingStacks {
 }
 
 pub(crate) struct TrainingReadings<'a> {
-    matrix: &'a super::matrix::ParsedMatrix,
+    matrix: &'a crate::input::matrix::ParsedMatrix,
     input: &'a [u8],
     end: usize,
     length: usize,
@@ -688,7 +688,7 @@ impl TrainingReadings<'_> {
     /// Every reading of the walk, copied, for a test to compare.
     #[cfg(test)]
     pub(crate) fn collect_all(mut self) -> Vec<Vec<crate::input::parser::ChewingKey>> {
-        use crate::conversion::model::ReadingWalk;
+        use crate::dictionary::model::ReadingWalk;
         let mut readings = Vec::new();
         while let Some(reading) = self.next_reading() {
             readings.push(reading.to_vec());
@@ -699,7 +699,7 @@ impl TrainingReadings<'_> {
     /// How many readings the walk lends.
     #[cfg(test)]
     pub(crate) fn count_all(mut self) -> usize {
-        use crate::conversion::model::ReadingWalk;
+        use crate::dictionary::model::ReadingWalk;
         let mut count = 0;
         while self.next_reading().is_some() {
             count += 1;
@@ -710,7 +710,7 @@ impl TrainingReadings<'_> {
 
 /// Each reading is the walk's key stack itself, lent until the next call,
 /// as the pin hands `cached_keys` to the item (`phonetic_key_matrix.cpp:614-621`).
-impl crate::conversion::model::ReadingWalk for TrainingReadings<'_> {
+impl crate::dictionary::model::ReadingWalk for TrainingReadings<'_> {
     fn next_reading(&mut self) -> Option<&[crate::input::parser::ChewingKey]> {
         if self.yielded {
             self.yielded = false;

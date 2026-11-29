@@ -1,7 +1,7 @@
 use super::*;
-use crate::dictionary::user::{UserConfLaw, toned_key};
+use crate::dictionary::user::toned_key;
 use crate::dictionary::vocab::SyllableKey;
-use crate::editor::{ContextCore, PINYIN_DEFAULT_OPTION_WORD};
+use crate::editor::{Context, Pinyin};
 
 // 074a2219 pinyin.cpp:1413–1415,2389–2395 searches live prefix and suggestion tables.
 #[test]
@@ -10,13 +10,7 @@ fn prediction_reads_imports_after_its_first_query() {
     let system = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("fixtures/w3")
         .join(crate::__internal::DEFAULT_STORE_EXT);
-    let mut ctx = ContextCore::open(
-        &system,
-        Some(user.path()),
-        PINYIN_DEFAULT_OPTION_WORD,
-        UserConfLaw::Pinyin,
-    )
-    .unwrap();
+    let mut ctx = Context::<Pinyin>::open(&system, Some(user.path())).unwrap();
     let prefix = PhraseText::from("龘");
     let dict = ctx.runtime.dict();
     assert!(merged_suggestions(&dict, ctx.runtime.user_store(), &prefix).is_empty());
@@ -30,16 +24,20 @@ fn prediction_reads_imports_after_its_first_query() {
 }
 
 mod native {
-    use crate::dictionary::user::UserConfLaw;
-    use crate::editor::OptionBits;
-    use crate::editor::test_fixture::{native_fixture::*, *};
-    use crate::editor::{ContextCore, InstanceCore};
 
-    fn prefix_guess(context: &ContextCore, instance: &mut InstanceCore, prefix: &str) -> bool {
+    use crate::editor::test_fixture::{native_fixture::*, *};
+    use crate::editor::{Context, Instance};
+    use crate::input::OptionBits;
+
+    fn prefix_guess<F: crate::editor::flavor::Flavor>(
+        context: &Context<F>,
+        instance: &mut Instance<F>,
+        prefix: &str,
+    ) -> bool {
         let prefixes =
             crate::editor::predict::compute_prefixes(&context.runtime.dict(), Some(&prefix.into()))
                 .unwrap();
-        let mut view = instance.bind(&context.runtime);
+        let mut view = context.bind_instance(instance);
         let has_keys = view.mode_has_keys();
         view.guess_sentence_with_prefix_and_matrix(&prefixes, has_keys)
             .unwrap()
@@ -49,7 +47,12 @@ mod native {
     #[test]
     fn prefix_seeded_sentence_guess() {
         let (context, mut instance) = pinyin_instance();
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nihao"), 5);
+        assert_eq!(
+            context
+                .bind_instance(&mut instance)
+                .parse_full_more("nihao"),
+            5
+        );
         assert!(prefix_guess(&context, &mut instance, "你好"));
         assert!(sentence(&context, &instance, 0).unwrap().contains("你好"));
         let (context, mut fresh) = pinyin_instance();
@@ -60,8 +63,8 @@ mod native {
     #[test]
     fn dynamic_ranking_uses_the_longest_retained_prefix() {
         let user = TempUserDir::new("prefix-ranking");
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Zhuyin);
-        let mut instance = native_instance(&context, UserConfLaw::Zhuyin);
+        let mut context = native_context::<crate::editor::Zhuyin>(&system_dir(), &user.path);
+        let mut instance = native_instance(&context);
         let [short, long, hao, number] =
             ["好", "你好", "好", "号"].map(|text| tokens(&context, text)[0]);
         for (previous, next) in [
@@ -78,12 +81,13 @@ mod native {
         context.set_options(OptionBits::DYNAMIC_ADJUST);
         assert!(!prefix_guess(&context, &mut instance, "你好"));
         assert_eq!(
-            instance
-                .bind(&context.runtime)
+            context
+                .bind_instance(&mut instance)
                 .parse_full_more_zhuyin("hao"),
             3
         );
-        let rank = |context: &ContextCore, instance: &mut InstanceCore| {
+        let rank = |context: &Context<crate::editor::Zhuyin>,
+                    instance: &mut Instance<crate::editor::Zhuyin>| {
             let window = native_window(context, instance, 0);
             let position = |text| {
                 window
@@ -99,22 +103,24 @@ mod native {
         context.set_options(OptionBits::DYNAMIC_ADJUST);
         assert!(rank(&context, &mut instance));
         assert_eq!(
-            instance.bind(&context.runtime).parse_full_more_zhuyin(""),
+            context
+                .bind_instance(&mut instance)
+                .parse_full_more_zhuyin(""),
             0
         );
         assert!(!guess(&context, &mut instance));
         assert_eq!(
-            instance
-                .bind(&context.runtime)
+            context
+                .bind_instance(&mut instance)
                 .parse_full_more_zhuyin("hao"),
             3
         );
         assert!(!rank(&context, &mut instance));
         assert!(prefix_guess(&context, &mut instance, "你好"));
-        instance.bind(&context.runtime).full_reset();
+        context.bind_instance(&mut instance).full_reset();
         assert_eq!(
-            instance
-                .bind(&context.runtime)
+            context
+                .bind_instance(&mut instance)
                 .parse_full_more_zhuyin("hao"),
             3
         );

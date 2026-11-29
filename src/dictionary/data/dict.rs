@@ -25,7 +25,7 @@ use crate::dictionary::vocab::phrase_index_library_index;
 use std::path::Path;
 
 use crate::{
-    conversion::model::{Dictionary, PhraseIndexRanges, TokenPhrase, TrellisItem},
+    dictionary::model::{Dictionary, PhraseIndexRanges, TokenPhrase, TrellisItem},
     dictionary::vocab::{PhraseEntry, PhraseText, PhraseToken, SyllableKey},
     input::parser::ChewingKey,
 };
@@ -250,9 +250,9 @@ impl SystemDictionary<'_> {
         row: &mut Vec<u8>,
         mut visible: impl FnMut(u32) -> bool,
         mut live: impl FnMut(u32) -> Option<PhraseEntry>,
-    ) -> Result<(crate::conversion::model::UnreadableRows, bool), DictError> {
+    ) -> Result<(crate::dictionary::model::UnreadableRows, bool), DictError> {
         out.clear();
-        let mut unreadable = crate::conversion::model::UnreadableRows::default();
+        let mut unreadable = crate::dictionary::model::UnreadableRows::default();
         if syllables.is_empty() {
             return Ok((unreadable, false));
         }
@@ -377,7 +377,7 @@ impl SystemDictionary<'_> {
         }
         // `reduce_tokens`'s library grouping: tokens filed by nibble
         // ascending, cursor order within a library.
-        crate::conversion::model::sort_tokens_by_library(&mut tokens);
+        crate::dictionary::model::sort_tokens_by_library(&mut tokens);
         Ok(Some(tokens))
     }
 
@@ -497,7 +497,7 @@ impl SystemDictionary<'_> {
         &self,
         syllables: &[SyllableKey],
         out: &mut Vec<PhraseEntry>,
-    ) -> Result<crate::conversion::model::UnreadableRows, DictError> {
+    ) -> Result<crate::dictionary::model::UnreadableRows, DictError> {
         self.lookup_with_live(
             syllables,
             &[],
@@ -629,7 +629,7 @@ impl Dictionary for SystemDictionary<'_> {
         tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         row: &mut Vec<u8>,
-    ) -> Result<(crate::conversion::model::UnreadableRows, bool), Self::Error> {
+    ) -> Result<(crate::dictionary::model::UnreadableRows, bool), Self::Error> {
         self.lookup_with_live(
             syllables,
             tones,

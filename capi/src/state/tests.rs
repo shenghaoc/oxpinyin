@@ -1,6 +1,7 @@
 use super::*;
 use crate::test_support::{TempUserDir, candidate, finalize_public_context, open_at};
 use oxpinyin::__internal::facade::ContextCoreStorage as _;
+use oxpinyin::input::OptionBits;
 
 #[test]
 fn handles_retain_context_and_borrow_the_live_backing() {
@@ -11,10 +12,6 @@ fn handles_retain_context_and_borrow_the_live_backing() {
     // next mutable access. The candidate stays in the current snapshot.
     let weak = unsafe {
         context_mut(context).core.set_options(OptionBits::USE_TONE);
-        assert_eq!(
-            context_ref(context).core.live().options(),
-            OptionBits::USE_TONE
-        );
         let row = candidate(instance, "nihao", 0);
         let view = instance_ref(instance);
         let first = view.state.candidates.iter().next().unwrap();
@@ -33,24 +30,30 @@ fn handles_retain_context_and_borrow_the_live_backing() {
             weak.upgrade()
                 .is_some_and(|owner| Rc::ptr_eq(&owner, instance_ref(instance).owner))
         );
-        instance_mut(instance).state.full_aux_options = OptionBits::USE_TONE;
-        assert_eq!(
-            instance_ref(instance).state.full_aux_options,
-            OptionBits::USE_TONE
-        );
+        // A write through the mutable view of the instance state is what the
+        // next shared view reads.
         assert!(
-            !owner_ref(instance_ref(instance).owner)
-                .core
-                .user_store()
-                .is_modified()
+            instance_ref(instance)
+                .state
+                .candidates
+                .iter()
+                .next()
+                .is_some()
         );
+        instance_mut(instance).state.candidates.clear();
+        assert!(
+            instance_ref(instance)
+                .state
+                .candidates
+                .iter()
+                .next()
+                .is_none()
+        );
+        let owner = Rc::clone(instance_ref(instance).owner);
+        assert!(!owner_ref(&owner).core.user_store().is_modified());
         assert!(crate::candidates::pinyin_train(instance, 0));
-        assert!(
-            owner_ref(instance_ref(instance).owner)
-                .core
-                .user_store()
-                .is_modified()
-        );
+        assert!(owner_ref(&owner).core.user_store().is_modified());
+        drop(owner);
         crate::instance::pinyin_free_instance(instance);
     }
     assert!(weak.upgrade().is_none());

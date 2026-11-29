@@ -1,4 +1,4 @@
-use crate::editor::OptionBits;
+use crate::input::OptionBits;
 
 /// The rendered text, as the final `g_strconcat` joins its parts.
 fn full_aux_text(raw: &str, parsed_len: usize, cursor: usize, options: OptionBits) -> String {

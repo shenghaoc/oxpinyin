@@ -87,7 +87,7 @@ pub unsafe extern "C" fn zhuyin_get_zhuyin_key_rest(
     // only the process-wide key slot.
     let inst = unsafe { instance_ref(instance) };
     check_key_matrix(&inst, offset);
-    let found = match inst.core.abi_key_at(offset, oxpinyin::abi::Law::Zhuyin) {
+    let found = match inst.core.abi_key_at(offset) {
         Ok(Some(found)) => found,
         Ok(None) => return false,
         Err(_) => std::process::abort(),
@@ -220,7 +220,7 @@ pub unsafe extern "C" fn zhuyin_get_zhuyin_key(
     // only the process-wide key slot.
     let inst = unsafe { instance_ref(instance) };
     check_key_matrix(&inst, offset);
-    let found = match inst.core.abi_key_at(offset, oxpinyin::abi::Law::Zhuyin) {
+    let found = match inst.core.abi_key_at(offset) {
         Ok(Some(found)) => found,
         Ok(None) => return false,
         Err(_) => std::process::abort(),
@@ -316,12 +316,9 @@ pub unsafe extern "C" fn zhuyin_get_left_zhuyin_offset(
     // `_check_offset` reads column `offset - 1` (`zhuyin.cpp:1449`), which
     // an empty matrix does not have; offset 0 reads no column and answers 0.
     if offset > 0 {
-        abort_past_matrix(&inst.read(), offset - 1);
+        abort_past_matrix(&inst, offset - 1);
     }
-    let result = match inst
-        .core
-        .abi_left_offset(offset, oxpinyin::abi::Law::Zhuyin)
-    {
+    let result = match inst.core.abi_left_offset(offset) {
         Ok(result) => result,
         // Register row 66: `_check_offset`'s assert (`zhuyin.cpp:1453`,
         // via `:1998` and `:2020`), and its `get_column_size` past the
@@ -362,7 +359,7 @@ pub unsafe extern "C" fn zhuyin_get_right_zhuyin_offset(
     // The loop reads column `offset` and `_check_offset` column `offset - 1`
     // (`pinyin.cpp:3067`, `zhuyin.cpp:1556`). An empty matrix has no column,
     // so this also aborts there (register row 66).
-    abort_past_matrix(&inst.read(), offset);
+    abort_past_matrix(&inst, offset);
     let result = match inst.core.right_offset(offset) {
         Ok(Some(result)) => result,
         // The pin's own graceful `false` (`zhuyin.cpp:2050-2051`).

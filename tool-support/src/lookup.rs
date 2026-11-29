@@ -3,9 +3,9 @@
 use crate::parser::{Key, Parse};
 use oxpinyin::__internal::graph::Edge;
 use oxpinyin::__internal::graph::SegmentGraph;
-use oxpinyin::dictionary::SyllableKey;
-use oxpinyin::editor::OptionBits;
+use oxpinyin::__internal::input::SyllableKey;
 use oxpinyin::input::ChewingKey;
+use oxpinyin::input::OptionBits;
 
 /// Converts a selected path into the consumed byte prefix and key spans.
 #[must_use]

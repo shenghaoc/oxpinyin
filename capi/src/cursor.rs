@@ -3,7 +3,7 @@
 //! Cursor normalization and word-level left and right moves follow the
 //! pin's key-matrix rules
 //! (`pinyin.cpp:3008-3095` at the pin) over the engine's positional
-//! data, through [`oxpinyin::editor::InstanceView::lookup_offset`] and the
+//! data, through [`oxpinyin::editor::Session::lookup_offset`] and the
 //! word moves `left_offset` and `right_offset`. Where the pin's `_check_offset` aborts
 //! (`pinyin.cpp:2175`), the left and right moves abort too;
 //! `pinyin_get_pinyin_offset` aborts only over an empty matrix with a parsed
@@ -11,7 +11,7 @@
 //! of 0, answers `true` with offset 0. `pinyin_get_right_pinyin_offset` aborts
 //! on an empty matrix.
 //!
-//! Input-scheme handling follows [`oxpinyin::editor::InstanceView::validate_lookup_offset`]:
+//! Input-scheme handling follows `validate_lookup_offset`:
 //! plain full pinyin applies the rule over the session's own buffer; LUOMA /
 //! `SECONDARY_ZHUYIN` run it over the stored original input with the index
 //! parse's key spans (the pinned index parse consumes `'` as the same
@@ -97,7 +97,7 @@ pub unsafe extern "C" fn pinyin_get_pinyin_key_rest(
     // only the process-wide key slot.
     let inst = unsafe { instance_ref(instance) };
     check_key_matrix(&inst, offset);
-    let Ok(Some(found)) = inst.core.abi_key_at(offset, oxpinyin::abi::Law::Pinyin) else {
+    let Ok(Some(found)) = inst.core.abi_key_at(offset) else {
         return false;
     };
     // `m_raw_begin`/`m_raw_end` are `guint16` (`chewing_key.h:102-103`),
@@ -446,7 +446,7 @@ pub unsafe extern "C" fn pinyin_get_left_pinyin_offset(
     let inst = borrow_or_return!(instance, instance_ref, false);
     // `_check_offset` reads column `offset - 1` first (`pinyin.cpp:3035`).
     if offset >= 1 {
-        abort_past_matrix(&inst.read(), offset - 1);
+        abort_past_matrix(&inst, offset - 1);
     }
     let result = match inst.core.left_offset(offset) {
         Ok(result) => result,
@@ -490,7 +490,7 @@ pub unsafe extern "C" fn pinyin_get_right_pinyin_offset(
     let inst = borrow_or_return!(instance, instance_ref, false);
     // The loop reads column `offset` and `_check_offset` column `offset - 1`
     // (`pinyin.cpp:3067`, `zhuyin.cpp:1556`).
-    abort_past_matrix(&inst.read(), offset);
+    abort_past_matrix(&inst, offset);
     let result = match inst.core.right_offset(offset) {
         Ok(Some(result)) => result,
         // The pin's own graceful `false`, `pinyin.cpp:3087-3088`. An empty
@@ -559,7 +559,7 @@ pub unsafe extern "C" fn pinyin_get_pinyin_key(
     // only the process-wide key slot.
     let inst = unsafe { instance_ref(instance) };
     check_key_matrix(&inst, offset);
-    let Ok(Some(found)) = inst.core.abi_key_at(offset, oxpinyin::abi::Law::Pinyin) else {
+    let Ok(Some(found)) = inst.core.abi_key_at(offset) else {
         return false;
     };
     let packed = found.packed;

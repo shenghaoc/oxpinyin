@@ -34,7 +34,7 @@ use std::collections::BTreeMap;
 /// Basis: `074a2219 phrase_index.h:634` (facade before a refused add), `phrase_index.cpp:243-248` (reload).
 #[test]
 fn reload_preserves_the_delta_no_subindex_accepted() {
-    use crate::dictionary::user::{SystemLibrary, SystemOriginals, UserConfLaw};
+    use crate::dictionary::user::{DictionaryLaw, SystemLibrary, SystemOriginals};
     let originals = || {
         SystemOriginals::from(crate::dictionary::user::LibraryTable::from([(
             1,
@@ -56,7 +56,7 @@ fn reload_preserves_the_delta_no_subindex_accepted() {
     let mut store = UserStore::open_transient(
         originals(),
         crate::dictionary::data::user_files::SystemVersions::for_this_build(7, 14),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .unwrap();
     assert_eq!(
@@ -105,7 +105,7 @@ mod session {
     use crate::dictionary::data::phrase_library::{ChunkItem, encode_phrase_item};
     use crate::dictionary::data::user_files::{SystemVersions, UserFileLayout};
     use crate::dictionary::user::FIRST_USER_TOKEN;
-    use crate::dictionary::user::{SystemLibrary, SystemOriginals, UserConfLaw};
+    use crate::dictionary::user::{DictionaryLaw, SystemLibrary, SystemOriginals};
     use crate::dictionary::vocab::{
         ADDON_DICTIONARY, NETWORK_DICTIONARY, PHRASE_INDEX_LIBRARY_MASK, PHRASE_MASK,
         SENTENCE_START, SyllableKey, USER_DICTIONARY, phrase_index_make_token,
@@ -122,7 +122,7 @@ mod session {
     }
 
     fn transient() -> UserStore {
-        UserStore::open_transient(no_originals(), versions(), UserConfLaw::Pinyin).unwrap()
+        UserStore::open_transient(no_originals(), versions(), DictionaryLaw::Pinyin).unwrap()
     }
 
     /// A session over a user directory, for the tests that save.
@@ -132,7 +132,7 @@ mod session {
             dir.path(),
             originals,
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .unwrap();
         (dir, store)
@@ -224,7 +224,7 @@ mod session {
             dir.path(),
             no_originals(),
             versions(),
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
         .unwrap();
 
@@ -964,7 +964,7 @@ mod session {
 #[test]
 fn reporting_save_guards_preserve_unigram_overflow() {
     use crate::dictionary::data::user_files::SystemVersions;
-    use crate::dictionary::user::{SystemLibrary, SystemOriginals, UserConfLaw};
+    use crate::dictionary::user::{DictionaryLaw, SystemLibrary, SystemOriginals};
     fn originals() -> SystemOriginals {
         crate::dictionary::user::LibraryTable::from([(
             1,
@@ -990,9 +990,9 @@ fn reporting_save_guards_preserve_unigram_overflow() {
     for has_dir in [false, true] {
         for entry in 0..3 {
             let law = if (usize::from(has_dir) + entry) % 2 == 0 {
-                UserConfLaw::Pinyin
+                DictionaryLaw::Pinyin
             } else {
-                UserConfLaw::Zhuyin
+                DictionaryLaw::Zhuyin
             };
             let scratch = tempfile::tempdir().expect("scratch");
             let dir = scratch.path();
@@ -1046,7 +1046,7 @@ fn reporting_save_guards_preserve_unigram_overflow() {
 #[test]
 fn repeated_increments_move_the_live_unigram_and_total() {
     use crate::dictionary::data::user_files::SystemVersions;
-    use crate::dictionary::user::{SystemLibrary, SystemOriginals, UserConfLaw};
+    use crate::dictionary::user::{DictionaryLaw, SystemLibrary, SystemOriginals};
     let item = crate::dictionary::data::phrase_library::ChunkItem {
         phrase: vec![u32::from('你')],
         unigram: 0,
@@ -1067,7 +1067,7 @@ fn repeated_increments_move_the_live_unigram_and_total() {
     let mut store = UserStore::open_transient(
         originals(),
         SystemVersions::for_this_build(7, 14),
-        UserConfLaw::Pinyin,
+        DictionaryLaw::Pinyin,
     )
     .unwrap();
     let token = 0x0100_0001;
@@ -1116,7 +1116,7 @@ mod backend_files {
     use crate::dictionary::data::user_files::{SystemVersions, UserFileLayout};
 
     use crate::dictionary::user::{
-        FIRST_USER_TOKEN, SystemOriginals, UserConfLaw, UserPhrase, UserStore, UserStoreError,
+        DictionaryLaw, FIRST_USER_TOKEN, SystemOriginals, UserPhrase, UserStore, UserStoreError,
         toned_key,
     };
     use crate::dictionary::vocab::{PhraseToken, SENTENCE_START};
@@ -1130,7 +1130,7 @@ mod backend_files {
     }
 
     fn session() -> UserStore {
-        UserStore::open_transient(no_originals(), versions(), UserConfLaw::Pinyin).unwrap()
+        UserStore::open_transient(no_originals(), versions(), DictionaryLaw::Pinyin).unwrap()
     }
 
     /// A session over `dir` with the stock layout's three user libraries only.
@@ -1153,7 +1153,7 @@ mod backend_files {
             dir,
             &system,
             &conf,
-            UserConfLaw::Pinyin,
+            DictionaryLaw::Pinyin,
         )
     }
 

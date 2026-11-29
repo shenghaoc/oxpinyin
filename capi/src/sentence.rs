@@ -35,8 +35,7 @@ pub unsafe extern "C" fn pinyin_guess_sentence(instance: *mut PinyinInstance) ->
     // `fill_matrix` leaves the matrix empty for a parse without keys
     // (`phonetic_key_matrix.cpp:34-38`): `"'"` and `"!"` consume a byte or
     // none and place nothing.
-    let matrix_has_keys = inst.core.mode_has_keys();
-    let result = inst.core.guess_sentence_with_matrix(matrix_has_keys);
+    let result = inst.core.guess_sentence();
     oxpinyin::abi::guess_result(result, "pinyin_guess_sentence", crate::ffi::log_warning)
 }
 
@@ -83,10 +82,7 @@ pub unsafe extern "C" fn pinyin_guess_sentence_with_prefix(
     // `_compute_prefixes` reduces each tail substring's search with the
     // validating `reduce_tokens` (`pinyin.cpp:1415`), which asserts on more
     // than four tokens (`phrase_large_table3.h:95`) before the guess.
-    let matrix_has_keys = inst.core.mode_has_keys();
-    let result = inst
-        .core
-        .guess_sentence_with_prefix(prefix.as_ref(), matrix_has_keys);
+    let result = inst.core.guess_sentence_with_prefix(prefix.as_ref());
     oxpinyin::abi::guess_result(
         result,
         "pinyin_guess_sentence_with_prefix",
@@ -179,16 +175,16 @@ pub unsafe extern "C" fn pinyin_get_sentence(
     if !inst.core.sentence_lookup_active() {
         return false;
     }
-    match inst.core.sentence_phrases(index) {
-        Some(phrases) => {
-            // The allocator's result, NULL where the pin's would be; the
-            // answer is `true` (`lookup.cpp:69`).
-            // SAFETY: The entry point guarantees Out-parameters: a non-NULL sentence destination is aligned
-            // and writable without conflicting with live borrows, including the phrase inputs. Its
-            // contents need not be initialized.
-            write_if_nonnull!(sentence, crate::ffi::sentence_text(phrases));
-            true
-        }
+    let written = inst.core.with_sentence_phrases(index, |phrases| {
+        // The allocator's result, NULL where the pin's would be; the
+        // answer is `true` (`lookup.cpp:69`).
+        // SAFETY: The entry point guarantees Out-parameters: a non-NULL sentence destination is aligned
+        // and writable without conflicting with live borrows, including the phrase inputs. Its
+        // contents need not be initialized.
+        write_if_nonnull!(sentence, crate::ffi::sentence_text(phrases));
+    });
+    match written {
+        Some(()) => true,
         None => {
             // Register row 10, `pinyin.cpp:1474`: with rows present, an
             // index past them is `assert(index < results.size())`, and the
@@ -246,10 +242,7 @@ pub unsafe extern "C" fn pinyin_get_character_offset(
         unsafe { crate::ffi::borrow_c_string(phrase) },
     )
     .unwrap_or_default();
-    let char_count = match inst
-        .core
-        .character_offset(&text, offset, oxpinyin::abi::Law::Pinyin)
-    {
+    let char_count = match inst.core.character_offset(&text, offset) {
         Ok(CharacterOffset::Found(char_count)) => char_count,
         // The walk's own `false` still stores the length it reached
         // (`*plength = length`, `pinyin.cpp:3238`); the earlier returns (no
@@ -277,7 +270,7 @@ fn lookup_window(
     inst: &mut crate::state::CapiInstanceMut<'_>,
     normalized: usize,
 ) -> Option<oxpinyin::editor::CandidateLookup> {
-    let lookup = match inst.core.lookup_pinyin_candidates(normalized) {
+    let lookup = match inst.core.lookup_candidates(normalized) {
         Ok(lookup) => lookup,
         // The engine terminates where the pin's own asserts fire during the
         // guess: the over-long suggestion index key (register rows 84 and
@@ -331,7 +324,7 @@ fn lookup_window(
 /// separator run (ibus-libpinyin ≥ 1.16.1 passes the raw begin of the next
 /// key rest, issue #570). libpinyin@dbff264 normalizes it back to the first
 /// byte of that run and validates the normalized offset —
-/// [`oxpinyin::editor::InstanceView::validate_lookup_offset`] runs that law in
+/// `validate_lookup_offset` runs that law in
 /// the active parse mode's own coordinates: the full walk where `'` is a
 /// zero-key separator (plain full pinyin, Luoma/secondary-zhuyin), the
 /// range refusal alone where a composition cannot hold one (double pinyin,
@@ -383,17 +376,14 @@ pub unsafe extern "C" fn pinyin_guess_candidates(
     // dictionary on every call and applies the over-long-index gate, which
     // the pin reaches only inside `_prepend_longer_candidates`
     // (`pinyin.cpp:2292-2293`).
-    if !inst.core.begin_pinyin_candidate_guess(sort_option) {
+    if !inst.core.begin_candidate_guess(sort_option) {
         return false;
     }
     // `_check_offset` reads the column before the offset, unasserted
     // (`pinyin.cpp:2226`), and `get_column_size` asserts past the matrix
     // (`phonetic_key_matrix.h:103`; register row 66). The leading-separator
     // refusal keeps its silent `false`.
-    let normalized = match inst
-        .core
-        .abi_candidate_offset(offset, oxpinyin::abi::Law::Pinyin)
-    {
+    let normalized = match inst.core.abi_candidate_offset(offset) {
         Ok(normalized) => normalized,
         Err(oxpinyin::abi::CursorFault::PinAssert) => std::process::abort(),
         Err(oxpinyin::abi::CursorFault::Unreadable) => return false,

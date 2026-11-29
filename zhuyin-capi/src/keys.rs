@@ -63,7 +63,7 @@ pub unsafe extern "C" fn zhuyin_parse_full_pinyin(
         *onekey = ChewingKey::ZERO;
     }
     inst.core
-        .parse_one_full_pinyin(&text, oxpinyin::editor::PinyinCorrections::Masked)
+        .parse_one_full_pinyin(&text, oxpinyin::input::PinyinCorrections::Masked)
         .is_some_and(|key| {
             // SAFETY: Null-checked above.
             unsafe { *onekey = ChewingKey::from_core(key) };
@@ -101,7 +101,7 @@ pub unsafe extern "C" fn zhuyin_parse_chewing(
     )
     .unwrap_or_default();
     inst.core
-        .parse_one_chewing(&text, oxpinyin::editor::ChewingCorrections::FromOptions)
+        .parse_one_chewing(&text, oxpinyin::input::ChewingCorrections::FromOptions)
         .is_some_and(|key| {
             // SAFETY: Null-checked above.
             unsafe { *onekey = ChewingKey::from_core(key) };
@@ -175,13 +175,16 @@ pub unsafe extern "C" fn zhuyin_get_pinyin_string(
     if instance.is_null() {
         return false;
     }
-    // The scheme lives in the context's shared live options, read through the
-    // instance; pass it into the closure so the shared getter can dispatch.
+    // The scheme lives in the context, read through the session; pass it into
+    // the closure so the shared getter can dispatch.
     let render = |core: oxpinyin::input::ChewingKey| {
         // SAFETY: Handles guarantees the NULL-checked instance is live.
         // Serial calls excludes mutation; no other view is held while
         // this closure reads the scheme.
-        let scheme = unsafe { instance_ref(instance) }.core.live().full_scheme();
+        let scheme = unsafe { instance_ref(instance) }
+            .core
+            .context()
+            .full_scheme();
         match scheme {
             oxpinyin::input::FullPinyinScheme::Luoma => core.luoma_pinyin_text(),
             oxpinyin::input::FullPinyinScheme::SecondaryZhuyin => core.secondary_zhuyin_text(),

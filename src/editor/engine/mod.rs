@@ -1,6 +1,6 @@
 //! Session state, candidate selection, constraints, training plans, and decoding.
 //!
-//! [`Session`] operates on dictionary and language-model views from [`crate::conversion::model`].
+//! [`Session`] operates on dictionary and language-model views from [`crate::dictionary::model`].
 //! [`SessionState`] retains parse and result state; each operation binds it
 //! under the context's option word.
 //!
@@ -8,9 +8,7 @@
 //! frontend key dispatch, display model or platform path discovery.
 
 mod char_offset;
-pub(crate) mod constraint;
 mod cursor;
-pub(crate) mod nbest;
 pub(crate) mod session;
 
 pub(crate) use crate::conversion::candidate::CandidateList;
@@ -18,7 +16,8 @@ pub(crate) use crate::conversion::candidate::rank_by_frequency;
 #[cfg(test)]
 pub(crate) use crate::conversion::candidate::{Candidate, CandidateKind};
 pub(crate) use crate::conversion::error::EngineError;
-pub(crate) use crate::conversion::error::{TrainingStop, abort_toned_incomplete};
+pub(crate) use crate::conversion::error::TrainingStop;
+pub use crate::conversion::nbest::NbestShape;
 pub use char_offset::CharacterOffset;
 pub(crate) use char_offset::matrix_columns;
 pub(crate) use char_offset::{MatrixColumns, character_offset_walk};
@@ -28,7 +27,6 @@ pub(crate) use cursor::lookup_offset_over_spans;
 pub(crate) use cursor::{
     KeySpans, MatrixKeys, left_word_offset_over_spans, right_word_offset_over_spans,
 };
-pub use nbest::NbestShape;
 #[cfg(any(test, feature = "unstable-abi"))]
 pub use session::BEFORE_CURSOR_ANCHOR;
 #[cfg(any(test, feature = "unstable-abi"))]

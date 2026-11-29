@@ -173,7 +173,7 @@ are set; the divided and resplit steps are the
 
 `FULL_PINYIN_SYLLABLES` is 405 complete syllables and
 `INCOMPLETE_PINYIN_KEYS` is 23 initial-only keys, matching the pinned
-untuned inventory (`src/table_data/`). It excludes:
+untuned inventory (`src/input/table_data/`). It excludes:
 
 - all 232 correction aliases;
 - the two parser-table ambiguity aliases (`sua`, `zua`);

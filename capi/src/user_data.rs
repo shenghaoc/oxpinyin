@@ -49,8 +49,8 @@ pub unsafe extern "C" fn pinyin_remember_user_input(
     let count = (count != -1).then(|| u64::from(count.cast_unsigned()));
     // SAFETY: `instance` is non-null and was produced by `pinyin_alloc_instance`.
     // Serial calls grants exclusive access to its shared runtime for this call.
-    let (core, ctx) = unsafe { crate::state::instance_core_and_context_mut(instance) };
-    match ctx.core.remember_user_input(core, &phrase, count) {
+    let mut inst = unsafe { crate::state::instance_mut(instance) };
+    match inst.core.remember_user_input(&phrase, count) {
         Ok(added) => added,
         Err(_) => {
             crate::ffi::log_warning("pinyin_remember_user_input: the lookup failed");

@@ -2,9 +2,8 @@
 
 pub use crate::dictionary::data::table_conf_load_failed;
 pub use crate::dictionary::io::filename;
-pub use crate::editor::context::{LiveOptions, LiveOptionsInner};
-pub use crate::editor::cursor::{AbiItem, CursorFault, KeyAt};
-pub use crate::editor::engine::{BEFORE_CURSOR_ANCHOR, Law, RowText};
+pub use crate::editor::cursor::{AbiItem, CursorFault};
+pub use crate::editor::engine::{BEFORE_CURSOR_ANCHOR, RowText};
 pub use crate::editor::instance::{
     PublishedRow, TrainingRefusal, guess_result, refuse_lookup_gram, training_answer,
 };

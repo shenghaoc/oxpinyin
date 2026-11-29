@@ -1,5 +1,5 @@
 use super::*;
-use oxpinyin::editor::OptionBits;
+use oxpinyin::input::OptionBits;
 
 #[test]
 fn direct_spans_keep_skipped_separators_and_partial_failure() {
@@ -60,7 +60,7 @@ fn zhuyin_spans_are_utf8_bytes_from_the_shipping_key_parser() {
 
 #[test]
 fn fuzzy_alternatives_compose_an_initial_bit_then_a_final_bit() {
-    use oxpinyin::editor::OptionBits;
+    use oxpinyin::input::OptionBits;
 
     let can = SyllableKey::from_text("can").expect("can");
     let both = OptionBits::PINYIN_AMB_C_CH | OptionBits::PINYIN_AMB_AN_ANG;
@@ -87,7 +87,7 @@ fn fuzzy_alternatives_compose_an_initial_bit_then_a_final_bit() {
 
 #[test]
 fn fuzzy_alternatives_swap_in_and_ing() {
-    use oxpinyin::editor::OptionBits;
+    use oxpinyin::input::OptionBits;
 
     let in_ing = OptionBits::PINYIN_AMB_IN_ING;
     for (from, to) in [("jin", "jing"), ("jing", "jin"), ("bin", "bing")] {

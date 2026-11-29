@@ -2,7 +2,7 @@ use super::{phrase_segment, phrase_segment_ucs4};
 use crate::dictionary::vocab::PhraseEntry;
 
 use crate::{
-    conversion::model::{LanguageModel, PhraseList},
+    dictionary::model::{LanguageModel, PhraseList},
     dictionary::vocab::{PhraseToken, SyllableKey},
 };
 
@@ -75,8 +75,8 @@ impl LanguageModel for CheckedModel {
     fn nbest_successors_in_row<'a>(
         &self,
         _prev: &PhraseToken,
-        _row: &'a mut crate::conversion::model::NbestStepRow,
-    ) -> Result<Option<crate::conversion::model::NbestSuccessors<'a>>, Self::Error> {
+        _row: &'a mut crate::dictionary::model::NbestStepRow,
+    ) -> Result<Option<crate::dictionary::model::NbestSuccessors<'a>>, Self::Error> {
         Err("read after check")
     }
 
@@ -96,7 +96,7 @@ fn a_raw_surrogate_key_segments_to_its_token() {
         .flat_map(u32::to_le_bytes)
         .collect();
     let model = Rows {
-        row: crate::conversion::model::MergedGram::merge(None, Some(gram)).expect("whole row"),
+        row: crate::dictionary::model::MergedGram::merge(None, Some(gram)).expect("whole row"),
     };
     let (matched, result) =
         phrase_segment_ucs4(&dictionary, &model, &[0xd800]).expect("infallible model");
@@ -107,7 +107,7 @@ fn a_raw_surrogate_key_segments_to_its_token() {
 // Basis: Rust raw UCS-4 lookup contract and phrase_lookup.cpp:119–157 at 074a2219.
 #[test]
 fn a_scalar_prefix_row_is_read_before_the_non_scalar() {
-    use crate::conversion::model::{NbestStepRow, NbestSuccessors, NbestTokenCosts};
+    use crate::dictionary::model::{NbestStepRow, NbestSuccessors, NbestTokenCosts};
     use crate::dictionary::vocab::SENTENCE_START;
 
     struct Recording(std::cell::RefCell<Vec<u32>>);
@@ -160,7 +160,7 @@ fn a_checked_read_failure_is_the_predecessors_read_after_check_fault() {
 // Basis: phrase_lookup.cpp:119–157,255–305 at 074a2219.
 #[test]
 fn prefix_faults_follow_spans_before_predecessors() {
-    use crate::conversion::model::{NbestStepRow, NbestSuccessors, NbestTokenCosts};
+    use crate::dictionary::model::{NbestStepRow, NbestSuccessors, NbestTokenCosts};
     use std::cell::{Cell, RefCell};
 
     /// Each step reads its predecessor's row, then its token's costs, so
@@ -212,7 +212,7 @@ fn prefix_faults_follow_spans_before_predecessors() {
 // Basis: phrase_lookup.cpp:119–157,255–305 at 074a2219.
 #[test]
 fn a_missing_row_is_read_once_per_span_and_the_unigram_branch_goes_on() {
-    use crate::conversion::model::{NbestStepRow, NbestSuccessors};
+    use crate::dictionary::model::{NbestStepRow, NbestSuccessors};
 
     struct Missing(std::cell::RefCell<Vec<u32>>);
     impl LanguageModel for Missing {
@@ -237,8 +237,8 @@ fn a_missing_row_is_read_once_per_span_and_the_unigram_branch_goes_on() {
         fn nbest_token_costs(
             &self,
             _: &PhraseToken,
-        ) -> Result<crate::conversion::model::NbestTokenCosts, Self::Error> {
-            Ok(crate::conversion::model::NbestTokenCosts {
+        ) -> Result<crate::dictionary::model::NbestTokenCosts, Self::Error> {
+            Ok(crate::dictionary::model::NbestTokenCosts {
                 elem: Some(0.25),
                 lambda: 0.0,
                 unigram_lambda: 1.0,
@@ -257,7 +257,7 @@ fn a_missing_row_is_read_once_per_span_and_the_unigram_branch_goes_on() {
 /// A model whose every predecessor's merged row is `row`, pricing the
 /// bigram branch only for an item read from it.
 struct Rows {
-    row: crate::conversion::model::MergedGram,
+    row: crate::dictionary::model::MergedGram,
 }
 
 impl LanguageModel for Rows {
@@ -270,13 +270,13 @@ impl LanguageModel for Rows {
     fn nbest_successors_in_row<'a>(
         &self,
         _: &PhraseToken,
-        row: &'a mut crate::conversion::model::NbestStepRow,
-    ) -> Result<Option<crate::conversion::model::NbestSuccessors<'a>>, Self::Error> {
+        row: &'a mut crate::dictionary::model::NbestStepRow,
+    ) -> Result<Option<crate::dictionary::model::NbestSuccessors<'a>>, Self::Error> {
         Ok(Some(
             row.get_or_try_init::<Self::Error>(|| Ok(Some(self.row.clone())))?
                 .map_or(
-                    crate::conversion::model::NbestSuccessors::Miss,
-                    crate::conversion::model::NbestSuccessors::Row,
+                    crate::dictionary::model::NbestSuccessors::Miss,
+                    crate::dictionary::model::NbestSuccessors::Row,
                 ),
         ))
     }
@@ -286,8 +286,8 @@ impl LanguageModel for Rows {
     fn nbest_token_costs(
         &self,
         _: &PhraseToken,
-    ) -> Result<crate::conversion::model::NbestTokenCosts, Self::Error> {
-        Ok(crate::conversion::model::NbestTokenCosts {
+    ) -> Result<crate::dictionary::model::NbestTokenCosts, Self::Error> {
+        Ok(crate::dictionary::model::NbestTokenCosts {
             elem: Some(0.0),
             lambda: 1.0,
             unigram_lambda: 1.0,
@@ -299,7 +299,7 @@ impl LanguageModel for Rows {
 #[test]
 fn a_predecessor_row_the_pin_cannot_read_refuses_the_segment() {
     use crate::conversion::error::EngineError;
-    use crate::conversion::model::MergedGram;
+    use crate::dictionary::model::MergedGram;
     let dictionary = Dict::parse(&[("你", 3)]);
     let short_merge = Rows {
         row: MergedGram::merge(Some(segment_system_gram()), Some(vec![0, 0])).unwrap(),
@@ -341,7 +341,7 @@ fn a_short_merge_aborts_the_segment() {
         || {
             let dictionary = Dict::parse(&[("你", 3)]);
             let short_merge = Rows {
-                row: crate::conversion::model::MergedGram::merge(
+                row: crate::dictionary::model::MergedGram::merge(
                     Some(segment_system_gram()),
                     Some(vec![0, 0]),
                 )

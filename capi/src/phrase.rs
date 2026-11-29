@@ -3,7 +3,7 @@
 //! The result getters read `m_phrase_result` (`pinyin.cpp:3269-3287`).
 //!
 //! The segmenter is the engine's span DP, reached through
-//! [`oxpinyin::editor::InstanceView::segment_phrases`] (the pin's
+//! [`oxpinyin::editor::Session::segment_phrases`] (the pin's
 //! `PhraseLookup::get_best_match`); this
 //! module only stores its result on the instance and hands out reads.
 //! The result shape is the pin's: a character-length array with each
@@ -60,7 +60,10 @@ pub unsafe extern "C" fn pinyin_phrase_segment(
         // SAFETY: `instance` is non-null and was produced by
         // `pinyin_alloc_instance`.
         let mut inst = unsafe { instance_mut(instance) };
-        return match inst.core.segment_phrases("") {
+        return match inst
+            .core
+            .segment_phrases(&oxpinyin::dictionary::PhraseText::default())
+        {
             Ok(matched) => matched,
             Err(error) => {
                 crate::sentence::refuse_lookup_gram("phrase_segment", &error);
@@ -81,13 +84,7 @@ pub unsafe extern "C" fn pinyin_phrase_segment(
     // SAFETY: `instance` is non-null and was produced by
     // `pinyin_alloc_instance`.
     let mut inst = unsafe { instance_mut(instance) };
-    let outcome = match text.as_str() {
-        Some(text) => inst.core.segment_phrases(text),
-        None => inst
-            .core
-            .segment_phrases_ucs4(text.stored_words().unwrap_or_default()),
-    };
-    match outcome {
+    match inst.core.segment_phrases(&text) {
         Ok(matched) => matched,
         Err(error) => {
             crate::sentence::refuse_lookup_gram("pinyin_phrase_segment", &error);

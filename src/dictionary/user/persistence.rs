@@ -2,7 +2,7 @@
 //! marker. [`crate::dictionary::data::user_files`] describes the file formats. The user indexes
 //! retain the records actually written, including which readings were indexed.
 //!
-//! [`UserConfLaw`] selects the save order. Pinyin writes temporary files before its
+//! [`DictionaryLaw`] selects the save order. Pinyin writes temporary files before its
 //! rename pass. Zhuyin renames each file as it goes. A hard failure can leave temporary
 //! files or a mix of old and new files. Finalization applies the selected facade's marker
 //! policy.
@@ -72,13 +72,17 @@ fn load_user_conf(filename: &Path) -> Option<UserTableInfo> {
     UserTableInfo::load_path(filename).ok()
 }
 
-/// Which facade's `user.conf` lifecycle a profile follows. libpinyin and
-/// libzhuyin read and write the same marker through the same
-/// `UserTableInfo`, but at different points and with different counters,
-/// so the facade that opens a profile names its law and every write below
-/// follows it (the load, the reporting save's counter, `fini`).
+/// The law that a profile and its session follow: libpinyin's or libzhuyin's.
+/// The dictionary layer and the runtime read it for three choices: the `user.conf`
+/// lifecycle, the save order, and whether a session attaches the addon indexes and the
+/// punctuation table (libpinyin only).
+///
+/// libpinyin and libzhuyin read and write the same marker through the same
+/// `UserTableInfo`, but at different points and with different counters, so every
+/// write below follows the library that opens the profile (the load, the reporting
+/// save's counter, `fini`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum UserConfLaw {
+pub enum DictionaryLaw {
     /// libpinyin: every `pinyin_init` raises the open counter and writes
     /// the marker (`check_format`, `pinyin.cpp:185-187`); `pinyin_save`
     /// writes the context's counter back (`mark_version`, `:1143`,
@@ -654,9 +658,9 @@ pub(crate) struct Loaded {
     #[cfg(test)]
     pub(crate) state: crate::dictionary::user::UserState,
     /// The open counter every later `user.conf` write of this session
-    /// starts from: under [`UserConfLaw::Pinyin`] the value the load
+    /// starts from: under [`DictionaryLaw::Pinyin`] the value the load
     /// raised and wrote, which the reporting save writes back and [`fini`] lowers;
-    /// under [`UserConfLaw::Zhuyin`] 0, the counter of the fresh
+    /// under [`DictionaryLaw::Zhuyin`] 0, the counter of the fresh
     /// `UserTableInfo` libzhuyin's `mark_version` saves. Upstream's `int`
     /// (`table_info.h:102`), so a negative marker raises to a negative
     /// value.
@@ -867,7 +871,7 @@ pub(crate) fn check_format(
     dir: &Path,
     versions: &SystemVersions,
     layout: &UserFileLayout,
-    law: UserConfLaw,
+    law: DictionaryLaw,
 ) -> ProfileCheck {
     let existing = load_user_conf(&build_path(dir, OsStr::new(USER_CONF)));
 
@@ -883,15 +887,15 @@ pub(crate) fn check_format(
     // libzhuyin keeps no counter of its own: its writes carry the fresh
     // `UserTableInfo`'s 0.
     let open_counter = match law {
-        UserConfLaw::Pinyin => {
+        DictionaryLaw::Pinyin => {
             get_open_counter(existing.as_ref().map_or(0, |info| info.open_counter)) + 1
         }
-        UserConfLaw::Zhuyin => 0,
+        DictionaryLaw::Zhuyin => 0,
     };
 
     // libpinyin saves the marker before it wipes (`:187`, `:194-215`): a
     // profile file named `user.conf` is unlinked after the save.
-    if law == UserConfLaw::Pinyin {
+    if law == DictionaryLaw::Pinyin {
         // The save's answer is ignored, and no extra line of oxpinyin's own
         // follows a failure.
         let _ = write_marker(dir, versions, open_counter);
@@ -1062,10 +1066,10 @@ pub(crate) const fn lowered_open_counter(open_counter: i32) -> i32 {
 pub(crate) fn fini(
     dir: Option<&Path>,
     versions: &SystemVersions,
-    law: UserConfLaw,
+    law: DictionaryLaw,
     open_counter: i32,
 ) {
-    if law == UserConfLaw::Pinyin {
+    if law == DictionaryLaw::Pinyin {
         let counter = lowered_open_counter(open_counter);
         let _ = match dir {
             Some(dir) => write_marker(dir, versions, counter),
@@ -1078,9 +1082,9 @@ pub(crate) fn fini(
 // zhuyin.cpp:130–132.
 /// Checks the empty marker filename for a context opened without a user directory. The
 /// pinyin policy also attempts to write that marker.
-pub(crate) fn check_format_unnamed(versions: &SystemVersions, law: UserConfLaw) {
+pub(crate) fn check_format_unnamed(versions: &SystemVersions, law: DictionaryLaw) {
     let _ = UserTableInfo::load(c"");
-    if law == UserConfLaw::Pinyin {
+    if law == DictionaryLaw::Pinyin {
         let _ = write_unnamed_marker(versions, get_open_counter(0) + 1);
     }
 }
@@ -1110,11 +1114,11 @@ fn write_unnamed_marker(versions: &SystemVersions, open_counter: i32) -> bool {
 /// `unlink`'s. `user.conf` is not among them: libpinyin has already
 /// rewritten it by then, and libzhuyin leaves the non-conform marker in
 /// place until a save.
-fn clean_user_files(dir: &Path, layout: &UserFileLayout, law: UserConfLaw) {
+fn clean_user_files(dir: &Path, layout: &UserFileLayout, law: DictionaryLaw) {
     for (_, name) in layout.default_cleanup() {
         unlink(&build_path(dir, name.as_ref()));
     }
-    if law == UserConfLaw::Pinyin {
+    if law == DictionaryLaw::Pinyin {
         for (_, name) in layout.addon_cleanup() {
             unlink(&build_path(dir, name.as_ref()));
         }

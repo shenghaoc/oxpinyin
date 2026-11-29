@@ -18,18 +18,16 @@ fn directory_chunk_diagnostic(#[case] readable: bool) {
     assert_eq!(writes, probes && !readable);
 }
 
-use super::{ContextCore, OpenFailure};
-use crate::dictionary::user::UserConfLaw;
 use crate::editor::PINYIN_DEFAULT_OPTION_WORD as WORD;
 use crate::editor::runtime::OpenError;
+use crate::editor::{Context, Pinyin};
 
 // 074a2219 table_info.cpp:119,132,142,156,175,276 classifies malformed rows.
 #[test]
 fn every_table_conf_abort_site_refuses_the_init_with_an_abort() {
     use super::InitRefusal;
     use crate::dictionary::data::{TableConfError, TableConfSite};
-    let refusal =
-        |error| OpenFailure::Runtime(OpenError::TableConf(error)).init_refusal(Path::new("system"));
+    let refusal = |error| OpenError::TableConf(error).init_refusal(Path::new("system"));
     for site in [
         TableConfSite::SourceFormat,
         TableConfSite::DatabaseFormat,
@@ -61,10 +59,8 @@ fn every_table_conf_abort_site_refuses_the_init_with_an_abort() {
     // is the pin's death at each counterpart too. No input reaches it
     // through `pinyin_init`, so the classification is checked here.
     assert_eq!(
-        OpenFailure::Runtime(OpenError::UserSession(
-            crate::dictionary::user::UserStoreError::SessionSeed,
-        ))
-        .init_refusal(Path::new("system")),
+        OpenError::UserSession(crate::dictionary::user::UserStoreError::SessionSeed)
+            .init_refusal(Path::new("system")),
         InitRefusal::Abort,
     );
 }
@@ -77,10 +73,10 @@ fn missing_system_dir_carries_the_runtime_error() {
         .tempdir()
         .expect("temp dir");
     let dir = root.path().join("system");
-    let failure = ContextCore::try_open(&dir, None, WORD, UserConfLaw::Pinyin)
+    let failure = crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(&dir, None, WORD)
         .err()
         .expect("a missing system dir cannot open");
-    let OpenFailure::Runtime(error) = &failure;
+    let error = &failure;
     assert!(
         matches!(
             error,
@@ -88,7 +84,6 @@ fn missing_system_dir_carries_the_runtime_error() {
         ),
         "got {error:?}"
     );
-    assert!(std::error::Error::source(&failure).is_some());
 }
 
 // Rust contract: refuse_init includes the open error and system path in the warning.
@@ -124,7 +119,7 @@ fn init_warning_keeps_dictionary_and_model_details() {
     ];
     for (error, name, expected) in cases {
         let mut warnings = Vec::new();
-        OpenFailure::Runtime(error).refuse_init(
+        error.refuse_init(
             Path::new("system"),
             name,
             |_| panic!("unexpected table.conf diagnostic"),
@@ -151,15 +146,22 @@ const GBK: u8 = 2;
 
 /// A context over the committed mini tables of this build's backend,
 /// with a user directory of its own.
-fn open(user: &Path) -> ContextCore {
+fn open(user: &Path) -> Context<Pinyin> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/w3");
     let extension = crate::__internal::DEFAULT_STORE_EXT;
-    ContextCore::open(&root.join(extension), Some(user), WORD, UserConfLaw::Pinyin)
-        .expect("committed backend fixtures")
+    crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
+        &root.join(extension),
+        Some(user),
+        WORD,
+    )
+    .expect("committed backend fixtures")
 }
 
 /// The first token of `library` and its text.
-fn first_item(ctx: &ContextCore, library: u8) -> (u32, PhraseText) {
+fn first_item<F: crate::editor::flavor::Flavor>(
+    ctx: &Context<F>,
+    library: u8,
+) -> (u32, PhraseText) {
     let token = crate::dictionary::vocab::phrase_index_make_token(library, 1);
     let dict = ctx.runtime.dict();
     let text = dict.token_text(token).expect("text");
@@ -169,7 +171,13 @@ fn first_item(ctx: &ContextCore, library: u8) -> (u32, PhraseText) {
 /// Imports `token`'s text under a reading of `tone` the chunk does not
 /// hold, and arms `m_modified` as `pinyin_end_add_phrases` does
 /// (`pinyin.cpp:658`).
-fn import(ctx: &mut ContextCore, library: u8, token: u32, text: &PhraseText, tone: u8) {
+fn import<F: crate::editor::flavor::Flavor>(
+    ctx: &mut Context<F>,
+    library: u8,
+    token: u32,
+    text: &PhraseText,
+    tone: u8,
+) {
     let syllable = SyllableKey::from_text("a").expect("syllable").index();
     let length = text.char_count().expect("character count");
     let keys = vec![toned_key(syllable, tone).expect("key"); length];
@@ -181,7 +189,7 @@ fn import(ctx: &mut ContextCore, library: u8, token: u32, text: &PhraseText, ton
 }
 
 /// The readings the session holds for `token` beyond the chunk's own.
-fn readings(ctx: &ContextCore, token: u32) -> usize {
+fn readings<F: crate::editor::flavor::Flavor>(ctx: &Context<F>, token: u32) -> usize {
     ctx.runtime
         .dict()
         .live_items()
@@ -208,7 +216,9 @@ fn mask_out_preserves_the_first_fault_and_its_effects() {
     .unwrap();
     let user = scratch.path().join("user");
     std::fs::create_dir(&user).unwrap();
-    let mut ctx = ContextCore::open(&system, Some(&user), WORD, UserConfLaw::Pinyin).unwrap();
+    let mut ctx =
+        crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(&system, Some(&user), WORD)
+            .unwrap();
     let mut payload = 4_u32.to_le_bytes().to_vec();
     payload.extend_from_slice(&0x0100_0001_u32.to_le_bytes());
     payload.extend_from_slice(&[4, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -352,9 +362,11 @@ fn system_with_gbk_naming_no_user_file(scratch: &Path) -> std::path::PathBuf {
 fn a_reload_maps_a_system_row_that_names_no_user_file() {
     let scratch = tempfile::tempdir().expect("scratch");
     let system = system_with_gbk_naming_no_user_file(scratch.path());
-    let mut ctx = ContextCore::open(&system, None, WORD, UserConfLaw::Pinyin).expect("opens");
-    let visible = |ctx: &ContextCore| ctx.runtime.dict().library_visible(GBK);
-    let mapped_total = |ctx: &ContextCore| {
+    let mut ctx =
+        crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(&system, None, WORD)
+            .expect("opens");
+    let visible = |ctx: &Context<Pinyin>| ctx.runtime.dict().library_visible(GBK);
+    let mapped_total = |ctx: &Context<Pinyin>| {
         ctx.runtime
             .dict()
             .system()
@@ -402,10 +414,10 @@ mod failed_attachment_fini {
     //! Context finalization closes open tables while an instance still holds
     //! the runtime.
 
-    use crate::conversion::model::Dictionary as _;
-    use crate::dictionary::user::UserConfLaw;
+    use crate::dictionary::model::Dictionary as _;
+
+    use crate::editor::PINYIN_DEFAULT_OPTION_WORD;
     use crate::editor::test_fixture::fixture_dir;
-    use crate::editor::{ContextCore, PINYIN_DEFAULT_OPTION_WORD};
 
     // Rust contract: finish closes attached tables after partial initialization.
     #[rstest::rstest]
@@ -423,14 +435,13 @@ mod failed_attachment_fini {
                 std::fs::copy(entry.path(), dir.path().join(entry.file_name())).expect("copy");
             }
         }
-        let mut context = ContextCore::open(
+        let mut context = crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
             dir.path(),
             None,
             PINYIN_DEFAULT_OPTION_WORD,
-            UserConfLaw::Pinyin,
         )
         .expect("the pin ignores a failed system attach");
-        let instance = context.alloc_instance();
+        let instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
         {
             let runtime = &context.runtime;
             assert_eq!(
@@ -469,11 +480,9 @@ mod library_directory {
     use std::path::{Path, PathBuf};
 
     use crate::editor::test_fixture::fixture_dir;
-    use crate::editor::{
-        ContextCore, MaskOutOutcome, PINYIN_DEFAULT_OPTION_WORD, ZHUYIN_DEFAULT_OPTION_WORD,
-    };
+    use crate::editor::{MaskOutOutcome, PINYIN_DEFAULT_OPTION_WORD, ZHUYIN_DEFAULT_OPTION_WORD};
 
-    use crate::{dictionary::data::user_files::SystemVersions, dictionary::user::UserConfLaw};
+    use crate::{dictionary::data::user_files::SystemVersions, dictionary::user::DictionaryLaw};
 
     /// A fresh scratch directory for `name` under the temporary directory.
     ///
@@ -592,11 +601,10 @@ mod library_directory {
             |root| {
                 let system = root.join("system");
                 let user = root.join("user");
-                let _ = ContextCore::try_open(
+                let _ = crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
                     &system,
                     Some(&user),
                     PINYIN_DEFAULT_OPTION_WORD,
-                    UserConfLaw::Pinyin,
                 );
             },
             |root| {
@@ -613,7 +621,8 @@ mod library_directory {
     // Register row 76 preserves diagnostics before a later mapping fault.
     #[test]
     fn init_reports_a_missing_library_before_opening_the_next_row() {
-        for law in [UserConfLaw::Pinyin, UserConfLaw::Zhuyin] {
+        fn under<F: crate::editor::flavor::Flavor>() {
+            let law = F::DICTIONARY_LAW;
             let system = private_system("inline-mmap");
             let user = scratch("inline-mmap-user");
             conforming_profile(&system, &user);
@@ -635,13 +644,15 @@ mod library_directory {
             .unwrap();
             assert_eq!(reported, [first, later], "{law:?}");
         }
+        under::<crate::editor::Pinyin>();
+        under::<crate::editor::Zhuyin>();
     }
 
     // 074a2219 memory_chunk.h:416–429 stops the save after the law's preceding log writes.
     #[rstest::rstest]
-    #[case::pinyin(UserConfLaw::Pinyin, "case_1_pinyin")]
-    #[case::zhuyin(UserConfLaw::Zhuyin, "case_2_zhuyin")]
-    fn save_aborts_at_directory_header_read(#[case] law: UserConfLaw, #[case] case: &str) {
+    #[case::pinyin(DictionaryLaw::Pinyin, "case_1_pinyin")]
+    #[case::zhuyin(DictionaryLaw::Zhuyin, "case_2_zhuyin")]
+    fn save_aborts_at_directory_header_read(#[case] law: DictionaryLaw, #[case] case: &str) {
         let name = format!(
             "editor::context::tests::library_directory::save_aborts_at_directory_header_read::{case}"
         );
@@ -650,10 +661,14 @@ mod library_directory {
         {
             return;
         }
-        save_header_abort(&name, law);
+        match law {
+            DictionaryLaw::Pinyin => save_header_abort::<crate::editor::Pinyin>(&name),
+            DictionaryLaw::Zhuyin => save_header_abort::<crate::editor::Zhuyin>(&name),
+        };
     }
 
-    fn save_header_abort(name: &str, law: UserConfLaw) {
+    fn save_header_abort<F: crate::editor::flavor::Flavor>(name: &str) {
+        let law = F::DICTIONARY_LAW;
         crate::dictionary::store::death_test::assert_aborts_in_tempdir(
             name,
             |root| {
@@ -666,15 +681,14 @@ mod library_directory {
             |root| {
                 let system = root.join("system");
                 let user = root.join("user");
-                let mut context = ContextCore::open(
+                let mut context = crate::editor::test_fixture::open_with::<F>(
                     &system,
                     Some(&user),
-                    if law == UserConfLaw::Pinyin {
+                    if law == DictionaryLaw::Pinyin {
                         PINYIN_DEFAULT_OPTION_WORD
                     } else {
                         ZHUYIN_DEFAULT_OPTION_WORD
                     },
-                    law,
                 )
                 .expect("open");
                 context.runtime.user_store_mut().mark_modified();
@@ -686,7 +700,7 @@ mod library_directory {
                 for name in ["gb_char.dbin", "gbk_char.dbin", "opengram.dbin"] {
                     let final_path = user.join(name);
                     let staged = user.join(format!("{name}.tmp"));
-                    if law == UserConfLaw::Pinyin {
+                    if law == DictionaryLaw::Pinyin {
                         assert!(staged.is_file(), "{name} was staged");
                         assert!(!final_path.exists(), "{name} was not renamed");
                     } else {
@@ -705,13 +719,17 @@ mod library_directory {
     // 074a2219 pinyin.cpp:1228–1291 reloads each library before merging its log.
     #[test]
     fn mask_out_returns_the_fault_at_the_library_reload() {
-        for law in [UserConfLaw::Pinyin, UserConfLaw::Zhuyin] {
+        fn under<F: crate::editor::flavor::Flavor>() {
+            let law = F::DICTIONARY_LAW;
             let system = private_system("mask");
             let user = scratch("mask-user");
             let reaches = reaches_the_assert(&system);
-            let mut context =
-                ContextCore::open(&system, Some(&user), PINYIN_DEFAULT_OPTION_WORD, law)
-                    .expect("open");
+            let mut context = crate::editor::test_fixture::open_with::<F>(
+                &system,
+                Some(&user),
+                PINYIN_DEFAULT_OPTION_WORD,
+            )
+            .expect("open");
             make_directory(&system, "merged.bin");
             let outcome = context.mask_out(0xff00_0000, 0x0400_0000);
             if reaches {
@@ -723,6 +741,8 @@ mod library_directory {
             let _ = std::fs::remove_dir_all(&system);
             let _ = std::fs::remove_dir_all(&user);
         }
+        under::<crate::editor::Pinyin>();
+        under::<crate::editor::Zhuyin>();
     }
 }
 
@@ -734,9 +754,7 @@ mod library_totals {
     use std::path::{Path, PathBuf};
 
     use crate::editor::test_fixture::fixture_dir;
-    use crate::editor::{ContextCore, MaskOutOutcome, PINYIN_DEFAULT_OPTION_WORD};
-
-    use crate::dictionary::user::UserConfLaw;
+    use crate::editor::{Context, MaskOutOutcome, PINYIN_DEFAULT_OPTION_WORD, Pinyin};
 
     const GBK: u8 = 2;
 
@@ -752,17 +770,16 @@ mod library_totals {
         dir
     }
 
-    fn open(system: &Path, user: &Path) -> ContextCore {
-        ContextCore::open(
+    fn open(system: &Path, user: &Path) -> Context<Pinyin> {
+        crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
             system,
             Some(user),
             PINYIN_DEFAULT_OPTION_WORD,
-            UserConfLaw::Pinyin,
         )
         .expect("open")
     }
 
-    fn facade_total(context: &ContextCore) -> u64 {
+    fn facade_total<F: crate::editor::flavor::Flavor>(context: &Context<F>) -> u64 {
         context.runtime.lm().amplified_total()
     }
 
@@ -772,7 +789,7 @@ mod library_totals {
     /// (`phrase_index.cpp:355`). Its local total is T, the facade total of the
     /// other libraries, which the facade does not add (`:242-246`). Answers the
     /// context and T.
-    fn layout_failed_gbk_context(scratch: &Path) -> (ContextCore, u64) {
+    fn layout_failed_gbk_context(scratch: &Path) -> (Context<Pinyin>, u64) {
         let system = private_system(scratch);
         let user = scratch.join("user");
         std::fs::create_dir(&user).expect("user directory");
@@ -813,11 +830,11 @@ mod library_totals {
 }
 
 mod native {
-    use crate::dictionary::import::ImportPlan;
-    use crate::dictionary::user::UserConfLaw;
-    use crate::editor::OptionBits;
+
+    use crate::editor::import::ImportPlan;
     use crate::editor::test_fixture::{native_fixture::*, *};
-    use crate::editor::{ContextCore, MaskOutOutcome, SaveOutcome};
+    use crate::editor::{Context, MaskOutOutcome, Pinyin, SaveOutcome};
+    use crate::input::OptionBits;
     use std::path::Path;
 
     // 074a2219 pinyin.cpp:377–401 orders library and bigram attachment.
@@ -849,9 +866,8 @@ mod native {
                     }
                     std::fs::write(path, b"invalid DB").unwrap();
                 }
-                for law in [UserConfLaw::Pinyin, UserConfLaw::Zhuyin] {
-                    native_context(&system, user, law);
-                }
+                native_context::<crate::editor::Pinyin>(&system, user);
+                native_context::<crate::editor::Zhuyin>(&system, user);
             },
         ) else {
             return;
@@ -885,7 +901,7 @@ mod native {
             |user| {
                 let system = private_system(user.parent().unwrap());
                 std::fs::remove_file(system.join("merged.bin")).unwrap();
-                native_context(&system, user, UserConfLaw::Pinyin);
+                native_context::<crate::editor::Pinyin>(&system, user);
             },
         ) else {
             return;
@@ -906,8 +922,11 @@ mod native {
     #[test]
     fn an_explicit_system_library_reload_opens_the_chunk_once() {
         use crate::dictionary::io::chunk::CHUNK_OPENS;
-        for (law, index) in [(UserConfLaw::Pinyin, 2), (UserConfLaw::Zhuyin, 1)] {
-            let mut context = ContextCore::open(&system_dir(), None, super::WORD, law).unwrap();
+        fn under<F: crate::editor::flavor::Flavor>(index: u8) {
+            let law = F::DICTIONARY_LAW;
+            let mut context =
+                crate::editor::test_fixture::open_with::<F>(&system_dir(), None, super::WORD)
+                    .unwrap();
             assert!(context.unload_phrase_library(index));
             CHUNK_OPENS.set(0);
             assert_eq!(context.load_phrase_library(index), Ok(true));
@@ -915,6 +934,8 @@ mod native {
             assert_eq!(context.load_phrase_library(index), Ok(false));
             assert_eq!(CHUNK_OPENS.get(), 1, "{law:?}");
         }
+        under::<crate::editor::Pinyin>(2);
+        under::<crate::editor::Zhuyin>(1);
     }
 
     // Register row 76 preserves the empty-library reload result.
@@ -924,7 +945,7 @@ mod native {
             "editor::context::tests::native::reload_of_an_empty_library_reports_and_answers_true",
             |user| {
                 let system = private_system(user.parent().unwrap());
-                let mut context = native_context(&system, user, UserConfLaw::Pinyin);
+                let mut context = native_context::<crate::editor::Pinyin>(&system, user);
                 assert!(context.unload_phrase_library(2));
                 let library = system.join("gbk_char.bin");
                 std::fs::remove_file(&library).unwrap();
@@ -966,11 +987,10 @@ mod native {
             |scratch| {
                 let user = scratch.join("user");
                 crate::dictionary::store::fail_source_read_after(1);
-                let _ = ContextCore::try_open(
+                let _ = crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
                     &system_dir(),
                     Some(&user),
                     crate::editor::PINYIN_DEFAULT_OPTION_WORD,
-                    UserConfLaw::Pinyin,
                 );
             },
             |scratch| {
@@ -1001,11 +1021,10 @@ mod native {
             |scratch| {
                 let user = scratch.join("user");
                 crate::dictionary::store::fail_source_read_after(1);
-                let _ = ContextCore::try_open(
+                let _ = crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
                     &system_dir(),
                     Some(&user),
                     crate::editor::PINYIN_DEFAULT_OPTION_WORD,
-                    UserConfLaw::Pinyin,
                 );
             },
             |scratch| {
@@ -1023,7 +1042,7 @@ mod native {
 
     /// The same failed second separator as phrase_index.cpp:355; its local
     /// total T is not added at load, but an unload subtracts it (:261-269).
-    fn layout_failed_gbk_context(scratch: &Path) -> (ContextCore, u64) {
+    fn layout_failed_gbk_context(scratch: &Path) -> (Context<Pinyin>, u64) {
         let system = private_system(scratch);
         let user = scratch.join("user");
         std::fs::create_dir(&user).unwrap();
@@ -1043,13 +1062,13 @@ mod native {
             .unwrap();
         };
         write(0);
-        let mut context = native_context(&system, &user, UserConfLaw::Pinyin);
+        let mut context = native_context::<crate::editor::Pinyin>(&system, &user);
         let total = context.runtime.lm().amplified_total();
         context.finish();
         drop(context);
         assert!(total > 0);
         write(u32::try_from(total).unwrap());
-        let context = native_context(&system, &user, UserConfLaw::Pinyin);
+        let context = native_context::<crate::editor::Pinyin>(&system, &user);
         assert_eq!(context.runtime.lm().amplified_total(), total);
         (context, total)
     }
@@ -1073,8 +1092,13 @@ mod native {
         context.end_import();
         assert!(context.unload_phrase_library(2));
         assert_eq!(context.runtime.lm().amplified_total(), total);
-        let mut instance = context.alloc_instance();
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nihao"), 5);
+        let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
+        assert_eq!(
+            context
+                .bind_instance(&mut instance)
+                .parse_full_more("nihao"),
+            5
+        );
         assert!(!native_window(&context, &mut instance, 0).is_empty());
     }
 
@@ -1128,7 +1152,7 @@ mod native {
         let token = 0x0100_1225;
         let user = TempUserDir::new("mask-log-header");
         write_user_conf(&user.path, &system_dir());
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+        let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         let original = unigram(&context, token).unwrap();
         assert!(
             context
@@ -1171,7 +1195,7 @@ mod native {
     fn mask_out_skips_the_log_of_an_unloaded_library() {
         let user = TempUserDir::new("mask-unloaded-log");
         write_user_conf(&user.path, &system_dir());
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+        let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         std::fs::write(
             user.path.join("gbk_char.dbin"),
             crate::dictionary::data::chunk_format::build_memory_chunk(&two_headers()).unwrap(),
@@ -1189,7 +1213,7 @@ mod native {
             |user| {
                 write_user_conf(user, &system_dir());
                 let system = private_system(user.parent().unwrap());
-                let mut context = native_context(&system, user, UserConfLaw::Pinyin);
+                let mut context = native_context::<crate::editor::Pinyin>(&system, user);
                 assert_eq!(
                     import_native(&mut context, 1, &[("龘龘", "da2'da2", 1)]),
                     [true]
@@ -1244,7 +1268,7 @@ mod native {
         let key = 0x0700_0001_u32.to_le_bytes().to_vec();
         let gram = gram_bytes(100, &[(0x0100_0001, 100)]);
         plant_bigram(&user.path, &[(key.clone(), gram.clone())]);
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+        let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         let stored = || {
             store_rows(&user.path.join("user_bigram.db"), true)
                 .into_iter()
@@ -1275,8 +1299,11 @@ mod native {
     fn set_options_before_alloc_controls_incomplete_parse_length() {
         let mut context = open_context(crate::editor::PINYIN_DEFAULT_OPTION_WORD);
         context.set_options(OptionBits::empty());
-        let mut instance = context.alloc_instance();
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nih"), 2);
+        let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
+        assert_eq!(
+            context.bind_instance(&mut instance).parse_full_more("nih"),
+            2
+        );
         assert_eq!(
             native_window(&context, &mut instance, 0)
                 .first()
@@ -1291,10 +1318,16 @@ mod native {
     #[test]
     fn set_options_remasks_a_live_instance() {
         let mut context = open_context(crate::editor::PINYIN_DEFAULT_OPTION_WORD);
-        let mut instance = context.alloc_instance();
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nih"), 2);
+        let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
+        assert_eq!(
+            context.bind_instance(&mut instance).parse_full_more("nih"),
+            2
+        );
         context.set_options(OptionBits::empty());
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nih"), 2);
+        assert_eq!(
+            context.bind_instance(&mut instance).parse_full_more("nih"),
+            2
+        );
         assert_eq!(
             native_window(&context, &mut instance, 0)
                 .first()
@@ -1304,28 +1337,37 @@ mod native {
             Some("你")
         );
         context.set_options(OptionBits::PINYIN_INCOMPLETE);
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("nih"), 3);
+        assert_eq!(
+            context.bind_instance(&mut instance).parse_full_more("nih"),
+            3
+        );
     }
 
     // Rust contract: the Hanyu parser receives the current tone bits.
     #[test]
     fn set_options_use_tone_reaches_the_hanyu_parser() {
         let mut context = open_context(crate::editor::PINYIN_DEFAULT_OPTION_WORD);
-        let mut instance = context.alloc_instance();
+        let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
         context.set_options(OptionBits::PINYIN_INCOMPLETE);
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("zai4"), 3);
+        assert_eq!(
+            context.bind_instance(&mut instance).parse_full_more("zai4"),
+            3
+        );
         context.set_options(OptionBits::PINYIN_INCOMPLETE | OptionBits::USE_TONE);
         for (input, consumed) in [("zai4", 4), ("zhuang4", 7), ("zai6", 3)] {
             assert_eq!(
-                instance.bind(&context.runtime).parse_full_more(input),
+                context.bind_instance(&mut instance).parse_full_more(input),
                 consumed
             );
         }
     }
 
-    fn gbk_token(context: &ContextCore) -> u32 {
-        let mut instance = context.alloc_instance();
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("ni"), 2);
+    fn gbk_token<F: crate::editor::flavor::Flavor>(context: &Context<F>) -> u32 {
+        let mut instance = crate::editor::Instance::<F>::default();
+        assert_eq!(
+            context.bind_instance(&mut instance).parse_full_more("ni"),
+            2
+        );
         native_window(context, &mut instance, 0)
             .iter()
             .filter_map(|row| row.token())
@@ -1340,7 +1382,7 @@ mod native {
         let system = private_system(scratch.path());
         let user = scratch.path().join("user");
         std::fs::create_dir(&user).unwrap();
-        let mut context = native_context(&system, &user, UserConfLaw::Pinyin);
+        let mut context = native_context::<crate::editor::Pinyin>(&system, &user);
         let gbk = gbk_token(&context);
         assert!(context.unload_phrase_library(2));
         let library = system.join("gbk_char.bin");
@@ -1364,7 +1406,7 @@ mod native {
     #[test]
     fn an_increment_and_an_import_into_an_unloaded_library_answer_false() {
         let user = TempUserDir::new("guards-unloaded");
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+        let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         let gbk = gbk_token(&context);
         assert!(context.unload_phrase_library(2));
         let total = context.runtime.lm().amplified_total();
@@ -1401,7 +1443,7 @@ mod native {
     #[test]
     fn removing_the_last_saved_phrase_from_a_clean_context_does_not_persist() {
         let user = TempUserDir::new("clean-last-removal");
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+        let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         assert_eq!(
             import_native(&mut context, 7, &[("测侧", "ce'ce", 7)]),
             [true]
@@ -1411,9 +1453,12 @@ mod native {
         assert_eq!(context.save_user(), SaveOutcome::Saved);
         context.finish();
         drop(context);
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
-        let mut instance = context.alloc_instance();
-        assert_eq!(instance.bind(&context.runtime).parse_full_more("cece"), 4);
+        let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
+        let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
+        assert_eq!(
+            context.bind_instance(&mut instance).parse_full_more("cece"),
+            4
+        );
         let window = native_window(&context, &mut instance, 0);
         let token = window
             .iter()
@@ -1431,7 +1476,7 @@ mod native {
         assert_eq!(context.save_user(), SaveOutcome::NotSaved);
         context.finish();
         drop(context);
-        let context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+        let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         assert_eq!(export_native(&context, 7), saved);
     }
 
@@ -1439,7 +1484,7 @@ mod native {
     #[test]
     fn user_unigram_increment_survives_a_later_save() {
         let user = TempUserDir::new("user-unigram-save");
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+        let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         assert_eq!(
             import_native(&mut context, 7, &[("龘龘", "da2'da2", 5)]),
             [true]
@@ -1463,7 +1508,7 @@ mod native {
         assert_eq!(context.save_user(), SaveOutcome::Saved);
         context.finish();
         drop(context);
-        let context = native_context(&system_dir(), &user.path, UserConfLaw::Pinyin);
+        let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         assert_eq!(unigram(&context, token), Some(base + 9));
     }
 
@@ -1486,7 +1531,7 @@ mod native {
         )])
         .unwrap();
         std::fs::write(system.path.join("gb_char.bin"), chunk).unwrap();
-        let mut context = native_context(&system.path, &user.path, UserConfLaw::Pinyin);
+        let mut context = native_context::<crate::editor::Pinyin>(&system.path, &user.path);
         let token = 0x0100_0001;
         assert_eq!(unigram(&context, token), Some(100));
         assert!(
@@ -1505,7 +1550,7 @@ mod native {
 }
 
 mod native_files {
-    use crate::dictionary::user::UserConfLaw;
+    use crate::dictionary::user::DictionaryLaw;
     use crate::editor::SaveOutcome;
     use crate::editor::test_fixture::{native_fixture::*, *};
 
@@ -1513,7 +1558,7 @@ mod native_files {
     #[test]
     fn an_unloaded_user_library_hides_its_token_until_the_load() {
         let user = TempUserDir::new("token-unload");
-        let mut context = native_context(&system_dir(), &user.path, UserConfLaw::Zhuyin);
+        let mut context = native_context::<crate::editor::Zhuyin>(&system_dir(), &user.path);
         assert_eq!(
             import_native(&mut context, 7, &[("你好", "ㄋㄧˇ ㄏㄠˇ", 1)]),
             [true]
@@ -1524,7 +1569,7 @@ mod native_files {
             .collect();
         assert_eq!(found.len(), 1);
         let token = found[0];
-        let shown = |context: &crate::editor::ContextCore| {
+        let shown = |context: &crate::editor::Context<crate::editor::Zhuyin>| {
             assert_eq!(
                 context.runtime.dict().token_pronunciation_count(token),
                 Some(1)
@@ -1564,19 +1609,22 @@ mod native_files {
 
     /// table_info.cpp:254-261 reads words across the newline; duplicate
     /// gbk_char.dbin destinations differ only in the two facades' rename law.
-    fn short_row_session(user: &std::path::Path, law: UserConfLaw) {
+    fn short_row_session<F: crate::editor::flavor::Flavor>(user: &std::path::Path) {
+        let law = F::DICTIONARY_LAW;
         let system = short_row_system(user.parent().unwrap());
-        let mut context = native_context(&system, user, law);
-        for text in if law == UserConfLaw::Pinyin {
+        let mut context = native_context::<F>(&system, user);
+        for text in if law == DictionaryLaw::Pinyin {
             ["nihao", "yishu"]
         } else {
             ["ni3hao3", "yi4shu4"]
         } {
-            let mut instance = native_instance(&context, law);
-            if law == UserConfLaw::Pinyin {
-                let _ = instance.bind(&context.runtime).parse_full_more(text);
+            let mut instance = native_instance(&context);
+            if law == DictionaryLaw::Pinyin {
+                let _ = context.bind_instance(&mut instance).parse_full_more(text);
             } else {
-                let _ = instance.bind(&context.runtime).parse_full_more_zhuyin(text);
+                let _ = context
+                    .bind_instance(&mut instance)
+                    .parse_full_more_zhuyin(text);
             }
             guess(&context, &mut instance);
             let _sentence = sentence(&context, &instance, 0);
@@ -1586,13 +1634,15 @@ mod native_files {
                     .all(|row| row.token() != Some(0x0100_1225))
             );
         }
-        let mut instance = native_instance(&context, law);
-        let reading = if law == UserConfLaw::Pinyin {
-            let _ = instance.bind(&context.runtime).parse_full_more("nihao");
+        let mut instance = native_instance(&context);
+        let reading = if law == DictionaryLaw::Pinyin {
+            let _ = context
+                .bind_instance(&mut instance)
+                .parse_full_more("nihao");
             "ce'shi'ci"
         } else {
-            let _ = instance
-                .bind(&context.runtime)
+            let _ = context
+                .bind_instance(&mut instance)
                 .parse_full_more_zhuyin("ni3hao3");
             "ㄘㄜˋ ㄕˋ ㄘˊ"
         };
@@ -1645,18 +1695,29 @@ mod native_files {
 
     // 074a2219 table_info.cpp:254–261 scans across the newline; each save law emits its own diagnostics.
     #[rstest::rstest]
-    #[case::pinyin(UserConfLaw::Pinyin, "case_1_pinyin")]
-    #[case::zhuyin(UserConfLaw::Zhuyin, "case_2_zhuyin")]
-    fn short_row_merged(#[case] law: UserConfLaw, #[case] case: &str) {
+    #[case::pinyin(DictionaryLaw::Pinyin, "case_1_pinyin")]
+    #[case::zhuyin(DictionaryLaw::Zhuyin, "case_2_zhuyin")]
+    fn short_row_merged(#[case] law: DictionaryLaw, #[case] case: &str) {
+        match law {
+            DictionaryLaw::Pinyin => short_row_merged_under::<crate::editor::Pinyin>(case),
+            DictionaryLaw::Zhuyin => short_row_merged_under::<crate::editor::Zhuyin>(case),
+        }
+    }
+
+    fn short_row_merged_under<F: crate::editor::flavor::Flavor>(case: &str) {
+        let law = F::DICTIONARY_LAW;
         let name = format!("editor::context::tests::native_files::short_row_merged::{case}");
-        let Some((_scratch, user, run)) = child(&name, |user| short_row_session(user, law)) else {
+        let Some((_scratch, user, run)) = child(&name, |user| match law {
+            DictionaryLaw::Pinyin => short_row_session::<crate::editor::Pinyin>(user),
+            DictionaryLaw::Zhuyin => short_row_session::<crate::editor::Zhuyin>(user),
+        }) else {
             return;
         };
         let sep = std::path::MAIN_SEPARATOR;
         let nl = crate::__internal::TEXT_NEWLINE;
         let user = user.display();
         let mut expected = format!("open {user}{sep}user.conf failed.");
-        if law == UserConfLaw::Pinyin {
+        if law == DictionaryLaw::Pinyin {
             expected.push_str(&format!(
                 "rename {user}{sep}gbk_char.dbin.tmp to {user}{sep}gbk_char.dbin failed.{nl}"
             ));
@@ -1679,7 +1740,7 @@ mod native_files {
                         link_file(&entry.path(), &system.join(entry.file_name()));
                     }
                 }
-                let mut context = native_context(&system, user, UserConfLaw::Pinyin);
+                let mut context = native_context::<crate::editor::Pinyin>(&system, user);
                 train_once(&mut context);
                 replace_with_failed_layout(&system.join("merged.bin"), 123);
                 assert_eq!(context.save_user(), SaveOutcome::Saved);
@@ -1732,8 +1793,11 @@ mod native_files {
 /// tokens a test added: where the dictionary answers an item unigram, it is
 /// the model's `unigram_freq`. Returns how many tokens carried one, and
 /// how many the model answered instead.
-fn check_item_unigrams(ctx: &ContextCore, extra: &[u32]) -> (usize, usize) {
-    use crate::conversion::model::{Dictionary, LanguageModel};
+fn check_item_unigrams<F: crate::editor::flavor::Flavor>(
+    ctx: &Context<F>,
+    extra: &[u32],
+) -> (usize, usize) {
+    use crate::dictionary::model::{Dictionary, LanguageModel};
     let dict = ctx.runtime.dict();
     let lm = ctx.runtime.lm();
     let mut tokens = extra.to_vec();
@@ -1807,12 +1871,13 @@ fn the_longer_item_unigram_is_the_models_in_every_session_state() {
 // user file has none, so its tokens read the model.
 #[test]
 fn a_system_row_without_a_user_file_reads_the_model_unigram() {
-    use crate::conversion::model::Dictionary;
+    use crate::dictionary::model::Dictionary;
     let scratch = tempfile::tempdir().expect("scratch");
     let system = system_with_gbk_naming_no_user_file(scratch.path());
     // The pin refuses this row with a user directory (`NullUserFile`), so
     // the layout opens without one.
-    let ctx = ContextCore::open(&system, None, WORD, UserConfLaw::Pinyin).expect("opens");
+    let ctx = crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(&system, None, WORD)
+        .expect("opens");
     let token = |library| crate::dictionary::vocab::phrase_index_make_token(library, 1);
     let dict = ctx.runtime.dict();
     assert!(matches!(

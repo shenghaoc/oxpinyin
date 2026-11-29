@@ -11,9 +11,9 @@ use smallvec::SmallVec;
 
 use crate::input::graph::{Edge, ExactSegment, SegmentGraph};
 use crate::{
-    conversion::model::{Dictionary, LanguageModel, MergedGram, UserModel},
+    dictionary::model::{Dictionary, LanguageModel, MergedGram, UserModel},
     dictionary::vocab::{PhraseEntry, PhraseText, PhraseToken, SyllableKey},
-    editor::OptionBits,
+    input::OptionBits,
 };
 
 use crate::conversion::candidate::{Candidate, CandidateKind, CandidateList};
@@ -53,7 +53,7 @@ pub struct Session<D, L, S = SessionState> {
 /// A facade retains this state and borrows its storage anew for each operation.
 #[derive(Clone, Debug)]
 pub struct SessionState {
-    /// The surface's upstream law ([`Law`]), set via `SessionState::set_law`;
+    /// The surface's law ([`Law`]), set via `SessionState::set_law`;
     /// [`Law::Pinyin`] by default. Surface config, set once and surviving
     /// every reset — not part of [`Self::sentence`].
     law: Law,
@@ -76,7 +76,7 @@ pub struct SessionState {
     /// upstream's instance-level `m_constraints` survive
     /// `pinyin_parse_more_full_pinyins`; cleared only by the full
     /// [`Session::reset`] (`pinyin_reset`'s rule).
-    constraints: crate::editor::engine::constraint::ConstraintStore,
+    constraints: crate::conversion::constraint::ConstraintStore,
     /// The last sort-option word applied — upstream's `m_sort_option`
     /// (`pinyin.cpp:2203`), which `pinyin_guess_candidates` re-stores on
     /// every call and `pinyin_choose_candidate` later reads. A full reset
@@ -189,7 +189,8 @@ struct Scratch {
 // The composition state is decomposed into types that own their own
 // invariants; each lives in its own module and the session composes them.
 mod buffer;
-pub(crate) mod matrix;
+mod matrix;
+use crate::input::matrix::{ParsedMatrix, RetainedParse, ScanKey, ScanMatrix};
 mod record;
 mod sentence;
 #[cfg(any(test, feature = "unstable-abi"))]
@@ -411,40 +412,6 @@ struct ScanBuf<'a> {
     row: &'a mut Vec<u8>,
 }
 
-/// One key of the scan matrix at its byte position, with the byte position
-/// it ends at and where its own text starts — the two differ from
-/// `from + len` exactly when the key rides over an apostrophe separator.
-#[derive(Clone, Copy, Debug)]
-pub struct ScanKey {
-    /// The syllable represented by this scan edge.
-    pub key: SyllableKey,
-    pub(crate) from: usize,
-    /// The destination byte column.
-    pub to: usize,
-    /// The first byte of the syllable after separators.
-    pub syllable_start: usize,
-    pub(crate) crosses_separator: bool,
-    /// The tone consumed with this key under `USE_TONE` (`Edge::tone`).
-    /// Rides the fuzzy alternates and locks the resplit/divided tables,
-    /// which compare full `ChewingKey` equality against zero-tone structs
-    /// (`chewing_key.h:81-91`) and therefore never match a toned key.
-    pub tone: u8,
-}
-
-impl ScanKey {
-    const fn from_edge(edge: &Edge) -> Self {
-        Self {
-            key: edge.key(),
-            from: edge.from(),
-            to: edge.to(),
-            syllable_start: edge.syllable_start(),
-            crosses_separator: edge.crosses_separator(),
-            tone: edge.tone(),
-        }
-    }
-}
-
-/// [`build_scan_matrix_over`] over the graph's fewest-keys parse.
 #[cfg(test)]
 pub(crate) fn build_scan_matrix(
     graph: &SegmentGraph,
@@ -849,7 +816,7 @@ fn dynamic_adjust_bigram_possibility(
     Ok(freq as f32 / total as f32)
 }
 
-/// Which upstream library's law a surface follows. A session's law is
+/// The law a surface follows: libpinyin's or libzhuyin's. A session's law is
 /// surface config, set once and surviving every reset; it picks three
 /// behaviours together:
 ///
@@ -861,8 +828,8 @@ fn dynamic_adjust_bigram_possibility(
 /// - the n-best trellis's `<nstore, nbest>`: libpinyin's `<2, 3>`
 ///   (`pinyin.cpp:55`) or libzhuyin's `<1, 1>` (`zhuyin.cpp:50`).
 ///
-/// The cursor and character-offset walks take it for the same choice of
-/// upstream library.
+/// The cursor and character-offset walks take it for the same choice
+/// between libpinyin and libzhuyin.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Law {
     /// libpinyin's law.
@@ -875,10 +842,10 @@ pub enum Law {
 impl Law {
     /// The n-best trellis shape this law instantiates.
     #[must_use]
-    pub(crate) const fn nbest_shape(self) -> crate::editor::engine::nbest::NbestShape {
+    pub(crate) const fn nbest_shape(self) -> crate::conversion::nbest::NbestShape {
         match self {
-            Self::Pinyin => crate::editor::engine::nbest::NbestShape::PINYIN,
-            Self::Zhuyin => crate::editor::engine::nbest::NbestShape::ZHUYIN,
+            Self::Pinyin => crate::conversion::nbest::NbestShape::PINYIN,
+            Self::Zhuyin => crate::conversion::nbest::NbestShape::ZHUYIN,
         }
     }
 }

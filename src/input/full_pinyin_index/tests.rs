@@ -1,5 +1,5 @@
 use super::{luoma_pinyin_index, parse_full_pinyin_index_with_options, secondary_zhuyin_index};
-use crate::editor::OptionBits;
+use crate::input::OptionBits;
 
 // Frozen pinyin_parser_table.h:674-1490 at 074a2219 supplies both spelling indexes.
 #[test]

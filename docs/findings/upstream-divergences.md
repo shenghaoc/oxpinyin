@@ -23,14 +23,14 @@ An entry holds nothing else.
 ### Bigram export iterator's pinyin buffer
 
 - **Pin:** `pinyin_bigram_iterator_has_next_phrase` builds each pronunciation in a `GPtrArray` that it never NULL-terminates, then passes it to `g_strjoinv` and `g_strfreev` (`src/pinyin.cpp:844-850`, `:857-863`; the unigram export adds the NULL at `:730`). Both read past the array, and after one train the first export cycle can die of SIGSEGV.
-- **oxpinyin:** `BigramExportWalk` (`src/dictionary/export_rows.rs`) builds each bigram row’s pronunciation strings by pairing the two tokens’ readings and joining each pair with an apostrophe. The C iterator duplicates the current pronunciation for the caller to free with `g_free`.
+- **oxpinyin:** `BigramExportWalk` (`src/editor/export_rows.rs`) builds each bigram row’s pronunciation strings by pairing the two tokens’ readings and joining each pair with an apostrophe. The C iterator duplicates the current pronunciation for the caller to free with `g_free`.
 - **Decision:** accepted, class (b) (policy row 1): no safe construction reproduces a read past an allocation.
 - **Tests:** `oxpinyin::dictionary::export_rows::tests::native::user_gram_unsorted_export_follows_the_stored_order`, `oxpinyin::dictionary::export_rows::tests::native::user_gram_unsorted_export_follows_the_stored_order::case_2_duplicate`, `oxpinyin::dictionary::export_rows::tests::native::the_bigram_export_crosses_both_items_readings`, `oxpinyin::dictionary::export_rows::tests::native::bigram_export_reads_a_new_pronunciation_when_the_next_pair_loads`.
 
 ### Chewing auxiliary substring over-read
 
 - **Pin:** `pinyin_get_chewing_auxiliary_text` calls `g_utf8_substring(zhuyin, len, end)` with the absolute raw offset `m_raw_end` as `end_pos` (`src/pinyin.cpp:3555-3560`). GLib steps `end_pos - len` scalars with no terminator check (GLib 2.89.4 `glib/gutf8.c:298-322`, `:376-386`), so for an interior cursor the copy passes the NUL and can read past the allocation.
-- **oxpinyin:** `split_zhuyin` and `chewing_aux_text` (`src/input/aux_text.rs`) cut the spelling at scalar `len`, with an empty right half at or past the scalar count. For `len` up to the scalar count the visible bytes are the pin's.
+- **oxpinyin:** `split_zhuyin` and `chewing_aux_text` (`src/editor/aux_text.rs`) cut the spelling at scalar `len`, with an empty right half at or past the scalar count. For `len` up to the scalar count the visible bytes are the pin's.
 - **Decision:** accepted, class (b) (policy row 140): no safe, deterministic reproduction of the over-read exists.
 - **Tests:** `parse_keys::chewing_cuts_the_zhuyin_spelling_by_scalar`, `parse_keys::chewing_auxiliary_text_clamps_a_cursor_past_the_input`.
 
@@ -100,7 +100,7 @@ An entry holds nothing else.
 ### `pinyin_bigram_iterator_get_next_phrase` after a walk that ends on a real predecessor (policy row 75)
 
 - **Pin:** a walk's `false` row leaves `m_pinyins` empty (`src/pinyin.cpp:798-801`, `:885-886`). If the last loaded predecessor is a real phrase token, a further `get_next` passes the assert at `:902` and indexes the empty array at `:905`; on GLib 2.90 that read goes through NULL and dies of SIGSEGV.
-- **oxpinyin:** answers `false` with `phrase`, `pinyin` and `count` untouched and no log (`capi/src/iterators.rs`; `BigramStep::Undefined`, `src/dictionary/export_rows.rs`).
+- **oxpinyin:** answers `false` with `phrase`, `pinyin` and `count` untouched and no log (`capi/src/iterators.rs`; `BigramStep::Undefined`, `src/editor/export_rows.rs`).
 - **Decision:** accepted, class (b): undefined behaviour.
 - **Tests:** `export_rows::tests::the_walk_is_the_pins_state_machine` (facade walk with fixed predecessor order).
 
@@ -404,7 +404,7 @@ An entry holds nothing else.
 ### Pinyin tail sort — S3 repair
 
 - **Pin:** `trellis_value_compare` returns the negated `gfloat` difference as `gint` (`src/lookup/phonetic_lookup.h:174-178`) and is passed to `g_ptr_array_sort` (`:337`); its equality is not transitive, against the consistent total order a qsort-style comparator needs.
-- **oxpinyin:** `tail_merge` (`src/editor/engine/nbest.rs`) sorts the tails stably by raw possibility descending, NaN last, with no integer truncation.
+- **oxpinyin:** `tail_merge` (`src/conversion/nbest.rs`) sorts the tails stably by raw possibility descending, NaN last, with no integer truncation.
 - **Decision:** accepted under the [S3 ruling](compatibility-policy.md#s3-stable-descending-possibility) (policy row 147).
 - **Tests:** `nbest::tests::ieee_order_and_stable_raw_tails` checks ties, special values and two finite scores 0.75 apart.
 

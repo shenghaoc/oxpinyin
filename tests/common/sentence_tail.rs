@@ -19,14 +19,14 @@ use super::sentence_fixture::{OracleLine, SENTENCE_FIXTURE, load_fixture, load_r
 /// The concrete port session the measurement drives.
 pub(crate) struct PortSession {
     runtime: Runtime,
-    state: crate::editor::SessionState,
+    state: crate::editor::engine::SessionState,
     /// The option word each operation binds under.
-    pub(crate) options: oxpinyin::editor::OptionBits,
+    pub(crate) options: oxpinyin::input::OptionBits,
 }
 
 /// One operation over the retained composition and the runtime's tables.
 pub(crate) type PortRead<'a> =
-    Session<RuntimeDict<'a>, RuntimeLm<'a>, &'a mut crate::editor::SessionState>;
+    Session<RuntimeDict<'a>, RuntimeLm<'a>, &'a mut crate::editor::engine::SessionState>;
 
 impl PortSession {
     /// Open the unchanged data directory and retain only composition.
@@ -38,7 +38,7 @@ impl PortSession {
             .map_err(|error| format!("cannot open the runtime: {error}"))?;
         Ok(Self {
             runtime,
-            state: crate::editor::SessionState::default(),
+            state: crate::editor::engine::SessionState::default(),
             options: crate::editor::engine::session::tests::TEST_OPTIONS,
         })
     }
@@ -88,7 +88,7 @@ fn observe_port(owner: &mut PortSession, input: &str) -> Result<PortSurface, Str
         .map(|index| {
             session
                 .sentence_text(index)
-                .and_then(|text| text.as_str())
+                .and_then(|text| oxpinyin::__internal::phrase_text_as_str(text))
                 .map_or_else(|| "-".to_owned(), str::to_owned)
         })
         .collect();

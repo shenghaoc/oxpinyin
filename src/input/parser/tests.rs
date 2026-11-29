@@ -1,5 +1,5 @@
 use super::FullPinyinParser;
-use crate::editor::OptionBits;
+use crate::input::OptionBits;
 
 // Pin pinyin_parser2.cpp:38-58,164-214 at 074a2219; the Rust parser rejects empty input.
 #[test]

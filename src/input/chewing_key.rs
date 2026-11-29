@@ -268,7 +268,7 @@ const fn digit_text(base: &'static str, tone: u8) -> KeyText {
     }
 }
 
-include!("../tone_symbols.rs");
+include!("tone_symbols.rs");
 
 #[cfg(test)]
 mod tests;

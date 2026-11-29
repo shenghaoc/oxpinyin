@@ -1,17 +1,18 @@
 //! Live context state: the option/scheme word shared by a context and
 //! every instance it allocated, plus the context-level open/save laws.
 
-use std::cell::Cell;
 use std::path::Path;
-use std::rc::Rc;
 
 use crate::dictionary::data;
 use crate::dictionary::user::MaskStop;
-use crate::dictionary::user::{JournalFault, MaskLogs, UserConfLaw, UserStoreError};
-use crate::editor::OptionBits;
+use crate::dictionary::user::{JournalFault, MaskLogs, UserStoreError};
+use crate::editor::flavor::{Flavor, Live, Pinyin};
+use crate::editor::instance::{Instance, InstanceMut, InstanceRead};
 use crate::editor::runtime::{
     FileType, OpenError, RemapStep, RowFault, Runtime, TableConfError, TableConfSite,
 };
+use crate::editor::session::Session;
+use crate::input::OptionBits;
 use crate::input::parser::{DoublePinyinScheme, FullPinyinScheme, ZhuyinScheme};
 
 /// The `mask_out` answer for a fault of the user tables.
@@ -107,16 +108,6 @@ pub enum MaskOutOutcome {
     Journal(JournalFault),
 }
 
-/// Why a context did not open — what `pinyin_init` / `zhuyin_init` hide
-/// behind NULL. Carried out of [`ContextCore::try_open`] so the facades
-/// can log it; the return value stays NULL either way.
-#[derive(Debug, thiserror::Error)]
-pub enum OpenFailure {
-    /// The runtime could not open the system directory.
-    #[error("{0}")]
-    Runtime(#[source] OpenError),
-}
-
 /// How the C facade reports a failed init. The ABI adapter performs the
 /// abort or writes the diagnostic in its own log domain.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -131,7 +122,7 @@ pub(crate) enum InitRefusal {
     OpenWarning,
 }
 
-impl OpenFailure {
+impl OpenError {
     /// Applies the init failure classification, calling the supplied diagnostic handler when
     /// one is required.
     ///
@@ -161,8 +152,7 @@ impl OpenFailure {
     /// [`Self::refuse_init`] acts on the returned decision.
     #[must_use]
     pub(crate) fn init_refusal(&self, system_path: &Path) -> InitRefusal {
-        let Self::Runtime(error) = self;
-        match error {
+        match self {
             OpenError::Journal(_) | OpenError::UserSession(_) => InitRefusal::Abort,
             OpenError::TableConf(conf) => {
                 // table_info.cpp:119, :132, :142, :156, :175 and :276
@@ -212,7 +202,7 @@ pub enum LibraryRowAssert {
     NullChunkName,
 }
 
-/// Why [`ContextCore::load_phrase_library`] did not load.
+/// Why [`Context::load_phrase_library`] did not load.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LibraryLoadFault {
     /// The reloaded system library's `.dbin` merge reached a pin assertion
@@ -239,99 +229,13 @@ fn null_chunk_refused(dir: &Path) {
     }
 }
 
-/// The live option/scheme state a context owns and every instance it
-/// allocates shares: `set_options`/`set_*_scheme` on the context remask
-/// already-allocated instances through this one handle, as the pin's
-/// instances read their context through `m_context`.
+/// A context of one library: the dictionaries, the language model, the user store,
+/// the layered configuration, the option word and the schemes. A
+/// [`Session`] borrows it with an [`Instance`] for each operation, so an instance
+/// holds no context data.
 ///
-/// Both C-ABI facades carry the same fields; the seed word differs
-/// per facade and is the caller's choice at [`ContextCore::try_open`].
-#[derive(Clone)]
-pub struct LiveOptions(Rc<LiveOptionsInner>);
-
-/// The shared cells behind [`LiveOptions`].
-pub struct LiveOptionsInner {
-    /// Live double-pinyin scheme. The setter never stores
-    /// [`DoublePinyinScheme::Customized`]: the pin aborts there.
-    pub(crate) double_scheme: Cell<DoublePinyinScheme>,
-    /// Whether the live double scheme's fallback table is suppressed —
-    /// upstream's half-mutation (`pinyin_parser2.cpp:580` + `:614`): the
-    /// out-of-enum setter arm sets it, and a valid-scheme store clears it.
-    pub(crate) double_fallback_cleared: Cell<bool>,
-    /// Live Zhuyin scheme. The setters never store
-    /// [`ZhuyinScheme::StandardDvorak`]: the pin aborts there.
-    pub(crate) zhuyin_scheme: Cell<ZhuyinScheme>,
-    /// Live full-pinyin scheme.
-    pub(crate) full_scheme: Cell<FullPinyinScheme>,
-    /// Live option word. The parsers read `FORCE_TONE`, `USE_TONE` and
-    /// `PINYIN_INCOMPLETE` off it.
-    pub(crate) options: Cell<OptionBits>,
-}
-
-impl core::ops::Deref for LiveOptions {
-    type Target = LiveOptionsInner;
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl LiveOptions {
-    /// Seeds the live state the way an init does: the option word is the
-    /// caller's seed word, and the three schemes start at the header
-    /// defaults both facades share (MS double, Standard zhuyin, Hanyu full).
-    #[must_use]
-    pub(crate) fn new(option_word: OptionBits) -> Self {
-        Self(Rc::new(LiveOptionsInner {
-            double_scheme: Cell::new(DoublePinyinScheme::Ms),
-            double_fallback_cleared: Cell::new(false),
-            zhuyin_scheme: Cell::new(ZhuyinScheme::Standard),
-            full_scheme: Cell::new(FullPinyinScheme::Hanyu),
-            options: Cell::new(option_word),
-        }))
-    }
-
-    /// The live option word.
-    #[must_use]
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn options(&self) -> OptionBits {
-        self.options.get()
-    }
-
-    /// The selected full-pinyin scheme.
-    #[must_use]
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn full_scheme(&self) -> FullPinyinScheme {
-        self.full_scheme.get()
-    }
-
-    /// Selects the full-pinyin scheme.
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn set_full_scheme(&self, scheme: FullPinyinScheme) {
-        self.full_scheme.set(scheme);
-    }
-
-    /// Selects the double-pinyin scheme.
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn set_double_scheme(&self, scheme: DoublePinyinScheme) {
-        self.double_scheme.set(scheme);
-    }
-
-    /// Records whether an unknown double-pinyin scheme cleared the fallback.
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn set_double_fallback_cleared(&self, cleared: bool) {
-        self.double_fallback_cleared.set(cleared);
-    }
-
-    /// Selects the Zhuyin scheme.
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn set_zhuyin_scheme(&self, scheme: ZhuyinScheme) {
-        self.zhuyin_scheme.set(scheme);
-    }
-}
-
-/// State behind a facade's context handle, minus the C parts: the shared
-/// assembly, the user-learning store, the layered configuration, and the
-/// live option/scheme word every allocated instance shares.
+/// A finished context stays readable: reads through its closed files miss, and the
+/// in-memory user store stays as it was.
 ///
 /// [`Self::finish`] performs the facade's fini without releasing storage:
 /// the user store it opened makes the
@@ -341,17 +245,20 @@ impl LiveOptions {
 /// finalised, like a process that dies before its `pinyin_fini`, leaves the
 /// raised counter on disk. Drop also finalises a store that was not explicitly
 /// finished; a later drop never repeats the marker write.
-pub struct ContextCore {
+pub struct Context<F: Flavor> {
     /// The shared concrete assembly and the context's sole user store;
     /// instances borrow it per operation. `pinyin_init` answers NULL when
     /// the system tables do not load (`pinyin.cpp:337-339`), so every
     /// context has one.
     pub(crate) runtime: Runtime,
-    /// The live option/scheme word, shared with every instance.
-    pub(crate) live: LiveOptions,
+    /// The option word. A session reads it for each operation, as the pin reads
+    /// `context->m_options`.
+    pub(crate) options: OptionBits,
+    /// The schemes of the library's parsers.
+    pub(crate) schemes: F::Schemes,
 }
 
-impl ContextCore {
+impl<F: Flavor> Context<F> {
     /// Borrow the context's user store for one read operation.
     #[cfg(test)]
     pub(crate) fn user_store(&self) -> &crate::dictionary::user::UserStore {
@@ -364,48 +271,48 @@ impl ContextCore {
         self.runtime.user_store_mut()
     }
 
-    /// The live option and scheme word, shared with every instance.
+    /// The scheme of the library's full-pinyin parser.
     #[must_use]
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub const fn live(&self) -> &LiveOptions {
-        &self.live
+    pub fn full_scheme(&self) -> FullPinyinScheme {
+        F::full_scheme(&self.schemes)
+    }
+
+    // pinyin_set_full_pinyin_scheme, pinyin.cpp:1149-1153; zhuyin_set_full_pinyin_scheme,
+    // zhuyin.cpp:701-706. Both store the scheme in the context's full-pinyin parser.
+    /// Selects the full-pinyin scheme.
+    pub fn set_full_scheme(&mut self, scheme: FullPinyinScheme) {
+        F::set_full_scheme(&mut self.schemes, scheme);
+    }
+
+    /// Selects the zhuyin scheme.
+    pub fn set_zhuyin_scheme(&mut self, scheme: ZhuyinScheme) {
+        F::set_zhuyin_scheme(&mut self.schemes, scheme);
+    }
+
+    /// The option word and schemes as one operation reads them.
+    pub(crate) fn live(&self) -> Live {
+        F::live(self.options, &self.schemes)
+    }
+
+    /// Borrows `instance` with this context for one operation. Every instance operation
+    /// is a method of the session.
+    pub fn session<'a>(&'a mut self, instance: &'a mut Instance<F>) -> Session<'a, F> {
+        Session {
+            context: self,
+            instance,
+        }
     }
 
     /// Borrows `instance` with this context's phrase storage for a shared operation.
     #[must_use]
-    pub fn read_instance<'a>(
-        &'a self,
-        instance: &'a crate::editor::instance::InstanceCore,
-    ) -> crate::editor::instance::InstanceRead<'a> {
-        instance.read(&self.runtime)
+    pub(crate) fn read_instance<'a>(&'a self, instance: &'a Instance<F>) -> InstanceRead<'a> {
+        instance.read(&self.runtime, self.live())
     }
 
     /// Borrows `instance` with this context's phrase storage for an operation that changes
     /// only the instance's composition.
-    pub fn bind_instance<'a>(
-        &'a self,
-        instance: &'a mut crate::editor::instance::InstanceCore,
-    ) -> crate::editor::instance::InstanceMut<'a> {
-        instance.bind(&self.runtime)
-    }
-
-    /// The `lambda` of the system `table.conf`, as the pin's `gfloat` scan reads it
-    /// (`table_info.cpp:220`).
-    #[must_use]
-    pub fn predicted_lambda(&self) -> f32 {
-        self.runtime.table_conf().lambda_f32()
-    }
-
-    /// Whether the pin's `MemoryChunk::mmap` asserts on this context's system directory
-    /// ([`null_chunk_asserts`]).
-    #[must_use]
-    pub fn null_chunk_asserts(&self) -> bool {
-        null_chunk_asserts(self.runtime.system_dir())
-    }
-
-    /// Unloads the system addon library `index`. Returns the pin's answer.
-    pub fn unload_system_addon(&mut self, index: u8) -> bool {
-        self.runtime.unload_system_addon(index)
+    pub(crate) fn bind_instance<'a>(&'a self, instance: &'a mut Instance<F>) -> InstanceMut<'a> {
+        instance.bind(&self.runtime, self.live())
     }
 
     /// Adds `delta` to the live unigram of `token`. Returns false on a failed update.
@@ -419,12 +326,11 @@ impl ContextCore {
         self.runtime.finish();
     }
 
-    /// Opens a context the way an init does: system tables plus the
-    /// optional user dir, health-checked, with `option_word` as the
-    /// seeding word (per-facade: `PINYIN_DEFAULT_OPTION_WORD` /
-    /// `ZHUYIN_DEFAULT_OPTION_WORD`) and `law` as the user dir's
-    /// `user.conf` lifecycle (per-facade: [`UserConfLaw::Pinyin`] /
-    /// [`UserConfLaw::Zhuyin`]).
+    // pinyin_init, pinyin.cpp:329-346; zhuyin_init, zhuyin.cpp:273-292. The directory
+    // arguments are native paths.
+    /// Opens a context the way the library's init does: the system tables plus the
+    /// optional user directory, health-checked. The option word starts at the value
+    /// that the library's init stores, and the schemes at the header defaults.
     ///
     /// Both directories are paths, not text: the pin keeps `g_strdup` of the
     /// caller's bytes (`pinyin.cpp:332`, `zhuyin.cpp:276`) and opens them
@@ -433,48 +339,29 @@ impl ContextCore {
     /// `user_dir` is the init's own argument: `None` is a NULL user dir —
     /// transient user state — while `Some("")` is a user dir, the working
     /// directory, as upstream's `g_strdup("")` is (#619). The two are
-    /// different inputs.
+    /// different inputs. An empty system path resolves files in the working directory.
     ///
-    /// An empty system path resolves files in the working directory.
-    /// `None` means the runtime cannot open. [`Self::try_open`] says why.
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn open(
-        system_dir: &Path,
-        user_dir: Option<&Path>,
-        option_word: OptionBits,
-        law: UserConfLaw,
-    ) -> Option<Self> {
-        Self::try_open(system_dir, user_dir, option_word, law).ok()
-    }
-
-    // pinyin_init, pinyin.cpp:331–346; zhuyin_init, zhuyin.cpp:275–292. The directory
-    // arguments are native paths.
-    /// Opens a context with the supplied live option word and [`UserConfLaw`]. An absent user
-    /// directory selects transient storage. An empty supplied directory names the working
-    /// directory. Profile checks and marker writes can precede a later failure during library
+    /// Profile checks and marker writes can precede a later failure during library
     /// loading.
     ///
     /// # Errors
     ///
-    /// Returns [`OpenFailure::Runtime`] with the typed initialization error.
-    pub fn try_open(
-        system_dir: &Path,
-        user_dir: Option<&Path>,
-        option_word: OptionBits,
-        law: UserConfLaw,
-    ) -> Result<Self, OpenFailure> {
+    /// Returns [`OpenError`] with the typed initialization error.
+    pub fn open(system_dir: &Path, user_dir: Option<&Path>) -> Result<Self, OpenError> {
         // The libraries whose file is absent load as unloaded and the open
         // goes on; the pin's lines for them follow the user profile's
         // (`check_format` runs before the library loop), on its stream, and
         // stop where the loop dies.
-        let runtime = Runtime::open_with_law_reporting(system_dir, user_dir, law, &mut |path| {
-            data::mmap_failed(path)
-        })
-        .map_err(OpenFailure::Runtime)?;
+        let runtime = Runtime::open_with_law_reporting(
+            system_dir,
+            user_dir,
+            F::DICTIONARY_LAW,
+            &mut |path| data::mmap_failed(path),
+        )?;
         Ok(Self {
             runtime,
-            live: LiveOptions::new(option_word),
+            options: F::DEFAULT_OPTIONS,
+            schemes: F::Schemes::default(),
         })
     }
 
@@ -482,17 +369,7 @@ impl ContextCore {
     /// `pinyin.cpp:1299-1307`). Every instance reads it when an operation
     /// binds.
     pub fn set_options(&mut self, options: OptionBits) {
-        self.live.options.set(options);
-    }
-
-    /// Allocates one instance's orchestration state over this context's
-    /// assembly. It cannot fail.
-    #[must_use]
-    pub fn alloc_instance(&self) -> crate::editor::instance::InstanceCore {
-        crate::editor::instance::InstanceCore::new(
-            crate::editor::engine::SessionState::default(),
-            self.live.clone(),
-        )
+        self.options = options;
     }
 
     // _write_files and _rename_files, pinyin.cpp:933–1130, table_info.cpp:382.
@@ -764,43 +641,6 @@ impl ContextCore {
         Ok(self.runtime.load_library(index))
     }
 
-    /// `load_addon_phrase_library`'s body: the runtime's addon load, with
-    /// the `mmap %s failed!` line the pin writes when the library file does
-    /// not map (`pinyin.cpp:290`); the answer is the runtime's, `false` for
-    /// a failure.
-    ///
-    /// # Errors
-    ///
-    /// [`LibraryRowAssert::NullChunkName`] when the addon row names no chunk.
-    ///
-    /// # Aborts
-    /// An addon row with the wrong file type or a failed library header read
-    /// aborts at the pin's assertion.
-    pub fn load_addon_phrase_library(&mut self, index: u8) -> Result<bool, LibraryRowAssert> {
-        let runtime = &mut self.runtime;
-        match runtime.load_system_addon_reporting(index) {
-            Ok(loaded) => Ok(loaded),
-            Err(crate::editor::runtime::LibraryError::Row(fault)) => Err(match fault {
-                RowFault::NullChunkName => {
-                    null_chunk_refused(runtime.system_dir());
-                    LibraryRowAssert::NullChunkName
-                }
-                RowFault::ChunkHeaderRead => std::process::abort(),
-            }),
-            Err(
-                error @ (crate::editor::runtime::LibraryError::Io(_)
-                | crate::editor::runtime::LibraryError::Format(_)
-                | crate::editor::runtime::LibraryError::Layout(_)
-                | crate::editor::runtime::LibraryError::Unmappable { .. }),
-            ) => {
-                if let Some(path) = error.unmappable_path() {
-                    data::mmap_failed(path);
-                }
-                Ok(false)
-            }
-        }
-    }
-
     /// `FacadePhraseIndex::unload` behind `pinyin_unload_phrase_library`
     /// and `zhuyin_unload_phrase_library` (074a2219 `pinyin.cpp:464-475`,
     /// `zhuyin.cpp:379-390`, `phrase_index.cpp:261-268`): an in-memory
@@ -867,9 +707,9 @@ impl ContextCore {
     /// Terminates where the pin's own training abort fires: the index past nonempty results
     /// (`pinyin.cpp:2684` at 074a2219), a stale forced token (`phonetic_lookup.h:868`) or a
     /// stale span (`storage/phonetic_key_matrix.cpp:661`, `:663`, `:664`).
-    pub fn train(
+    pub(crate) fn train(
         &mut self,
-        instance: &crate::editor::InstanceCore,
+        instance: &Instance<F>,
         index: u8,
     ) -> Result<bool, crate::editor::engine::EngineError> {
         self.runtime.train_session(&instance.session, index)
@@ -878,3 +718,70 @@ impl ContextCore {
 
 #[cfg(test)]
 mod tests;
+
+impl Context<Pinyin> {
+    /// Whether the pin's `MemoryChunk::mmap` asserts on this context's system directory
+    /// ([`null_chunk_asserts`]).
+    #[must_use]
+    pub fn null_chunk_asserts(&self) -> bool {
+        null_chunk_asserts(self.runtime.system_dir())
+    }
+
+    /// Unloads the system addon library `index`. Returns the pin's answer.
+    pub fn unload_system_addon(&mut self, index: u8) -> bool {
+        self.runtime.unload_system_addon(index)
+    }
+
+    /// `load_addon_phrase_library`'s body: the runtime's addon load, with
+    /// the `mmap %s failed!` line the pin writes when the library file does
+    /// not map (`pinyin.cpp:290`); the answer is the runtime's, `false` for
+    /// a failure.
+    ///
+    /// # Errors
+    ///
+    /// [`LibraryRowAssert::NullChunkName`] when the addon row names no chunk.
+    ///
+    /// # Aborts
+    /// An addon row with the wrong file type or a failed library header read
+    /// aborts at the pin's assertion.
+    pub fn load_addon_phrase_library(&mut self, index: u8) -> Result<bool, LibraryRowAssert> {
+        let runtime = &mut self.runtime;
+        match runtime.load_system_addon_reporting(index) {
+            Ok(loaded) => Ok(loaded),
+            Err(crate::editor::runtime::LibraryError::Row(fault)) => Err(match fault {
+                RowFault::NullChunkName => {
+                    null_chunk_refused(runtime.system_dir());
+                    LibraryRowAssert::NullChunkName
+                }
+                RowFault::ChunkHeaderRead => std::process::abort(),
+            }),
+            Err(
+                error @ (crate::editor::runtime::LibraryError::Io(_)
+                | crate::editor::runtime::LibraryError::Format(_)
+                | crate::editor::runtime::LibraryError::Layout(_)
+                | crate::editor::runtime::LibraryError::Unmappable { .. }),
+            ) => {
+                if let Some(path) = error.unmappable_path() {
+                    data::mmap_failed(path);
+                }
+                Ok(false)
+            }
+        }
+    }
+
+    // pinyin_set_double_pinyin_scheme, pinyin.cpp:1155-1159; DoublePinyinParser2::set_scheme,
+    // pinyin_parser2.cpp:578-615.
+    /// Selects the double-pinyin scheme, as the pin's parser does. A scheme brings its
+    /// fallback table back. `None`, for a value that names no scheme, keeps the scheme and
+    /// clears its fallback table (`pinyin_parser2.cpp:580`, `:614`). libzhuyin has no
+    /// double pinyin.
+    pub fn set_double_scheme(&mut self, scheme: Option<DoublePinyinScheme>) {
+        match scheme {
+            Some(scheme) => {
+                self.schemes.double = scheme;
+                self.schemes.double_fallback_cleared = false;
+            }
+            None => self.schemes.double_fallback_cleared = true,
+        }
+    }
+}

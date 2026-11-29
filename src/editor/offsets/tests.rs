@@ -1,4 +1,4 @@
-use crate::editor::OptionBits;
+use crate::input::OptionBits;
 use crate::input::parser::{DoublePinyinParser, DoublePinyinScheme, ZhuyinParser, ZhuyinScheme};
 
 use super::*;

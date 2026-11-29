@@ -1,12 +1,12 @@
 use super::{NbestRow, NbestShape, Trellis, Value, nbest_sentences};
 use crate::dictionary::vocab::PhraseEntry;
-use crate::editor::engine::session::ScanKey;
-use crate::editor::engine::session::matrix::ScanMatrix;
 use crate::input::graph::SegmentGraph;
+use crate::input::matrix::ScanKey;
+use crate::input::matrix::ScanMatrix;
 use crate::{
-    conversion::model::{LanguageModel, NbestTokenCosts, PhraseList},
+    dictionary::model::{LanguageModel, NbestTokenCosts, PhraseList},
     dictionary::vocab::{PhraseText, PhraseToken, SyllableKey},
-    editor::OptionBits,
+    input::OptionBits,
 };
 
 use crate::conversion::error::EngineError;
@@ -23,7 +23,7 @@ fn priced_slot(token: u32) -> super::LazySlot {
 }
 
 fn pricing(
-    ranges: &crate::conversion::model::PhraseIndexRanges<super::LazySlot>,
+    ranges: &crate::dictionary::model::PhraseIndexRanges<super::LazySlot>,
 ) -> super::Pricing<'_, FixtureDictionary> {
     static DICTIONARY: std::sync::OnceLock<FixtureDictionary> = std::sync::OnceLock::new();
     // The paths are leaked rather than held in a static.
@@ -548,8 +548,8 @@ fn backtracking_uses_the_physical_slot_after_batch_selection() {
 
 /// Every fixture token, each once, at `freq / total` of 1: a predecessor
 /// row through which every ranged token takes a bigram step.
-fn dense_row() -> crate::conversion::model::MergedGram {
-    crate::conversion::model::MergedGram::new(
+fn dense_row() -> crate::dictionary::model::MergedGram {
+    crate::dictionary::model::MergedGram::new(
         1,
         (1..=16)
             .chain(0x0100_0001..=0x0100_0010)
@@ -560,13 +560,13 @@ fn dense_row() -> crate::conversion::model::MergedGram {
 
 /// The predecessor's merged row `row`, loaded once into `slot`.
 fn row_in(
-    slot: &mut crate::conversion::model::NbestStepRow,
-    row: impl FnOnce() -> Option<crate::conversion::model::MergedGram>,
-) -> Result<Option<crate::conversion::model::NbestSuccessors<'_>>, EngineError> {
+    slot: &mut crate::dictionary::model::NbestStepRow,
+    row: impl FnOnce() -> Option<crate::dictionary::model::MergedGram>,
+) -> Result<Option<crate::dictionary::model::NbestSuccessors<'_>>, EngineError> {
     Ok(Some(
         slot.get_or_try_init::<EngineError>(|| Ok(row()))?.map_or(
-            crate::conversion::model::NbestSuccessors::Miss,
-            crate::conversion::model::NbestSuccessors::Row,
+            crate::dictionary::model::NbestSuccessors::Miss,
+            crate::dictionary::model::NbestSuccessors::Row,
         ),
     ))
 }
@@ -590,8 +590,8 @@ impl LanguageModel for Fixed {
     fn nbest_successors_in_row<'a>(
         &self,
         _: &PhraseToken,
-        row: &'a mut crate::conversion::model::NbestStepRow,
-    ) -> Result<Option<crate::conversion::model::NbestSuccessors<'a>>, EngineError> {
+        row: &'a mut crate::dictionary::model::NbestStepRow,
+    ) -> Result<Option<crate::dictionary::model::NbestSuccessors<'a>>, EngineError> {
         row_in(row, || self.blended.map(|_| dense_row()))
     }
 
@@ -684,7 +684,7 @@ fn two_sub_epsilon_paths_admit_the_span_in_both_step_branches() {
     };
     for (blended, unigram) in [(Some(1.0), None), (None, Some(1.0))] {
         for count in [1, 2] {
-            let matrix = crate::editor::engine::session::matrix::ScanMatrix::from_columns(vec![
+            let matrix = crate::input::matrix::ScanMatrix::from_columns(vec![
                 vec![edge("ni"), edge("mi")][..count].to_vec(),
                 vec![],
             ]);
@@ -764,7 +764,7 @@ fn a_zero_unigram_weight_still_gives_a_final_step_sentence() {
 // Basis: phonetic_lookup.h:595–596,670–693 at 074a2219.
 #[test]
 fn row_step_costs_follow_each_predecessors_row() {
-    use crate::conversion::model::{MergedGram, NbestStepRow};
+    use crate::dictionary::model::{MergedGram, NbestStepRow};
     use std::cell::Cell;
 
     fn records(prev: u32, flipped: bool) -> Vec<(u32, u64)> {
@@ -786,7 +786,7 @@ fn row_step_costs_follow_each_predecessors_row() {
             &self,
             prev: &PhraseToken,
             row: &'a mut NbestStepRow,
-        ) -> Result<Option<crate::conversion::model::NbestSuccessors<'a>>, EngineError> {
+        ) -> Result<Option<crate::dictionary::model::NbestSuccessors<'a>>, EngineError> {
             row_in(row, || {
                 Some(MergedGram::new(4, records(*prev, self.0.get())))
             })
@@ -859,7 +859,7 @@ fn row_step_costs_follow_each_predecessors_row() {
 // Basis: phonetic_lookup.h:594–632 and ngram.cpp:167–173 at 074a2219.
 #[test]
 fn sparse_bigram_walk_skips_absent_tokens_and_keeps_span_order() {
-    use crate::conversion::model::{MergedGram, NbestStepRow};
+    use crate::dictionary::model::{MergedGram, NbestStepRow};
 
     /// The bigram branch is `freq / 4 + 0.25`, the unigram branch `0.25`.
     /// Token 4 is stored with a zero count, a present successor.
@@ -875,7 +875,7 @@ fn sparse_bigram_walk_skips_absent_tokens_and_keeps_span_order() {
             &self,
             _: &PhraseToken,
             row: &'a mut NbestStepRow,
-        ) -> Result<Option<crate::conversion::model::NbestSuccessors<'a>>, EngineError> {
+        ) -> Result<Option<crate::dictionary::model::NbestSuccessors<'a>>, EngineError> {
             row_in(row, || {
                 Some(MergedGram::new(4, vec![(1, 2), (3, 1), (4, 0)]))
             })
@@ -890,7 +890,7 @@ fn sparse_bigram_walk_skips_absent_tokens_and_keeps_span_order() {
         }
     }
 
-    let mut entries = crate::conversion::model::PhraseIndexRanges::new();
+    let mut entries = crate::dictionary::model::PhraseIndexRanges::new();
     entries.convert([3, 2, 1, 3, 4].map(|token| (token, Some(priced_slot(token)))));
     let mut trellis = super::Trellis::with_seeds(1, &[11], NbestShape::PINYIN);
     let beam = trellis.beam(0);
@@ -922,7 +922,7 @@ fn sparse_bigram_walk_skips_absent_tokens_and_keeps_span_order() {
 
 /// A model whose every predecessor's merged row is the given gram
 /// (`None`: both grams absent), with flat step costs.
-struct FaultRows(Option<crate::conversion::model::MergedGram>);
+struct FaultRows(Option<crate::dictionary::model::MergedGram>);
 
 impl LanguageModel for FaultRows {
     fn amplification_lambda(&self) -> f32 {
@@ -934,8 +934,8 @@ impl LanguageModel for FaultRows {
     fn nbest_successors_in_row<'a>(
         &self,
         _: &PhraseToken,
-        row: &'a mut crate::conversion::model::NbestStepRow,
-    ) -> Result<Option<crate::conversion::model::NbestSuccessors<'a>>, EngineError> {
+        row: &'a mut crate::dictionary::model::NbestStepRow,
+    ) -> Result<Option<crate::dictionary::model::NbestSuccessors<'a>>, EngineError> {
         row_in(row, || self.0.clone())
     }
 
@@ -962,10 +962,10 @@ fn gram_value(total: u32, items: &[(u32, u32)], tail: &[u8]) -> Vec<u8> {
 
 /// One n-best step over predecessor 11's `row`, priced for tokens 1 and 2.
 fn expand_with_row(
-    row: Option<crate::conversion::model::MergedGram>,
+    row: Option<crate::dictionary::model::MergedGram>,
     one_step: Option<u32>,
 ) -> Result<(), EngineError> {
-    let mut entries = crate::conversion::model::PhraseIndexRanges::new();
+    let mut entries = crate::dictionary::model::PhraseIndexRanges::new();
     entries.convert([1, 2].map(|token| (token, Some(priced_slot(token)))));
     let mut trellis = super::Trellis::with_seeds(1, &[11], NbestShape::PINYIN);
     let beam = trellis.beam(0);
@@ -982,7 +982,7 @@ fn expand_with_row(
 // Basis: phonetic_lookup.h:594–632 and ngram.cpp:165–173,231–248,303–349 at 074a2219.
 #[test]
 fn a_predecessor_row_the_pin_cannot_read_refuses_the_step() {
-    use crate::conversion::model::MergedGram;
+    use crate::dictionary::model::MergedGram;
 
     let unsafe_read = EngineError::UnsafeLookupPredecessor;
     let alone = || MergedGram::merge(None, Some(vec![0, 0]));
@@ -1001,9 +1001,9 @@ fn a_predecessor_row_the_pin_cannot_read_refuses_the_step() {
 #[test]
 fn a_short_merge_aborts_the_step() {
     crate::dictionary::store::death_test::assert_aborts(
-        "editor::engine::nbest::tests::a_short_merge_aborts_the_step",
+        "conversion::nbest::tests::a_short_merge_aborts_the_step",
         || {
-            let row = crate::conversion::model::MergedGram::merge(
+            let row = crate::dictionary::model::MergedGram::merge(
                 Some(gram_value(1, &[(1, 1)], &[])),
                 Some(vec![0, 0]),
             );
@@ -1016,9 +1016,9 @@ fn a_short_merge_aborts_the_step() {
 #[test]
 fn a_short_lone_row_aborts_the_ranged_step() {
     crate::dictionary::store::death_test::assert_aborts(
-        "editor::engine::nbest::tests::a_short_lone_row_aborts_the_ranged_step",
+        "conversion::nbest::tests::a_short_lone_row_aborts_the_ranged_step",
         || {
-            let row = crate::conversion::model::MergedGram::merge(None, Some(vec![0, 0]));
+            let row = crate::dictionary::model::MergedGram::merge(None, Some(vec![0, 0]));
             let _ = expand_with_row(row, None);
         },
     );
@@ -1027,7 +1027,7 @@ fn a_short_lone_row_aborts_the_ranged_step() {
 // Basis: phonetic_lookup.h:594–632 and ngram.cpp:167–173 at 074a2219.
 #[test]
 fn a_token_the_walk_yields_below_its_range_still_steps() {
-    use crate::conversion::model::{MergedGram, NbestStepRow};
+    use crate::dictionary::model::{MergedGram, NbestStepRow};
 
     /// The bigram branch is the item's f32 `freq / total`; the unigram
     /// branch never steps.
@@ -1043,7 +1043,7 @@ fn a_token_the_walk_yields_below_its_range_still_steps() {
             &self,
             _: &PhraseToken,
             row: &'a mut NbestStepRow,
-        ) -> Result<Option<crate::conversion::model::NbestSuccessors<'a>>, EngineError> {
+        ) -> Result<Option<crate::dictionary::model::NbestSuccessors<'a>>, EngineError> {
             row_in(row, || {
                 Some(MergedGram::new(15, vec![(1, 1), (3, 5), (2, 7)]))
             })
@@ -1058,7 +1058,7 @@ fn a_token_the_walk_yields_below_its_range_still_steps() {
         }
     }
 
-    let mut entries = crate::conversion::model::PhraseIndexRanges::new();
+    let mut entries = crate::dictionary::model::PhraseIndexRanges::new();
     entries.convert([1, 3, 2].map(|token| (token, Some(priced_slot(token)))));
     let mut trellis = super::Trellis::with_seeds(1, &[11], NbestShape::PINYIN);
     let beam = trellis.beam(0);

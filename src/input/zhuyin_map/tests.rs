@@ -1,4 +1,4 @@
-use crate::dictionary::vocab::SyllableKey;
+use crate::input::syllable_key::SyllableKey;
 
 // Frozen 074a2219 pinyin_parser_table.h Zhuyin indexes map input spellings to keys and flags.
 #[test]
@@ -22,7 +22,7 @@ fn zhuyin_pinyin_map_matches_original_rows() {
             let key = SyllableKey::from_canonical_text(pinyin).expect("canonical pinyin");
             assert_eq!(
                 index.get(row),
-                Some((key, crate::editor::OptionBits::from_bits_retain(flags))),
+                Some((key, crate::input::OptionBits::from_bits_retain(flags))),
                 "{input:?}"
             );
         }

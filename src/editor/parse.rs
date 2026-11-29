@@ -1,78 +1,16 @@
 //! The batch-parse seams and one-key probes over the core parsers.
 
 use crate::dictionary::vocab::SyllableKey;
-use crate::editor::OptionBits;
+use crate::input::OptionBits;
+use crate::input::corrections::{ChewingCorrections, PinyinCorrections};
 use crate::input::full_pinyin_index::parse_full_pinyin_index_with_options;
 use crate::input::graph::ExactSegment;
 use crate::input::parser::{
-    ChewingKey, DoublePinyinKey, DoublePinyinParser, FullPinyinParser, FullPinyinScheme, ZhuyinKey,
-    ZhuyinParser, ZhuyinScheme,
+    ChewingKey, DoublePinyinKey, DoublePinyinParser, FullPinyinParser, ZhuyinKey, ZhuyinParser,
 };
 
 use crate::editor::engine::MatrixKey;
 use crate::editor::instance::{InstanceState, InstanceView, ModeParse};
-
-/// How the facade forwards the option word for one-key and batch chewing parses.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ChewingCorrections {
-    /// Pinyin clears `ZHUYIN_CORRECT_ALL` (`pinyin.cpp:1573,1589`).
-    Masked,
-    /// Zhuyin forwards the full option word (`zhuyin.cpp:1049-1054,1061-1070`).
-    FromOptions,
-}
-
-impl ChewingCorrections {
-    fn apply(self, options: OptionBits) -> OptionBits {
-        match self {
-            Self::Masked => options - OptionBits::ZHUYIN_CORRECT_ALL,
-            Self::FromOptions => options,
-        }
-    }
-}
-
-/// Which correction bits the one-key full-pinyin probe reads.
-///
-/// Both facades run the same `parse_full_pinyin` probe on the live
-/// option word; the one difference is the `PINYIN_CORRECT_ALL` mask,
-/// which the libzhuyin facade applies (`zhuyin.cpp:1013` at the pin)
-/// and the pinyin facade does not (`pinyin.cpp:1484`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PinyinCorrections {
-    /// The pinyin facade's law: the probe reads the live option word
-    /// unchanged.
-    FromOptions,
-    /// The libzhuyin facade's law: the probe reads the live option word
-    /// minus `PINYIN_CORRECT_ALL`.
-    Masked,
-}
-
-/// The full-pinyin-scheme dispatch over the header discriminants.
-#[must_use]
-pub fn full_scheme(value: i32) -> Option<FullPinyinScheme> {
-    FullPinyinScheme::try_from(value).ok()
-}
-
-/// The zhuyin-scheme dispatch over the header discriminants.
-///
-/// Total over
-/// 1..=9 — the `STANDARD_DVORAK` (7) abort slot parses nothing but is a
-/// real header value; the C setters refuse it before it can be stored.
-#[must_use]
-pub fn zhuyin_scheme(value: i32) -> Option<ZhuyinScheme> {
-    ZhuyinScheme::try_from(value).ok()
-}
-
-/// The double-pinyin-scheme dispatch over the header discriminants. The
-/// setter validates with `DoublePinyinScheme::try_from` itself, so only the
-/// tests read this.
-#[cfg(test)]
-#[must_use]
-pub(crate) fn double_scheme(value: i32) -> Option<crate::input::parser::DoublePinyinScheme> {
-    use crate::input::parser::DoublePinyinScheme;
-    DoublePinyinScheme::try_from(value)
-        .ok()
-        .filter(|scheme| *scheme != DoublePinyinScheme::Customized)
-}
 
 /// The per-key view [`exact_input`] needs: the resolved syllable and its
 /// tone.
@@ -153,7 +91,7 @@ impl<
     /// two facades' pins differ in exactly one bit, which
     /// [`PinyinCorrections`] names. `None` is upstream's `false`.
     #[must_use]
-    pub fn parse_one_full_pinyin(
+    pub(crate) fn parse_one_full_pinyin(
         &self,
         text: &str,
         corrections: PinyinCorrections,
@@ -168,7 +106,7 @@ impl<
         // at 074a2219): under LUOMA / SECONDARY_ZHUYIN the spelling is
         // looked up in that scheme's table — plain rows, no option gating
         // — and the key is the canonical syllable's (issue #547).
-        if let Some(index) = self.live.full_scheme.get().index() {
+        if let Some(index) = self.live.full_scheme.index() {
             return parse_one_scheme_key(options, text, index);
         }
         FullPinyinParser::parse_one_key(options, text)
@@ -177,8 +115,8 @@ impl<
     /// The live double-pinyin parser: the live scheme, with its fallback
     /// table suppressed after an out-of-enum set.
     fn live_double_parser(&self) -> DoublePinyinParser {
-        let parser = DoublePinyinParser::with_scheme(self.live.double_scheme.get());
-        if self.live.double_fallback_cleared.get() {
+        let parser = DoublePinyinParser::with_scheme(self.live.double_scheme);
+        if self.live.double_fallback_cleared {
             parser.with_fallback_suppressed()
         } else {
             parser
@@ -189,21 +127,20 @@ impl<
     /// live double scheme and the raw option word. `None` is upstream's
     /// `false`.
     #[must_use]
-    pub fn parse_one_double_pinyin(&self, text: &str) -> Option<ChewingKey> {
+    pub(crate) fn parse_one_double_pinyin(&self, text: &str) -> Option<ChewingKey> {
         self.live_double_parser()
             .parse_one_key(self.options(), text.as_bytes())
     }
 
     /// Parses one chewing key with the live scheme and the facade's correction options.
     #[must_use]
-    pub fn parse_one_chewing(
+    pub(crate) fn parse_one_chewing(
         &self,
         text: &str,
         corrections: ChewingCorrections,
     ) -> Option<ChewingKey> {
         let options = corrections.apply(self.options());
-        ZhuyinParser::with_scheme(self.live.zhuyin_scheme.get())
-            .parse_one_key(options, text.as_bytes())
+        ZhuyinParser::with_scheme(self.live.zhuyin_scheme).parse_one_key(options, text.as_bytes())
     }
 
     /// The zhuyin symbol(s) one keystroke maps to — the mapping half of
@@ -211,9 +148,9 @@ impl<
     /// symbols under the live `USE_TONE` flag. Empty means the key is
     /// not on the keyboard (upstream's `false`).
     #[must_use]
-    pub fn in_keyboard(&self, key: u8) -> Vec<&'static str> {
+    pub(crate) fn in_keyboard(&self, key: u8) -> Vec<&'static str> {
         let use_tone = self.options().contains(OptionBits::USE_TONE);
-        ZhuyinParser::with_scheme(self.live.zhuyin_scheme.get()).symbols_for(key, use_tone)
+        ZhuyinParser::with_scheme(self.live.zhuyin_scheme).symbols_for(key, use_tone)
     }
 }
 
@@ -229,7 +166,7 @@ impl<
     /// Returns the original-input bytes consumed, 0 on failure or empty
     /// input.
     #[must_use]
-    pub fn parse_full_more(&mut self, text: &str) -> usize {
+    pub(crate) fn parse_full_more(&mut self, text: &str) -> usize {
         self.parse_full_more_with_splits(text, true)
     }
 
@@ -239,7 +176,7 @@ impl<
     /// Returns the original-input bytes consumed, 0 on failure or empty
     /// input.
     #[must_use]
-    pub fn parse_full_more_zhuyin(&mut self, text: &str) -> usize {
+    pub(crate) fn parse_full_more_zhuyin(&mut self, text: &str) -> usize {
         self.parse_full_more_with_splits(text, false)
     }
 
@@ -252,7 +189,7 @@ impl<
             let _ = self.session.replace_raw("");
             return 0;
         }
-        if let Some(index) = self.live.full_scheme.get().index() {
+        if let Some(index) = self.live.full_scheme.index() {
             let parsed =
                 parse_full_pinyin_index_with_options(text.as_bytes(), self.options(), index);
             // The session reads the consumed original bytes with each key
@@ -317,13 +254,17 @@ impl<
     /// Returns the original-input bytes consumed, 0 on failure or empty
     /// input.
     #[must_use]
-    pub fn parse_chewing_more(&mut self, text: &str, corrections: ChewingCorrections) -> usize {
+    pub(crate) fn parse_chewing_more(
+        &mut self,
+        text: &str,
+        corrections: ChewingCorrections,
+    ) -> usize {
         self.begin_parse();
         // The pin fills and fuzzes with the live context word before a
         // sentence guess (pinyin.cpp:1589-1604, zhuyin.cpp:1061-1076); the
         // session binds under that word.
 
-        let parser = ZhuyinParser::with_scheme(self.live.zhuyin_scheme.get());
+        let parser = ZhuyinParser::with_scheme(self.live.zhuyin_scheme);
         let parsed = parser.parse_with_options(text.as_bytes(), corrections.apply(self.options()));
 
         if text.is_empty() {
@@ -352,7 +293,7 @@ impl<
     /// Returns the original-input bytes consumed, 0 on failure or empty
     /// input.
     #[must_use]
-    pub fn parse_double_more(&mut self, text: &str) -> usize {
+    pub(crate) fn parse_double_more(&mut self, text: &str) -> usize {
         self.begin_parse();
         // Match fill-then-fuzzy under the whole context word, which the
         // session binds under (pinyin.cpp:1543-1559, pin 074a2219).

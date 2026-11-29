@@ -1,10 +1,10 @@
 //! User phrase libraries, learning state, and profile persistence. [`UserStore`] owns the
 //! user indexes, bigram counts, and live system-item changes. The session reads these
-//! through [`crate::conversion::model::UserModel`]. [`UserStore::is_modified`] reports pending
-//! changes and [`crate::editor::ContextCore::save_user`] saves them.
+//! through [`crate::dictionary::model::UserModel`]. [`UserStore::is_modified`] reports pending
+//! changes, which the editor's context saves.
 //!
-//! [`crate::dictionary::PhraseExportCursor`] and [`crate::dictionary::BigramExportWalk`] expose
-//! phrase and bigram exports. [`crate::dictionary::data`] owns the on-disk codecs.
+//! The editor exports the phrases and the bigrams of a profile from this store.
+//! [`crate::dictionary::data`] owns the on-disk codecs.
 
 // The USER_FILE sub-indexes and user bigram supply pinyin_save. See
 // docs/findings/user-store.md §§2–4,9,11.
@@ -51,8 +51,8 @@ pub(crate) use library_table::LibraryTable;
 pub(crate) use live_system::{ItemOrigin, LiveSystemItems, StepLibraries, SystemItem};
 pub(crate) use lookup::UserLookup;
 
+pub use persistence::{DictionaryLaw, SystemLibrary, SystemOriginals};
 pub(crate) use persistence::{MaskLogs, ProfileCheck, SaveBaseline, system_originals};
-pub use persistence::{SystemLibrary, SystemOriginals, UserConfLaw};
 #[cfg(test)]
 pub(crate) use phrase::FIRST_USER_TOKEN;
 #[cfg(test)]

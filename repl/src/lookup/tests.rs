@@ -36,7 +36,10 @@ fn embedded_nul_lookup_keeps_the_original_terminal_column() {
             {
                 assert_eq!(row.span, consumed);
                 assert_eq!(row.tokens, [(0, token)]);
-                assert_eq!(row.text.as_str(), Some(text));
+                assert_eq!(
+                    oxpinyin::__internal::phrase_text_as_str(&row.text),
+                    Some(text)
+                );
             }
         }
     }

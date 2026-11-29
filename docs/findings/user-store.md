@@ -471,7 +471,7 @@ export iterators (§9).
 
 ## 7. oxpinyin implementation map
 
-`oxpinyin` defines the `UserModel` seam (`src/conversion/model.rs`).
+`oxpinyin` defines the `UserModel` seam (`src/dictionary/model.rs`).
 `oxpinyin::dictionary::user::UserStore` implements it (`src/dictionary/user/model.rs`)
 and exposes the stored counts as `UserCountDelta` for the §5 merge.
 
@@ -482,7 +482,7 @@ and exposes the stored counts as `UserCountDelta` for the §5 merge.
 | §3 user phrase index and token allocation | `src/dictionary/user/phrase.rs`, `store.rs` |
 | §4 save cycle and `m_modified` gate | `src/dictionary/user/persistence.rs`, `UserStore::save_reporting` |
 | §5 additive merge | `BigramLanguageModel` over `UserCountDelta` (`src/dictionary/data/lm/mod.rs`) |
-| §9 export iterators | `capi/src/iterators.rs`, `src/dictionary/export_rows.rs` |
+| §9 export iterators | `capi/src/iterators.rs`, `src/editor/export_rows.rs` |
 | §11 user files | `src/dictionary/data/user_files.rs`, `src/dictionary/user/store_libpinyin.rs` |
 
 The C entry points `pinyin_save`, `pinyin_train`, `pinyin_choose_candidate`,
@@ -532,7 +532,7 @@ the files themselves are a second comparison surface (§11).
 
 **Dependencies.**
 
-- The `UserModel` seam (`src/conversion/model.rs`) and the engine
+- The `UserModel` seam (`src/dictionary/model.rs`) and the engine
   `Session` (`src/editor/engine/session/`).
 - The backend store (`oxpinyin`), which reads and writes the user
   files in the backend's own containers.
@@ -576,7 +576,7 @@ Architecture — the session state behind the value engine:
     chunks with merge's stop-at-first-mismatch.
   - Save is the pin's `_write_files` + `_rename_files`: every file whole
     to a `.tmp` sibling, then all renames.
-  - Load, save and fini write `user.conf` under the facade's law (`UserConfLaw`, below).
+  - Load, save and fini write `user.conf` under the facade's law (`DictionaryLaw`, below).
 * `user_phrase_index.bin` is saved as the session's stored records, as
   they are, never rebuilt from the `USER_FILE` items. At load it is read
   back only as a set of exact `(token, text)` membership pairs
@@ -671,7 +671,7 @@ Semantics this preserves:
   training path still lacks per-pronunciation updates, and replayed
   REMOVE records remain outside the runtime value model.
 * **The open counter's lifecycle is the facade's, and fini lowers it.**
-  The two pins differ here, and `UserConfLaw` names which one a profile
+  The two pins differ here, and `DictionaryLaw` names which one a profile
   follows.
   - libpinyin raises the counter at init and writes the marker
     (`pinyin.cpp:185-187`), writes the same value back at save
@@ -730,7 +730,7 @@ Semantics this preserves:
   directory is a profile of bare file names, resolved against the
   directory current at each file operation, so a consumer that changes
   directory after init saves into the new one. The two stay apart from
-  `pinyin_init`/`zhuyin_init` down (`ContextCore::try_open` takes
+  `pinyin_init`/`zhuyin_init` down (`Context::open` takes
   `Option<&str>`). `Runtime::open` opens the store on an empty path and
   keeps it relative, and the DBM sidecar cleanup unlinks its two names by
   path instead of walking the directory, which an empty path cannot open.

@@ -134,13 +134,8 @@ fn an_nbest_row_with_no_converted_phrase_answers_true_with_null() {
     let context = init_on(&system, None);
     assert!(!context.is_null());
     // SAFETY: `context` was opened above and is not yet freed; only this thread calls into it.
-    let instance = unsafe {
-        full_pinyin(
-            context,
-            oxpinyin::editor::OptionBits::USE_TONE.bits(),
-            "ba1",
-        )
-    };
+    let instance =
+        unsafe { full_pinyin(context, oxpinyin::input::OptionBits::USE_TONE.bits(), "ba1") };
     assert!(unsafe { zhuyin_guess_sentence(instance) });
 
     let mut out = SEEDED as *mut c_char;
@@ -418,7 +413,7 @@ fn partial_candidate_gram_logs_once() {
     assert!(unsafe {
         crate::support::zhuyin_set_options(
             context,
-            oxpinyin::editor::OptionBits::DYNAMIC_ADJUST.bits(),
+            oxpinyin::input::OptionBits::DYNAMIC_ADJUST.bits(),
         )
     });
     assert!(!unsafe {
@@ -485,7 +480,7 @@ fn character_offset_searches_the_phrase_and_walks_the_keys() {
 
 fn parse_for_character_offset(input: &str) -> (*mut ZhuyinContext, *mut ZhuyinInstance) {
     let (context, instance) = open();
-    assert!(unsafe { zhuyin_set_options(context, oxpinyin::editor::OptionBits::USE_TONE.bits()) });
+    assert!(unsafe { zhuyin_set_options(context, oxpinyin::input::OptionBits::USE_TONE.bits()) });
     assert_eq!(
         unsafe { zhuyin_parse_more_full_pinyins(instance, cstr(input).as_ptr()) },
         input.len()

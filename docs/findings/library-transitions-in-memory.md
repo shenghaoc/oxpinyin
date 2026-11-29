@@ -68,10 +68,10 @@ session state and the runtime's visibility mask. A save skips an unloaded
 library, so it does not write an emptied sub-index over the saved `.dbin`
 or user chunk.
 
-- `ContextCore::unload_phrase_library` returns `bool`. It drops the
+- `Context::unload_phrase_library` returns `bool`. It drops the
   library's sub-index with everything the session changed in it and its
   facade share, sets the mask bit and returns the runtime's `true`.
-- `ContextCore::load_phrase_library` returns `Result<bool,
+- `Context::load_phrase_library` returns `Result<bool,
   LibraryLoadFault>`, where the fault is only a pin assert: `Row`
   (`LibraryRowAssert`: `NotLoadable` at `pinyin.cpp:457`, `NotDictionary`,
   `NullChunkName`, or `ChunkHeaderRead` for row 96) or `Journal` (rows 91

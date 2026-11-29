@@ -10,10 +10,10 @@
 //! `zhuyin_index` with its shuffle and incomplete flag gating — lives in
 //! [`crate::input::zhuyin_map`].
 
-use crate::dictionary::vocab::SyllableKey;
-use crate::editor::options::OptionBits;
 use crate::input::chewing_key::CHEWING_ZERO_TONE;
+use crate::input::options::OptionBits;
 use crate::input::parser::ChewingKey;
+use crate::input::syllable_key::SyllableKey;
 use crate::input::zhuyin_map::VALID_ZHUYIN_TONES;
 
 /// One parsed double-pinyin key: a full-pinyin [`SyllableKey`] and its byte
@@ -152,7 +152,7 @@ type ShengmuTable = [Option<&'static str>; SCHEME_KEY_COUNT];
 type YunmuTable = [[Option<&'static str>; 2]; SCHEME_KEY_COUNT];
 type FallbackTable = &'static [(&'static str, &'static str)];
 
-include!("../table_data/double_pinyin.rs");
+include!("table_data/double_pinyin.rs");
 
 /// One double-pinyin scheme's three source tables.
 #[derive(Clone, Copy)]
@@ -662,9 +662,9 @@ impl Cp26Tables {
     }
 }
 
-include!("../table_data/zhuyin_keyboards.rs");
+include!("table_data/zhuyin_keyboards.rs");
 
-include!("../table_data/tone_symbols.rs");
+include!("table_data/tone_symbols.rs");
 
 /// `search_chewing_index` + `check_chewing_options`
 /// (`src/storage/zhuyin_parser2.cpp:43-100`): binary search the sorted

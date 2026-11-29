@@ -32,7 +32,7 @@ impl Default for SessionState {
             law: Law::Pinyin,
             input: InputBuffer::default(),
             record: SelectionRecord::default(),
-            constraints: crate::editor::engine::constraint::ConstraintStore::default(),
+            constraints: crate::conversion::constraint::ConstraintStore::default(),
             sort_word: PARITY_SORT_WORD,
             sentence: SentenceState::default(),
             candidate_prefixes: Vec::new(),
@@ -62,6 +62,7 @@ where
 
     /// The context's option word this operation runs under.
     #[must_use]
+    #[cfg(any(test, fuzzing))]
     pub(crate) fn options(&self) -> OptionBits {
         self.options
     }
@@ -308,7 +309,7 @@ where
         let bound = parse.matrix.bound;
         let mut retained = self.constraints.clone();
         if bound > 0 {
-            let spelling = crate::editor::engine::nbest::ConstraintSpelling::new(&parse.matrix);
+            let spelling = crate::conversion::nbest::ConstraintSpelling::new(&parse.matrix);
             retained.validate(bound + 1, |start, end, token| {
                 spelling.spells(&self.dictionary, start, end, token)
             })?;
@@ -368,7 +369,7 @@ where
 }
 
 impl SessionState {
-    /// Sets the surface's upstream law ([`Law`]). [`Law::Pinyin`] by default.
+    /// Sets the surface's law ([`Law`]). [`Law::Pinyin`] by default.
     ///
     /// Under [`Law::Zhuyin`] the prepended sentence rows collapse onto the
     /// 1-best row — the libzhuyin display law; the pinyin surface keeps one
@@ -395,8 +396,7 @@ impl SessionState {
     /// Like the option word, that reaches the matrix at the next parse. The
     /// comparator applies at the next list build, and the trellis shape at
     /// the next sentence lookup.
-    #[cfg(any(test, feature = "unstable-abi"))]
-    pub fn set_law(&mut self, law: Law) {
+    pub(crate) fn set_law(&mut self, law: Law) {
         self.law = law;
     }
 }

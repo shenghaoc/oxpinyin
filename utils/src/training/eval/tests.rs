@@ -18,10 +18,11 @@ use crate::storage::Hash;
 use oxpinyin::__internal::data::PhraseLibraries;
 use oxpinyin::__internal::data::phrase_library::{ChunkItem, build_chunk};
 use oxpinyin::__internal::data::row_format::encode_token_key;
+use oxpinyin::__internal::input::SyllableKey;
 use oxpinyin::__internal::model::PhraseList;
 use oxpinyin::__internal::single_gram::encode_single_gram;
 use oxpinyin::__internal::vocab::PhraseEntry;
-use oxpinyin::dictionary::{PhraseToken, SyllableKey};
+use oxpinyin::dictionary::PhraseToken;
 use oxpinyin::input::ChewingKey;
 
 const VOCAB: &str = "\

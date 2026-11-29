@@ -7,7 +7,7 @@
 use std::ptr;
 
 use crate::ffi::borrow_or_return;
-use crate::state::{CapiInstance, box_instance, context_ref, instance_mut};
+use crate::state::{CapiContext, CapiInstance, box_instance, instance_mut};
 use crate::types::{ZhuyinContext, ZhuyinInstance};
 
 /// Allocate a new zhuyin instance from a context.
@@ -34,11 +34,10 @@ pub unsafe extern "C" fn zhuyin_alloc_instance(context: *mut ZhuyinContext) -> *
         return ptr::null_mut();
     }
 
-    // SAFETY: `context` is non-null and was produced by `zhuyin_init`.
-    let ctx = unsafe { context_ref(context) };
-    // SAFETY: the public context is live for this serialized allocation call.
+    // SAFETY: `context` is non-null, was produced by `zhuyin_init` and is live
+    // for this serialized allocation call.
     let owner = unsafe { crate::state::context_owner(context) };
-    box_instance(ctx.alloc_instance(owner))
+    box_instance(CapiContext::alloc_instance(owner))
 }
 
 /// Free a zhuyin instance.
