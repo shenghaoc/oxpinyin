@@ -1,5 +1,5 @@
 use super::{for_each_stored_word_utf8, phrase_text_bytes, phrase_text_len, stored_words_utf8_len};
-use crate::vocab::PhraseText;
+use crate::dictionary::vocab::PhraseText;
 
 // Rust encoding borrows scalar bytes and owns stored encoding, cutting at the first zero as lookup.cpp:39–68 does.
 #[test]

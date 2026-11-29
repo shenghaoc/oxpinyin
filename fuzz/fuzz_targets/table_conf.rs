@@ -5,7 +5,7 @@
 
 use std::io::Write;
 
-use oxpinyin::facade::TableConf;
+use oxpinyin::dictionary::TableConf;
 
 /// Inputs per child: AFL++'s suggested start
 /// (`instrumentation/README.persistent_mode.md`), which bounds a child's

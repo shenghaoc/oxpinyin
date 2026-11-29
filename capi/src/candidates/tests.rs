@@ -9,7 +9,7 @@ use crate::test_support::{
 use oxpinyin::__internal::facade::ContextCoreStorage as _;
 use oxpinyin::__internal::facade::InstanceViewReaders as _;
 use oxpinyin::__internal::model::Dictionary as _;
-use oxpinyin::facade::TextSpan;
+use oxpinyin::conversion::TextSpan;
 
 use crate::test_support::packed_key;
 use crate::test_support::{alloc, close, init_at, open_at, parse, token_of};
@@ -435,7 +435,7 @@ fn a_store_into_the_failed_user_bigram_aborts_training() {
     let stderr = crate::test_support::assert_aborts(
         "candidates::tests::a_store_into_the_failed_user_bigram_aborts_training",
         || {
-            super::train_answer(Err(oxpinyin::facade::EngineError::TrainingAbort));
+            super::train_answer(Err(oxpinyin::conversion::EngineError::TrainingAbort));
         },
     );
     // No Rust panic text or other line: the pin writes none here but
@@ -906,7 +906,7 @@ fn chosen_addon_candidate_is_promoted_into_default_nibble_5(
             .expect("promoted candidate carries a token");
         assert_eq!(
             oxpinyin::__internal::vocab::phrase_index_library_index(token),
-            oxpinyin::facade::ADDON_DICTIONARY,
+            oxpinyin::dictionary::ADDON_DICTIONARY,
             "promoted token lives in default nibble 5"
         );
         token
@@ -930,10 +930,12 @@ fn chosen_addon_candidate_is_promoted_into_default_nibble_5(
         .expect("promoted phrase copied at least one reading");
 
     // It surfaces through the default-facade user lookup as a normal candidate.
-    let keys: Vec<oxpinyin::facade::SyllableKey> = reading
+    let keys: Vec<oxpinyin::dictionary::SyllableKey> = reading
         .keys()
         .iter()
-        .map(|k| oxpinyin::facade::SyllableKey::from_index(usize::from(*k)).expect("stored key"))
+        .map(|k| {
+            oxpinyin::dictionary::SyllableKey::from_index(usize::from(*k)).expect("stored key")
+        })
         .collect();
     let lookup = store.lookup();
     assert!(
@@ -1106,11 +1108,11 @@ fn choosing_an_addon_without_sub_index_5_skips_promotion() {
             .0
             .iter()
             .map(|pair| {
-                let packed = oxpinyin::facade::ChewingKey::from_packed(u16::from_le_bytes(*pair));
-                let spelling = oxpinyin::facade::ChewingKey { tone: 0, ..packed }
+                let packed = oxpinyin::input::ChewingKey::from_packed(u16::from_le_bytes(*pair));
+                let spelling = oxpinyin::input::ChewingKey { tone: 0, ..packed }
                     .pinyin_text()
                     .to_string();
-                oxpinyin::facade::SyllableKey::from_text(&spelling).expect("stored key")
+                oxpinyin::dictionary::SyllableKey::from_text(&spelling).expect("stored key")
             })
             .collect();
         (
@@ -1132,7 +1134,7 @@ fn choosing_an_addon_without_sub_index_5_skips_promotion() {
         // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
         unsafe { lookup(instance, &text) }.iter().all(|&found| {
             oxpinyin::__internal::vocab::phrase_index_library_index(found)
-                != oxpinyin::facade::ADDON_DICTIONARY
+                != oxpinyin::dictionary::ADDON_DICTIONARY
         }),
         "no token under nibble 5"
     );
@@ -1436,7 +1438,7 @@ fn a_promoted_addon_item_keeps_every_toned_reading() {
     let (context, instance, promoted) = choose_addon_row(&system, &user.path, "erhuang");
     assert_eq!(
         oxpinyin::__internal::vocab::phrase_index_library_index(promoted),
-        oxpinyin::facade::ADDON_DICTIONARY
+        oxpinyin::dictionary::ADDON_DICTIONARY
     );
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
     assert_eq!(unsafe { looked_up_tokens(instance, "二簧") }, [promoted]);

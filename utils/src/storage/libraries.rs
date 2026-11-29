@@ -19,7 +19,7 @@ use oxpinyin::__internal::data::chunk_format::chunk_checksum;
 use oxpinyin::__internal::data::phrase_library::{
     LibraryError, PhraseItemView, PhraseLibrary, build_chunk,
 };
-use oxpinyin::facade::{PHRASE_MASK, TableConf};
+use oxpinyin::dictionary::{PHRASE_MASK, TableConf};
 
 use oxpinyin::__internal::vocab::phrase_index_library_index;
 use oxpinyin_tool_support::input as tool;

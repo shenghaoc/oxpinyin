@@ -113,7 +113,7 @@ fn an_nbest_row_with_no_converted_phrase_answers_true_with_null() {
     let scratch = tempfile::tempdir().expect("scratch");
     let system = private_system(scratch.path());
     let token = 0x0100_0001;
-    let keys = [oxpinyin::facade::ChewingKey::from_packed(0x1081)];
+    let keys = [oxpinyin::input::ChewingKey::from_packed(0x1081)];
     let items = [(
         1,
         &ChunkItem {
@@ -134,7 +134,13 @@ fn an_nbest_row_with_no_converted_phrase_answers_true_with_null() {
     let context = init_on(&system, None);
     assert!(!context.is_null());
     // SAFETY: `context` was opened above and is not yet freed; only this thread calls into it.
-    let instance = unsafe { full_pinyin(context, oxpinyin::OptionBits::USE_TONE.bits(), "ba1") };
+    let instance = unsafe {
+        full_pinyin(
+            context,
+            oxpinyin::editor::OptionBits::USE_TONE.bits(),
+            "ba1",
+        )
+    };
     assert!(unsafe { zhuyin_guess_sentence(instance) });
 
     let mut out = SEEDED as *mut c_char;
@@ -410,7 +416,10 @@ fn partial_candidate_gram_logs_once() {
     crate::support::plant_bigram(&user.path, &[(token.to_le_bytes().to_vec(), gram)]);
     let (context, instance) = open_with_user(&user.path);
     assert!(unsafe {
-        crate::support::zhuyin_set_options(context, oxpinyin::OptionBits::DYNAMIC_ADJUST.bits())
+        crate::support::zhuyin_set_options(
+            context,
+            oxpinyin::editor::OptionBits::DYNAMIC_ADJUST.bits(),
+        )
     });
     assert!(!unsafe {
         crate::support::zhuyin_guess_sentence_with_prefix(instance, c"你好".as_ptr())
@@ -476,7 +485,7 @@ fn character_offset_searches_the_phrase_and_walks_the_keys() {
 
 fn parse_for_character_offset(input: &str) -> (*mut ZhuyinContext, *mut ZhuyinInstance) {
     let (context, instance) = open();
-    assert!(unsafe { zhuyin_set_options(context, oxpinyin::OptionBits::USE_TONE.bits()) });
+    assert!(unsafe { zhuyin_set_options(context, oxpinyin::editor::OptionBits::USE_TONE.bits()) });
     assert_eq!(
         unsafe { zhuyin_parse_more_full_pinyins(instance, cstr(input).as_ptr()) },
         input.len()

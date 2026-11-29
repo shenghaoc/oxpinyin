@@ -5,7 +5,7 @@ use std::path::Path;
 
 use oxpinyin::__internal::data::phrase_library::{LibraryError, PhraseLibrary};
 use oxpinyin::__internal::data::{FileName, FileType, PhraseLibraries, TableRow};
-use oxpinyin::facade::TableConf;
+use oxpinyin::dictionary::TableConf;
 use oxpinyin_tool_support::input as tool;
 
 pub mod taglib;

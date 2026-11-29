@@ -6,7 +6,7 @@
 
 use std::ffi::CStr;
 
-use oxpinyin::facade::ChewingKey;
+use oxpinyin::input::ChewingKey;
 
 /// `PinyinDirectParser2::parse` with `USE_TONE`
 /// (`src/storage/pinyin_parser2.cpp:623-715`): the keys it appended before
@@ -16,7 +16,7 @@ use oxpinyin::facade::ChewingKey;
 pub(crate) fn parse(pinyin: &CStr) -> Vec<ChewingKey> {
     oxpinyin_tool_support::parser::parse_direct(
         pinyin.to_bytes(),
-        oxpinyin::OptionBits::USE_TONE,
+        oxpinyin::editor::OptionBits::USE_TONE,
         oxpinyin::__internal::engine::Law::Pinyin,
     )
     .keys
@@ -35,7 +35,7 @@ pub(crate) fn parse_zhuyin(pinyin: &CStr) -> Vec<ChewingKey> {
     };
     oxpinyin::__internal::parser::parse_zhuyin_direct(
         text,
-        oxpinyin::OptionBits::USE_TONE | oxpinyin::OptionBits::FORCE_TONE,
+        oxpinyin::editor::OptionBits::USE_TONE | oxpinyin::editor::OptionBits::FORCE_TONE,
     )
     .into_iter()
     .filter_map(|(key, tone)| {

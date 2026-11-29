@@ -3,7 +3,7 @@
 Status: **reference**
 
 This page describes the internal `oxpinyin` trait seam
-(`src/model.rs`) and its behavioural rules: totality,
+(`src/conversion/model.rs`) and its behavioural rules: totality,
 determinism, ordering and growth.
 It is not a compatibility contract; the traits and their rules change with the code.
 Failure behaviour is set by the [compatibility policy](compatibility-policy.md#failure-behaviour), and candidate order by the C APIs' pin-derived behaviour.
@@ -37,10 +37,10 @@ Its methods are exactly the 12 methods the engine calls:
 
 | Group | Methods | Engine callers |
 |---|---|---|
-| Sentence trellis | `trellis_ranges_continued`, `trellis_step_item`, `trellis_step_text` | `src/engine/nbest.rs` |
-| Candidate window | `candidate_search_into`, `search_addon_into`, `checked_extension_tokens`, `phrase_text_for_token`, `phrase_length_for_token` | `src/engine/session/lookup.rs`, `src/engine/session/selection.rs` |
-| Phrase segmentation | `tokens_for_ucs4`, `phrase_span_searches_are_observable`, `phrase_span_continues` | `src/engine/phrase.rs`, `src/engine/char_offset.rs` |
-| Forcing | `read_phrase_item` | `src/engine/nbest.rs`, `src/engine/char_offset.rs` |
+| Sentence trellis | `trellis_ranges_continued`, `trellis_step_item`, `trellis_step_text` | `src/editor/engine/nbest.rs` |
+| Candidate window | `candidate_search_into`, `search_addon_into`, `checked_extension_tokens`, `phrase_text_for_token`, `phrase_length_for_token` | `src/editor/engine/session/lookup.rs`, `src/editor/engine/session/selection.rs` |
+| Phrase segmentation | `tokens_for_ucs4`, `phrase_span_searches_are_observable`, `phrase_span_continues` | `src/conversion/phrase.rs`, `src/editor/engine/char_offset.rs` |
+| Forcing | `read_phrase_item` | `src/editor/engine/nbest.rs`, `src/editor/engine/char_offset.rs` |
 
 An empty search is `Ok` with no entries.
 Implementations return entries in a stable, deterministic order.
@@ -48,8 +48,8 @@ The trait does not prescribe storage or ranking; the entry type is the core's `P
 
 Three types implement `Dictionary` directly:
 
-- `RuntimeDict` (`src/runtime/mod.rs`), the production dictionary: the system table, then the user table, with the addon facade beside them.
-- `SystemDictionary` (`src/data/dict.rs`), the system table alone. The nonshipping REPL lookup (`repl/src/lookup.rs`) gives it to the engine.
+- `RuntimeDict` (`src/editor/runtime/mod.rs`), the production dictionary: the system table, then the user table, with the addon facade beside them.
+- `SystemDictionary` (`src/dictionary/data/dict.rs`), the system table alone. The nonshipping REPL lookup (`repl/src/lookup.rs`) gives it to the engine.
 - Every `PhraseList` implementor, through the blanket implementation.
 
 The other reads of `RuntimeDict` and `SystemDictionary` are inherent methods, for example `lookup`, `trellis_records`, `trellis_ranges`, `trellis_item`, `lookup_into_flagged` and `phrase_prefix_exists`.
@@ -60,7 +60,7 @@ The engine does not call them.
 - `trellis_ranges_continued(syllables, tones, ranges, scratch)` fills token-only ranges, `PhraseIndexRanges<()>`, as the pin's `convert` does, and returns the `SEARCH_CONTINUED` bit from the same read.
 - Every step prices a ranged or forced token through `trellis_step_item(syllables, tones, token, memo) -> Option<TrellisItem>`, with the memo of the path the token was found on.
   `TrellisItem { chars, pronunciation, unigram }` carries the item. `unigram` is the live unigram field where the step read the token's ordinary live item, and the language model's token costs read it.
-  This is the n-best search's only pricing path (`src/engine/nbest.rs`, `Pricing::item_on_path`).
+  This is the n-best search's only pricing path (`src/editor/engine/nbest.rs`, `Pricing::item_on_path`).
   `SpanRanges::push_path` files a memo with every path, so every path has one.
 - `trellis_step_text(syllables, tones, token)` reads a result's stored length and text when the result is emitted.
   It takes no path memo.
@@ -71,7 +71,7 @@ The n-best caller makes a fresh `PathMemo` for each key path and drops it with t
 The item `trellis_step_item` answers does not depend on what the memo holds; the memo only keeps what the dictionary would otherwise compute again for each token of the path.
 A dictionary with nothing to keep uses `()`.
 `TrellisPathMemo<T>` is a fill-once slot for a dictionary that does keep a value.
-`RuntimeDict` keeps the path's user lookup and toned keys there (`PathPricing`, `src/runtime/mod.rs`) instead of recomputing them for each token.
+`RuntimeDict` keeps the path's user lookup and toned keys there (`PathPricing`, `src/editor/runtime/mod.rs`) instead of recomputing them for each token.
 
 ### Candidate window
 
@@ -144,7 +144,7 @@ pub trait UserModel {
 
 `observe` is the explicit learning boundary; callers omit it entirely in learning-off modes.
 The defaulted `observe_with_keys(history, token, readings)` delegates to `observe`.
-Its readings walk (`model::ReadingWalk`) lends each tone-bearing reading in turn and keeps the trained matrix span and the path multiplicity.
+Its readings walk (`conversion::model::ReadingWalk`) lends each tone-bearing reading in turn and keeps the trained matrix span and the path multiplicity.
 The model may not depend on hidden process-global state.
 
 ## `LanguageModel`
@@ -175,5 +175,5 @@ A model reports arithmetic or backend failure through `Result`.
 - Every fallible public method returns `Result`; no method panics on caller input.
 - The seam imposes no `Send`, `Sync`, `'static`, serialization or object-store requirement.
 - Associated types prevent `oxpinyin` from depending on the concrete data, user or platform implementations.
-  The concrete types the engine seam names are in `src/vocab.rs`.
+  The concrete types the engine seam names are in `src/dictionary/vocab.rs`.
 - Implementations must be deterministic for the same explicit input and state.

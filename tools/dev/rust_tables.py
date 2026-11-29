@@ -503,7 +503,7 @@ def render(source=SOURCE):
                 + ''.join('    (' + ', '.join(map(string, row)) + '),\n' for row in selected)
                 + '];\n'
             )
-        output['src/engine/session/split_tables.rs'] = text
+        output['src/editor/engine/session/split_tables.rs'] = text
     # Formatting belongs to this emitter: check mode never invokes rustup or
     # downloads a toolchain.
     return {path: BANNER + text for path, text in output.items()}

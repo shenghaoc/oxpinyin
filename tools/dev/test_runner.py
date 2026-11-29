@@ -203,7 +203,7 @@ def _cargo_test(backend, nightly, target, subcommand=('nextest', 'run')):
         command += ['-p', 'oxpinyin', '--no-default-features', '--features', backend.feature, '--target', target]
     command.append('--lib')
     if subcommand == ('nextest', 'run'):
-        command += ['-E', 'test(/^store::/)']
+        command += ['-E', 'test(/^dictionary::store::/)']
     return command
 
 

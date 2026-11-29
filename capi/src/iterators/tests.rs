@@ -20,7 +20,7 @@ use crate::iterators::{
 use crate::test_support::{TempUserDir, cstr, open};
 
 #[cfg(unix)]
-use oxpinyin::facade::USER_DICTIONARY;
+use oxpinyin::dictionary::USER_DICTIONARY;
 
 use std::ptr;
 
@@ -42,7 +42,7 @@ unsafe fn export_an_unspellable_reading(page: *mut u8) {
         let ctx = unsafe { crate::state::context_mut(context) };
         let store = ctx.core.user_store_mut();
         let syllable = |text: &str| {
-            oxpinyin::facade::SyllableKey::from_text(text)
+            oxpinyin::dictionary::SyllableKey::from_text(text)
                 .expect("syllable")
                 .index()
         };

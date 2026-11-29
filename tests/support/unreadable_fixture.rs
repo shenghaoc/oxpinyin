@@ -1,7 +1,7 @@
 //! Native unreadable candidate fixtures for the C tests.
 use oxpinyin::__internal::data::row_format::pinyin_index::{encode_complete_key, encode_item};
 use oxpinyin::__internal::store::{DefaultStore, WriteStore};
-use oxpinyin::facade::ChewingKey;
+use oxpinyin::input::ChewingKey;
 use std::{fs, path::Path};
 
 #[derive(Clone, Copy)]
@@ -89,7 +89,7 @@ pub(crate) fn dirs(case: Case) -> (tempfile::TempDir, tempfile::TempDir) {
     ]);
     let key = encode_complete_key(&[key]);
     if user_row {
-        let conf = oxpinyin::facade::TableConf::load_from_dir(dir.path()).unwrap();
+        let conf = oxpinyin::dictionary::TableConf::load_from_dir(dir.path()).unwrap();
         let versions = oxpinyin::__internal::data::user_files::SystemVersions::from_conf(&conf);
         assert!(
             oxpinyin::__internal::data::user_files::UserTableInfo::conform_to(&versions)

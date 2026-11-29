@@ -15,7 +15,7 @@ use crate::support::{
     pinyin_train, system_dir,
 };
 
-use oxpinyin::facade::USER_DICTIONARY;
+use oxpinyin::dictionary::USER_DICTIONARY;
 
 use std::ptr;
 
@@ -79,7 +79,7 @@ fn null_addon_chunk_context(
 fn null_addon_chunk_name_aborts_or_logs_once() {
     let scratch = tempfile::tempdir().expect("scratch");
     let (system, context) = null_addon_chunk_context(scratch.path());
-    if oxpinyin::facade::null_chunk_asserts(&system) {
+    if oxpinyin::editor::null_chunk_asserts(&system) {
         unsafe { crate::support::pinyin_fini(context) };
         crate::support::assert_aborts(
             "null_arguments::null_addon_chunk_name_aborts_or_logs_once",

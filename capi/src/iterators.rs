@@ -8,7 +8,7 @@ use std::os::raw::{c_char, c_int};
 use std::ptr;
 
 use oxpinyin::abi::phrase_text_bytes;
-use oxpinyin::facade::{
+use oxpinyin::dictionary::{
     BigramExportWalk, BigramProbeFault, BigramStep, ExportStep, GramLoadFault, ImportError,
 };
 
@@ -25,7 +25,7 @@ use crate::types::{
 /// reads each item when a call needs it and buffers no row.
 struct ExportHandle {
     owner: ContextOwner,
-    cursor: oxpinyin::facade::PhraseExportCursor,
+    cursor: oxpinyin::dictionary::PhraseExportCursor,
 }
 
 /// State behind `bigram_export_iterator_t *`.
@@ -50,7 +50,7 @@ impl BigramHandle {
         let Some((first, second)) = self.walk.take_loaded_pair() else {
             return;
         };
-        let encode = |text: &oxpinyin::facade::PhraseText| {
+        let encode = |text: &oxpinyin::dictionary::PhraseText| {
             let bytes = phrase_text_bytes(text);
             malloc_cstr(&bytes)
         };
@@ -217,7 +217,7 @@ pub unsafe extern "C" fn pinyin_iterator_add_phrase(
 unsafe fn import_pair(
     phrase: *const c_char,
     pinyin: *const c_char,
-) -> (oxpinyin::facade::PhraseText, String) {
+) -> (oxpinyin::dictionary::PhraseText, String) {
     // Scalar input conversion; raw-word import is tracked by #1279.
     let phrase = oxpinyin::abi::utf8_to_ucs4(
         // SAFETY: Strings guarantees valid, unchanged storage.
@@ -623,7 +623,7 @@ pub unsafe extern "C" fn pinyin_end_get_bigram_phrases(iter: *mut BigramExportIt
 mod tests;
 
 /// Whether [`pinyin_iterator_add_phrase`] of this pair reaches one of the
-/// pin's asserts ([`oxpinyin::facade::ImportError::Abort`]). Reads only. For the in-tree fuzz
+/// pin's asserts ([`oxpinyin::dictionary::ImportError::Abort`]). Reads only. For the in-tree fuzz
 /// harness, which skips such a call: not in `pinyin.h`, a Rust function
 /// compiled only with `--cfg fuzzing` and never into the shipped artifact.
 ///

@@ -636,7 +636,7 @@ fn predicted_tie_groups_keep_library_then_key_order_including_user_rows() {
     let user_position = |text: &str| {
         rows.iter()
             .position(|row| {
-                row.0 == text && row.3 == usize::from(oxpinyin::facade::USER_DICTIONARY)
+                row.0 == text && row.3 == usize::from(oxpinyin::dictionary::USER_DICTIONARY)
             })
             .unwrap_or_else(|| panic!("user row {text:?} missing from {rows:?}"))
     };

@@ -14,7 +14,7 @@ use std::cell::Cell;
 use std::os::raw::c_int;
 
 use oxpinyin::abi::{phrase_text_bytes, phrase_text_len};
-use oxpinyin::facade::{PhraseToken, is_user_token};
+use oxpinyin::dictionary::{PhraseToken, is_user_token};
 
 use crate::ffi::{borrow_or_return, write_if_nonnull};
 use crate::state::{CapiCandidate, candidate_ptr, candidate_ref, instance_mut, instance_ref};
@@ -272,7 +272,7 @@ pub unsafe extern "C" fn pinyin_remove_user_candidate(
         // Class (b), register row 98: the call's `user_bigram->mask_out`
         // (`pinyin.cpp:3766`) would read past a partial item tail
         // (`ngram.cpp:76-86`). One warning, as before.
-        Err(oxpinyin::facade::UserStoreError::PartialUserBigramTail) => {
+        Err(oxpinyin::dictionary::UserStoreError::PartialUserBigramTail) => {
             crate::ffi::log_warning(
                 "pinyin_remove_user_candidate: malformed user bigram value \
                  (upstream asserts on a missing total or reads past a partial item; \
@@ -292,25 +292,25 @@ pub unsafe extern "C" fn pinyin_remove_user_candidate(
         // (`memory_chunk.h:390`) or a gram the mask leaves with a residual
         // total (`ngram.cpp:70`), and the pin's assert dies.
         Err(
-            oxpinyin::facade::UserStoreError::NonTokenUserBigramKey
-            | oxpinyin::facade::UserStoreError::ShortUserBigramValue
-            | oxpinyin::facade::UserStoreError::ResidualUserBigramGram
-            | oxpinyin::facade::UserStoreError::UserReadingRemoval,
+            oxpinyin::dictionary::UserStoreError::NonTokenUserBigramKey
+            | oxpinyin::dictionary::UserStoreError::ShortUserBigramValue
+            | oxpinyin::dictionary::UserStoreError::ResidualUserBigramGram
+            | oxpinyin::dictionary::UserStoreError::UserReadingRemoval,
         ) => std::process::abort(),
         // A store failure the pin has no counterpart for.
         Err(
-            oxpinyin::facade::UserStoreError::Io(_)
-            | oxpinyin::facade::UserStoreError::Store(_)
-            | oxpinyin::facade::UserStoreError::InvalidPhrase
-            | oxpinyin::facade::UserStoreError::Persistence
-            | oxpinyin::facade::UserStoreError::SaveRemapFailed
-            | oxpinyin::facade::UserStoreError::SaveTooLarge
-            | oxpinyin::facade::UserStoreError::UnigramTotalOverflow
-            | oxpinyin::facade::UserStoreError::OverlongIndexKey
-            | oxpinyin::facade::UserStoreError::LibraryLoop(_)
-            | oxpinyin::facade::UserStoreError::TrainingSetFreqMiss
-            | oxpinyin::facade::UserStoreError::SessionSeed
-            | oxpinyin::facade::UserStoreError::FailedUserBigramStore,
+            oxpinyin::dictionary::UserStoreError::Io(_)
+            | oxpinyin::dictionary::UserStoreError::Store(_)
+            | oxpinyin::dictionary::UserStoreError::InvalidPhrase
+            | oxpinyin::dictionary::UserStoreError::Persistence
+            | oxpinyin::dictionary::UserStoreError::SaveRemapFailed
+            | oxpinyin::dictionary::UserStoreError::SaveTooLarge
+            | oxpinyin::dictionary::UserStoreError::UnigramTotalOverflow
+            | oxpinyin::dictionary::UserStoreError::OverlongIndexKey
+            | oxpinyin::dictionary::UserStoreError::LibraryLoop(_)
+            | oxpinyin::dictionary::UserStoreError::TrainingSetFreqMiss
+            | oxpinyin::dictionary::UserStoreError::SessionSeed
+            | oxpinyin::dictionary::UserStoreError::FailedUserBigramStore,
         ) => {
             crate::ffi::log_warning("pinyin_remove_user_candidate: the user store failed");
             false
@@ -319,16 +319,20 @@ pub unsafe extern "C" fn pinyin_remove_user_candidate(
 }
 
 /// The published type of a window row; `is_longer` names the LONGER row.
-fn row_type(cand: &oxpinyin::facade::Candidate, is_longer: bool) -> lookup_candidate_type_t {
+fn row_type(cand: &oxpinyin::conversion::Candidate, is_longer: bool) -> lookup_candidate_type_t {
     match cand.kind() {
-        oxpinyin::facade::CandidateKind::Sentence => lookup_candidate_type_t::NBEST_MATCH_CANDIDATE,
-        oxpinyin::facade::CandidateKind::Addon => lookup_candidate_type_t::ADDON_CANDIDATE,
-        oxpinyin::facade::CandidateKind::Phrase | oxpinyin::facade::CandidateKind::Fallback
+        oxpinyin::conversion::CandidateKind::Sentence => {
+            lookup_candidate_type_t::NBEST_MATCH_CANDIDATE
+        }
+        oxpinyin::conversion::CandidateKind::Addon => lookup_candidate_type_t::ADDON_CANDIDATE,
+        oxpinyin::conversion::CandidateKind::Phrase
+        | oxpinyin::conversion::CandidateKind::Fallback
             if is_longer =>
         {
             lookup_candidate_type_t::LONGER_CANDIDATE
         }
-        oxpinyin::facade::CandidateKind::Phrase | oxpinyin::facade::CandidateKind::Fallback => {
+        oxpinyin::conversion::CandidateKind::Phrase
+        | oxpinyin::conversion::CandidateKind::Fallback => {
             lookup_candidate_type_t::NORMAL_CANDIDATE
         }
     }
@@ -342,7 +346,7 @@ fn row_type(cand: &oxpinyin::facade::Candidate, is_longer: bool) -> lookup_candi
 pub(crate) fn snapshot_candidates(
     inst: &mut crate::state::CapiInstanceMut<'_>,
     offset: usize,
-    lookup: &oxpinyin::facade::CandidateLookup,
+    lookup: &oxpinyin::editor::CandidateLookup,
 ) {
     let window = &lookup.window;
     // One row vector and one text buffer, each sized once for the window
@@ -365,7 +369,7 @@ pub(crate) fn snapshot_candidates(
         // false (`pinyin.cpp:2193`), an empty result answers true
         // with no rows. The C ABI translates the engine shape, it
         // does not surface it.
-        if cand.kind() == oxpinyin::facade::CandidateKind::Fallback {
+        if cand.kind() == oxpinyin::conversion::CandidateKind::Fallback {
             continue;
         }
         // §9: a LONGER row is the engine's token-carrying row with the
@@ -383,7 +387,7 @@ pub(crate) fn snapshot_candidates(
         // run (`pinyin.cpp:2292-2296`) — the list is the sentence rows with
         // the LONGER row beneath them. Keep exactly those kinds.
         if lookup.sentence_rows_only
-            && cand.kind() != oxpinyin::facade::CandidateKind::Sentence
+            && cand.kind() != oxpinyin::conversion::CandidateKind::Sentence
             && !is_longer
         {
             continue;
@@ -397,17 +401,17 @@ pub(crate) fn snapshot_candidates(
         // `m_end` the span end in the same coordinates, both `guint16`
         // (`:103-104`). A sentence or LONGER row keeps the default zero
         // span (`:114`; `_prepend_sentence_candidates`, `:1936-1950`).
-        let (begin, end) = if is_longer || cand.kind() == oxpinyin::facade::CandidateKind::Sentence
-        {
-            (0, 0)
-        } else {
-            // The span ends at a raw-buffer position, which a segment-graph
-            // position bounds (`oxpinyin::__internal::graph::MAX_GRAPH_POSITION`).
-            (
-                offset as u16,
-                published_bound(cand.span_end_at(lookup.session_offset)) as u16,
-            )
-        };
+        let (begin, end) =
+            if is_longer || cand.kind() == oxpinyin::conversion::CandidateKind::Sentence {
+                (0, 0)
+            } else {
+                // The span ends at a raw-buffer position, which a segment-graph
+                // position bounds (`oxpinyin::__internal::graph::MAX_GRAPH_POSITION`).
+                (
+                    offset as u16,
+                    published_bound(cand.span_end_at(lookup.session_offset)) as u16,
+                )
+            };
         if cand.text().outward_bytes().is_none() {
             inst.state.candidates.keep_stored_text(cand.text().clone());
         }
@@ -447,12 +451,12 @@ fn choose_phrase_row(
     };
     match inst.core.select_published(&published) {
         // `add_constraint` refused the span: `len = 0` (`phonetic_lookup.cpp:64-65`).
-        Ok(oxpinyin::facade::Selection::Refused) => choose_answer(offset, 0),
+        Ok(oxpinyin::editor::Selection::Refused) => choose_answer(offset, 0),
         // The pin answers the caller's choose offset plus the length
         // `add_constraint` wrote, `m_end - m_begin` of the row's own span
         // (`pinyin.cpp:2582-2590`, `phonetic_lookup.cpp:61-86`), whatever
         // offset the caller passes.
-        Ok(oxpinyin::facade::Selection::Continued | oxpinyin::facade::Selection::Completed) => {
+        Ok(oxpinyin::editor::Selection::Continued | oxpinyin::editor::Selection::Completed) => {
             choose_answer(
                 offset,
                 usize::from(row.end).wrapping_sub(usize::from(row.begin)),
@@ -747,9 +751,9 @@ pub unsafe extern "C" fn pinyin_choose_predicted_candidate(
         return false;
     };
     let source = if candidate_type == lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE {
-        oxpinyin::facade::PredictedSource::Prefix
+        oxpinyin::editor::PredictedSource::Prefix
     } else {
-        oxpinyin::facade::PredictedSource::Bigram
+        oxpinyin::editor::PredictedSource::Bigram
     };
     // SAFETY: `instance` is non-null and was produced by
     // `pinyin_alloc_instance`; the candidate view has ended, and the retained
@@ -762,11 +766,13 @@ pub unsafe extern "C" fn pinyin_choose_predicted_candidate(
             // after the in-memory unigram add (`pinyin.cpp:2609-2612`) the pin loads
             // the predecessor's gram, one too short for its total, and
             // `get_total_freq`'s assert dies.
-            Err(oxpinyin::facade::UserStoreError::ShortUserBigramValue) => std::process::abort(),
+            Err(oxpinyin::dictionary::UserStoreError::ShortUserBigramValue) => {
+                std::process::abort()
+            }
             // Class (b), register row 100: a partial item tail is read past
             // by `get_freq`/`insert_freq` (`ngram.cpp:241`, `:190`). Nothing
             // changed; one warning, as before.
-            Err(oxpinyin::facade::UserStoreError::PartialUserBigramTail) => {
+            Err(oxpinyin::dictionary::UserStoreError::PartialUserBigramTail) => {
                 crate::ffi::log_warning(
                     "pinyin_choose_predicted_candidate: a user bigram value has a partial \
                      item tail (upstream reads past it, ngram.cpp:190)",
@@ -774,21 +780,21 @@ pub unsafe extern "C" fn pinyin_choose_predicted_candidate(
                 false
             }
             Err(
-                oxpinyin::facade::UserStoreError::Io(_)
-                | oxpinyin::facade::UserStoreError::Store(_)
-                | oxpinyin::facade::UserStoreError::InvalidPhrase
-                | oxpinyin::facade::UserStoreError::Persistence
-                | oxpinyin::facade::UserStoreError::SaveRemapFailed
-                | oxpinyin::facade::UserStoreError::SaveTooLarge
-                | oxpinyin::facade::UserStoreError::UnigramTotalOverflow
-                | oxpinyin::facade::UserStoreError::OverlongIndexKey
-                | oxpinyin::facade::UserStoreError::NonTokenUserBigramKey
-                | oxpinyin::facade::UserStoreError::ResidualUserBigramGram
-                | oxpinyin::facade::UserStoreError::LibraryLoop(_)
-                | oxpinyin::facade::UserStoreError::TrainingSetFreqMiss
-                | oxpinyin::facade::UserStoreError::UserReadingRemoval
-                | oxpinyin::facade::UserStoreError::SessionSeed
-                | oxpinyin::facade::UserStoreError::FailedUserBigramStore,
+                oxpinyin::dictionary::UserStoreError::Io(_)
+                | oxpinyin::dictionary::UserStoreError::Store(_)
+                | oxpinyin::dictionary::UserStoreError::InvalidPhrase
+                | oxpinyin::dictionary::UserStoreError::Persistence
+                | oxpinyin::dictionary::UserStoreError::SaveRemapFailed
+                | oxpinyin::dictionary::UserStoreError::SaveTooLarge
+                | oxpinyin::dictionary::UserStoreError::UnigramTotalOverflow
+                | oxpinyin::dictionary::UserStoreError::OverlongIndexKey
+                | oxpinyin::dictionary::UserStoreError::NonTokenUserBigramKey
+                | oxpinyin::dictionary::UserStoreError::ResidualUserBigramGram
+                | oxpinyin::dictionary::UserStoreError::LibraryLoop(_)
+                | oxpinyin::dictionary::UserStoreError::TrainingSetFreqMiss
+                | oxpinyin::dictionary::UserStoreError::UserReadingRemoval
+                | oxpinyin::dictionary::UserStoreError::SessionSeed
+                | oxpinyin::dictionary::UserStoreError::FailedUserBigramStore,
             ) => false,
         }
     }
@@ -833,7 +839,7 @@ pub unsafe extern "C" fn pinyin_train(instance: *mut PinyinInstance, index: u8) 
 /// pin dies, and a refused over-read is `false` with one warning. The pin's own
 /// training aborts — the supplied n-best index included (074a2219
 /// `pinyin.cpp:2684`) — terminate in the engine before this runs.
-fn train_answer(result: Result<bool, oxpinyin::facade::EngineError>) -> bool {
+fn train_answer(result: Result<bool, oxpinyin::conversion::EngineError>) -> bool {
     use oxpinyin::abi::TrainingRefusal;
     match oxpinyin::abi::training_answer(result) {
         Ok(trained) => trained,
@@ -856,7 +862,7 @@ mod tests;
 /// (`pinyin.cpp:2507`); for an `NBEST_MATCH_CANDIDATE` row, a result this
 /// instance does not hold (`:2517-2518`) or a differing phrase whose
 /// constraint write answers zero (`phonetic_lookup.cpp:203`), the facade's
-/// [`oxpinyin::facade::InstanceView::nbest_choose_aborts`]; a nonzero
+/// [`oxpinyin::editor::InstanceView::nbest_choose_aborts`]; a nonzero
 /// `offset` under `SORT_WITHOUT_SENTENCE_CANDIDATE` (`pinyin.cpp:2566`), which a
 /// `LONGER_CANDIDATE` row does not reach. Reads only. For the in-tree fuzz
 /// harness, which skips such a call: not in `pinyin.h`, a Rust function
@@ -902,7 +908,7 @@ pub unsafe fn oxpinyin_choose_aborts(
 /// Whether [`pinyin_train`] of row `index` terminates at one of the pin's
 /// own training asserts that a C API call can reach: the index past the
 /// results, a stale forced phrase or a stale span.
-/// The facade's [`oxpinyin::facade::InstanceView::train_aborts`]: the checks
+/// The facade's [`oxpinyin::editor::InstanceView::train_aborts`]: the checks
 /// `pinyin_train`'s walk makes, in its order, without training. The store's
 /// own aborts need a planted user bigram. Reads only. For the in-tree fuzz harness, which skips
 /// such a call: not in `pinyin.h`, a Rust function compiled only with

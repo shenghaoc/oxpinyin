@@ -122,7 +122,7 @@ What gets incremented, by how much, against which tokens (**SHOWN**):
   2, 22080)`. The seed grows **geometrically** — and because it is added to the
   prior count (`new = prev + 2 * prev`), the stored count **triples** per
   reselection, not doubles: the seed sequence is `69, 138, 414, 1242, 3726,
-  11178, 22080` (clamped), as `oxpinyin::user::seed` reproduces. `last_token`
+  11178, 22080` (clamped), as `oxpinyin::dictionary::user::seed` reproduces. `last_token`
   starts at `sentence_start` (1), so the first phrase of a sentence trains the
   `sentence_start → token` bigram.
 - **Phrase-index unigram** of `token`: raised by `seed * 7`
@@ -197,7 +197,7 @@ is `pinyin.cpp:1821-1824,1862-1866`; the reference instructions are
 Sorting uses displayed length and then frequency (`pinyin.cpp:1678–1709,2440–2445`).
 Within an equal-length group, oxpinyin uses stable wrapping-frequency order when
 the comparisons are consistent, and stable descending numeric frequency for a
-cyclic group (`src/engine/candidate.rs`). Equal scores preserve collection order.
+cyclic group (`src/conversion/candidate.rs`). Equal scores preserve collection order.
 See the [candidate-frequency ruling](compatibility-policy.md#no-ported-external-library-internals).
 Dedup retains the numeric score winner in its sorted position (`:2128-2136`).
 Imported phrases also create index keys for their proper prefixes, without
@@ -266,8 +266,8 @@ operations**. Both are **SHOWN**:
 There is no discrepancy. A phrase added by `pinyin_remember_user_input`
 seeds its unigram with `count * 3`, and later *selections* of it train
 with `seed * 7`. oxpinyin reproduces both as separate constants
-(`oxpinyin::user::UNIGRAM_FACTOR` = 7,
-`oxpinyin::user::ADD_PHRASE_UNIGRAM_FACTOR` = 3).
+(`oxpinyin::dictionary::user::UNIGRAM_FACTOR` = 7,
+`oxpinyin::dictionary::user::ADD_PHRASE_UNIGRAM_FACTOR` = 3).
 
 ### 3.3 Importing a phrase list
 
@@ -339,7 +339,7 @@ no version. The drop-in contract is to match them, not to add guarantees
 that they lack. The backend's own file header stays the only stamp.
 
 - A hostile or truncated file degrades per file at the load, as
-  upstream's does, and never panics (`src/user/persistence.rs`).
+  upstream's does, and never panics (`src/dictionary/user/persistence.rs`).
 - One exception: a `database format:` in `user.conf` that upstream's
   `to_table_database_format_type` does not know is the pin's abort
   (`table_info.cpp:122-133`, reached from `:353-354`). The load returns
@@ -385,7 +385,7 @@ that continuation's decode score. The magnitude of the nudge is exactly the
 
 **Storage.** The user half of the merge is the pin's own `SingleGram`
 value, held once, in the pin's own in-memory container (§11). Every read
-takes the bytes apart the pin's way (`oxpinyin::single_gram`, a port of
+takes the bytes apart the pin's way (`oxpinyin::dictionary::single_gram`, a port of
 `ngram.cpp`): a count is `get_freq`'s first match walking from libstdc++'s
 `__lower_bound`, which answers deterministically on an unsorted array, and
 duplicated items are kept. An item-less user gram is still a gram:
@@ -471,19 +471,19 @@ export iterators (§9).
 
 ## 7. oxpinyin implementation map
 
-`oxpinyin` defines the `UserModel` seam (`src/model.rs`).
-`oxpinyin::user::UserStore` implements it (`src/user/model.rs`)
+`oxpinyin` defines the `UserModel` seam (`src/conversion/model.rs`).
+`oxpinyin::dictionary::user::UserStore` implements it (`src/dictionary/user/model.rs`)
 and exposes the stored counts as `UserCountDelta` for the §5 merge.
 
 | Behaviour | oxpinyin |
 |---|---|
-| §2.1 training seed arithmetic | `src/user/seed.rs` |
-| §2.2 per-candidate side effects, §2.3 prediction | `src/engine/session/selection.rs`, the root crate |
-| §3 user phrase index and token allocation | `src/user/phrase.rs`, `store.rs` |
-| §4 save cycle and `m_modified` gate | `src/user/persistence.rs`, `UserStore::save_reporting` |
-| §5 additive merge | `BigramLanguageModel` over `UserCountDelta` (`src/data/lm/mod.rs`) |
-| §9 export iterators | `capi/src/iterators.rs`, `src/facade/export_rows.rs` |
-| §11 user files | `src/data/user_files.rs`, `src/user/store_libpinyin.rs` |
+| §2.1 training seed arithmetic | `src/dictionary/user/seed.rs` |
+| §2.2 per-candidate side effects, §2.3 prediction | `src/editor/engine/session/selection.rs`, the root crate |
+| §3 user phrase index and token allocation | `src/dictionary/user/phrase.rs`, `store.rs` |
+| §4 save cycle and `m_modified` gate | `src/dictionary/user/persistence.rs`, `UserStore::save_reporting` |
+| §5 additive merge | `BigramLanguageModel` over `UserCountDelta` (`src/dictionary/data/lm/mod.rs`) |
+| §9 export iterators | `capi/src/iterators.rs`, `src/dictionary/export_rows.rs` |
+| §11 user files | `src/dictionary/data/user_files.rs`, `src/dictionary/user/store_libpinyin.rs` |
 
 The C entry points `pinyin_save`, `pinyin_train`, `pinyin_choose_candidate`,
 `pinyin_choose_predicted_candidate`, `pinyin_remember_user_input`,
@@ -532,8 +532,8 @@ the files themselves are a second comparison surface (§11).
 
 **Dependencies.**
 
-- The `UserModel` seam (`src/model.rs`) and the engine
-  `Session` (`src/engine/session/`).
+- The `UserModel` seam (`src/conversion/model.rs`) and the engine
+  `Session` (`src/editor/engine/session/`).
 - The backend store (`oxpinyin`), which reads and writes the user
   files in the backend's own containers.
 - The export symbols (§9).
@@ -564,12 +564,12 @@ wiped, exactly as upstream's `check_format` does.
 
 Architecture — the session state behind the value engine:
 
-* `oxpinyin::data::user_files` — the inventory (`UserDbm`: libpinyin's
+* `oxpinyin::dictionary::data::user_files` — the inventory (`UserDbm`: libpinyin's
   file names on every backend), the `user.conf` codec (`UserTableInfo`,
   `OPEN_COUNTER_LIMIT` = 6, `get_open_counter`, conformance), and the
   `PhraseIndexLogger` record codec (add/remove/modify/header;
   MODIFY_HEADER carries the payload length once, then two runs).
-* `oxpinyin::user::persistence` — load, save and fini.
+* `oxpinyin::dictionary::user::persistence` — load, save and fini.
   - Load runs `check_format` first and wipes a non-conforming profile.
     It then reads the user bigram's raw rows verbatim, the `USER_FILE`
     chunk stores, and the `.dbin` logs replayed onto the original system
@@ -597,7 +597,7 @@ Architecture — the session state behind the value engine:
   only copy.** A libpinyin session holds `Bigram::m_db` as the pin builds
   it — tkrzw `TinyDBM`, Kyoto Cabinet `StashDB` via `load_snapshot`,
   Berkeley DB an in-memory `DB_HASH` by cursor copy
-  (`oxpinyin::store::UserBigramDb`). The session reads `user_bigram.db`
+  (`oxpinyin::dictionary::store::UserBigramDb`). The session reads `user_bigram.db`
   once, by `load_db`, after the profile check. Every bigram operation
   then runs the pin's own sequence on the raw grams:
   - training (`phonetic_lookup.h:876-909`);
@@ -635,7 +635,7 @@ Architecture — the session state behind the value engine:
   the C-ABI fixtures.
   Opening the user bigram through the *system* bigram's hash path answers
   `kcdbopen: missing magic data of the file` on Kyoto Cabinet.
-* `oxpinyin::user::store_libpinyin` — `UserStore::open_libpinyin_checked` reads the
+* `oxpinyin::dictionary::user::store_libpinyin` — `UserStore::open_libpinyin_checked` reads the
   profile into the **session's state in process memory**: the user
   library arenas, the pinyin index and phrase table, the pin's user
   bigram container, the live system items and the libraries'

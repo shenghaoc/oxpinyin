@@ -14,7 +14,7 @@ A bare `./configure` of the pin selects Berkeley DB; oxpinyin selects it with
 
 The `bdb` Cargo feature selects this backend. See the [backend selection rule](../architecture.md#backend-selection).
 
-- `src/store/bdb/{mod.rs,ffi.rs,wrapper.h}` hold
+- `src/dictionary/store/bdb/{mod.rs,ffi.rs,wrapper.h}` hold
   `BdbStore`. Every file is one raw keyspace, opened with no subdatabase
   name. `RawReadStore` reads it, and `put_raw`/`remove_raw` write it.
   `create_hash`/`open_hash_read_only` are the `DB_HASH` form of
@@ -31,7 +31,7 @@ The `bdb` Cargo feature selects this backend. See the [backend selection rule](.
   and `SYSTEM_DEPS_BDB_LIB=db`. No copy of libdb is vendored.
 - Every consumer crate forwards the `bdb` feature.
 - Tests: the shared store read and write suites,
-  the `pin_data` tests in `src/store/bdb/tests.rs` (files the pin's
+  the `pin_data` tests in `src/dictionary/store/bdb/tests.rs` (files the pin's
   libdb wrote, from `fixtures/w3/db/`; their `table.conf` differs from the
   other backends' sets only in `database format:BerkeleyDB`).
   `just sanitize bdb` runs the Rust suite under ASan. The `store` job in

@@ -3,7 +3,7 @@
 //! The result getters read `m_phrase_result` (`pinyin.cpp:3269-3287`).
 //!
 //! The segmenter is the engine's span DP, reached through
-//! [`oxpinyin::facade::InstanceView::segment_phrases`] (the pin's
+//! [`oxpinyin::editor::InstanceView::segment_phrases`] (the pin's
 //! `PhraseLookup::get_best_match`); this
 //! module only stores its result on the instance and hands out reads.
 //! The result shape is the pin's: a character-length array with each
@@ -146,7 +146,7 @@ pub unsafe extern "C" fn pinyin_get_phrase_token(
     token: *mut PhraseTokenT,
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false);
-    write_if_nonnull!(token, oxpinyin::facade::NULL_TOKEN);
+    write_if_nonnull!(token, oxpinyin::dictionary::NULL_TOKEN);
     let Some(value) = inst.core.phrase_token(index as usize) else {
         return false;
     };

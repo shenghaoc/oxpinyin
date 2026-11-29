@@ -13,7 +13,7 @@ use oxpinyin::__internal::{
     ChewingTable, ChunkLoadError, DefaultDbm, LibraryBytes, PhraseTable, RawChewingDbm,
     is_complete, load_chunk, visit_matching_items,
 };
-use oxpinyin::facade::ChewingKey;
+use oxpinyin::input::ChewingKey;
 use std::path::Path;
 
 fn open_tree(path: &Path) -> Result<ChewingTable, DictError> {

@@ -338,7 +338,7 @@ fn train_without_a_choose_trains_nothing_and_without_a_user_store_refuses() {
             .is_file()
     );
     let conf =
-        oxpinyin::facade::TableConf::load_from_dir(&system_dir()).expect("fixture table.conf");
+        oxpinyin::dictionary::TableConf::load_from_dir(&system_dir()).expect("fixture table.conf");
     let marker = oxpinyin::__internal::data::user_files::UserTableInfo::load_path(
         &user_dir.path.join("user.conf"),
     )

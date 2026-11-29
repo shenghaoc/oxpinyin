@@ -63,7 +63,7 @@ pub unsafe extern "C" fn zhuyin_parse_full_pinyin(
         *onekey = ChewingKey::ZERO;
     }
     inst.core
-        .parse_one_full_pinyin(&text, oxpinyin::facade::PinyinCorrections::Masked)
+        .parse_one_full_pinyin(&text, oxpinyin::editor::PinyinCorrections::Masked)
         .is_some_and(|key| {
             // SAFETY: Null-checked above.
             unsafe { *onekey = ChewingKey::from_core(key) };
@@ -101,7 +101,7 @@ pub unsafe extern "C" fn zhuyin_parse_chewing(
     )
     .unwrap_or_default();
     inst.core
-        .parse_one_chewing(&text, oxpinyin::facade::ChewingCorrections::FromOptions)
+        .parse_one_chewing(&text, oxpinyin::editor::ChewingCorrections::FromOptions)
         .is_some_and(|key| {
             // SAFETY: Null-checked above.
             unsafe { *onekey = ChewingKey::from_core(key) };
@@ -140,7 +140,7 @@ pub unsafe extern "C" fn zhuyin_get_zhuyin_string(
     // SAFETY: The entry point guarantees Out-parameters and Borrowed objects: a non-NULL output is
     // aligned and writable, and a non-NULL key is valid for reads. Access must not conflict
     // with live borrows.
-    unsafe { display_string_getter(key, utf8_str, oxpinyin::facade::ChewingKey::zhuyin_text) }
+    unsafe { display_string_getter(key, utf8_str, oxpinyin::input::ChewingKey::zhuyin_text) }
 }
 
 // zhuyin.cpp:1743-1766.
@@ -177,15 +177,15 @@ pub unsafe extern "C" fn zhuyin_get_pinyin_string(
     }
     // The scheme lives in the context's shared live options, read through the
     // instance; pass it into the closure so the shared getter can dispatch.
-    let render = |core: oxpinyin::facade::ChewingKey| {
+    let render = |core: oxpinyin::input::ChewingKey| {
         // SAFETY: Handles guarantees the NULL-checked instance is live.
         // Serial calls excludes mutation; no other view is held while
         // this closure reads the scheme.
         let scheme = unsafe { instance_ref(instance) }.core.live().full_scheme();
         match scheme {
-            oxpinyin::facade::FullPinyinScheme::Luoma => core.luoma_pinyin_text(),
-            oxpinyin::facade::FullPinyinScheme::SecondaryZhuyin => core.secondary_zhuyin_text(),
-            oxpinyin::facade::FullPinyinScheme::Hanyu => core.pinyin_text(),
+            oxpinyin::input::FullPinyinScheme::Luoma => core.luoma_pinyin_text(),
+            oxpinyin::input::FullPinyinScheme::SecondaryZhuyin => core.secondary_zhuyin_text(),
+            oxpinyin::input::FullPinyinScheme::Hanyu => core.pinyin_text(),
         }
     };
     // SAFETY: The entry point guarantees Out-parameters and Borrowed objects: a non-NULL output is
@@ -206,7 +206,7 @@ pub unsafe extern "C" fn zhuyin_get_pinyin_string(
 unsafe fn display_string_getter(
     key: *mut ChewingKey,
     utf8_str: *mut *mut GChar,
-    render: impl FnOnce(oxpinyin::facade::ChewingKey) -> oxpinyin::facade::KeyText,
+    render: impl FnOnce(oxpinyin::input::ChewingKey) -> oxpinyin::input::KeyText,
 ) -> bool {
     // Guard both pointers before the first output write (row 41).
     if key.is_null() || utf8_str.is_null() {

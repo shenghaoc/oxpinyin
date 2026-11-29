@@ -1,5 +1,5 @@
 use super::*;
-use oxpinyin::facade::PhraseText;
+use oxpinyin::dictionary::PhraseText;
 
 #[test]
 fn ffi_output_helpers_preserve_ownership_and_bytes() {

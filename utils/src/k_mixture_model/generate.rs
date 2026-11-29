@@ -22,7 +22,7 @@
 //! `errno` (`:352-358`).
 
 use oxpinyin::__internal::vocab::SENTENCE_START;
-use oxpinyin::facade::NULL_TOKEN;
+use oxpinyin::dictionary::NULL_TOKEN;
 use std::ffi::CStr;
 
 use oxpinyin_tool_support::input::{

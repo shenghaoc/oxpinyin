@@ -14,7 +14,7 @@ use oxpinyin::__internal::store::StoreError;
 
 use crate::segment::phrase::PhraseSearch;
 use oxpinyin::__internal::vocab::SENTENCE_START;
-use oxpinyin::facade::NULL_TOKEN;
+use oxpinyin::dictionary::NULL_TOKEN;
 
 /// One `lookup_value_t` (`lookup.h:36-53`).
 #[derive(Clone, Copy, Debug)]

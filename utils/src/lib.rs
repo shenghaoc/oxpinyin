@@ -51,7 +51,7 @@ pub mod prune_k_mixture_model;
 pub mod validate_k_mixture_model;
 
 #[cfg(test)]
-#[path = "../../src/user/test_child.rs"]
+#[path = "../../src/dictionary/user/test_child.rs"]
 #[forbid(unsafe_code)]
 mod test_child;
 #[forbid(unsafe_code)]

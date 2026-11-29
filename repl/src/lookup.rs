@@ -3,8 +3,10 @@ use std::ffi::CString;
 use std::path::{Path, PathBuf};
 
 use oxpinyin::__internal::data::{BigramTables, PhraseLibraries, SystemTables};
-use oxpinyin::OptionBits;
-use oxpinyin::facade::{ChewingKey, EngineError, PhraseText, PhraseToken, SyllableKey, TableConf};
+use oxpinyin::conversion::EngineError;
+use oxpinyin::dictionary::{PhraseText, PhraseToken, SyllableKey, TableConf};
+use oxpinyin::editor::OptionBits;
+use oxpinyin::input::ChewingKey;
 use oxpinyin_tool_support::input::{self as tool, lookup_tests as output};
 use oxpinyin_tool_support::lookup::{
     LookupRow, PreparedLookup, lookup, phrase_lookup, prepare_lookup,

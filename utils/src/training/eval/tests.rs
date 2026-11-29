@@ -21,7 +21,8 @@ use oxpinyin::__internal::data::row_format::encode_token_key;
 use oxpinyin::__internal::model::PhraseList;
 use oxpinyin::__internal::single_gram::encode_single_gram;
 use oxpinyin::__internal::vocab::PhraseEntry;
-use oxpinyin::facade::{ChewingKey, PhraseToken, SyllableKey};
+use oxpinyin::dictionary::{PhraseToken, SyllableKey};
+use oxpinyin::input::ChewingKey;
 
 const VOCAB: &str = "\
 token=16777226\tkeys=zhong\ttext=中\tunigram=100

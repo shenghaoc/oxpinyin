@@ -14,7 +14,7 @@
 //! Its discriminants differ from the pinyin candidate enum.
 
 use oxpinyin::abi::{phrase_text_bytes, phrase_text_len};
-use oxpinyin::facade::CandidateKind;
+use oxpinyin::conversion::CandidateKind;
 use std::os::raw::c_int;
 
 use crate::ffi::{borrow_or_return, write_if_nonnull};
@@ -298,7 +298,7 @@ pub unsafe extern "C" fn zhuyin_train(instance: *mut ZhuyinInstance) -> bool {
 
 /// `zhuyin_train`'s answer for its training result: the process aborts where the
 /// pin dies, and a refused over-read is `false` with one warning.
-fn train_answer(result: Result<bool, oxpinyin::facade::EngineError>) -> bool {
+fn train_answer(result: Result<bool, oxpinyin::conversion::EngineError>) -> bool {
     use oxpinyin::abi::TrainingRefusal;
     match oxpinyin::abi::training_answer(result) {
         Ok(trained) => trained,
@@ -327,7 +327,7 @@ fn train_answer(result: Result<bool, oxpinyin::facade::EngineError>) -> bool {
 /// offset, where the pin's matrix column is empty (issue #577).
 pub(crate) fn snapshot_candidates(
     inst: &mut crate::state::CapiInstanceMut<'_>,
-    window: &oxpinyin::facade::CandidateList,
+    window: &oxpinyin::conversion::CandidateList,
     before_cursor: bool,
     before_end: Option<usize>,
     anchor: usize,

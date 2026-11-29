@@ -132,14 +132,14 @@ The compatibility policy's [decision order](findings/compatibility-policy.md#dec
 ### Adapter placement
 
 The compatibility policy's [crate-placement rule](findings/compatibility-policy.md#crate-placement) decides which crate holds external I/O, DBM, C ABI and core code.
-`oxpinyin::input` owns library configuration read/write and locale.
+`oxpinyin::dictionary::io` owns library configuration read/write and locale.
 The [external I/O boundary](findings/external-io-boundary.md) covers configuration, chunks, save and rename, diagnostics, and tools.
 The broader user-library audit stays in #1198.
 
 ### External I/O
 
 The compatibility policy's [external I/O rule](findings/compatibility-policy.md#external-io) decides every call across the program's edge, including the macro-check rule; the [Rust/C++ interoperability ruling](findings/compatibility-policy.md#rust-cpp-interoperability) governs external-library bindings.
-`oxpinyin::input` has no C shim.
+`oxpinyin::dictionary::io` has no C shim.
 
 #### Platform scope of pinned behaviour
 

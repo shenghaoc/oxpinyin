@@ -22,7 +22,8 @@ use std::collections::BTreeMap;
 use oxpinyin::__internal::model::{LanguageModel, PhraseList};
 use oxpinyin::__internal::parser::Completeness;
 use oxpinyin::__internal::vocab::PhraseEntry;
-use oxpinyin::facade::{ChewingKey, PhraseText, PhraseToken, SyllableKey};
+use oxpinyin::dictionary::{PhraseText, PhraseToken, SyllableKey};
+use oxpinyin::input::ChewingKey;
 
 /// Why a fixture could not be read.
 #[derive(Clone, Debug, Eq, PartialEq)]

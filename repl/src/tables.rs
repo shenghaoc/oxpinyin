@@ -8,8 +8,8 @@ use oxpinyin::__internal::data::row_format::phrase_index::{
 use oxpinyin::__internal::user::SystemLibrary;
 use oxpinyin::__internal::vocab::phrase_index_library_index;
 use oxpinyin::__internal::{ReplayedLibrary, journal_item_bytes};
-use oxpinyin::OptionBits;
-use oxpinyin::facade::ChewingKey;
+use oxpinyin::editor::OptionBits;
+use oxpinyin::input::ChewingKey;
 use oxpinyin_tool_support::data::search_row;
 use oxpinyin_tool_support::input as tool;
 use oxpinyin_tool_support::input::table_tests as output;

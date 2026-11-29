@@ -99,9 +99,9 @@ state to the instance side:
 
 | Pin | oxpinyin |
 | --- | --- |
-| `pinyin_context_t`: options, parsers, dictionaries, bigrams, user state, save flag | `ContextCore` (`src/facade/context.rs`): the `SessionSettings` instances open with, the assembled `Runtime` (tables and model), the `UserStore` (whose shared dirty flag is `m_modified`), `LiveOptions`; no parser objects — parsing runs per call in `oxpinyin` |
-| `pinyin_context_t`: the two decoders and their scratch | `Session` lookup state and composition scratch per instance, with the sentence trellis built per guess (`src/engine/session/mod.rs`, `src/engine/nbest.rs:906-931`) |
-| `pinyin_instance_t`: matrix, constraints, n-best, phrase result, candidates, sort option | `InstanceCore` (`src/facade/instance.rs`) holding a `RuntimeSession`, whose `Session` owns the input and parsed matrix, the `SelectionRecord`, the `ConstraintStore`, the sentence (n-best) state, the `CandidateList` and the sort word; the phrase result sits on `InstanceCore` |
+| `pinyin_context_t`: options, parsers, dictionaries, bigrams, user state, save flag | `ContextCore` (`src/editor/context.rs`): the `SessionSettings` instances open with, the assembled `Runtime` (tables and model), the `UserStore` (whose shared dirty flag is `m_modified`), `LiveOptions`; no parser objects — parsing runs per call in `oxpinyin` |
+| `pinyin_context_t`: the two decoders and their scratch | `Session` lookup state and composition scratch per instance, with the sentence trellis built per guess (`src/editor/engine/session/mod.rs`, `src/editor/engine/nbest.rs:906-931`) |
+| `pinyin_instance_t`: matrix, constraints, n-best, phrase result, candidates, sort option | `InstanceCore` (`src/editor/instance.rs`) holding a `RuntimeSession`, whose `Session` owns the input and parsed matrix, the `SelectionRecord`, the `ConstraintStore`, the sentence (n-best) state, the `CandidateList` and the sort word; the phrase result sits on `InstanceCore` |
 | back pointer from instance to context | one retained context owner. Each operation borrows its runtime. The Pinyin instance also keeps the public context pointer for `pinyin_get_context` (`capi/src/state.rs:249-261`). |
 
 ### The operations
@@ -152,16 +152,16 @@ The differences are deliberate:
 
 | Item | Pin | oxpinyin | Mark |
 | --- | --- | --- | --- |
-| Phrase item | `PhraseItem` (`storage/phrase_index.h:64`): `{u8 len, u8 npron, u32 unigram, ucs4[len], {ChewingKey[len], u32 freq} × npron}` in a `MemoryChunk` | `PhraseItemView` and `PronunciationView` in `src/data/phrase_library.rs`, borrowed views over the same bytes | same / follows |
+| Phrase item | `PhraseItem` (`storage/phrase_index.h:64`): `{u8 len, u8 npron, u32 unigram, ucs4[len], {ChewingKey[len], u32 freq} × npron}` in a `MemoryChunk` | `PhraseItemView` and `PronunciationView` in `src/dictionary/data/phrase_library.rs`, borrowed views over the same bytes | same / follows |
 | Sub phrase index | `SubPhraseIndex` (`storage/phrase_index.h:257`): header (total freq), offset array indexed by `token & PHRASE_MASK`, content area; file `mmap`ped `PROT_READ\|PROT_WRITE, MAP_PRIVATE` (`include/memory_chunk.h:505-506`); O(1) token → item | `PhraseLibrary` (`phrase_library.rs`), `item`, `slot_offset`; the same files mapped read-only; O(1) token → item | same / follows (reads) |
 | Phrase index edits | in place on the private mapping: `PhraseItem::add_pronunciation` (`storage/phrase_index.cpp:56`), `SubPhraseIndex::add_unigram_frequency` (`:150`) | journal MODIFY writes into a separate `PhraseContent` private mapping; `SystemItems` retains completed replay views and caches `ChunkItem`s on first use; later imports/training use those decoded items and saves rebuild the pin's chunk format | different / argued (journal replay, below) |
-| Facade phrase index | `FacadePhraseIndex` (`storage/phrase_index.h:438-451`): 16 sub-index pointers and a running `guint32` total | `PhraseLibraries` (`src/data/phrase_libraries.rs:61-76`): 16 slots and a baseline total, with live totals and a facade adjustment in `src/user/system_items.rs:33-43` | configured `USER_FILE` dispatch (#1965) |
-| Pinyin key → tokens | `ChewingLargeTable2`: DBM keyed by projected packed `ChewingKey[len]`, values of `PinyinIndexItem2` arrays (`storage/pinyin_phrase3.h:146-195`). The entry locates the projected range, filters the entries and compresses tokens (`storage/chewing_large_table2.h:91-152`). | `ChewingTable` (`src/data/chewing_table.rs:416-460,591-624`) probes the same key and filters in stored order. The sentence path reuses the DBM buffer and filters the row's records in place before range compression (`search_row`). A failed first read of a row is a miss, as at the pin (`ChewingDbm::get_pinyin_row`; `storage/chewing_large_table2_tkrzwdb.cpp:146-149`). On Kyoto Cabinet the row is sized with `check`, an empty row needs no body read, and a body read that disagrees with the check aborts (`KcStore::get_pinyin_row_raw`; `storage/chewing_large_table2_kyotodb.cpp:159-176`; [row 110](compatibility-policy.md#classification-table)). | different / follows |
-| User pinyin table | the user DBM loaded into an in-memory DB (`storage/facade_chewing_table2.h:87`, `load_db`) and searched like the system table | `UserLookup` (`src/user/lookup.rs`) borrows the session's canonical `UserIndex`; packed records and independent prefix markers live in the backend’s ordered in-memory tree, written back at save | different / argued (lookup ownership, below) |
-| Phrase string → tokens | `PhraseLargeTable3` per backend; system `attach`, user `load_db` (`storage/facade_phrase_table3.h:81`, `:86`) | system: `PhraseTable` (`src/data/phrase_table.rs`); exact user lookup: `UserStore::phrase_table_tokens_for_text` (`src/user/store.rs`), with one queried row cached by `RuntimeDict::tokens_for_text` | different / argued (exact lookup and lookup ownership, below) |
-| Bigram row | `SingleGram` (`storage/ngram.h:59`): `MemoryChunk` of `{u32 total}` then sorted `SingleGramItem {token, freq}` (`storage/ngram.cpp:31`) | free functions over the same bytes in `src/single_gram.rs` (`lower_bound`, `insert_freq`, `mask_out`, `merge_single_gram`) | same / follows |
-| System bigram | `Bigram::attach` read-only on the DBM (`storage/ngram_bdb.h:88`), one `load` per row | `BigramTable::load_raw_successors` (`src/data/bigram_table.rs`) | same / follows |
-| User bigram | `Bigram::load_db` into the backend's in-memory container (`storage/ngram_bdb.h:67`) | `UserBigramDb` (`src/store/mod.rs`): the pin's container per backend through the real library | same / follows |
+| Facade phrase index | `FacadePhraseIndex` (`storage/phrase_index.h:438-451`): 16 sub-index pointers and a running `guint32` total | `PhraseLibraries` (`src/dictionary/data/phrase_libraries.rs:61-76`): 16 slots and a baseline total, with live totals and a facade adjustment in `src/dictionary/user/system_items.rs:33-43` | configured `USER_FILE` dispatch (#1965) |
+| Pinyin key → tokens | `ChewingLargeTable2`: DBM keyed by projected packed `ChewingKey[len]`, values of `PinyinIndexItem2` arrays (`storage/pinyin_phrase3.h:146-195`). The entry locates the projected range, filters the entries and compresses tokens (`storage/chewing_large_table2.h:91-152`). | `ChewingTable` (`src/dictionary/data/chewing_table.rs:416-460,591-624`) probes the same key and filters in stored order. The sentence path reuses the DBM buffer and filters the row's records in place before range compression (`search_row`). A failed first read of a row is a miss, as at the pin (`ChewingDbm::get_pinyin_row`; `storage/chewing_large_table2_tkrzwdb.cpp:146-149`). On Kyoto Cabinet the row is sized with `check`, an empty row needs no body read, and a body read that disagrees with the check aborts (`KcStore::get_pinyin_row_raw`; `storage/chewing_large_table2_kyotodb.cpp:159-176`; [row 110](compatibility-policy.md#classification-table)). | different / follows |
+| User pinyin table | the user DBM loaded into an in-memory DB (`storage/facade_chewing_table2.h:87`, `load_db`) and searched like the system table | `UserLookup` (`src/dictionary/user/lookup.rs`) borrows the session's canonical `UserIndex`; packed records and independent prefix markers live in the backend’s ordered in-memory tree, written back at save | different / argued (lookup ownership, below) |
+| Phrase string → tokens | `PhraseLargeTable3` per backend; system `attach`, user `load_db` (`storage/facade_phrase_table3.h:81`, `:86`) | system: `PhraseTable` (`src/dictionary/data/phrase_table.rs`); exact user lookup: `UserStore::phrase_table_tokens_for_text` (`src/dictionary/user/store.rs`), with one queried row cached by `RuntimeDict::tokens_for_text` | different / argued (exact lookup and lookup ownership, below) |
+| Bigram row | `SingleGram` (`storage/ngram.h:59`): `MemoryChunk` of `{u32 total}` then sorted `SingleGramItem {token, freq}` (`storage/ngram.cpp:31`) | free functions over the same bytes in `src/dictionary/single_gram.rs` (`lower_bound`, `insert_freq`, `mask_out`, `merge_single_gram`) | same / follows |
+| System bigram | `Bigram::attach` read-only on the DBM (`storage/ngram_bdb.h:88`), one `load` per row | `BigramTable::load_raw_successors` (`src/dictionary/data/bigram_table.rs`) | same / follows |
+| User bigram | `Bigram::load_db` into the backend's in-memory container (`storage/ngram_bdb.h:67`) | `UserBigramDb` (`src/dictionary/store/mod.rs`): the pin's container per backend through the real library | same / follows |
 | Training-only n-grams | `FlexibleSingleGram` / `FlexibleBigram` on a DBM, used by `utils/training` and `tests/storage/test_flexible_ngram.cpp` | `SingleGram` / `FlexibleBigram` in `tool-support/src/flexible_ngram.rs`, native DBM records consumed by nonshipping `oxpinyin-utils` | same container layout; attach, magic-header reads and tools-only KC mutation follow backend twins ([record](upstream-divergences.md#utility-check-macros-write-no-message)) |
 
 For a correctly projected row, each retrieved record falls in the pin's
@@ -236,7 +236,7 @@ private view when the payload fits, and otherwise removes/appends the whole
 payload. A failed record leaves the applied prefix. Stale item views, cross-item
 header reads and the registered short-ADD exception retain their existing laws.
 
-`Merge` in `src/user/replay.rs` replays into a live sub-index kept as the
+`Merge` in `src/dictionary/user/replay.rs` replays into a live sub-index kept as the
 pin's `SubPhraseIndex` keeps it (`storage/phrase_index.h:257-261`): one offset
 table and one content buffer, read in place from the library's private
 copy-on-write mapping until a write must grow them, then owned
@@ -311,13 +311,13 @@ backend-specific entry scratch state, including the carried tail (#785).
 
 | Item | Pin | oxpinyin | Mark |
 | --- | --- | --- | --- |
-| Key | `ChewingKey` (`storage/chewing_key.h:41-48`): 16-bit bitfield 5/2/5/3/1 | `ChewingKey` packs the same fields at the ABI and on disk. The engine uses `SyllableKey`, a dense ID or a tagged packed key, with a separate tone (`src/vocab.rs:45-55,102-126,210-218`). | same / follows at the ABI and on disk. Packed alternate retained (#1970). |
-| Content and key tables | `content_table`, `chewing_key_table` (`storage/pinyin_parser_table.h`) | copied in `src/chewing_key_data.rs` | same / follows |
-| Hanyu pinyin index | sorted `pinyin_index` (`storage/pinyin_parser_table.h:9`), 662 rows including correction rows, each with flags and a distance; `equal_range` per probe, O(log n) | `phf` maps generated by `build.rs`; correction spellings recomputed by `option_alias_canonical` (`src/syllables.rs`); O(1) per probe | different / argued — each edge carries the matched row's distance (`SyllableKey::from_option_text_with_distance`: 0 for an exact spelling, 1 for an admitted alias); see [distance rule](#full-pinyin-distance-rule) |
-| Full pinyin parse | forward DP, one `parse_value_t` per byte (`storage/pinyin_parser2.cpp:64`, `:217`); spans up to `max_full_pinyin_length = 7` (`:82`); a step is replaced by a longer parse, else fewer keys, else lower total distance (`:296-310`); `final_step` backtracks (`:346`); O(7n) time, O(n) space | `SegmentGraph::build_with_options` builds the whole lattice (`emit_edges`), then `SegmentGraph::fewest_keys` selects (`src/graph.rs`); O(7n) time, O(7n) space | different / argued — `fewest_keys` ranks a step by (key count, total distance) and replaces it only on strictly less, the pin's three rules; see [distance rule](#full-pinyin-distance-rule) |
-| Double pinyin | greedy longest match, `DoublePinyinParser2::parse` (`storage/pinyin_parser2.cpp:532`), `parse_one_key` (`:405`) | `parse_with_options`, `parse_one_key` in `src/scheme.rs` | same / follows |
-| Zhuyin keyboards | `storage/zhuyin_parser2.cpp` (DaChen CP26 at `:573`) | `src/zhuyin_map.rs` and the scheme parsers | same / follows |
-| Direct parsers | `PinyinDirectParser2::parse` (`storage/pinyin_parser2.cpp:623-715`) and `ZhuyinDirectParser2::parse` (`storage/zhuyin_parser2.cpp:858-960`) probe a whole segment, append its key/raw begin/raw end, skip consecutive spaces/apostrophes and return the last reached byte; first failure stops | `oxpinyin::direct::parse` shares that walk with the shipping `parse_zhuyin_direct`; tools expose its consumed count and spans and reuse `FullPinyinParser::parse_one_key` / `parse_zhuyin_direct_key` | same / follows; the nonshipping `test_parser2` cases exercise both direct parsers and their incomplete option |
+| Key | `ChewingKey` (`storage/chewing_key.h:41-48`): 16-bit bitfield 5/2/5/3/1 | `ChewingKey` packs the same fields at the ABI and on disk. The engine uses `SyllableKey`, a dense ID or a tagged packed key, with a separate tone (`src/dictionary/vocab.rs:45-55,102-126,210-218`). | same / follows at the ABI and on disk. Packed alternate retained (#1970). |
+| Content and key tables | `content_table`, `chewing_key_table` (`storage/pinyin_parser_table.h`) | copied in `src/input/chewing_key_data.rs` | same / follows |
+| Hanyu pinyin index | sorted `pinyin_index` (`storage/pinyin_parser_table.h:9`), 662 rows including correction rows, each with flags and a distance; `equal_range` per probe, O(log n) | `phf` maps generated by `build.rs`; correction spellings recomputed by `option_alias_canonical` (`src/input/syllables.rs`); O(1) per probe | different / argued — each edge carries the matched row's distance (`SyllableKey::from_option_text_with_distance`: 0 for an exact spelling, 1 for an admitted alias); see [distance rule](#full-pinyin-distance-rule) |
+| Full pinyin parse | forward DP, one `parse_value_t` per byte (`storage/pinyin_parser2.cpp:64`, `:217`); spans up to `max_full_pinyin_length = 7` (`:82`); a step is replaced by a longer parse, else fewer keys, else lower total distance (`:296-310`); `final_step` backtracks (`:346`); O(7n) time, O(n) space | `SegmentGraph::build_with_options` builds the whole lattice (`emit_edges`), then `SegmentGraph::fewest_keys` selects (`src/input/graph.rs`); O(7n) time, O(7n) space | different / argued — `fewest_keys` ranks a step by (key count, total distance) and replaces it only on strictly less, the pin's three rules; see [distance rule](#full-pinyin-distance-rule) |
+| Double pinyin | greedy longest match, `DoublePinyinParser2::parse` (`storage/pinyin_parser2.cpp:532`), `parse_one_key` (`:405`) | `parse_with_options`, `parse_one_key` in `src/input/scheme.rs` | same / follows |
+| Zhuyin keyboards | `storage/zhuyin_parser2.cpp` (DaChen CP26 at `:573`) | `src/input/zhuyin_map.rs` and the scheme parsers | same / follows |
+| Direct parsers | `PinyinDirectParser2::parse` (`storage/pinyin_parser2.cpp:623-715`) and `ZhuyinDirectParser2::parse` (`storage/zhuyin_parser2.cpp:858-960`) probe a whole segment, append its key/raw begin/raw end, skip consecutive spaces/apostrophes and return the last reached byte; first failure stops | `oxpinyin::input::direct::parse` shares that walk with the shipping `parse_zhuyin_direct`; tools expose its consumed count and spans and reuse `FullPinyinParser::parse_one_key` / `parse_zhuyin_direct_key` | same / follows; the nonshipping `test_parser2` cases exercise both direct parsers and their incomplete option |
 
 The nonshipping parser driver (`tests/storage/test_parser2.cpp:37-147`) uses the same `SegmentGraph` selection and `apostrophe_extended`
 helper as the C API's `Session::full_parsed_len`. It takes keys before the
@@ -377,8 +377,8 @@ consumed bytes.
 
 | Item | Pin | oxpinyin | Mark |
 | --- | --- | --- | --- |
-| Layout | `PhoneticKeyMatrix` pairs the key and rest arrays at each column (`storage/phonetic_key_matrix.h:65-168`). | `ScanMatrix` is an ordered key buffer with column offsets. `ParsedMatrix` shares that buffer and holds the placed column offsets and zero flags (`src/engine/session/matrix.rs`). | different / argued ([matrix representation](#matrix-representation)) |
-| Fill | `fill_matrix` places the parser's raw spans and inserts zero keys after real keys and at the terminal column (`storage/phonetic_key_matrix.cpp:30-84`). | `ParsedMatrix::from_scan` finds each placed column's run of the shared buffer, copying no key, and marks zero columns (`src/engine/session/matrix.rs`). Index-parsed full pinyin (Luoma, secondary zhuyin) fills the same matrix over the typed input, with each key at its original span (`InstanceView::parse_full_more_with_splits`, `src/facade/parse.rs`). | same / follows (#2009) |
+| Layout | `PhoneticKeyMatrix` pairs the key and rest arrays at each column (`storage/phonetic_key_matrix.h:65-168`). | `ScanMatrix` is an ordered key buffer with column offsets. `ParsedMatrix` shares that buffer and holds the placed column offsets and zero flags (`src/editor/engine/session/matrix.rs`). | different / argued ([matrix representation](#matrix-representation)) |
+| Fill | `fill_matrix` places the parser's raw spans and inserts zero keys after real keys and at the terminal column (`storage/phonetic_key_matrix.cpp:30-84`). | `ParsedMatrix::from_scan` finds each placed column's run of the shared buffer, copying no key, and marks zero columns (`src/editor/engine/session/matrix.rs`). Index-parsed full pinyin (Luoma, secondary zhuyin) fills the same matrix over the typed input, with each key at its original span (`InstanceView::parse_full_more_with_splits`, `src/editor/parse.rs`). | same / follows (#2009) |
 | Resplit and inner split | `resplit_step` (`:87`), `inner_split_step` (`:169`); linear scans of the `special_table.h` tables | `resplit_step`, `inner_split_step` (`session/mod.rs`), same tables (`matrix-split-tables.md`) | same / follows |
 | Fuzzy | `fuzzy_syllable_step` (`:226-310`): an initials pass, then a finals pass over the grown column | `extend_matrix` and `parse_time_keys` run the two column passes; packed final alternates survive without a syllable-table row | same / follows |
 | Column multiplicity | `PhoneticTable::append` (`phonetic_key_matrix.h:92-100`): a column is a bag | both matrix builders append every entry in pass order, without collapse | same / follows |
@@ -390,24 +390,24 @@ within the column. The flat buffer records empty columns with equal adjacent
 offsets. The placed view represents each zero-only column as a hop to the
 next byte. Traversal keeps the pin's order and multiplicity, and the ABI
 reads the first key and rest as a pair. The empty, terminal and out-of-range
-checks are at the ABI consumers (`src/facade/cursor.rs:450-456,571-593`,
+checks are at the ABI consumers (`src/editor/cursor.rs:450-456,571-593`,
 policy rows 63 and 66).
 
 ## 4. Sentence decoding
 
 | Item | Pin | oxpinyin | Mark |
 | --- | --- | --- | --- |
-| Instance | `PhoneticLookup<2, 3>` (`pinyin.cpp:406-409`) and `<1, 1>` (`zhuyin.cpp:348-351`) | `NbestShape` selects the same pair per instance (`src/engine/nbest.rs:59-103`, `zhuyin-capi/src/state.rs:50-65`). | different / argued ([decoder shape](#decoder-shape)) |
+| Instance | `PhoneticLookup<2, 3>` (`pinyin.cpp:406-409`) and `<1, 1>` (`zhuyin.cpp:348-351`) | `NbestShape` selects the same pair per instance (`src/editor/engine/nbest.rs:59-103`, `zhuyin-capi/src/state.rs:50-65`). | different / argued ([decoder shape](#decoder-shape)) |
 | Trellis | `ForwardPhoneticTrellis` (`lookup/phonetic_lookup.h:181`): per step a token → node hash table and an array of `trellis_node<nstore>` | `Trellis` (`nbest.rs`): per step a token map plus an explicit insertion order, so iteration never depends on hashing | different / argued (`sentence-surface.md`) |
-| Node store | `trellis_node::eval_item` (`lookup/phonetic_lookup_heap.h:56-81`) replaces the front when a newcomer beats it. The `<1>` specialisation checks the empty sentinel and then uses the raw predicate (`:89-122`). | `Node::keep` preserves front replacement and uses an explicit occupancy count (`src/engine/nbest.rs:253-298`). | same / follows ([decoder shape](#decoder-shape)) |
+| Node store | `trellis_node::eval_item` (`lookup/phonetic_lookup_heap.h:56-81`) replaces the front when a newcomer beats it. The `<1>` specialisation checks the empty sentinel and then uses the raw predicate (`:89-122`). | `Node::keep` preserves front replacement and uses an explicit occupancy count (`src/editor/engine/nbest.rs:253-298`). | same / follows ([decoder shape](#decoder-shape)) |
 | Comparator | `trellis_value_less_than` (`lookup/phonetic_lookup.h:66`) with `LONG_SENTENCE_PENALTY = log(1.2f)` (`:39`) | `node_loses_to` (`nbest.rs`): pinyin orders the adjusted `f32` possibility `poss − length × ln(1.2f)` (`adjusted_poss`), best first with NaN last (`ordered_poss_compare`); zhuyin retains the pin's predicate | different / S1/S2 of the [algorithm-precondition ruling](compatibility-policy.md#algorithm-precondition-violations); node front eviction retained |
 | Beam | `get_top_results` (`:143`), `nbeam = 32` (`:37`), libstdc++ `make_heap` / `pop_heap` | `select_top` (`nbest.rs`): `select_nth_unstable_by`, then a sort of the kept prefix, on `selection_compare`; pinyin orders the adjusted `f32` possibility (`adjusted_poss`), then the earlier preselection batch position, independently of physical backtracking slots | different / S1/S2 comparator repair under the same ruling; std selection replaces the heap transcription ([inventory](glib-libc-inventory.md), item B) |
 | Expansion | `get_nbest_match` (`:736`): bigram over every beam value (`search_bigram2`, `:578`), unigram over the beam head only (`search_unigram2`, `:540`) | `nbest_sentences_with_seeds_generation`, `widen_free_span`, `expand_entries` | same / follows |
 | Tails and extraction | heap top-n, `g_ptr_array_sort` with `trellis_value_compare` (`:174`), which truncates the cost difference to `gint`; `extract_result` backtracks (`:370`) | `Trellis::tails` selects with `select_top`, then `tail_merge` stably sorts by raw `f32` possibility (`ordered_poss_compare`); `Trellis::extract` backtracks | different / S3 of the [algorithm-precondition ruling](compatibility-policy.md#algorithm-precondition-violations); raw possibility descending, equal possibilities stable, NaN last |
-| Scores | `gfloat` running sum of natural logs: unigram step `:663`, bigram step `:692-693` | `f32` running sum of natural logs: `(f64::from(poss) + probability.ln()) as f32` (`expand_one`, `nbest.rs`); pre-log pieces from the token's `NbestTokenCosts` (`nbest_token_costs_read`, `src/runtime/mod.rs`), read at each step and applied to each row item by `NbestTokenCosts::blended` and `::unigram` (`src/model.rs`) | same / class (a) — Rust std `ln` (`compatibility-policy.md`, row 11); see [sentence scoring types](#sentence-scoring-types) |
-| Constraints | `ForwardPhoneticConstraints` (`lookup/phonetic_lookup.cpp:61` onward); skip NOSEARCH, a single search for ONESTEP | `ConstraintStore` (`src/engine/constraint.rs`) | same / argued — revalidation follows the pin's `validate_constraint` ([constraint revalidation](#constraint-revalidation)); its recursive f32 path sum clears only below f32::EPSILON (`phonetic_lookup.cpp:159-163`) |
-| Phrase segmentation | `PhraseLookup` (`lookup/phrase_lookup.cpp:119`), one value per (step, token), `save_next_step` (`:348`) replaces on strictly better, `final_step` (`:382`) | `phrase_segment`, `Step::relax`, `Step::best` (`src/engine/phrase.rs`) | same / class (a) — `f32` scores with Rust std `ln` |
-| Per-keystroke work | Trellis rebuilt. The decoder loads and merges both bigram rows for each beam value and successful span (`lookup/phonetic_lookup.h:588-599,750-753,785-810`). | Trellis rebuilt. `expand_entries` loads and merges both grams for each beam value and span, one `NbestStepRow` per load (`src/engine/nbest.rs`), as the [native-read ruling](compatibility-policy.md#sentence-start-bigram-caching) requires. | same / follows |
+| Scores | `gfloat` running sum of natural logs: unigram step `:663`, bigram step `:692-693` | `f32` running sum of natural logs: `(f64::from(poss) + probability.ln()) as f32` (`expand_one`, `nbest.rs`); pre-log pieces from the token's `NbestTokenCosts` (`nbest_token_costs_read`, `src/editor/runtime/mod.rs`), read at each step and applied to each row item by `NbestTokenCosts::blended` and `::unigram` (`src/conversion/model.rs`) | same / class (a) — Rust std `ln` (`compatibility-policy.md`, row 11); see [sentence scoring types](#sentence-scoring-types) |
+| Constraints | `ForwardPhoneticConstraints` (`lookup/phonetic_lookup.cpp:61` onward); skip NOSEARCH, a single search for ONESTEP | `ConstraintStore` (`src/editor/engine/constraint.rs`) | same / argued — revalidation follows the pin's `validate_constraint` ([constraint revalidation](#constraint-revalidation)); its recursive f32 path sum clears only below f32::EPSILON (`phonetic_lookup.cpp:159-163`) |
+| Phrase segmentation | `PhraseLookup` (`lookup/phrase_lookup.cpp:119`), one value per (step, token), `save_next_step` (`:348`) replaces on strictly better, `final_step` (`:382`) | `phrase_segment`, `Step::relax`, `Step::best` (`src/conversion/phrase.rs`) | same / class (a) — `f32` scores with Rust std `ln` |
+| Per-keystroke work | Trellis rebuilt. The decoder loads and merges both bigram rows for each beam value and successful span (`lookup/phonetic_lookup.h:588-599,750-753,785-810`). | Trellis rebuilt. `expand_entries` loads and merges both grams for each beam value and span, one `NbestStepRow` per load (`src/editor/engine/nbest.rs`), as the [native-read ruling](compatibility-policy.md#sentence-start-bigram-caching) requires. | same / follows |
 
 ### Decoder shape
 
@@ -444,7 +444,7 @@ scoring per occurrence.
 Each slot sums all P paths of its span before the epsilon check
 (`phonetic_key_matrix.cpp:534-600`, `phonetic_lookup.h:643-697`).
 `Pricing::price` prices a `LazySlot` once and keeps its entry in the slot's
-`OnceCell` for the span's steps (`src/engine/nbest.rs`). Slots do not share
+`OnceCell` for the span's steps (`src/editor/engine/nbest.rs`). Slots do not share
 sums: for k slots that range a token over P paths, pricing reads up to O(kP)
 items. For R priced slots, the sums take O(R(V + PC)) work for V visited
 matrix prefixes and path-price cost C (including dictionary pronunciation
@@ -459,7 +459,7 @@ The model reads the facade total's user side lazily, once per guess
 
 | Item | Pin (`pinyin.cpp`) | oxpinyin | Mark |
 | --- | --- | --- | --- |
-| Window scan | `:2230` onward | `collect_window_scan`, `scan_parsed_paths` (`src/engine/session/lookup.rs`) | same / follows |
+| Window scan | `:2230` onward | `collect_window_scan`, `scan_parsed_paths` (`src/editor/engine/session/lookup.rs`) | same / follows |
 | Frequency | `_compute_frequency_of_items` (`:1794`), `BIGRAM_FREQUENCY_DISCOUNT 0.1f` (`:33`), f32 expression truncated to `guint32` (`:1862`) | `candidate_frequencies` (`session/lookup.rs`), `amplified_frequency_with_bigram` (`session/mod.rs`) | same / follows, bit for bit |
 | Sort | `compare_item_with_sort_option` (`:1678`) under GLib's stable sort | `rank_candidates` (`session/mod.rs`) over `rank_by_frequency`, under the [candidate-frequency comparator ruling](compatibility-policy.md#no-ported-external-library-internals) | same / follows |
 | Longer candidate | `_prepend_longer_candidates` (`pinyin.cpp:1870-1928`), library-first reduction (`phrase_large_table3.h:77-97`) | `longer_candidate` (`session/lookup.rs`) keeps the maximum unigram; ties keep the earlier library, then the earlier path/token within that library | same / follows |
@@ -491,7 +491,7 @@ lookup changes from O(B·M) to O(B log M); other window work is unchanged.
 The pin's dense result checks the current token in O(1), then scans at most
 B preceding byte positions with O(1) auxiliary space.
 
-`order_window_tail` (`src/engine/session/mod.rs`) skips its
+`order_window_tail` (`src/editor/engine/session/mod.rs`) skips its
 stable library sort and token-membership set only when every row has a
 token and the tokens are strictly increasing. This implies ascending
 library fields and no duplicate tokens, so both operations are identities.
@@ -562,24 +562,24 @@ and space, with two item reads per qualifying pair, as at the pin.
 
 | Item | Pin | oxpinyin | Mark |
 | --- | --- | --- | --- |
-| Online training | `train_result3` (`lookup/phonetic_lookup.h:844`) | `SessionState::train` (`src/engine/session/selection.rs`), `trained_gram` and `train_pronunciations` (`src/user/store.rs`), constants in `src/user/seed.rs` | same / follows; the C adapters abort where the pin aborts, except on an unsorted user gram, where the pin's `set_freq` misses and aborts and oxpinyin trains and answers `true` (accepted; row 85, [record](upstream-divergences.md#stored-gram-partitions-training)) |
+| Online training | `train_result3` (`lookup/phonetic_lookup.h:844`) | `SessionState::train` (`src/editor/engine/session/selection.rs`), `trained_gram` and `train_pronunciations` (`src/dictionary/user/store.rs`), constants in `src/dictionary/user/seed.rs` | same / follows; the C adapters abort where the pin aborts, except on an unsorted user gram, where the pin's `set_freq` misses and aborts and oxpinyin trains and answers `true` (accepted; row 85, [record](upstream-divergences.md#stored-gram-partitions-training)) |
 | Predicted choice | `pinyin_choose_predicted_candidate` (`pinyin.cpp:2591`) | `observe_predicted`, `observe_predicted_prefix` | same / follows |
-| Add phrase | `_add_phrase` searches the phrase table, then merges a reading or allocates at the end of the sub-index range (`pinyin.cpp:514-611`). | `plan_add` preflights the lookup. `arena_add_phrase` uses `UserLibrary::token_end` or the live system range (`src/facade/import.rs:91-150`, `src/user/store_arena.rs:386-434,509-511`). | configured `USER_FILE` dispatch (#1965) |
-| Remember input | `_remember_phrase_recur` (`pinyin.cpp:3578`), recursive matrix walk | `pinyin_remember_user_input` (`capi/src/user_data.rs`) through `ContextCore::remember_user_input` (`src/facade/remember.rs`) over `remember_walk` (`src/engine/char_offset.rs`), the same walk over the parse-time matrix in every parse mode, with the pin's fuzzy alternatives (and, for the index-parsed full pinyin, its resplit and divided additions) built at the parse (register row 93) | same walk. Packed alternate retained (#1970). |
-| Remove user phrase | `pinyin_remove_user_candidate` (`pinyin.cpp:3726`) | `remove_user_phrase` (`store.rs`), same order; the store returns `Ok(false)` for a missing item or phrase-table pair and `UserStoreError::UserReadingRemoval` for a reading that the pinyin index cannot remove, and the C adapter aborts on both (`arena_remove`, `src/user/store_arena.rs`; row 81) | same / follows |
-| Mask out | `pinyin_mask_out` masks user tables, reloads the system chunks and merges filtered journals (`pinyin.cpp:1224-1295`). | `ContextCore::mask_out` preflights faults and remaps libraries around the user-store mask (`src/facade/context.rs:645-729`, `src/user/store.rs:2266-2342`). | library and slot masks (#1971) |
-| Mask records within a row | Each matching record is erased in place (`storage/ngram.cpp:76-103`, `storage/chewing_large_table2.h:268-286`, `storage/phrase_large_table3.cpp:102-120`). | `src/packed_records.rs` scans once and moves each surviving record at most once. For n records of s bytes, worst-case byte movement falls from Θ(s·n²) to Θ(s·n), with constant extra space. | same survivor bytes and order |
-| Import end | `pinyin_end_add_phrases` (`pinyin.cpp:655-660`) compacts and marks modified. | `ContextCore::end_import` calls `compact_libraries` and marks modified (`src/facade/context.rs:924-929`, `src/user/store.rs:1271-1323`). | slot zero dropped (#1973), system bodies separated (#2001) |
-| Export | Live token and pronunciation cursor and the bigram iterator with count greater than 68 (`pinyin.cpp:662-768,775-910`). | `PhraseExportCursor` and `BigramExportWalk` (`src/facade/export_rows.rs:16-46,302-340,601-629`). | packed keys validated (#1974) |
+| Add phrase | `_add_phrase` searches the phrase table, then merges a reading or allocates at the end of the sub-index range (`pinyin.cpp:514-611`). | `plan_add` preflights the lookup. `arena_add_phrase` uses `UserLibrary::token_end` or the live system range (`src/dictionary/import.rs:91-150`, `src/dictionary/user/store_arena.rs:386-434,509-511`). | configured `USER_FILE` dispatch (#1965) |
+| Remember input | `_remember_phrase_recur` (`pinyin.cpp:3578`), recursive matrix walk | `pinyin_remember_user_input` (`capi/src/user_data.rs`) through `ContextCore::remember_user_input` (`src/editor/remember.rs`) over `remember_walk` (`src/editor/engine/char_offset.rs`), the same walk over the parse-time matrix in every parse mode, with the pin's fuzzy alternatives (and, for the index-parsed full pinyin, its resplit and divided additions) built at the parse (register row 93) | same walk. Packed alternate retained (#1970). |
+| Remove user phrase | `pinyin_remove_user_candidate` (`pinyin.cpp:3726`) | `remove_user_phrase` (`store.rs`), same order; the store returns `Ok(false)` for a missing item or phrase-table pair and `UserStoreError::UserReadingRemoval` for a reading that the pinyin index cannot remove, and the C adapter aborts on both (`arena_remove`, `src/dictionary/user/store_arena.rs`; row 81) | same / follows |
+| Mask out | `pinyin_mask_out` masks user tables, reloads the system chunks and merges filtered journals (`pinyin.cpp:1224-1295`). | `ContextCore::mask_out` preflights faults and remaps libraries around the user-store mask (`src/editor/context.rs:645-729`, `src/dictionary/user/store.rs:2266-2342`). | library and slot masks (#1971) |
+| Mask records within a row | Each matching record is erased in place (`storage/ngram.cpp:76-103`, `storage/chewing_large_table2.h:268-286`, `storage/phrase_large_table3.cpp:102-120`). | `src/dictionary/packed_records.rs` scans once and moves each surviving record at most once. For n records of s bytes, worst-case byte movement falls from Θ(s·n²) to Θ(s·n), with constant extra space. | same survivor bytes and order |
+| Import end | `pinyin_end_add_phrases` (`pinyin.cpp:655-660`) compacts and marks modified. | `ContextCore::end_import` calls `compact_libraries` and marks modified (`src/editor/context.rs:924-929`, `src/dictionary/user/store.rs:1271-1323`). | slot zero dropped (#1973), system bodies separated (#2001) |
+| Export | Live token and pronunciation cursor and the bigram iterator with count greater than 68 (`pinyin.cpp:662-768,775-910`). | `PhraseExportCursor` and `BigramExportWalk` (`src/dictionary/export_rows.rs:16-46,302-340,601-629`). | packed keys validated (#1974) |
 
 ## 7. Object model and persistence
 
 | Item | Pin | oxpinyin | Mark |
 | --- | --- | --- | --- |
-| Context and instance | The context owns the tables and lookup scratch, which instances borrow (`pinyin.cpp:39-95`). | Instances and iterators retain the context allocation through `Rc`. The instance owns composition state (`capi/src/state.rs:249-273,323`, §0 above). Fini closes every native file attachment (`Runtime::finish`, `src/runtime/mod.rs`); the in-memory state stays with the surviving owners, whose reads through a closed attachment are misses ([row 42](compatibility-policy.md#classification-table)). | different / follows |
-| Edits between saves | Mutations of in-memory chunks and DBs. Updating an imported reading removes and reinserts its item (`pinyin.cpp:563-582`). | Packed user arenas, live system items and native bigram storage. An exact reading update copies the edited body (`src/user/user_library.rs`). | edited slot gets its own body (#1975) |
+| Context and instance | The context owns the tables and lookup scratch, which instances borrow (`pinyin.cpp:39-95`). | Instances and iterators retain the context allocation through `Rc`. The instance owns composition state (`capi/src/state.rs:249-273,323`, §0 above). Fini closes every native file attachment (`Runtime::finish`, `src/editor/runtime/mod.rs`); the in-memory state stays with the surviving owners, whose reads through a closed attachment are misses ([row 42](compatibility-policy.md#classification-table)). | different / follows |
+| Edits between saves | Mutations of in-memory chunks and DBs. Updating an imported reading removes and reinserts its item (`pinyin.cpp:563-582`). | Packed user arenas, live system items and native bigram storage. An exact reading update copies the edited body (`src/dictionary/user/user_library.rs`). | edited slot gets its own body (#1975) |
 | Init's library loop | Each default row in index order: judge it (`pinyin.cpp:388`), map the chunk (`:254-256`), merge the log (`:268-276`) or read the `USER_FILE` chunk (`:303-318`), then the next row; the bigram attaches after the loop (`:394-397`). `zhuyin.cpp:318-334`, `:198-220`, `:336-339` likewise. O(rows) steps, each linear in its chunk and log | `library_loop::run` over `TableConf::default_row_steps`, with the first fault in `LibraryLoopStop`. Same order and complexity; on a fault nothing past that row is touched | same / follows |
-| Save | `pinyin_save` (`pinyin.cpp:1132`), `_write_files` (`:922`), rename, `mark_version` | `save_reporting` (`src/user/persistence.rs`) with the pin's file set and rename order | same / follows |
+| Save | `pinyin_save` (`pinyin.cpp:1132`), `_write_files` (`:922`), rename, `mark_version` | `save_reporting` (`src/dictionary/user/persistence.rs`) with the pin's file set and rename order | same / follows |
 | Aborts | asserts and `abort()` on caller-reachable input | `Result`, then the C adapters abort, except the accepted unsorted-gram training case (row 85, [record](upstream-divergences.md#stored-gram-partitions-training)) | same / follows |
 
 ### Exported unigram reads and adds
@@ -632,55 +632,55 @@ relative to the repository root.
 
 | Coefficient or limit | Pin value | Pin site | oxpinyin site |
 | --- | --- | --- | --- |
-| `nbeam` | 32 | `lookup/phonetic_lookup.h:37` | `src/engine/nbest.rs:105`, `utils/src/training/eval/decode.rs:39` |
-| Node store × n-best, pinyin | 2 × 3 | `pinyin.cpp:55,406` | `src/engine/nbest.rs:55-57,75-78` |
-| Node store × n-best, zhuyin and correction-rate evaluation | 1 × 1 | `zhuyin.cpp:50,348`, `utils/training/eval_correction_rate.cpp:161` from the repository root | `src/engine/nbest.rs:81-83`, `utils/src/training/eval/decode.rs:14-15` |
-| `LONG_SENTENCE_PENALTY` | `log(1.2f)` | `lookup/phonetic_lookup.h:39,71-76` | `src/engine/nbest.rs:184` |
-| Sentence length window for the penalty | Difference of one character, for `nstore > 1` | `lookup/phonetic_lookup.h:66-88` | The adjusted score applies across lengths under [S1 and S2](compatibility-policy.md#s1-and-s2-one-ordered-adjusted-score). `src/engine/nbest.rs:184,201-225` |
-| Empty trellis score | `FLT_MAX` by default, `-FLT_MAX` for the single-slot node, whose empty check uses length 0 | `lookup/lookup.h:46-51`, `lookup/phonetic_lookup.h:54-61`, `lookup/phonetic_lookup_heap.h:95-116` | Explicit slot occupancy replaces the score sentinel. `src/engine/nbest.rs:264-294`. See the [single-slot argument](#decoder-shape). |
-| Pronunciation cutoff | `FLT_EPSILON` = 2⁻²³ | `lookup/phonetic_lookup.h:657,686`, `lookup/phonetic_lookup.cpp:162`, `pinyin.cpp:3172,3652`, `zhuyin.cpp:2127` | `src/engine/nbest.rs:1389,1560-1562`, `src/engine/char_offset.rs:125`, `utils/src/training/eval/decode.rs:391,427` |
-| Unigram and combined bigram cutoffs | Unigram below `DBL_EPSILON` = 2⁻⁵². The bigram branch rejects if both the bigram is below 2⁻²³ and the unigram is below 2⁻⁵² | `lookup/phonetic_lookup.h:652,680`, `lookup/phrase_lookup.cpp:316,336` | `src/data/lm/mod.rs:546-554`, `utils/src/segment/trellis.rs:156,183`, `utils/src/training/eval/decode.rs:387,423` |
-| `BIGRAM_FREQUENCY_DISCOUNT` | 0.1f in pinyin, unit weight in zhuyin | `pinyin.cpp:33,1862`, `zhuyin.cpp:1264` | `src/engine/session/mod.rs:451,495`, `src/engine/session/lookup.rs:520-527` |
-| Candidate frequency scale | 256 × 256 × 256 = 2²⁴ | `pinyin.cpp:1823,1840,1865`, `zhuyin.cpp:1267` | `src/engine/session/mod.rs:457,497`, `src/engine/session/lookup.rs:525` |
-| Longer-candidate phonetic lookup | At most `2 * prefix_len` keys, capped at 16 | `storage/phonetic_key_matrix.cpp:452-458,512` | `src/engine/session/lookup.rs:134-141` |
-| Longer and predicted-prefix phrase length | At most `2 * prefix_len + 1` characters | `pinyin.cpp:1897,2395` | `src/engine/session/lookup.rs:247`, `capi/src/predict.rs:456,486` |
+| `nbeam` | 32 | `lookup/phonetic_lookup.h:37` | `src/editor/engine/nbest.rs:105`, `utils/src/training/eval/decode.rs:39` |
+| Node store × n-best, pinyin | 2 × 3 | `pinyin.cpp:55,406` | `src/editor/engine/nbest.rs:55-57,75-78` |
+| Node store × n-best, zhuyin and correction-rate evaluation | 1 × 1 | `zhuyin.cpp:50,348`, `utils/training/eval_correction_rate.cpp:161` from the repository root | `src/editor/engine/nbest.rs:81-83`, `utils/src/training/eval/decode.rs:14-15` |
+| `LONG_SENTENCE_PENALTY` | `log(1.2f)` | `lookup/phonetic_lookup.h:39,71-76` | `src/editor/engine/nbest.rs:184` |
+| Sentence length window for the penalty | Difference of one character, for `nstore > 1` | `lookup/phonetic_lookup.h:66-88` | The adjusted score applies across lengths under [S1 and S2](compatibility-policy.md#s1-and-s2-one-ordered-adjusted-score). `src/editor/engine/nbest.rs:184,201-225` |
+| Empty trellis score | `FLT_MAX` by default, `-FLT_MAX` for the single-slot node, whose empty check uses length 0 | `lookup/lookup.h:46-51`, `lookup/phonetic_lookup.h:54-61`, `lookup/phonetic_lookup_heap.h:95-116` | Explicit slot occupancy replaces the score sentinel. `src/editor/engine/nbest.rs:264-294`. See the [single-slot argument](#decoder-shape). |
+| Pronunciation cutoff | `FLT_EPSILON` = 2⁻²³ | `lookup/phonetic_lookup.h:657,686`, `lookup/phonetic_lookup.cpp:162`, `pinyin.cpp:3172,3652`, `zhuyin.cpp:2127` | `src/editor/engine/nbest.rs:1389,1560-1562`, `src/editor/engine/char_offset.rs:125`, `utils/src/training/eval/decode.rs:391,427` |
+| Unigram and combined bigram cutoffs | Unigram below `DBL_EPSILON` = 2⁻⁵². The bigram branch rejects if both the bigram is below 2⁻²³ and the unigram is below 2⁻⁵² | `lookup/phonetic_lookup.h:652,680`, `lookup/phrase_lookup.cpp:316,336` | `src/dictionary/data/lm/mod.rs:546-554`, `utils/src/segment/trellis.rs:156,183`, `utils/src/training/eval/decode.rs:387,423` |
+| `BIGRAM_FREQUENCY_DISCOUNT` | 0.1f in pinyin, unit weight in zhuyin | `pinyin.cpp:33,1862`, `zhuyin.cpp:1264` | `src/editor/engine/session/mod.rs:451,495`, `src/editor/engine/session/lookup.rs:520-527` |
+| Candidate frequency scale | 256 × 256 × 256 = 2²⁴ | `pinyin.cpp:1823,1840,1865`, `zhuyin.cpp:1267` | `src/editor/engine/session/mod.rs:457,497`, `src/editor/engine/session/lookup.rs:525` |
+| Longer-candidate phonetic lookup | At most `2 * prefix_len` keys, capped at 16 | `storage/phonetic_key_matrix.cpp:452-458,512` | `src/editor/engine/session/lookup.rs:134-141` |
+| Longer and predicted-prefix phrase length | At most `2 * prefix_len + 1` characters | `pinyin.cpp:1897,2395` | `src/editor/engine/session/lookup.rs:247`, `capi/src/predict.rs:456,486` |
 | Predicted bigram phrase lengths | 2, then 1 | `pinyin.cpp:2312,2345-2359` | `capi/src/predict.rs:353-366` |
 | Predicted bigram minimum count | 10 | `pinyin.cpp:2313,2351` | `capi/src/predict.rs:26,396` |
-| Training `initial_seed` | 23 × 3 = 69 | `lookup/phonetic_lookup.h:847` | `src/user/seed.rs:14` |
-| Training `expand_factor` | 2 | `lookup/phonetic_lookup.h:848` | `src/user/seed.rs:17,42-47` |
-| Training `unigram_factor` | 7 | `lookup/phonetic_lookup.h:849,928-929` | `src/user/seed.rs:23,64`, `src/user/store.rs:1473-1486` |
-| Training `pinyin_factor` | 1 | `lookup/phonetic_lookup.h:850,925-927` | `src/user/store.rs:1380-1388` |
-| Training `ceiling_seed` | 23 × 15 × 64 = 22080 | `lookup/phonetic_lookup.h:851` | `src/user/seed.rs:20,47` |
-| Predicted choice seed × unigram factor | 69 × 7 = 483 | `pinyin.cpp:2597-2598,2609-2639` | `src/user/seed.rs:53-64`, `src/user/store.rs:1418-1419`, `capi/src/candidates.rs:974` |
+| Training `initial_seed` | 23 × 3 = 69 | `lookup/phonetic_lookup.h:847` | `src/dictionary/user/seed.rs:14` |
+| Training `expand_factor` | 2 | `lookup/phonetic_lookup.h:848` | `src/dictionary/user/seed.rs:17,42-47` |
+| Training `unigram_factor` | 7 | `lookup/phonetic_lookup.h:849,928-929` | `src/dictionary/user/seed.rs:23,64`, `src/dictionary/user/store.rs:1473-1486` |
+| Training `pinyin_factor` | 1 | `lookup/phonetic_lookup.h:850,925-927` | `src/dictionary/user/store.rs:1380-1388` |
+| Training `ceiling_seed` | 23 × 15 × 64 = 22080 | `lookup/phonetic_lookup.h:851` | `src/dictionary/user/seed.rs:20,47` |
+| Predicted choice seed × unigram factor | 69 × 7 = 483 | `pinyin.cpp:2597-2598,2609-2639` | `src/dictionary/user/seed.rs:53-64`, `src/dictionary/user/store.rs:1418-1419`, `capi/src/candidates.rs:974` |
 | Longer and without-sentence choice unigram increment | 69 × 7 = 483 | `pinyin.cpp:2504-2505,2523-2527,2565-2571` | `capi/src/candidates.rs:656,688` |
-| `_add_phrase` default count and unigram factor | 5 and 3 | `pinyin.cpp:521-523`, `zhuyin.cpp:407-409` | `src/user/phrase.rs:17-22`, `src/user/store_arena.rs:430` |
-| Bigram export threshold | Count above `initial_seed - 1` = 68 | `pinyin.cpp:791-792,809` | `src/facade/export_rows.rs:603,695` |
-| Bigram export count multiplier | 2 | `pinyin.cpp:901-906` | `src/facade/export_rows.rs:748` |
-| `max_full_pinyin_length` | 7 bytes including tone | `storage/pinyin_parser2.cpp:82,269` | `src/graph.rs:513-527`, `src/full_pinyin_index.rs:54,245` |
-| Parse-step distance | 1 on the 232 `PINYIN_CORRECT_*` rows and the two ambiguity rows `sua` and `zua`. 0 on the other 428 rows and all Luoma and secondary zhuyin rows | `storage/pinyin_parser_table.h:9-1491`, `storage/pinyin_parser2.cpp:289-309` | `src/vocab.rs:138-148`, `src/graph.rs:472`, `src/full_pinyin_index.rs:179-187` |
-| Double-pinyin probe window | 3 bytes. A key takes 1 byte if incomplete, 2 if complete without tone, or 3 with tone | `storage/pinyin_parser2.cpp:84,412-452,550-562` | `src/scheme.rs:334,440-457` |
-| Double-pinyin final and fallback probes | Two finals per key. The first successful final wins. Fallback compares two bytes | `storage/pinyin_parser2.h:76-78`, `storage/pinyin_parser2.cpp:473-517` | `src/scheme.rs:137-140,481-503` |
-| Double-pinyin auxiliary-text interior cut | 1 or 2 bytes into a key. Other interior cuts abort | `pinyin.cpp:3479-3488` | `SharedMatrix::double` and `InstanceView::render_shared` (`src/facade/aux_text.rs`) |
-| Zhuyin keyboard windows | 4 keystrokes for Simple and Discrete, 12 for DaChen CP26, including tone | `storage/zhuyin_parser2.cpp:37-39,243,435,744` | `src/scheme.rs:1105-1118` |
-| DaChen CP26 repeat cycles | `(count - 1) % 2` for dual initials, dual finals and `m`. `(count - 1) % 3` for `u` | `storage/zhuyin_parser2.cpp:623,642,654,687` | `src/scheme.rs:1519,1541,1551` |
-| Keyboard symbol counts | At most 2 per slot and at most 3 display entries before the terminator for Discrete and CP26 | `storage/zhuyin_parser2.cpp:158,534,841` | Fixed shipped tables bound the counts in place of the asserts. `src/scheme.rs:1023-1056,1629-1638` |
-| Tone digits and direct Zhuyin default | Digits 1–5. Direct Zhuyin defaults to tone 1 | `storage/pinyin_parser2.cpp:179,443,542,638`, `storage/zhuyin_parser2.cpp:865,882-889` | `src/full_pinyin_index.rs:154`, `src/scheme.rs:327,808-815` |
-| Chewing-key table bounds | 24 initials, 4 middles, 18 finals, 6 tones | `storage/chewing_enum.h:38-40,53-55,81-83,97-99`, `storage/chewing_key.cpp:28-48,75,92,105` | `src/chewing_key_tables.rs:3-7`, `src/chewing_key.rs:101-112` |
-| Full-pinyin consumed length | At most 32767 from the signed 16-bit parse step | `storage/pinyin_parser2.cpp:67-70,289-292,353-359` | Wider internal positions under the [16-bit parse-step ruling](upstream-divergences.md#the-full-pinyin-parses-16-bit-steps). `src/graph.rs:18-26` |
+| `_add_phrase` default count and unigram factor | 5 and 3 | `pinyin.cpp:521-523`, `zhuyin.cpp:407-409` | `src/dictionary/user/phrase.rs:17-22`, `src/dictionary/user/store_arena.rs:430` |
+| Bigram export threshold | Count above `initial_seed - 1` = 68 | `pinyin.cpp:791-792,809` | `src/dictionary/export_rows.rs:603,695` |
+| Bigram export count multiplier | 2 | `pinyin.cpp:901-906` | `src/dictionary/export_rows.rs:748` |
+| `max_full_pinyin_length` | 7 bytes including tone | `storage/pinyin_parser2.cpp:82,269` | `src/input/graph.rs:513-527`, `src/input/full_pinyin_index.rs:54,245` |
+| Parse-step distance | 1 on the 232 `PINYIN_CORRECT_*` rows and the two ambiguity rows `sua` and `zua`. 0 on the other 428 rows and all Luoma and secondary zhuyin rows | `storage/pinyin_parser_table.h:9-1491`, `storage/pinyin_parser2.cpp:289-309` | `src/dictionary/vocab.rs:138-148`, `src/input/graph.rs:472`, `src/input/full_pinyin_index.rs:179-187` |
+| Double-pinyin probe window | 3 bytes. A key takes 1 byte if incomplete, 2 if complete without tone, or 3 with tone | `storage/pinyin_parser2.cpp:84,412-452,550-562` | `src/input/scheme.rs:334,440-457` |
+| Double-pinyin final and fallback probes | Two finals per key. The first successful final wins. Fallback compares two bytes | `storage/pinyin_parser2.h:76-78`, `storage/pinyin_parser2.cpp:473-517` | `src/input/scheme.rs:137-140,481-503` |
+| Double-pinyin auxiliary-text interior cut | 1 or 2 bytes into a key. Other interior cuts abort | `pinyin.cpp:3479-3488` | `SharedMatrix::double` and `InstanceView::render_shared` (`src/input/aux_text.rs`) |
+| Zhuyin keyboard windows | 4 keystrokes for Simple and Discrete, 12 for DaChen CP26, including tone | `storage/zhuyin_parser2.cpp:37-39,243,435,744` | `src/input/scheme.rs:1105-1118` |
+| DaChen CP26 repeat cycles | `(count - 1) % 2` for dual initials, dual finals and `m`. `(count - 1) % 3` for `u` | `storage/zhuyin_parser2.cpp:623,642,654,687` | `src/input/scheme.rs:1519,1541,1551` |
+| Keyboard symbol counts | At most 2 per slot and at most 3 display entries before the terminator for Discrete and CP26 | `storage/zhuyin_parser2.cpp:158,534,841` | Fixed shipped tables bound the counts in place of the asserts. `src/input/scheme.rs:1023-1056,1629-1638` |
+| Tone digits and direct Zhuyin default | Digits 1–5. Direct Zhuyin defaults to tone 1 | `storage/pinyin_parser2.cpp:179,443,542,638`, `storage/zhuyin_parser2.cpp:865,882-889` | `src/input/full_pinyin_index.rs:154`, `src/input/scheme.rs:327,808-815` |
+| Chewing-key table bounds | 24 initials, 4 middles, 18 finals, 6 tones | `storage/chewing_enum.h:38-40,53-55,81-83,97-99`, `storage/chewing_key.cpp:28-48,75,92,105` | `src/chewing_key_tables.rs:3-7`, `src/input/chewing_key.rs:101-112` |
+| Full-pinyin consumed length | At most 32767 from the signed 16-bit parse step | `storage/pinyin_parser2.cpp:67-70,289-292,353-359` | Wider internal positions under the [16-bit parse-step ruling](upstream-divergences.md#the-full-pinyin-parses-16-bit-steps). `src/input/graph.rs:18-26` |
 | Key rests and candidate positions | Wrap modulo 65536 | `storage/chewing_key.h:102-103`, `pinyin.cpp:103-104`, `zhuyin.cpp:83-84` | ABI values wrap. Internal placement follows the [key-position ruling](upstream-divergences.md#key-positions-past-byte-65535). `capi/src/cursor.rs:109-110`, `zhuyin-capi/src/cursor.rs:123-124` |
-| `MAX_PHRASE_LENGTH` | 16 keys. Import and remember accept lengths 1–15 | `include/novel_types.h:119`, `pinyin.cpp:643,1406,3602,3680`, `zhuyin.cpp:528,924`, `storage/phonetic_key_matrix.cpp:362,452,512` | `src/vocab.rs:333`, `src/facade/import.rs:44` |
-| Phrase-token reduction and import | At most 4 tokens where reduction validates. At most 1 match in the requested sub-index at import | `storage/phrase_large_table3.h:77-106`, `pinyin.cpp:536-555`, `zhuyin.cpp:422-445` | `src/facade/import.rs:102-119`, `src/facade/predict.rs:47`, `src/engine/char_offset.rs:368-372`, `capi/src/dict.rs:81`, `zhuyin-capi/src/dict.rs:50` |
-| `PHRASE_INDEX_LIBRARY_COUNT` | 16 | `include/novel_types.h:43` | `src/vocab.rs:325` |
-| Token slot mask and allocation wrap | `0x00ffffff`. After the last slot, import uses slot 1 and addon promotion uses slot 0 | `include/novel_types.h:41-46`, `storage/phrase_index.cpp:620`, `pinyin.cpp:589-594,2541-2545` | `src/vocab.rs:317,368-378`, `src/user/store_arena.rs:425-429` |
-| `OPEN_COUNTER_LIMIT` | 6 | `storage/table_info.cpp:32,409,423` | `src/data/user_files.rs:298,307,506` |
-| Configuration scanner | 6 conversions per library row, at most 255 bytes per `%s` field | `storage/table_info.cpp:228,232,255-259,352` | `src/input/native.rs:384,396,415-422`, `src/input/config.rs:160` |
+| `MAX_PHRASE_LENGTH` | 16 keys. Import and remember accept lengths 1–15 | `include/novel_types.h:119`, `pinyin.cpp:643,1406,3602,3680`, `zhuyin.cpp:528,924`, `storage/phonetic_key_matrix.cpp:362,452,512` | `src/dictionary/vocab.rs:333`, `src/dictionary/import.rs:44` |
+| Phrase-token reduction and import | At most 4 tokens where reduction validates. At most 1 match in the requested sub-index at import | `storage/phrase_large_table3.h:77-106`, `pinyin.cpp:536-555`, `zhuyin.cpp:422-445` | `src/dictionary/import.rs:102-119`, `src/editor/predict.rs:47`, `src/editor/engine/char_offset.rs:368-372`, `capi/src/dict.rs:81`, `zhuyin-capi/src/dict.rs:50` |
+| `PHRASE_INDEX_LIBRARY_COUNT` | 16 | `include/novel_types.h:43` | `src/dictionary/vocab.rs:325` |
+| Token slot mask and allocation wrap | `0x00ffffff`. After the last slot, import uses slot 1 and addon promotion uses slot 0 | `include/novel_types.h:41-46`, `storage/phrase_index.cpp:620`, `pinyin.cpp:589-594,2541-2545` | `src/dictionary/vocab.rs:317,368-378`, `src/dictionary/user/store_arena.rs:425-429` |
+| `OPEN_COUNTER_LIMIT` | 6 | `storage/table_info.cpp:32,409,423` | `src/dictionary/data/user_files.rs:298,307,506` |
+| Configuration scanner | 6 conversions per library row, at most 255 bytes per `%s` field | `storage/table_info.cpp:228,232,255-259,352` | `src/dictionary/io/native.rs:384,396,415-422`, `src/dictionary/io/config.rs:160` |
 | Table-text scanner | First 4 fields. At most 4095 bytes per read and 255 bytes per copied string. Decimal tokens fit `u32` and counts fit `size_t` | `storage/table_text_parser.h:34-49,54-90,99-114` | `utils/src/storage/table_text.rs:38-41,69-86`, `TableFile::read_line`, `ascii_strtoull` and `strlcpy_256` in `tool-support/src/input.rs` |
-| MemoryChunk header and checksum | 8-byte minimum header. Four-byte little-endian checksum words and eight-bit shifts for remaining bytes | `include/memory_chunk.h:69,136-160,427-438,486-496` | `src/input/chunk.rs:108-118`, `src/data/chunk_format.rs:29,66-78` |
-| SingleGram header and record stride | 4-byte minimum header, 8-byte item stride | `storage/ngram.cpp:37-38,48-70`, `include/novel_types.h:105-108` | `src/single_gram.rs:20-23`, `src/user/store.rs:1454-1467` |
-| Journal ADD item header and mask-out header count | ADD needs at least 6 bytes. Mask-out needs one journal header and asserts on a second | `storage/phrase_index.h:56,124-126`, `storage/phrase_index.cpp:457,721-747` | `src/user/replay.rs:234-236`, `src/user/persistence.rs:1931-1942` |
-| Phrase-item length and pronunciation count | Both fields are 8-bit unsigned. The 256th distinct pronunciation wraps the count to zero | `storage/phrase_index.h:100-114`, `storage/phrase_index.cpp:56-91,195-204` | `src/user/user_library.rs:372`, `src/user/store.rs:327-330,365` |
-| Phrase-content offset and signed bulk growth | At the pin offsets wrap modulo 2³². A fresh bulk copy reaches the unsafe growth boundary at 2³¹ bytes | `include/novel_types.h:128`, `storage/phrase_index.cpp:208-217,365-390`, `storage/phrase_index_logger.h:115-117`, `include/memory_chunk.h:95-98,290-296` | Runtime offsets keep their width and stored offsets are checked. `src/user/user_library.rs`, `src/user/persistence.rs`. Compatibility policy rows 111–112 cover these boundaries |
-| Journal record payload length | The 16-bit field wraps modulo 65536 | `storage/phrase_index_logger.h:248-293` | The encoder refuses a payload above 65535 bytes. `src/data/user_files.rs:886-926`. [Accepted language artefact](upstream-divergences.md#oversized-journal-record-payloads-policy-row-123) |
+| MemoryChunk header and checksum | 8-byte minimum header. Four-byte little-endian checksum words and eight-bit shifts for remaining bytes | `include/memory_chunk.h:69,136-160,427-438,486-496` | `src/dictionary/io/chunk.rs:108-118`, `src/dictionary/data/chunk_format.rs:29,66-78` |
+| SingleGram header and record stride | 4-byte minimum header, 8-byte item stride | `storage/ngram.cpp:37-38,48-70`, `include/novel_types.h:105-108` | `src/dictionary/single_gram.rs:20-23`, `src/dictionary/user/store.rs:1454-1467` |
+| Journal ADD item header and mask-out header count | ADD needs at least 6 bytes. Mask-out needs one journal header and asserts on a second | `storage/phrase_index.h:56,124-126`, `storage/phrase_index.cpp:457,721-747` | `src/dictionary/user/replay.rs:234-236`, `src/dictionary/user/persistence.rs:1931-1942` |
+| Phrase-item length and pronunciation count | Both fields are 8-bit unsigned. The 256th distinct pronunciation wraps the count to zero | `storage/phrase_index.h:100-114`, `storage/phrase_index.cpp:56-91,195-204` | `src/dictionary/user/user_library.rs:372`, `src/dictionary/user/store.rs:327-330,365` |
+| Phrase-content offset and signed bulk growth | At the pin offsets wrap modulo 2³². A fresh bulk copy reaches the unsafe growth boundary at 2³¹ bytes | `include/novel_types.h:128`, `storage/phrase_index.cpp:208-217,365-390`, `storage/phrase_index_logger.h:115-117`, `include/memory_chunk.h:95-98,290-296` | Runtime offsets keep their width and stored offsets are checked. `src/dictionary/user/user_library.rs`, `src/dictionary/user/persistence.rs`. Compatibility policy rows 111–112 cover these boundaries |
+| Journal record payload length | The 16-bit field wraps modulo 65536 | `storage/phrase_index_logger.h:248-293` | The encoder refuses a payload above 65535 bytes. `src/dictionary/data/user_files.rs:886-926`. [Accepted language artefact](upstream-divergences.md#oversized-journal-record-payloads-policy-row-123) |
 | Interpolation and K-mixture estimation | Initial λ 0.6, convergence delta 0.001 | `utils/training/estimate_interpolation.cpp:34-35` and `utils/training/estimate_k_mixture_model.cpp:40-41` from the repository root | `utils/src/training/estimate_interpolation.rs:31-34`, `utils/src/k_mixture_model/estimate.rs:28-30` |
 | K-mixture generation defaults | Maximum occurrences 20, maximum increase rate 3.0 | `utils/training/gen_k_mixture_model.cpp:50-51` from the repository root | `utils/src/k_mixture_model/generate.rs:34-36` |
 | K-mixture pruning | Default `k = 3` and CDF 0.99. Remaining probability test uses `DBL_EPSILON` = 2⁻⁵² | `utils/training/prune_k_mixture_model.cpp:34-35,68` from the repository root | `utils/src/k_mixture_model/prune.rs:24-26,119` |
@@ -690,7 +690,7 @@ The stock value is 0.312699 (`data/table.conf.in:3` from the repository root).
 `SystemTableInfo2::load` sets
 `LC_NUMERIC="C"` and scans `%f\n` into a `gfloat`
 (`storage/table_info.cpp:197,220-224`). Both Rust facades and the tools
-call the same scanner through `src/input/native.rs:364-375`.
+call the same scanner through `src/dictionary/io/native.rs:364-375`.
 The decoder uses the scanned value and derives the unigram coefficient as
 `1 - λ` (`lookup/phonetic_lookup.h:712-713`).
 
@@ -698,10 +698,10 @@ The decoder uses the scanned value and derives the unigram coefficient as
 
 | Call path | Value | oxpinyin site |
 | --- | --- | --- |
-| Graph construction and decoding | The maximum graph position is `u32::MAX - 1` (4294967294). The graph rejects longer input and the decoder reserves `u32::MAX` for the seed step | `src/graph.rs:18-26,233-237,313-317`, `src/engine/nbest.rs:129` |
-| Candidate frequency sorting | A consistent wrapping-frequency group fits in a circular interval narrower than 2³¹. A cyclic group uses stable descending numeric order under the [candidate-frequency ruling](compatibility-policy.md#no-ported-external-library-internals) | `src/engine/candidate.rs:33-40,58-70` |
-| Backend attachment | Berkeley DB 5.3 and Kyoto Cabinet 1.2 runtime version gates | `src/store/bdb/ffi.rs:101-102,124-137`, `src/store/kyotocabinet/ffi.rs:67,80-94` |
-| Kyoto Cabinet key and value transfer | At most `0x3fffffff` bytes per region, from Kyoto Cabinet's `MEMMAXSIZ` | `src/store/kyotocabinet/ffi.rs:96-112` |
+| Graph construction and decoding | The maximum graph position is `u32::MAX - 1` (4294967294). The graph rejects longer input and the decoder reserves `u32::MAX` for the seed step | `src/input/graph.rs:18-26,233-237,313-317`, `src/editor/engine/nbest.rs:129` |
+| Candidate frequency sorting | A consistent wrapping-frequency group fits in a circular interval narrower than 2³¹. A cyclic group uses stable descending numeric order under the [candidate-frequency ruling](compatibility-policy.md#no-ported-external-library-internals) | `src/conversion/candidate.rs:33-40,58-70` |
+| Backend attachment | Berkeley DB 5.3 and Kyoto Cabinet 1.2 runtime version gates | `src/dictionary/store/bdb/ffi.rs:101-102,124-137`, `src/dictionary/store/kyotocabinet/ffi.rs:67,80-94` |
+| Kyoto Cabinet key and value transfer | At most `0x3fffffff` bytes per region, from Kyoto Cabinet's `MEMMAXSIZ` | `src/dictionary/store/kyotocabinet/ffi.rs:96-112` |
 
 ## 10. Where oxpinyin keeps the pin's code shape
 
@@ -711,7 +711,7 @@ oxpinyin keeps C-shaped code:
 
 | Place | Why | Needed for behaviour? |
 | --- | --- | --- |
-| `SingleGram` operations over raw bytes (`src/single_gram.rs`), including libstdc++'s `lower_bound` on unsorted arrays | the byte layout is the on-disk format, and the unsorted-array result reaches output | yes |
+| `SingleGram` operations over raw bytes (`src/dictionary/single_gram.rs`), including libstdc++'s `lower_bound` on unsorted arrays | the byte layout is the on-disk format, and the unsorted-array result reaches output | yes |
 
 ## 11. Further designs
 
@@ -756,17 +756,17 @@ sufficient: a difference that remains after that is investigated and
 attributed, not classified as a host difference by default. The decoder
 follows these types and conversion points in `f32` and `f64` (`expand_one`,
 `nbest.rs`; `nbest_token_costs_read` and `NbestTokenCosts`,
-`src/runtime/mod.rs` and `src/model.rs`).
+`src/editor/runtime/mod.rs` and `src/conversion/model.rs`).
 Register row 11 classes std-maths precision differences as (a).
 Candidate and sentence rows carry no separate integer score.
 
 The arithmetic
-is the pin's: `unigram_lambda` (`src/data/lm/mod.rs:545`), the f64
+is the pin's: `unigram_lambda` (`src/dictionary/data/lm/mod.rs:545`), the f64
 `elem` quotient (`:544`), the f32 bigram quotient and product (`:553-557`),
 the f64 product with the possibility and the widen, add and round
-(`src/engine/nbest.rs:1695-1703`), the epsilon gates, the two-slot
+(`src/editor/engine/nbest.rs:1695-1703`), the epsilon gates, the two-slot
 node store and the `<1>` admission (`:278-298`). Both enumerate the same
-leaves in the same order (`sum_paths`, `walk`, `src/engine/nbest.rs:1084-1214`).
+leaves in the same order (`sum_paths`, `walk`, `src/editor/engine/nbest.rs:1084-1214`).
 Selection by S, batch position and the S3 sort are the
 [S1 and S2](compatibility-policy.md#s1-and-s2-one-ordered-adjusted-score)
 and [S3](compatibility-policy.md#s3-stable-descending-possibility) rulings.
@@ -780,7 +780,7 @@ expected O(s) time and O(s) space for s occurrences, instead of O(u) node
 space for u distinct tokens. The C prefix path supplies at most 65 seeds
 (one start and four tokens per suffix, up to sixteen suffixes); the beam
 still keeps 32. Held by `repeated_prefix_tokens_keep_duplicate_sentence_rows`
-in `src/runtime/tests.rs`.
+in `src/editor/runtime/tests.rs`.
 
 ONESTEP still requires a successful span search, but its forced token need
 not be in the returned ranges (`lookup/phonetic_lookup.h:552-554,601-612,
@@ -792,7 +792,7 @@ lookup costs. It adds one forced slot and one token sum, reuses the path
 inventory, and shares the sum across at most 32 beam predecessors.
 An unranged user item is read from its stored body. Held by
 `an_unranged_onestep_token_still_produces_a_sentence` in
-`src/runtime/tests.rs`, for system and user libraries.
+`src/editor/runtime/tests.rs`, for system and user libraries.
 
 A zero stored tone compares equal to any query tone
 (`storage/pinyin_phrase3.h:96-105`), and the stock items carry tone 0, so
@@ -800,7 +800,7 @@ shipped items keep the pin's possibility in a fresh session.
 
 The `<1>` store's length-0 overwrite (`lookup/phonetic_lookup_heap.h:111`)
 needs a priced length-0 item, which only an apostrophe-only span gives the
-pin; `sum_paths` returns 0 for empty keys (`src/engine/nbest.rs:1096`) and `walk`
+pin; `sum_paths` returns 0 for empty keys (`src/editor/engine/nbest.rs:1096`) and `walk`
 ranges none (`:1169-1171`). The store with `nstore = 1` is therefore equivalent
 on every reachable input.
 
@@ -809,7 +809,7 @@ each of up to 32 predecessors and each yielded token, O(B·K·P·R·L) for B
 predecessors, K tokens, P paths, R readings and L keys; its heap selection
 is O(n + k log n) and its space O(steps × tokens × nstore). Rust prices
 each range slot once and keeps its entry in the slot's `OnceCell`
-(`Pricing::price` in `src/engine/nbest.rs`). Each slot keeps its path and
+(`Pricing::price` in `src/editor/engine/nbest.rs`). Each slot keeps its path and
 key count and sums the span's paths itself. No sum is shared between
 slots, so k slots over P paths take up to O(kP) item reads. Rust selects
 in O(m + k log k) and adds O(P·L) span paths per span and a text-path list
@@ -863,7 +863,7 @@ A phrase forced over its abbreviation, one initial-only key per syllable,
 takes the incomplete disjunct on both sides with no expansion and no cap
 (`pinyin_phrase3.h:81-83`; `nbest.rs:1332`). The engine tests
 `a_forcing_over_a_wide_abbreviation_survives_the_next_guess` covers both the guess and replacement reconciliation
-(`src/engine/session/tests.rs`) hold the wide case.
+(`src/editor/engine/session/tests.rs`) hold the wide case.
 
 **Measured on the pin** for 整个 forced over `zhg` on the reference cell:
 observations `constraint-revalidation/pinyin/zhg-整个`
@@ -875,13 +875,13 @@ its survival through the next guess and through a shorter parse that no
 guess sees, and its clearing by a guess on the shorter parse. oxpinyin gives
 the same value at every call; the test
 `a_forcing_over_an_abbreviation_is_revalidated_as_the_pin_does` in
-`src/facade/instance/tests.rs` holds each leg as a case. The
+`src/editor/instance/tests.rs` holds each leg as a case. The
 zhuyin leg parses `zhg` as full pinyin, because the
 chewing parsers refuse an initial-only key (`zhuyin_parser2.cpp:256-257`).
 
-A read never fails: `UserStore::phrase` (`src/user/store.rs`)
+A read never fails: `UserStore::phrase` (`src/dictionary/user/store.rs`)
 always returns `Ok`, and so does the system source's phrase read,
-`read_phrase_item` (`src/data/dict.rs`).
+`read_phrase_item` (`src/dictionary/data/dict.rs`).
 
 N-best constraint writes follow `phonetic_lookup.cpp:172-205`: the decoded
 result supplies the tail; `changed` is set before each differing write;
@@ -940,8 +940,8 @@ one match (`:71-101`). `hsu_zhuyin_index` (`pinyin_parser_table.h:2988`,
 
 oxpinyin holds each table as a `ZhuyinIndex`: a `StringTable<1>` of input
 spellings in one UTF-8 blob, a `u16` content key array and a `u32` flag
-array (`src/zhuyin_map.rs`; `src/static_strings.rs`).
-`search_zhuyin_index` (`src/scheme.rs`) finds the row with
+array (`src/input/zhuyin_map.rs`; `src/util/static_strings.rs`).
+`search_zhuyin_index` (`src/input/scheme.rs`) finds the row with
 `StringTable::position`, gates `ZHUYIN_INCOMPLETE` and
 `ZHUYIN_CORRECT_ALL | PINYIN_AMB_ALL`, and returns the row's key.
 
@@ -965,7 +965,7 @@ Each Rust row stores its content key.
 ### Table-file scanning
 
 Pin `table_info.cpp:208-287,338-359` uses five system/four marker directives,
-then six-column library rows. `oxpinyin::input` makes those `fscanf`, `feof`
+then six-column library rows. `oxpinyin::dictionary::io` makes those `fscanf`, `feof`
 and `atoi` calls on the file's stream, and `TableConf::load` and
 `UserTableInfo::load` keep the pin's mappings, slots and refusals. Both loads
 are O(n) time in the file and O(1) space beyond the rows: the scanner keeps
@@ -974,12 +974,12 @@ retain their formats and ordering. Punctuation remains O(words) time/space;
 chunk payload retries preserve O(bytes) time and O(1) additional space, with
 the existing header/sync/rename contract.
 
-**Equivalence: argued.** `src/input/native.rs:339-431` makes the
+**Equivalence: argued.** `src/dictionary/io/native.rs:339-431` makes the
 same libc `fscanf` calls with the same format strings, `feof` (`:333-337`)
 and `atoi` (`:475-479`), so stream position, return counts, buffer
 contents and the dropped short last row are the pin's
 (`table_info.cpp:194-294,325-375`). `TableConf::load`
-(`src/data/table_info.rs:362-468`) checks each row in the pin's
+(`src/dictionary/data/table_info.rs:362-468`) checks each row in the pin's
 order with the same `guint8` cut, and a later row replaces an earlier one.
 The locale is `"C"` after every path under the
 [`LC_NUMERIC` ruling](compatibility-policy.md#lc_numeric-after-init-row-39).
@@ -1011,10 +1011,10 @@ still use `decode_items`, over the same validated record views.
 **Equivalence: argued.** Search keeps whole records and drops a partial
 tail (#1982, [policy row 128](compatibility-policy.md#dispositions-and-register-entries)). Because `equal_range` spans the row, the pin's
 result is the row filtered in stored order, which is Rust's linear filter
-(`src/data/chewing_table.rs:416-443,606-624`). Merged ranges are expanded
+(`src/dictionary/data/chewing_table.rs:416-443,606-624`). Merged ranges are expanded
 again by `_append_items` (`pinyin.cpp:1769-1791`), and the stable library
 sort reproduces the library-major order
-(`src/engine/session/mod.rs:337-422`). A token found twice gives
+(`src/editor/engine/session/mod.rs:337-422`). A token found twice gives
 identical rows that the pin's string dedup drops, as Rust's earlier
 first-occurrence dedup does. `SEARCH_OK` implies `SEARCH_CONTINUED`,
 because every present key sets it (`chewing_large_table2_bdb.cpp:187`), so
@@ -1102,9 +1102,9 @@ dropped. `TableInput` keeps the same persistent buffers and calls
 **Equivalence: argued.** The scanner, `g_utf8_strlen`, the UCS-4
 conversion, the option parser and the `fprintf` formats are the pin's
 calls. The tree order of `to_ne_bytes` is `memcmp` order. `exact_compare2`
-(`src/data/table_entries.rs:45-70`) is `pinyin_exact_compare2`
+(`src/dictionary/data/table_entries.rs:45-70`) is `pinyin_exact_compare2`
 field by field, and `sort_by` is stable. In the parse
-(`src/graph.rs:232-282,431-496`), apostrophe propagation
+(`src/input/graph.rs:232-282,431-496`), apostrophe propagation
 never competes with an edge, because `try_len` stops at the next
 separator. A value from an unreachable step never wins, because a
 reachable one has the longer parsed length. So `final_step`
@@ -1124,9 +1124,9 @@ tools ([upstream test coverage](../testing/upstream-test-coverage.md#libpinyin-t
 - `test_memory_chunk`, `test_phrase_index` and `test_phrase_index_logger`
   are product tests that print nothing. Examples are
   `framed_chunk_replaces_an_old_file_and_reads_through_heap_and_map`
-  (`src/input/chunk/tests.rs:252-277`), `src/user/replay/tests.rs`,
+  (`src/dictionary/io/chunk/tests.rs:252-277`), `src/dictionary/user/replay/tests.rs`,
   `utils/src/storage/libraries/tests.rs` and
-  `src/data/phrase_libraries/tests.rs`.
+  `src/dictionary/data/phrase_libraries/tests.rs`.
 - `test_phrase_table`, `test_chewing_table`, `test_matrix`,
   `test_pinyin_lookup` and `test_phrase_lookup` are modes of the
   nonshipping `oxpinyin-repl` (`repl/src/tables.rs`,
@@ -1217,8 +1217,8 @@ returns −1 (#1989).
 The snapshot is cleared only by guess, reset and prediction
 (`capi/src/instance.rs:122`, `predict.rs`, `sentence.rs`;
 `zhuyin-capi/src/instance.rs:86`, `sentence.rs`). The refusal size
-is computed in input coordinates (`src/facade/instance.rs:493-501`)
-and guarded again in the engine (`src/engine/session/selection.rs:444-455`). The answers are
+is computed in input coordinates (`src/editor/instance.rs:493-501`)
+and guarded again in the engine (`src/editor/engine/session/selection.rs:444-455`). The answers are
 `choose_answer` (`capi/src/candidates.rs:768-771`) and the
 zhuyin span answer (`zhuyin-capi/src/candidates.rs:243-273`).
 A guess clears the old candidates at entry.
@@ -1237,10 +1237,10 @@ conversion is NULL; a phrase that starts with a zero word gives `""`.
 equal strings: n-best first, the lower n-best index next, then the larger
 frequency, with ties to the earlier row (`pinyin.cpp:2128-2138`).
 
-`PhraseText::from_stored_words` (`src/ucs4.rs:47-73`) refuses
+`PhraseText::from_stored_words` (`src/dictionary/ucs4.rs:47-73`) refuses
 a word at or above 0x80000000 before the first zero. Equality and hash
 cover the words before the first zero (`:282-302,337-358`).
-`dedup_ranked_by_text` (`src/engine/session/mod.rs:1122-1146`)
+`dedup_ranked_by_text` (`src/editor/engine/session/mod.rs:1122-1146`)
 keeps the first row of each text. `phrase_text_bytes` renders GLib's
 forms (`src/marshal/phrase_text.rs:20-25,45-89`).
 
@@ -1287,9 +1287,9 @@ The pin allocates one string per segment; Rust allocates none.
 `DoublePinyinParser2::parse_one_key` (`pinyin_parser2.cpp:405-528`) breaks
 to the fallback table when the first yunmu slot is NULL (`:475-477`). It
 never tries the second slot. Rust's `parse_two_keys`
-(`src/scheme.rs:471-504`) does the same (`:483-485`). The
+(`src/input/scheme.rs:471-504`) does the same (`:483-485`). The
 fallback keeps the last match at the pin (`pinyin_parser2.cpp:511-515`) and the first in Rust
-(`src/scheme.rs:497-504`); the shipped fallback tables have unique inputs
+(`src/input/scheme.rs:497-504`); the shipped fallback tables have unique inputs
 (`double_pinyin_table.h:99-112,324-337,399-412`).
 
 **Equivalence: argued**, and the case is unreachable.

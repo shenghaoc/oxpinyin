@@ -22,7 +22,7 @@ use crate::training::{
     load_gram, load_table_conf, parse_segmented_line, path_of, skip_pi_gram_entry, store_gram,
 };
 use oxpinyin::__internal::vocab::SENTENCE_START;
-use oxpinyin::facade::NULL_TOKEN;
+use oxpinyin::dictionary::NULL_TOKEN;
 
 /// `main` (`gen_ngram.cpp:45-124`).
 pub fn main(args: impl IntoIterator<Item = OsString>) {

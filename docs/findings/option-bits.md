@@ -75,7 +75,7 @@ unchanged.
 
 Bare `gn`, `mg` and `on` are not in `pinyin_index`; their rows are 80, 80
 and 17 stemmed aliases. `checked_canonical`
-(`src/syllables.rs`) rejects an empty stem, so those
+(`src/input/syllables.rs`) rejects an empty stem, so those
 bits do not invent `ng` or `ong`. `agn` stays gated by
 `PINYIN_CORRECT_GN_NG`.
 

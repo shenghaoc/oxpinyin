@@ -200,7 +200,7 @@ mod frozen {
                 .success()
                 .stdout("")
                 .stderr("");
-            let expected = oxpinyin::facade::ChewingKey {
+            let expected = oxpinyin::input::ChewingKey {
                 tone: 3,
                 ..oxpinyin::__internal::chewing_key_from_pinyin("ni").expect("ni")
             }

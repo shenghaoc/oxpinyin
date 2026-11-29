@@ -18,7 +18,7 @@ use crate::types::PinyinInstance;
 
 use crate::user_data::pinyin_remember_user_input;
 
-use oxpinyin::facade::{USER_DICTIONARY, phrase_index_make_token};
+use oxpinyin::dictionary::{USER_DICTIONARY, phrase_index_make_token};
 
 const FIRST_USER_TOKEN: u32 = phrase_index_make_token(USER_DICTIONARY, 1);
 
@@ -100,7 +100,7 @@ fn remember_user_input_keeps_the_double_pinyin_tone() {
     use crate::config::pinyin_set_double_pinyin_scheme;
     use crate::parse::pinyin_parse_more_double_pinyins;
 
-    let ni3 = oxpinyin::facade::ChewingKey {
+    let ni3 = oxpinyin::input::ChewingKey {
         tone: 3,
         ..oxpinyin::__internal::chewing_key_from_pinyin("ni").expect("ni is a key")
     }
@@ -189,7 +189,7 @@ fn remember_user_input_rejects_empty_and_oversized_known_phrases() {
         2
     );
 
-    for length in [0, oxpinyin::facade::MAX_PHRASE_LENGTH, 65_536] {
+    for length in [0, oxpinyin::dictionary::MAX_PHRASE_LENGTH, 65_536] {
         assert!(!unsafe {
             pinyin_remember_user_input(instance, cstr("你".repeat(length)).as_ptr(), 1)
         });

@@ -29,7 +29,8 @@
 
 use oxpinyin::__internal::data::PhraseLibraries;
 use oxpinyin::__internal::vocab::{PhraseEntry, SENTENCE_START};
-use oxpinyin::facade::{ChewingKey, MAX_PHRASE_LENGTH, NULL_TOKEN, PhraseToken};
+use oxpinyin::dictionary::{MAX_PHRASE_LENGTH, NULL_TOKEN, PhraseToken};
+use oxpinyin::input::ChewingKey;
 use rustc_hash::FxHashMap;
 
 use oxpinyin::__internal::model::PhraseList;

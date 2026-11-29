@@ -2,9 +2,9 @@
 //! [backend selection](https://github.com/shenghaoc/oxpinyin/blob/main/docs/architecture.md#backend-selection) rule.
 //!
 //! * `kyotocabinet` — the cxx bridge over Kyoto Cabinet's concrete classes
-//!   (`src/store/kyotocabinet/bridge.rs`, `src/store/kyotocabinet/adapter.cc`).
+//!   (`src/dictionary/store/kyotocabinet/bridge.rs`, `src/dictionary/store/kyotocabinet/adapter.cc`).
 //! * `tkrzw` — the cxx bridge over tkrzw's concrete classes
-//!   (`src/store/tkrzw/bridge.rs`, `src/store/tkrzw/adapter.cc`), on by default.
+//!   (`src/dictionary/store/tkrzw/bridge.rs`, `src/dictionary/store/tkrzw/adapter.cc`), on by default.
 //! * `bdb` — the Berkeley DB C API (`db.h`), from the system libdb.
 //!
 //! # Discovery
@@ -65,7 +65,7 @@ pub(super) fn build(database_format: &str) {
         if cfg!(not(feature = "bdb")) && std::env::var_os("DOCS_RS").is_some() {
             return;
         }
-        // Berkeley DB still needs bindgen output for src/store/bdb/ffi.rs.
+        // Berkeley DB still needs bindgen output for src/dictionary/store/bdb/ffi.rs.
         // docs.rs builds only the default feature.
         #[cfg(feature = "bdb")]
         bdb::pin_defaults();
@@ -226,13 +226,13 @@ mod native {
 }
 
 /// Kyoto Cabinet: the cxx bridge over the pin's concrete classes, plus the
-/// semantic adapter `src/store/kyotocabinet/adapter.cc`.
+/// semantic adapter `src/dictionary/store/kyotocabinet/adapter.cc`.
 ///
 /// # The concrete classes, not `kclangc.h`
 ///
 /// Kyoto Cabinet's database classes are header code. libpinyin constructs
 /// `TreeDB`, `HashDB`, `ProtoTreeDB` and `StashDB` itself and compiles them
-/// from the headers into its own text. The bridge (`src/store/kyotocabinet/
+/// from the headers into its own text. The bridge (`src/dictionary/store/kyotocabinet/
 /// bridge.rs`) does the same: cxx generates the Rust/C++ glue, and
 /// `adapter.cc` holds only what cxx cannot express — the `Visitor`
 /// subclass, the empty-region pointer, the read of `BasicDB::error()`, the
@@ -249,9 +249,9 @@ mod native {
 #[cfg(feature = "kyotocabinet")]
 mod kyotocabinet {
     pub fn build(dependencies: &system_deps::Dependencies) {
-        println!("cargo:rerun-if-changed=src/store/kyotocabinet/bridge.rs");
-        println!("cargo:rerun-if-changed=src/store/kyotocabinet/adapter.h");
-        println!("cargo:rerun-if-changed=src/store/kyotocabinet/adapter.cc");
+        println!("cargo:rerun-if-changed=src/dictionary/store/kyotocabinet/bridge.rs");
+        println!("cargo:rerun-if-changed=src/dictionary/store/kyotocabinet/adapter.h");
+        println!("cargo:rerun-if-changed=src/dictionary/store/kyotocabinet/adapter.cc");
 
         let library = dependencies
             .get_by_name("kyotocabinet")
@@ -272,8 +272,8 @@ mod kyotocabinet {
         };
         println!("cargo:rerun-if-changed={}", header.display());
 
-        let mut bridge = cxx_build::bridge("src/store/kyotocabinet/bridge.rs");
-        bridge.file("src/store/kyotocabinet/adapter.cc");
+        let mut bridge = cxx_build::bridge("src/dictionary/store/kyotocabinet/bridge.rs");
+        bridge.file("src/dictionary/store/kyotocabinet/adapter.cc");
         super::native::configure(&mut bridge);
         super::native::add_includes(&mut bridge, &library.include_paths);
         bridge.compile("oxpinyin_kc_bridge");
@@ -282,12 +282,12 @@ mod kyotocabinet {
 }
 
 /// tkrzw: the cxx bridge over the pin's concrete classes, plus the
-/// semantic adapter `src/store/tkrzw/adapter.cc`.
+/// semantic adapter `src/dictionary/store/tkrzw/adapter.cc`.
 ///
 /// # The concrete classes, not `tkrzw_langc.h`
 ///
 /// libpinyin allocates `TreeDBM`, `HashDBM`, `BabyDBM` and `TinyDBM` itself
-/// and calls them through `DBM*`. The bridge (`src/store/tkrzw/bridge.rs`) does
+/// and calls them through `DBM*`. The bridge (`src/dictionary/store/tkrzw/bridge.rs`) does
 /// the same: cxx generates the Rust/C++ glue, and `adapter.cc` holds only
 /// what cxx cannot express — the concrete constructors, the byte-view and
 /// status conversions, the `RecordProcessor` subclass of the key walk, and
@@ -307,9 +307,9 @@ mod kyotocabinet {
 #[cfg(feature = "tkrzw")]
 mod tkrzw {
     pub fn build(dependencies: &system_deps::Dependencies) {
-        println!("cargo:rerun-if-changed=src/store/tkrzw/bridge.rs");
-        println!("cargo:rerun-if-changed=src/store/tkrzw/adapter.h");
-        println!("cargo:rerun-if-changed=src/store/tkrzw/adapter.cc");
+        println!("cargo:rerun-if-changed=src/dictionary/store/tkrzw/bridge.rs");
+        println!("cargo:rerun-if-changed=src/dictionary/store/tkrzw/adapter.h");
+        println!("cargo:rerun-if-changed=src/dictionary/store/tkrzw/adapter.cc");
 
         let library = dependencies
             .get_by_name("tkrzw")
@@ -327,8 +327,8 @@ mod tkrzw {
         };
         println!("cargo:rerun-if-changed={}", header.display());
 
-        let mut bridge = cxx_build::bridge("src/store/tkrzw/bridge.rs");
-        bridge.file("src/store/tkrzw/adapter.cc");
+        let mut bridge = cxx_build::bridge("src/dictionary/store/tkrzw/bridge.rs");
+        bridge.file("src/dictionary/store/tkrzw/adapter.cc");
         super::native::configure(&mut bridge);
         super::native::add_includes(&mut bridge, &library.include_paths);
         bridge.compile("oxpinyin_tkrzw_bridge");
@@ -358,7 +358,7 @@ mod tkrzw {
 /// and silently misread a differently-built library; the strong "we
 /// write the user's profile with these calls" failure mode is why this
 /// module also refuses, at run time, a libdb whose major.minor the
-/// backend's format survey did not cover (see `src/store/bdb/ffi.rs`).
+/// backend's format survey did not cover (see `src/dictionary/store/bdb/ffi.rs`).
 ///
 /// # Target release
 ///
@@ -401,7 +401,7 @@ mod bdb {
     }
 
     pub fn build(dependencies: &system_deps::Dependencies) {
-        println!("cargo:rerun-if-changed=src/store/bdb/wrapper.h");
+        println!("cargo:rerun-if-changed=src/dictionary/store/bdb/wrapper.h");
         println!("cargo:rerun-if-env-changed=BINDGEN_EXTRA_CLANG_ARGS");
 
         // `system-deps` emits the link-search paths and the library.
@@ -416,7 +416,7 @@ mod bdb {
             .map(|dir| format!("-I{}", dir.display()))
             .collect();
 
-        // Exactly the entry points `src/store/bdb/ffi.rs` calls plus the types
+        // Exactly the entry points `src/dictionary/store/bdb/ffi.rs` calls plus the types
         // and codes they traffic in — the small surface libpinyin itself
         // uses, where every `open` passes NULL for both the environment
         // and the transaction. Everything else in db.h — environments,
@@ -424,7 +424,7 @@ mod bdb {
         // and verification surface — stays unbound: an unbound API
         // cannot be misused.
         let mut builder = bindgen::Builder::default()
-            .header("src/store/bdb/wrapper.h")
+            .header("src/dictionary/store/bdb/wrapper.h")
             .allowlist_function("db_create")
             .allowlist_function("db_strerror")
             .allowlist_function("db_version")

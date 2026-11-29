@@ -3,7 +3,7 @@
 //! Cursor normalization and word-level left and right moves follow the
 //! pin's key-matrix rules
 //! (`pinyin.cpp:3008-3095` at the pin) over the engine's positional
-//! data, through [`oxpinyin::facade::InstanceView::lookup_offset`] and the
+//! data, through [`oxpinyin::editor::InstanceView::lookup_offset`] and the
 //! word moves `left_offset` and `right_offset`. Where the pin's `_check_offset` aborts
 //! (`pinyin.cpp:2175`), the left and right moves abort too;
 //! `pinyin_get_pinyin_offset` aborts only over an empty matrix with a parsed
@@ -11,7 +11,7 @@
 //! of 0, answers `true` with offset 0. `pinyin_get_right_pinyin_offset` aborts
 //! on an empty matrix.
 //!
-//! Input-scheme handling follows [`oxpinyin::facade::InstanceView::validate_lookup_offset`]:
+//! Input-scheme handling follows [`oxpinyin::editor::InstanceView::validate_lookup_offset`]:
 //! plain full pinyin applies the rule over the session's own buffer; LUOMA /
 //! `SECONDARY_ZHUYIN` run it over the stored original input with the index
 //! parse's key spans (the pinned index parse consumes `'` as the same
@@ -227,7 +227,7 @@ pub unsafe extern "C" fn pinyin_get_pinyin_string(
     // SAFETY: The entry point guarantees Borrowed objects: a non-NULL key is valid for reads. Out-
     // parameters: a non-NULL output is aligned and writable without conflicting with live
     // borrows.
-    unsafe { render_key(key, utf8_str, oxpinyin::facade::ChewingKey::pinyin_text) }
+    unsafe { render_key(key, utf8_str, oxpinyin::input::ChewingKey::pinyin_text) }
 }
 
 // eim.cpp:512-515.
@@ -262,7 +262,7 @@ pub unsafe extern "C" fn pinyin_get_zhuyin_string(
     // SAFETY: The entry point guarantees Borrowed objects: a non-NULL key is valid for reads. Out-
     // parameters: a non-NULL output is aligned and writable without conflicting with live
     // borrows.
-    unsafe { render_key(key, utf8_str, oxpinyin::facade::ChewingKey::zhuyin_text) }
+    unsafe { render_key(key, utf8_str, oxpinyin::input::ChewingKey::zhuyin_text) }
 }
 
 // eim.cpp:478-479.
@@ -313,7 +313,7 @@ pub unsafe extern "C" fn pinyin_get_pinyin_strings(
 /// renderers assert the tone (`:40`, `:75`, `:92`, `:105`): a key packed from
 /// caller memory with a field outside them aborts the process, as the pin
 /// does.
-fn abort_on_elements_outside_dims(key: oxpinyin::facade::ChewingKey) {
+fn abort_on_elements_outside_dims(key: oxpinyin::input::ChewingKey) {
     if !key.elements_in_dims() {
         std::process::abort();
     }
@@ -321,7 +321,7 @@ fn abort_on_elements_outside_dims(key: oxpinyin::facade::ChewingKey) {
 
 /// The tone half of [`abort_on_elements_outside_dims`], asserted after the
 /// `get_table_index` guard by every renderer that prints a tone.
-fn abort_on_tone_outside_dims(key: oxpinyin::facade::ChewingKey) {
+fn abort_on_tone_outside_dims(key: oxpinyin::input::ChewingKey) {
     if !key.tone_in_dims() {
         std::process::abort();
     }
@@ -338,7 +338,7 @@ fn abort_on_tone_outside_dims(key: oxpinyin::facade::ChewingKey) {
 unsafe fn render_key(
     key: *mut ChewingKey,
     utf8_str: *mut *mut GChar,
-    render: impl Fn(oxpinyin::facade::ChewingKey) -> oxpinyin::facade::KeyText,
+    render: impl Fn(oxpinyin::input::ChewingKey) -> oxpinyin::input::KeyText,
 ) -> bool {
     // The pin never reads `instance` (`pinyin.cpp:2707-2727`).
     if key.is_null() {
