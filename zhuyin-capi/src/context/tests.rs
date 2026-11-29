@@ -6,7 +6,7 @@
 #[cfg(unix)]
 use crate::test_support::directory_reads_as_a_chunk_here;
 #[cfg(unix)]
-use oxpinyin::__internal::facade::ContextCoreStorage as _;
+use oxpinyin::__internal::readers::ContextCoreStorage as _;
 
 #[cfg(unix)]
 use crate::context::zhuyin_init;

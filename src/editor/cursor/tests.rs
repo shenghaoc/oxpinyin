@@ -5,7 +5,7 @@ use crate::editor::engine::{EngineError, Law};
 
 use super::{CursorFault, CursorLaw};
 use crate::editor::test_fixture::{open_context, pinyin_instance, zhuyin_instance};
-use crate::input::ChewingCorrections;
+use crate::input::corrections::ChewingCorrections;
 
 // Rust contract: CursorFault::of classifies the engine fault for the calling law.
 #[rstest::rstest]
@@ -182,8 +182,8 @@ mod native {
     use crate::editor::engine::CandidateKind;
     use crate::editor::test_fixture::{native_fixture::*, *};
     use crate::editor::{Context, Instance, Pinyin};
-    use crate::input::ChewingCorrections;
     use crate::input::OptionBits;
+    use crate::input::corrections::ChewingCorrections;
 
     fn luoma_xian() -> (Context<Pinyin>, Instance<Pinyin>) {
         let mut context = open_context(crate::editor::PINYIN_DEFAULT_OPTION_WORD);

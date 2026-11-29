@@ -7,6 +7,7 @@ use crate::candidates::{
     zhuyin_choose_candidate, zhuyin_clear_constraint, zhuyin_get_candidate, zhuyin_get_n_candidate,
     zhuyin_train,
 };
+use crate::state::CandidateRow as _;
 
 use crate::context::{zhuyin_fini, zhuyin_save};
 
@@ -151,8 +152,8 @@ fn reparse_keeps_the_reanchored_candidates_selection(
     let index = {
         // SAFETY: live instance immediately after the guess.
         let inst = unsafe { crate::state::instance_ref(instance) };
-        inst.state
-            .candidates
+        inst.core
+            .candidates()
             .iter()
             .position(|row| row.text_str() == Ok("号"))
             .expect("号 at offset 3")

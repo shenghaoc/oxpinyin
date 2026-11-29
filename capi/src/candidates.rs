@@ -10,14 +10,14 @@
 //! [`pinyin_choose_candidate`] or a prediction with [`pinyin_choose_predicted_candidate`].
 //! [`pinyin_train`] trains a sentence result.
 
-use std::cell::Cell;
 use std::os::raw::c_int;
 
-use oxpinyin::abi::{phrase_text_bytes, phrase_text_len};
-use oxpinyin::dictionary::{PhraseToken, is_user_token};
+use oxpinyin::dictionary::is_user_token;
+use oxpinyin::editor::{ChooseError, PinyinChoice};
+use oxpinyin::input::Column;
 
 use crate::ffi::{borrow_or_return, write_if_nonnull};
-use crate::state::{CapiCandidate, candidate_ptr, candidate_ref, instance_mut, instance_ref};
+use crate::state::{CandidateRow as _, candidate_ptr, candidate_ref, instance_mut, instance_ref};
 use crate::types::{GChar, GUint, LookupCandidate, PinyinInstance, lookup_candidate_type_t};
 
 /// Get the number of candidates.
@@ -43,7 +43,7 @@ pub unsafe extern "C" fn pinyin_get_n_candidate(
     let inst = borrow_or_return!(instance, instance_ref, false);
     write_if_nonnull!(
         num,
-        GUint::try_from(inst.state.candidates.len()).unwrap_or(GUint::MAX)
+        GUint::try_from(inst.core.candidates().len()).unwrap_or(GUint::MAX)
     );
     true
 }
@@ -76,7 +76,7 @@ pub unsafe extern "C" fn pinyin_get_candidate(
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false);
     let idx = index as usize;
-    if let Some(cand) = inst.state.candidates.get(idx) {
+    if let Some(cand) = inst.core.candidates().get(idx) {
         write_if_nonnull!(candidate, candidate_ptr(cand));
         true
     } else {
@@ -135,7 +135,7 @@ pub unsafe extern "C" fn pinyin_get_candidate_string(
 ) -> bool {
     // The pin never reads `instance` (`pinyin.cpp:2873-2878`).
     let cand = borrow_or_return!(candidate, candidate_ref, false);
-    write_if_nonnull!(utf8_str, cand.text_ptr);
+    write_if_nonnull!(utf8_str, cand.text_ptr());
     true
 }
 
@@ -174,7 +174,7 @@ pub unsafe extern "C" fn pinyin_get_candidate_nbest_index(
     if cand.candidate_type() != lookup_candidate_type_t::NBEST_MATCH_CANDIDATE {
         std::process::abort();
     }
-    write_if_nonnull!(index, cand.nbest_index);
+    write_if_nonnull!(index, cand.key().nbest_index);
     true
 }
 
@@ -211,7 +211,7 @@ pub unsafe extern "C" fn pinyin_is_user_candidate(
     ) {
         return false;
     }
-    cand.token.get().is_some_and(is_user_token)
+    cand.key().token.is_some_and(is_user_token)
 }
 
 // pinyin.cpp:3726-3768.
@@ -247,28 +247,26 @@ pub unsafe extern "C" fn pinyin_remove_user_candidate(
     }
 
     // The row's scalars, copied before any view of `instance`.
-    let (candidate_type, token) = {
+    let (key, kind) = {
         // SAFETY: `candidate` is non-null and is a row of a live published
         // list (the export's precondition).
         let row = unsafe { candidate_ref(candidate) };
-        (row.candidate_type(), row.token.get())
+        (row.key(), row.kind())
     };
-    // Register row 64: `assert(NORMAL_CANDIDATE == type)` (`pinyin.cpp:3734`)
-    // and `assert(USER_DICTIONARY == index)` (`:3738`).
-    if candidate_type != lookup_candidate_type_t::NORMAL_CANDIDATE {
-        std::process::abort();
-    }
-    let Some(token) = token else {
-        return false;
-    };
-    if !is_user_token(token) {
-        std::process::abort();
-    }
     // SAFETY: the candidate reads are complete and the retained owner is now
     // borrowed exclusively for the store mutation.
-    let ctx = unsafe { crate::state::instance_context_mut(instance) };
-    match ctx.core.remove_user_phrase(token) {
-        Ok(true) => true,
+    let mut inst = unsafe { instance_mut(instance) };
+    let removed = match inst.core.remove_user_candidate(key, kind) {
+        Ok(removed) => Ok(removed),
+        // Register row 64: `assert(NORMAL_CANDIDATE == type)` (`pinyin.cpp:3734`)
+        // and `assert(USER_DICTIONARY == index)` (`:3738`).
+        Err(ChooseError::PinAssert) => std::process::abort(),
+        Err(ChooseError::Failed) => return false,
+        Err(ChooseError::Store(error)) => Err(error),
+    };
+    match removed {
+        Ok(oxpinyin::editor::UserCandidateRemoval::NoToken) => false,
+        Ok(oxpinyin::editor::UserCandidateRemoval::Removed) => true,
         // Class (b), register row 98: the call's `user_bigram->mask_out`
         // (`pinyin.cpp:3766`) would read past a partial item tail
         // (`ngram.cpp:76-86`). One warning, as before.
@@ -285,7 +283,7 @@ pub unsafe extern "C" fn pinyin_remove_user_candidate(
         // (`user_pinyin_index.bin`) is missing, and the pin aborts on the
         // matching `assert(ERROR_OK == retval)` (`pinyin.cpp:3743`,
         // `:3750`, `:3759`).
-        Ok(false) => std::process::abort(),
+        Ok(oxpinyin::editor::UserCandidateRemoval::MissingItem) => std::process::abort(),
         // Register rows 85, 86 and 87: the call reached
         // `user_bigram->mask_out` (`pinyin.cpp:3766`) over a key that is not
         // a token (`ngram_bdb.cpp:199`), a gram too short for its total
@@ -315,154 +313,6 @@ pub unsafe extern "C" fn pinyin_remove_user_candidate(
             crate::ffi::log_warning("pinyin_remove_user_candidate: the user store failed");
             false
         }
-    }
-}
-
-/// The published type of a window row; `is_longer` names the LONGER row.
-fn row_type(cand: &oxpinyin::conversion::Candidate, is_longer: bool) -> lookup_candidate_type_t {
-    match cand.kind() {
-        oxpinyin::conversion::CandidateKind::Sentence => {
-            lookup_candidate_type_t::NBEST_MATCH_CANDIDATE
-        }
-        oxpinyin::conversion::CandidateKind::Addon => lookup_candidate_type_t::ADDON_CANDIDATE,
-        oxpinyin::conversion::CandidateKind::Phrase
-        | oxpinyin::conversion::CandidateKind::Fallback
-            if is_longer =>
-        {
-            lookup_candidate_type_t::LONGER_CANDIDATE
-        }
-        oxpinyin::conversion::CandidateKind::Phrase
-        | oxpinyin::conversion::CandidateKind::Fallback => {
-            lookup_candidate_type_t::NORMAL_CANDIDATE
-        }
-    }
-}
-
-/// Fill the instance's candidate snapshot from the window of one guess.
-///
-/// Each row carries its own span in the caller's original coordinates and
-/// its text in the snapshot's buffer, so no row borrows from `window`: the
-/// caller returns the window to the session afterwards.
-pub(crate) fn snapshot_candidates(
-    inst: &mut crate::state::CapiInstanceMut<'_>,
-    offset: usize,
-    lookup: &oxpinyin::editor::CandidateLookup,
-) {
-    let window = &lookup.window;
-    // One row vector and one text buffer, each sized once for the window
-    // (rows the loop skips leave a little slack, never a second growth).
-    // The size is the texts' encoded length, so each text is encoded once,
-    // by the loop.
-    inst.state.candidates.reserve(
-        window.len(),
-        window
-            .iter()
-            .map(|cand| phrase_text_len(cand.text()) + 1)
-            .sum(),
-    );
-    let published_bound = inst.core.publication_bound_mapper();
-    for cand in window {
-        // The engine's remaining-raw-input `Fallback` row is the
-        // session-API affordance (`session-api.md`: it keeps `select`
-        // meaningful when no phrase is found) —
-        // the pin has no raw-input fallback: an empty matrix answers
-        // false (`pinyin.cpp:2193`), an empty result answers true
-        // with no rows. The C ABI translates the engine shape, it
-        // does not surface it.
-        if cand.kind() == oxpinyin::conversion::CandidateKind::Fallback {
-            continue;
-        }
-        // §9: a LONGER row is the engine's token-carrying row with the
-        // zero span the pin's prepend leaves (`m_begin == m_end == 0`,
-        // never set for the type) — a normal phrase row always covers at
-        // least one key, so `token && consumed_bytes == 0` names the type
-        // uniquely on this surface. The RAW span decides the type, under a
-        // transform (double pinyin, the zhuyin keyboards) too.
-        // `pinyin_get_candidate_type` answers `LONGER_CANDIDATE` (7) for
-        // the row and ibus maps it (`CANDIDATE_LONGER`/
-        // `CANDIDATE_LONGER_USER`, `PYPLibPinyinCandidates.cc:56-62`).
-        let is_longer = cand.token().is_some() && cand.consumed_bytes() == 0;
-        // A lookup strictly inside a key: the pin's column there is empty,
-        // so the span loop finds no phrase row, but its two prepends still
-        // run (`pinyin.cpp:2292-2296`) — the list is the sentence rows with
-        // the LONGER row beneath them. Keep exactly those kinds.
-        if lookup.sentence_rows_only
-            && cand.kind() != oxpinyin::conversion::CandidateKind::Sentence
-            && !is_longer
-        {
-            continue;
-        }
-        let bytes = phrase_text_bytes(cand.text());
-        let Some(text) = inst.state.candidates.intern(&bytes) else {
-            continue;
-        };
-        // The pin's `m_begin` and `m_end`: `m_begin` is the caller's guess
-        // offset itself (`start = offset`, `pinyin.cpp:2228`, `:2246`), and
-        // `m_end` the span end in the same coordinates, both `guint16`
-        // (`:103-104`). A sentence or LONGER row keeps the default zero
-        // span (`:114`; `_prepend_sentence_candidates`, `:1936-1950`).
-        let (begin, end) =
-            if is_longer || cand.kind() == oxpinyin::conversion::CandidateKind::Sentence {
-                (0, 0)
-            } else {
-                // The span ends at a raw-buffer position, which a segment-graph
-                // position bounds (`oxpinyin::__internal::graph::MAX_GRAPH_POSITION`).
-                (
-                    offset as u16,
-                    published_bound(cand.span_end_at(lookup.session_offset)) as u16,
-                )
-            };
-        if cand.text().outward_bytes().is_none() {
-            inst.state.candidates.keep_stored_text(cand.text().clone());
-        }
-        inst.state.candidates.push(CapiCandidate {
-            text,
-            text_ptr: std::ptr::null(),
-            type_tag: Cell::new(row_type(cand, is_longer).tag()),
-            nbest_index: cand.nbest_index(),
-            token: Cell::new(cand.token()),
-            begin,
-            end,
-        });
-    }
-}
-
-/// The normal leg of `pinyin_choose_candidate`: write the row's constraint
-/// and answer the caller's offset plus the length written. `token` and
-/// `text` are the row's, after any addon promotion.
-fn choose_phrase_row(
-    inst: &mut crate::state::CapiInstanceMut<'_>,
-    offset: usize,
-    row: &RowArgs,
-    token: Option<PhraseToken>,
-    text: oxpinyin::abi::RowText,
-) -> c_int {
-    let Some(token) = token else {
-        return match inst.core.choose_tokenless() {
-            Ok(()) => choose_answer(offset, 0),
-            Err(_) => -1,
-        };
-    };
-    let published = oxpinyin::abi::PublishedRow {
-        begin: row.begin,
-        end: row.end,
-        token,
-        text,
-    };
-    match inst.core.select_published(&published) {
-        // `add_constraint` refused the span: `len = 0` (`phonetic_lookup.cpp:64-65`).
-        Ok(oxpinyin::editor::Selection::Refused) => choose_answer(offset, 0),
-        // The pin answers the caller's choose offset plus the length
-        // `add_constraint` wrote, `m_end - m_begin` of the row's own span
-        // (`pinyin.cpp:2582-2590`, `phonetic_lookup.cpp:61-86`), whatever
-        // offset the caller passes.
-        Ok(oxpinyin::editor::Selection::Continued | oxpinyin::editor::Selection::Completed) => {
-            choose_answer(
-                offset,
-                usize::from(row.end).wrapping_sub(usize::from(row.begin)),
-            )
-        }
-        Err(_) => -1,
     }
 }
 
@@ -508,93 +358,47 @@ pub unsafe extern "C" fn pinyin_choose_candidate(
         return -1;
     }
 
-    // SAFETY: `candidate` is non-null and is a row of a live published
-    // list (the export's precondition). The shared view ends here, before
-    // any view of `instance`.
-    let row = RowArgs::read(unsafe { candidate_ref(candidate) });
-    // Register row 64, `pinyin.cpp:2507`: the pin asserts the row is not a
-    // predicted bigram or prefix row (those go to
-    // `pinyin_choose_predicted_candidate`).
-    if matches!(
-        row.candidate_type,
-        lookup_candidate_type_t::PREDICTED_BIGRAM_CANDIDATE
-            | lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE
-    ) {
-        std::process::abort();
-    }
-    if row.candidate_type == lookup_candidate_type_t::NBEST_MATCH_CANDIDATE {
+    // The row's scalars, copied so that no view of the row is live during
+    // the view of `instance`.
+    let (key, kind) = {
+        // SAFETY: `candidate` is non-null and is a row of a live published
+        // list (the export's precondition).
+        let row = unsafe { candidate_ref(candidate) };
+        (row.key(), row.kind())
+    };
+    let (chosen, columns) = {
         // SAFETY: `instance` is non-null and was produced by
-        // `pinyin_alloc_instance`.
+        // `pinyin_alloc_instance`; no view of the row is live.
         let mut inst = unsafe { instance_mut(instance) };
-        // `check_result(results.get_result(0, best))` and
-        // `check_result(results.get_result(m_nbest_index, other))`
-        // (`pinyin.cpp:2517-2518`): both are `assert`s.
-        if !inst.core.has_nbest_rank(row.nbest_index) {
-            std::process::abort();
-        }
-        inst.core.select_nbest_rank(row.nbest_index);
-        return c_int::try_from(inst.core.pin_matrix_columns())
-            .map_or(c_int::MAX, |columns| columns - 1);
+        let chosen = inst
+            .core
+            .choose_candidate(Column::from_abi(offset), key, kind);
+        (chosen, inst.core.pin_matrix_columns())
+    };
+    if let Some(rewrite) = chosen.rewrite {
+        // The pin rewrites the row that it was given (`pinyin.cpp:2561-2562`),
+        // which can be a row of another instance.
+        // SAFETY: the view of `instance` has ended. A choose does not rebuild
+        // or free a candidate list, so the row is where the caller's pointer
+        // found it. The row is reached only through this shared view, and its
+        // kind and token are cells.
+        unsafe { candidate_ref(candidate) }.apply(rewrite);
     }
-    if row.candidate_type == lookup_candidate_type_t::LONGER_CANDIDATE {
-        let Some(token) = row.token else {
-            return -1;
-        };
-        // SAFETY: no instance view is live; this serialized C operation
-        // exclusively borrows the retained owner for the unigram write.
-        let ctx = unsafe { crate::state::instance_context_mut(instance) };
-        return c_int::from(ctx.core.choose_unigram_leg(token));
-    }
-    let mut token = row.token;
-    let mut text = oxpinyin::abi::RowText::Resolve;
-    if row.candidate_type == lookup_candidate_type_t::ADDON_CANDIDATE {
-        // SAFETY: no instance or candidate view is live; the handle meets
-        // the export's precondition.
-        match unsafe { try_promote_addon(instance, candidate) } {
-            Some(promoted) => token = Some(promoted),
-            None => text = oxpinyin::abi::RowText::Empty,
+    match chosen.choice {
+        // Register row 64, `pinyin.cpp:2507`: a predicted bigram or prefix row.
+        // `:2517-2518`: an n-best result that this instance does not hold.
+        // Register row 45, `:2566`: a nonzero offset on the unigram-only leg.
+        Err(ChooseError::PinAssert) => std::process::abort(),
+        Err(ChooseError::Failed | ChooseError::Store(_)) => -1,
+        // `matrix.size() - 1` (`pinyin.cpp:2520`).
+        Ok(PinyinChoice::Sentence) => {
+            c_int::try_from(columns).map_or(c_int::MAX, |columns| columns - 1)
         }
-    }
-    // SAFETY: promotion has released its context borrow; the live instance
-    // is borrowed for the remainder of this serialized operation.
-    let mut inst = unsafe { instance_mut(instance) };
-    // The `SORT_WITHOUT_SENTENCE_CANDIDATE` leg (`pinyin.cpp:2565-2576`),
-    // reached after the addon promotion exactly as the pin's dispatch
-    // falls through to it.
-    if inst.core.sorts_without_sentence_candidate() {
-        if offset != 0 {
-            // Register row 45: the pin's `assert(0 == offset)` (`:2566`),
-            // after the addon promotion above, which is in memory.
-            std::process::abort();
-        }
-        // The row's `m_token`, the null token for a predicted punctuation
-        // row: library 0 is reserved and never loaded, so the add meets no
-        // sub-index and the pin answers `true` (`phrase_index.h:628-635`).
-        let token = token.unwrap_or(0);
-        return c_int::from(inst.core.context_mut().choose_unigram_leg(token));
-    }
-    choose_phrase_row(&mut inst, offset, &row, token, text)
-}
-
-/// The scalars the pin's choose reads off a candidate (`pinyin.cpp:97-105`),
-/// copied so that no view of the row outlives the read.
-struct RowArgs {
-    candidate_type: lookup_candidate_type_t,
-    token: Option<PhraseToken>,
-    nbest_index: u8,
-    begin: u16,
-    end: u16,
-}
-
-impl RowArgs {
-    fn read(row: &CapiCandidate) -> Self {
-        Self {
-            candidate_type: row.candidate_type(),
-            token: row.token.get(),
-            nbest_index: row.nbest_index,
-            begin: row.begin,
-            end: row.end,
-        }
+        Ok(PinyinChoice::Unigram(trained)) => c_int::from(trained),
+        // The pin answers the caller's choose offset plus the length that
+        // `add_constraint` wrote (`pinyin.cpp:2582-2590`), whatever offset
+        // the caller passes.
+        Ok(PinyinChoice::Span(len)) => choose_answer(offset, len),
     }
 }
 
@@ -634,58 +438,8 @@ pub unsafe extern "C" fn pinyin_clear_constraint(
     offset: usize,
 ) -> bool {
     let mut inst = borrow_or_return!(instance, instance_mut, false);
-    inst.core.clear_abi_constraint(offset)
-}
-
-/// Promotes the chosen candidate when it is an `ADDON_CANDIDATE`
-/// (`pinyin.cpp:2532-2561`): copies this context's addon phrase item into
-/// its default facade under the token the range's end holds, rewrites the
-/// supplied candidate to a `NORMAL_CANDIDATE` at that token, and returns
-/// the token so the constraint records it in place of the addon-facade
-/// token. The candidate may belong to another instance: the pin rewrites
-/// the row it was given.
-///
-/// Two paths promote nothing and rewrite nothing:
-/// - If sub-index 5 is missing, `get_range` leaves its output unwritten
-///   (074a2219 `phrase_index.cpp:610-613`). The pin reads it anyway
-///   (`pinyin.cpp:2541-2545`), so its token is undefined.
-/// - If this context's addon dictionary has no item for the token (a row
-///   from a context with other addon data, or an addon library unloaded
-///   since the guess), the failed `get_phrase_item` leaves the default
-///   item (`phrase_index.h:81-84`, `:646-652`; `phrase_index.cpp:180-205`)
-///   and the pin calls `add_index(0, phrase, token)`
-///   (`pinyin.cpp:2555-2557`). Its prefix walk starts at `size_t len =
-///   phrase_length - 1`, which wraps to `SIZE_MAX`, and reads past the key
-///   buffer on every backend (`phrase_large_table3_tkrzwdb.cpp:215-218`,
-///   `phrase_large_table3_kyotodb.cpp:280-283`,
-///   `phrase_large_table3_bdb.cpp:298-305`).
-///
-/// # Safety
-///
-/// `instance` is live, `candidate` meets [`pinyin_choose_candidate`]'s
-/// precondition, and neither has a live view.
-unsafe fn try_promote_addon(
-    instance: *mut PinyinInstance,
-    candidate: *mut LookupCandidate,
-) -> Option<PhraseToken> {
-    // SAFETY: the caller supplies a live candidate row; the view ends
-    // with this statement.
-    let addon_token = unsafe { candidate_ref(candidate) }.token.get()?;
-    let promoted = {
-        // SAFETY: the caller supplies a live instance with no other view and
-        // serializes this context mutation with every other operation on its
-        // instances.
-        let mut inst = unsafe { instance_mut(instance) };
-        inst.core.promote_addon(addon_token)?
-    };
-    // SAFETY: the context write has ended. The row is reached only through
-    // this shared view, and its tag and token are cells, so the rewrite
-    // is sound even when the row belongs to another instance or to this
-    // one (`pinyin.cpp:2561-2562`).
-    let row = unsafe { candidate_ref(candidate) };
-    row.set_candidate_type(lookup_candidate_type_t::NORMAL_CANDIDATE);
-    row.token.set(Some(promoted));
-    Some(promoted)
+    inst.core
+        .clear_abi_constraint(oxpinyin::input::Column::from_abi(offset))
 }
 
 // pinyin.cpp:1711-1740, pinyin.cpp:2591-2640.
@@ -723,75 +477,56 @@ pub unsafe extern "C" fn pinyin_choose_predicted_candidate(
     }
 
     // The row's scalars, copied before any view of `instance`.
-    let (candidate_type, token) = {
+    let (key, kind) = {
         // SAFETY: `candidate` is non-null and is a row of a live published
         // list (the export's precondition).
         let row = unsafe { candidate_ref(candidate) };
-        (row.candidate_type(), row.token.get())
-    };
-    // Register row 64, `pinyin.cpp:2593`: only the three predicted row
-    // types are chosen here; the pin asserts on any other.
-    if !matches!(
-        candidate_type,
-        lookup_candidate_type_t::PREDICTED_BIGRAM_CANDIDATE
-            | lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE
-            | lookup_candidate_type_t::PREDICTED_PUNCTUATION_CANDIDATE
-    ) {
-        std::process::abort();
-    }
-    // "The punctuation candidate does not have the frequency."
-    if candidate_type == lookup_candidate_type_t::PREDICTED_PUNCTUATION_CANDIDATE {
-        return true;
-    }
-    let Some(token) = token else {
-        return false;
-    };
-    let source = if candidate_type == lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE {
-        oxpinyin::editor::PredictedSource::Prefix
-    } else {
-        oxpinyin::editor::PredictedSource::Bigram
+        (row.key(), row.kind())
     };
     // SAFETY: `instance` is non-null and was produced by
     // `pinyin_alloc_instance`; the candidate view has ended, and the retained
     // owner is exclusively borrowed for the prediction training write.
     let mut inst = unsafe { instance_mut(instance) };
     {
-        match inst.core.choose_predicted(token, source) {
-            Ok(trained) => trained,
+        let error = match inst.core.choose_predicted_candidate(key, kind) {
+            Ok(trained) => return trained,
+            // Register row 64, `pinyin.cpp:2593`: only the three predicted row
+            // types are chosen here; the pin asserts on any other.
+            Err(ChooseError::PinAssert) => std::process::abort(),
+            Err(ChooseError::Failed) => return false,
+            Err(ChooseError::Store(error)) => error,
+        };
+        match error {
             // Register row 85, `pinyin.cpp:2630` through `memory_chunk.h:390`:
             // after the in-memory unigram add (`pinyin.cpp:2609-2612`) the pin loads
             // the predecessor's gram, one too short for its total, and
             // `get_total_freq`'s assert dies.
-            Err(oxpinyin::dictionary::UserStoreError::ShortUserBigramValue) => {
-                std::process::abort()
-            }
+            oxpinyin::dictionary::UserStoreError::ShortUserBigramValue => std::process::abort(),
             // Class (b), register row 100: a partial item tail is read past
             // by `get_freq`/`insert_freq` (`ngram.cpp:241`, `:190`). Nothing
             // changed; one warning, as before.
-            Err(oxpinyin::dictionary::UserStoreError::PartialUserBigramTail) => {
+            oxpinyin::dictionary::UserStoreError::PartialUserBigramTail => {
                 crate::ffi::log_warning(
                     "pinyin_choose_predicted_candidate: a user bigram value has a partial \
                      item tail (upstream reads past it, ngram.cpp:190)",
                 );
                 false
             }
-            Err(
-                oxpinyin::dictionary::UserStoreError::Io(_)
-                | oxpinyin::dictionary::UserStoreError::Store(_)
-                | oxpinyin::dictionary::UserStoreError::InvalidPhrase
-                | oxpinyin::dictionary::UserStoreError::Persistence
-                | oxpinyin::dictionary::UserStoreError::SaveRemapFailed
-                | oxpinyin::dictionary::UserStoreError::SaveTooLarge
-                | oxpinyin::dictionary::UserStoreError::UnigramTotalOverflow
-                | oxpinyin::dictionary::UserStoreError::OverlongIndexKey
-                | oxpinyin::dictionary::UserStoreError::NonTokenUserBigramKey
-                | oxpinyin::dictionary::UserStoreError::ResidualUserBigramGram
-                | oxpinyin::dictionary::UserStoreError::LibraryLoop(_)
-                | oxpinyin::dictionary::UserStoreError::TrainingSetFreqMiss
-                | oxpinyin::dictionary::UserStoreError::UserReadingRemoval
-                | oxpinyin::dictionary::UserStoreError::SessionSeed
-                | oxpinyin::dictionary::UserStoreError::FailedUserBigramStore,
-            ) => false,
+            oxpinyin::dictionary::UserStoreError::Io(_)
+            | oxpinyin::dictionary::UserStoreError::Store(_)
+            | oxpinyin::dictionary::UserStoreError::InvalidPhrase
+            | oxpinyin::dictionary::UserStoreError::Persistence
+            | oxpinyin::dictionary::UserStoreError::SaveRemapFailed
+            | oxpinyin::dictionary::UserStoreError::SaveTooLarge
+            | oxpinyin::dictionary::UserStoreError::UnigramTotalOverflow
+            | oxpinyin::dictionary::UserStoreError::OverlongIndexKey
+            | oxpinyin::dictionary::UserStoreError::NonTokenUserBigramKey
+            | oxpinyin::dictionary::UserStoreError::ResidualUserBigramGram
+            | oxpinyin::dictionary::UserStoreError::LibraryLoop(_)
+            | oxpinyin::dictionary::UserStoreError::TrainingSetFreqMiss
+            | oxpinyin::dictionary::UserStoreError::UserReadingRemoval
+            | oxpinyin::dictionary::UserStoreError::SessionSeed
+            | oxpinyin::dictionary::UserStoreError::FailedUserBigramStore => false,
         }
     }
 }
@@ -878,25 +613,23 @@ pub unsafe fn oxpinyin_choose_aborts(
     if instance.is_null() || candidate.is_null() {
         return false;
     }
-    // SAFETY: `candidate` is non-null and is a row of a live published
-    // list (the export's precondition). The shared view ends here, before
-    // any view of `instance`.
-    let row = RowArgs::read(unsafe { candidate_ref(candidate) });
+    let (key, kind) = {
+        // SAFETY: `candidate` is non-null and is a row of a live published
+        // list (the export's precondition). The shared view ends here, before
+        // any view of `instance`.
+        let row = unsafe { candidate_ref(candidate) };
+        (row.key(), row.kind())
+    };
     // SAFETY: `instance` is non-null and was produced by
     // `pinyin_alloc_instance`.
     let inst = unsafe { instance_ref(instance) };
-    match row.candidate_type {
-        lookup_candidate_type_t::PREDICTED_BIGRAM_CANDIDATE
-        | lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE => true,
-        lookup_candidate_type_t::NBEST_MATCH_CANDIDATE => {
-            oxpinyin::__internal::nbest_choose_aborts(&inst.core, row.nbest_index)
-        }
-        lookup_candidate_type_t::LONGER_CANDIDATE => false,
-        lookup_candidate_type_t::NORMAL_CANDIDATE
-        | lookup_candidate_type_t::ZOMBIE_CANDIDATE
-        | lookup_candidate_type_t::PREDICTED_PUNCTUATION_CANDIDATE
-        | lookup_candidate_type_t::ADDON_CANDIDATE => {
-            offset != 0 && inst.core.sorts_without_sentence_candidate()
+    use oxpinyin::editor::PinyinCandidateKind as Kind;
+    match kind {
+        Kind::PredictedBigram | Kind::PredictedPrefix => true,
+        Kind::NbestMatch => oxpinyin::__internal::nbest_choose_aborts(&inst.core, key.nbest_index),
+        Kind::Longer => false,
+        Kind::Normal | Kind::PredictedPunctuation | Kind::Addon => {
+            offset != 0 && oxpinyin::__internal::sorts_without_sentence_candidate(&inst.core)
         }
     }
 }

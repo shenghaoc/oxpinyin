@@ -10,6 +10,7 @@ pub(crate) mod graph;
 pub(crate) mod matrix;
 pub(crate) mod options;
 pub(crate) mod parser;
+pub(crate) mod position;
 pub(crate) mod scheme;
 pub(crate) mod string_tables {
     use super::options::table_row::{
@@ -21,7 +22,7 @@ pub(crate) mod syllable_key;
 pub(crate) mod syllables;
 pub(crate) mod zhuyin_map;
 
-pub use corrections::{ChewingCorrections, PinyinCorrections};
 pub use options::OptionBits;
 pub use parser::{ChewingKey, DoublePinyinScheme, FullPinyinScheme, KeyText, ZhuyinScheme};
+pub use position::{Column, InputPos};
 pub use scheme::SchemeError;

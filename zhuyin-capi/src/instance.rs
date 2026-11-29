@@ -84,6 +84,5 @@ pub unsafe extern "C" fn zhuyin_free_instance(instance: *mut ZhuyinInstance) {
 pub unsafe extern "C" fn zhuyin_reset(instance: *mut ZhuyinInstance) -> bool {
     let mut inst = borrow_or_return!(instance, instance_mut, false);
     inst.core.full_reset();
-    inst.state.candidates.clear();
     true
 }

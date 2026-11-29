@@ -4,13 +4,12 @@
 //! read phrase text, pronunciation keys, and unigram frequency.
 //! [`zhuyin_token_add_unigram_frequency`] changes a token's frequency.
 
-use oxpinyin::abi::phrase_text_bytes;
 use std::os::raw::{c_char, c_uint, c_void};
 
 use glib_sys::{g_array_append_vals, g_array_set_size};
 
 use crate::ffi::{borrow_or_return, write_if_nonnull};
-use crate::state::instance_ref;
+use crate::state::{instance_mut, instance_ref};
 use crate::types::{GArray, GChar, GUint, PhraseTokenT, ZhuyinInstance};
 
 /// Look up the phrase tokens stored for an exact phrase string.
@@ -41,14 +40,16 @@ pub unsafe extern "C" fn zhuyin_lookup_tokens(
     phrase: *const c_char,
     tokenarray: *mut GArray,
 ) -> bool {
-    let inst = borrow_or_return!(instance, instance_ref, false);
+    let inst = borrow_or_return!(instance, instance_mut, false);
     let text = oxpinyin::abi::utf8_to_ucs4(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(phrase) },
     )
     .unwrap_or_default();
-    let tokens = inst.core.phrase_tokens(&text);
+    let tokens = &mut inst.state.scratch.tokens;
+    tokens.clear();
+    inst.core.phrase_tokens(&text, tokens);
     // `reduce_tokens` clears the caller's array and appends every library's
     // hits, and only then validates the combined count
     // (`zhuyin.cpp:1690`, `phrase_large_table3.h:79-95`): five or more
@@ -78,7 +79,7 @@ pub unsafe extern "C" fn zhuyin_lookup_tokens(
         return false;
     }
     // SAFETY: Null-checked above.
-    unsafe { append_vals(tokenarray, &tokens) };
+    unsafe { append_vals(tokenarray, tokens) };
     if reduce_asserts {
         std::process::abort();
     }
@@ -109,11 +110,13 @@ pub unsafe extern "C" fn zhuyin_token_get_phrase(
     len: *mut GUint,
     utf8_str: *mut *mut GChar,
 ) -> bool {
-    let inst = borrow_or_return!(instance, instance_ref, false);
+    let inst = borrow_or_return!(instance, instance_mut, false);
     // An unknown token answers `false` with both out-params untouched
     // (`_token_get_phrase` returns before writing, `pinyin.cpp:1627`; the
     // zhuyin twin shares it).
-    let Some(phrase) = inst.core.token_phrase(token) else {
+    let bytes = &mut inst.state.scratch.bytes;
+    bytes.clear();
+    let Some(phrase) = inst.core.token_phrase(token, bytes) else {
         return false;
     };
     write_if_nonnull!(
@@ -125,10 +128,11 @@ pub unsafe extern "C" fn zhuyin_token_get_phrase(
     // zhuyin.cpp:1110-1113).
     write_if_nonnull!(
         utf8_str,
-        phrase.text.map_or(std::ptr::null_mut(), |text| {
-            let text = phrase_text_bytes(&text);
-            crate::ffi::malloc_cstr(&text)
-        })
+        if phrase.converts {
+            crate::ffi::malloc_cstr(bytes)
+        } else {
+            std::ptr::null_mut()
+        }
     );
     true
 }
@@ -184,22 +188,6 @@ unsafe fn append_vals<T>(array: *mut GArray, vals: &[T]) {
     unsafe { append_raw(array, vals.as_ptr().cast(), vals.len()) };
 }
 
-/// Append one reading's stored packed words to the caller's array, or the
-/// pin's zeroed past-the-end words when the item has no such reading.
-///
-/// # Safety
-/// `keys` is NULL or a `GArray` whose element size is two bytes, as the
-/// caller of `zhuyin_token_get_nth_pronunciation` creates it.
-unsafe fn append_stored_words(keys: *mut GArray, length: usize, words: Option<&[u8]>) {
-    match words {
-        // SAFETY: `keys` has two-byte elements; the zeroed buffer is live.
-        None => unsafe { append_vals(keys, &vec![0_u16; length]) },
-        // SAFETY: `words` holds `2 * length` stored bytes, that is
-        // `words.len() / 2` two-byte elements, and outlives the copy.
-        Some(words) => unsafe { append_raw(keys, words.as_ptr().cast(), words.len() / 2) },
-    }
-}
-
 /// Get the nth pronunciation of a token as a vector of chewing keys.
 ///
 /// # C signature
@@ -241,46 +229,31 @@ pub unsafe extern "C" fn zhuyin_token_get_nth_pronunciation(
     }
     // SAFETY: `instance` is non-null and was produced by
     // `zhuyin_alloc_instance`.
-    let inst = unsafe { instance_ref(instance) };
-    // A `USER_FILE` reading lives in the session arena, so hand its stored
-    // words straight to the caller's array instead of copying them through
-    // an intermediate `Vec`.
-    if inst
+    let inst = unsafe { instance_mut(instance) };
+    let words = &mut inst.state.scratch.keys;
+    words.clear();
+    let Some(reading) = inst
         .core
-        .with_user_nth_pronunciation_words(token, nth as usize, |length, words| {
-            if !keys.is_null() {
-                // SAFETY: The caller supplies a GArray with two-byte
-                // elements and the store lends the words for this copy.
-                unsafe { append_stored_words(keys, length, words) };
-            }
-        })
-        .is_some()
-    {
-        if keys.is_null() {
-            // SAFETY: GLib diagnoses a NULL array before accessing any data.
-            // The item was found, and the store has released its reading.
-            unsafe { append_vals::<u16>(keys, &[]) };
-        }
-        return true;
-    }
-    let Some(reading) = inst.core.token_nth_pronunciation(token, nth as usize) else {
+        .token_nth_pronunciation(token, nth as usize, words)
+    else {
         return false;
     };
-    let Some(packed) = reading.keys.as_deref() else {
+    if !reading.found {
         // Past the last reading: `phrase_length` keys of indeterminate
-        // content at the pin; zeroed here (class (b) for the content).
-        // SAFETY: GLib checks NULL before any access; the caller creates
-        // the keys array with two-byte elements, as for the in-range path.
-        unsafe { append_stored_words(keys, reading.phrase_length, None) };
-        return true;
-    };
+        // content at the pin; zeroed here.
+        words.clear();
+        words.resize(reading.phrase_length, 0);
+    }
     // System and USER_FILE items alike hand out their stored words
     // (`get_nth_pronunciation` copies the item's `ChewingKey`s verbatim).
     // An empty persisted phrase still owns its empty-key pronunciation;
-    // the pin appends zero words and answers true (074a2219 zhuyin.cpp:1807-1810).
-    // SAFETY: GLib checks NULL before access; otherwise the caller owns
-    // a real GArray and the source slice remains live for the call.
-    unsafe { append_vals(keys, packed) };
+    // the pin appends zero words and answers true (074a2219 pinyin.cpp:2815-2818,
+    // zhuyin.cpp:1807-1810).
+    // SAFETY: GLib checks NULL and logs a critical before any access. The
+    // caller creates the keys array with two-byte elements (the packed
+    // chewing-key words). `g_array_append_vals` copies `words.len()` such
+    // elements from the buffer, which stays live for the call.
+    unsafe { append_vals(keys, words) };
     true
 }
 

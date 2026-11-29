@@ -3,9 +3,10 @@
     reason = "each call passes handles and buffers from this test's own fixture, under the contract in the function's # Safety section"
 )]
 
+use crate::state::CandidateRow as _;
 use crate::test_support::{Fixture, n_candidate};
-use oxpinyin::__internal::facade::InstanceViewReaders as _;
 use oxpinyin::__internal::model::Dictionary as _;
+use oxpinyin::__internal::readers::InstanceViewReaders as _;
 use oxpinyin::dictionary::PhraseText;
 
 use crate::test_support::{alloc, open_at, parse, wrap_facade_total_to_zero};
@@ -91,7 +92,7 @@ fn the_character_offset_after_a_separator_aborts() {
             // uses it.
             let walk = unsafe { crate::state::instance_ref(fixture.instance()) }
                 .core
-                .character_offset(&"你好".into(), 3);
+                .character_offset(&"你好".into(), oxpinyin::input::Column::from_abi(3));
             // Not `eprintln!`: libtest captures it and the abort drops it.
             writeln!(std::io::stderr(), "walk: {walk:?}").expect("write to stderr");
             let mut length = 0;
@@ -209,8 +210,8 @@ fn dynamic_ranking_uses_the_longest_retained_prefix(#[values(false, true)] predi
         // SAFETY: the guess completed; its snapshot remains live for this read.
         let inst = unsafe { crate::state::instance_ref(instance) };
         let position = |text| {
-            inst.state
-                .candidates
+            inst.core
+                .candidates()
                 .iter()
                 .position(|row| row.text_str() == Ok(text))
                 .expect("candidate is present")
@@ -270,8 +271,8 @@ fn a_mid_key_lookup_under_double_pinyin_lists_only_the_sentence_rows() {
     let kinds = |instance: *mut PinyinInstance| -> Vec<crate::types::lookup_candidate_type_t> {
         // SAFETY: live instance immediately after a guess.
         let inst = unsafe { crate::state::instance_ref(instance) };
-        inst.state
-            .candidates
+        inst.core
+            .candidates()
             .iter()
             .map(|cd| cd.candidate_type())
             .collect()

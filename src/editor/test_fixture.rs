@@ -100,7 +100,11 @@ pub(crate) fn import_native<F: Flavor>(
 
 pub(crate) fn tokens<F: Flavor>(context: &Context<F>, text: &str) -> Vec<u32> {
     let instance = Instance::<F>::default();
-    context.read_instance(&instance).phrase_tokens(&text.into())
+    let mut tokens = Vec::new();
+    context
+        .read_instance(&instance)
+        .phrase_tokens(&text.into(), &mut tokens);
+    tokens
 }
 
 pub(crate) fn unigram<F: Flavor>(context: &Context<F>, token: u32) -> Option<u64> {

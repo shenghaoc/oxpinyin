@@ -23,13 +23,25 @@ use crate::editor::instance::{InstanceState, InstanceView, ModeParse};
 /// raw begin and end. A packed `0` is a zero key (or a key with no
 /// `ChewingKey` spelling, which the pin's tests treat alike).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct AbiItem {
+pub(crate) struct AbiItem {
     /// The packed `ChewingKey`.
-    pub packed: u16,
+    pub(crate) packed: u16,
     /// The raw begin (`m_raw_begin`).
-    pub begin: usize,
+    pub(crate) begin: usize,
     /// The raw end (`m_raw_end`).
-    pub end: usize,
+    pub(crate) end: usize,
+}
+
+/// The first key of one column of the key matrix, with the bytes of the input that it
+/// covers. A zero key has no spelling.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct KeySpan {
+    /// The key.
+    pub key: crate::input::ChewingKey,
+    /// The position of the first byte of the key (`m_raw_begin`).
+    pub begin: crate::input::InputPos,
+    /// The position after the last byte of the key (`m_raw_end`).
+    pub end: crate::input::InputPos,
 }
 
 /// The pin law that an [`EngineError`] of a cursor or lookup call comes

@@ -6,7 +6,7 @@
 use crate::iterators::{
     pinyin_begin_add_phrases, pinyin_end_add_phrases, pinyin_iterator_add_phrase,
 };
-use oxpinyin::__internal::facade::InstanceViewReaders as _;
+use oxpinyin::__internal::readers::InstanceViewReaders as _;
 
 use crate::state::instance_ref;
 

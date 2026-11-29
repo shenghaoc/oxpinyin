@@ -26,16 +26,6 @@ pub fn utf8_to_ucs4(input: Option<&CStr>) -> Option<PhraseText> {
     PhraseText::from_words(crate::marshal::decode(input.to_bytes()).ok()?)
 }
 
-/// Read a scalar spelling, rejecting NULL and invalid Unicode UTF-8.
-///
-/// This is not the pin's UCS-4 conversion: use [`utf8_to_ucs4`] for text
-/// that must retain non-scalar words.
-#[must_use]
-#[cfg(any(test, feature = "unstable-abi"))]
-pub fn scalar_text(input: Option<&CStr>) -> Option<String> {
-    input?.to_str().ok().map(str::to_owned)
-}
-
 /// Returns the valid UTF-8 prefix of a nullable C string. A keyboard parser can reject
 /// bytes within that prefix. Use [`direct_zhuyin_reading`] for segmented Zhuyin text.
 #[must_use]

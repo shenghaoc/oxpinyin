@@ -6,7 +6,8 @@
 )]
 
 use crate::dict::pinyin_token_add_unigram_frequency;
-use oxpinyin::__internal::facade::InstanceViewReaders as _;
+use crate::state::CandidateRow as _;
+use oxpinyin::__internal::readers::InstanceViewReaders as _;
 
 use crate::state::instance_ref;
 
@@ -77,11 +78,11 @@ pub unsafe fn token_of(instance: *mut PinyinInstance, cand: *mut LookupCandidate
     // SAFETY: `cand` was produced by `pinyin_get_candidate` on `instance`
     // and no later guess invalidated the snapshot.
     let inst = unsafe { instance_ref(instance) };
-    inst.state
-        .candidates
+    inst.core
+        .candidates()
         .iter()
         .find(|c| std::ptr::eq(*c, cand.cast::<crate::state::CapiCandidate>()))
-        .and_then(|c| c.token.get())
+        .and_then(|c| c.key().token)
         .expect("a phrase candidate carries its token")
 }
 
@@ -181,10 +182,10 @@ pub(crate) unsafe fn predicted_row(
     // SAFETY: `instance` is a live `pinyin_alloc_instance` handle.
     let inst = unsafe { instance_ref(instance) };
     let index = inst
-        .state
-        .candidates
+        .core
+        .candidates()
         .iter()
-        .position(|c| c.candidate_type() == kind && c.token.get().is_some())
+        .position(|c| c.candidate_type() == kind && c.key().token.is_some())
         .expect("the prediction holds a row of this kind");
     let mut cand: *mut LookupCandidate = ptr::null_mut();
     assert!(unsafe {

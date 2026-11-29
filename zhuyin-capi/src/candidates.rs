@@ -13,12 +13,11 @@
 //! [`lookup_candidate_type_t`].
 //! Its discriminants differ from the pinyin candidate enum.
 
-use oxpinyin::abi::{phrase_text_bytes, phrase_text_len};
-use oxpinyin::conversion::CandidateKind;
+use oxpinyin::editor::ZhuyinChoice;
 use std::os::raw::c_int;
 
 use crate::ffi::{borrow_or_return, write_if_nonnull};
-use crate::state::{CapiCandidate, candidate_ptr, candidate_ref, instance_mut, instance_ref};
+use crate::state::{CandidateRow as _, candidate_ptr, candidate_ref, instance_mut, instance_ref};
 use crate::types::{GChar, GUint, LookupCandidate, ZhuyinInstance, lookup_candidate_type_t};
 
 /// Get the number of candidates.
@@ -44,7 +43,7 @@ pub unsafe extern "C" fn zhuyin_get_n_candidate(
     let inst = borrow_or_return!(instance, instance_ref, false);
     write_if_nonnull!(
         num,
-        GUint::try_from(inst.state.candidates.len()).unwrap_or(GUint::MAX)
+        GUint::try_from(inst.core.candidates().len()).unwrap_or(GUint::MAX)
     );
     true
 }
@@ -76,7 +75,7 @@ pub unsafe extern "C" fn zhuyin_get_candidate(
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false);
     let idx = index as usize;
-    if let Some(cand) = inst.state.candidates.get(idx) {
+    if let Some(cand) = inst.core.candidates().get(idx) {
         write_if_nonnull!(candidate, candidate_ptr(cand));
         true
     } else {
@@ -114,7 +113,7 @@ pub unsafe extern "C" fn zhuyin_get_candidate_type(
     candidate_type: *mut lookup_candidate_type_t,
 ) -> bool {
     let cand = borrow_or_return!(candidate, candidate_ref, false);
-    let ctype = cand.candidate_type;
+    let ctype = cand.candidate_type();
     write_if_nonnull!(candidate_type, ctype);
     true
 }
@@ -147,7 +146,7 @@ pub unsafe extern "C" fn zhuyin_get_candidate_string(
     utf8_str: *mut *const GChar,
 ) -> bool {
     let cand = borrow_or_return!(candidate, candidate_ref, false);
-    write_if_nonnull!(utf8_str, cand.text_ptr);
+    write_if_nonnull!(utf8_str, cand.text_ptr());
     true
 }
 
@@ -177,7 +176,8 @@ pub unsafe extern "C" fn zhuyin_get_candidate_string(
 ///   instance's parse, validate again, and answer the row's own `m_end`
 ///   or `m_begin` (`:1646-1666`), whether `add_constraint` wrote the span
 ///   or refused it. The caller's offset takes no part.
-/// - Any other row validates twice and answers the caller's offset.
+/// - No row has another type: the pin gives `ZOMBIE_CANDIDATE` only to a
+///   duplicate row that it removes in the same guess (`:1396-1430`).
 ///
 /// Returns -1 for a NULL argument or an engine failure. The handle must be
 /// a row of a live instance's published candidate list, valid for the
@@ -191,7 +191,8 @@ pub unsafe extern "C" fn zhuyin_get_candidate_string(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zhuyin_choose_candidate(
     instance: *mut ZhuyinInstance,
-    offset: usize,
+    // The pin returns `offset` only for a kind that no row has (`zhuyin.cpp:1664`).
+    _offset: usize,
     candidate: *mut LookupCandidate,
 ) -> c_int {
     if instance.is_null() || candidate.is_null() {
@@ -200,40 +201,20 @@ pub unsafe extern "C" fn zhuyin_choose_candidate(
 
     // The scalars are copied, and the view ends before any view of
     // `instance`.
-    let (candidate_type, token, begin, end) = {
+    let (key, kind) = {
         // SAFETY: `candidate` is non-null and is a row of a live published
         // list (the export's precondition).
         let row = unsafe { candidate_ref(candidate) };
-        (row.candidate_type, row.token, row.span_begin, row.span_end)
+        (row.key(), row.kind())
     };
     // SAFETY: `instance` is non-null and was produced by
     // `zhuyin_alloc_instance`.
     let mut inst = unsafe { instance_mut(instance) };
-    let answer = match candidate_type {
-        lookup_candidate_type_t::NORMAL_CANDIDATE_AFTER_CURSOR => end,
-        lookup_candidate_type_t::NORMAL_CANDIDATE_BEFORE_CURSOR => begin,
-        lookup_candidate_type_t::BEST_MATCH_CANDIDATE => {
-            return c_int::try_from(inst.core.pin_matrix_columns())
-                .map_or(c_int::MAX, |columns| columns - 1);
-        }
-        lookup_candidate_type_t::ZOMBIE_CANDIDATE => {
-            return match inst.core.refuse_selection() {
-                Ok(_) => offset as u32 as c_int,
-                Err(_) => -1,
-            };
-        }
-    };
-    let outcome = match token {
-        Some(token) => inst.core.select_published(&oxpinyin::abi::PublishedRow {
-            begin,
-            end,
-            token,
-            text: oxpinyin::abi::RowText::Resolve,
-        }),
-        None => inst.core.refuse_selection(),
-    };
-    match outcome {
-        Ok(_) => c_int::from(answer),
+    match inst.core.choose_candidate(key, kind) {
+        Ok(ZhuyinChoice::Sentence) => c_int::try_from(inst.core.pin_matrix_columns())
+            .map_or(c_int::MAX, |columns| columns - 1),
+        // The row's own `guint16` bound.
+        Ok(ZhuyinChoice::Cursor(answer)) => c_int::try_from(answer.get()).unwrap_or(c_int::MAX),
         Err(_) => -1,
     }
 }
@@ -259,7 +240,8 @@ pub unsafe extern "C" fn zhuyin_clear_constraint(
     offset: usize,
 ) -> bool {
     let mut inst = borrow_or_return!(instance, instance_mut, false);
-    inst.core.clear_abi_constraint(offset)
+    inst.core
+        .clear_abi_constraint(oxpinyin::input::Column::from_abi(offset))
 }
 
 /// Train the current sentence.
@@ -310,99 +292,6 @@ fn train_answer(result: Result<bool, oxpinyin::conversion::EngineError>) -> bool
             );
             false
         }
-    }
-}
-
-/// Fill the instance's candidate snapshot from a `CandidateList`.
-///
-/// `before_cursor` selects the zhuyin enum tag for the normal rows. When
-/// `before_end` is `Some(end)`, only candidates whose consumed span ENDS at
-/// `end` (in original input coordinates) are kept — the before-cursor search
-/// law. `None` keeps every candidate (the after-cursor window). `anchor` is
-/// the session-coordinate origin the window's rows are measured from (the
-/// lookup offset, the composition offset, or
-/// [`oxpinyin::abi::BEFORE_CURSOR_ANCHOR`]), so each row's absolute span
-/// start is `anchor + span_start()`. `sentence_rows_only` keeps the
-/// sentence rows and nothing else — the after-cursor window at a mid-key
-/// offset, where the pin's matrix column is empty (issue #577).
-pub(crate) fn snapshot_candidates(
-    inst: &mut crate::state::CapiInstanceMut<'_>,
-    window: &oxpinyin::conversion::CandidateList,
-    before_cursor: bool,
-    before_end: Option<usize>,
-    anchor: usize,
-    sentence_rows_only: bool,
-) {
-    let normal_type = if before_cursor {
-        lookup_candidate_type_t::NORMAL_CANDIDATE_BEFORE_CURSOR
-    } else {
-        lookup_candidate_type_t::NORMAL_CANDIDATE_AFTER_CURSOR
-    };
-    // A row's offsets are in the session's `'`-joined coordinates under a
-    // zhuyin keyboard parse; the caller's are in the original input's.
-    let transformed = inst.core.original_offset(0).is_some();
-    let original_end = |offset| inst.core.original_offset(offset).unwrap_or(offset);
-    // One row vector and one text buffer, each sized once for the window.
-    // The size is the texts' encoded length, so each text is encoded once,
-    // by the loop.
-    inst.state.candidates.reserve(
-        window.len(),
-        window
-            .iter()
-            .map(|cand| phrase_text_len(cand.text()) + 1)
-            .sum(),
-    );
-    for cand in window {
-        // The rows keep the window's order, so a BEST_MATCH row stays at the head.
-        if cand.kind() == CandidateKind::Fallback {
-            continue;
-        }
-        if sentence_rows_only && cand.kind() != CandidateKind::Sentence {
-            continue;
-        }
-        let consumed_bytes = original_end(cand.consumed_bytes());
-        // Before-cursor law: only candidates whose span ENDS at the requested
-        // original-offset. At offset 0 no span ends there (nothing precedes
-        // the first key), so the before-cursor window is empty — not the whole
-        // composition — matching the pin's `guess_candidates_before_cursor`.
-        // The sentence rows are exempt: upstream prepends them regardless of
-        // the offset (`_prepend_sentence_candidates` has no offset condition,
-        // `zhuyin.cpp:1624-1626` at the pin), and a sentence's consumed span
-        // is the whole composition, not a lookup span.
-        if let Some(end) = before_end
-            && cand.kind() != CandidateKind::Sentence
-            && consumed_bytes != end
-        {
-            continue;
-        }
-        let span_begin_session = anchor.saturating_add(cand.span_start());
-        let span_begin = if transformed {
-            span_begin_session.checked_sub(1).map_or(0, original_end)
-        } else {
-            span_begin_session
-        };
-        let span_end = original_end(anchor.saturating_add(cand.consumed_bytes()));
-        let bytes = phrase_text_bytes(cand.text());
-        let Some(text) = inst.state.candidates.intern(&bytes) else {
-            continue;
-        };
-        if cand.text().outward_bytes().is_none() {
-            inst.state.candidates.keep_stored_text(cand.text().clone());
-        }
-        inst.state.candidates.push(CapiCandidate {
-            text,
-            text_ptr: std::ptr::null(),
-            candidate_type: match cand.kind() {
-                CandidateKind::Sentence => lookup_candidate_type_t::BEST_MATCH_CANDIDATE,
-                CandidateKind::Phrase | CandidateKind::Addon | CandidateKind::Fallback => {
-                    normal_type
-                }
-            },
-            // The pin's `guint16` fields (`zhuyin.cpp:83-84`).
-            span_begin: span_begin as u16,
-            span_end: span_end as u16,
-            token: cand.token(),
-        });
     }
 }
 

@@ -69,7 +69,7 @@ impl SentenceState {
     /// carries those phrases as its spans. The caller resolves each token
     /// when it reads the sentence.
     #[cfg(any(test, feature = "unstable-abi"))]
-    pub(super) fn parts(row: &NbestRow) -> impl Iterator<Item = SentencePart> + '_ {
+    pub(super) fn parts(row: &NbestRow) -> impl Iterator<Item = SentencePart> + Clone + '_ {
         let whole = row
             .text
             .as_ref()

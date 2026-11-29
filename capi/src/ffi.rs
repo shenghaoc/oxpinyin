@@ -345,29 +345,6 @@ pub(crate) fn log_warning(message: &str) {
     }
 }
 
-/// `g_strconcat(prefix, middle, postfix, NULL)`, the auxiliary texts'
-/// final concatenation (`pinyin.cpp:3431`, `:3509`, `:3569`). The pin's
-/// `middle` is never NULL there: every walk that would leave it NULL dies
-/// first at `assert(matrix.get_column_size(offset) >= 1)` (`:3410`,
-/// `:3467`, `:3545`), which the renderers reproduce.
-pub(crate) fn strconcat_aux(prefix: &str, middle: &str, postfix: &str) -> *mut c_char {
-    let (prefix, middle, postfix) = (
-        c_arg(prefix.as_bytes()),
-        c_arg(middle.as_bytes()),
-        c_arg(postfix.as_bytes()),
-    );
-    // SAFETY: Every argument is a NUL-terminated buffer that outlives the
-    // call, and the list ends with NULL.
-    unsafe {
-        glib_sys::g_strconcat(
-            prefix.as_ptr().cast::<c_char>(),
-            middle.as_ptr().cast::<c_char>(),
-            postfix.as_ptr().cast::<c_char>(),
-            ptr::null::<c_char>(),
-        )
-    }
-}
-
 /// `g_strconcat(first, second, NULL)` over two C strings, either NULL: a
 /// NULL `first` answers NULL and a NULL `second` ends the list, as in the
 /// pin's bigram phrase (`pinyin.cpp:830`).

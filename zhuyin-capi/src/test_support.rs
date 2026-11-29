@@ -1,7 +1,8 @@
 //! Shared fixtures for crate tests — the zhuyin twin of
 //! `oxpinyin-capi/src/test_support.rs`.
 
-use oxpinyin::__internal::facade::InstanceViewReaders as _;
+use crate::state::CandidateRow as _;
+use oxpinyin::__internal::readers::InstanceViewReaders as _;
 use std::path::PathBuf;
 
 use crate::state::instance_mut;
@@ -33,7 +34,7 @@ pub unsafe fn candidate_text(instance: *mut ZhuyinInstance, index: usize) -> Str
     // SAFETY: `instance` is live and was produced by
     // `zhuyin_alloc_instance`; the borrow ends with this function.
     let inst = unsafe { instance_mut(instance) };
-    inst.state.candidates[index]
+    inst.core.candidates()[index]
         .text_str()
         .expect("candidate text is UTF-8")
         .to_owned()

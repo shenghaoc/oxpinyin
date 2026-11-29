@@ -97,7 +97,7 @@ pub unsafe extern "C" fn pinyin_get_pinyin_key_rest(
     // only the process-wide key slot.
     let inst = unsafe { instance_ref(instance) };
     check_key_matrix(&inst, offset);
-    let Ok(Some(found)) = inst.core.abi_key_at(offset) else {
+    let Ok(Some(found)) = inst.core.key_at(oxpinyin::input::Column::from_abi(offset)) else {
         return false;
     };
     // `m_raw_begin`/`m_raw_end` are `guint16` (`chewing_key.h:102-103`),
@@ -105,8 +105,10 @@ pub unsafe extern "C" fn pinyin_get_pinyin_key_rest(
     // 65535 the positions wrap, as the pin's do (`docs/findings/upstream-divergences.md#key-positions-past-byte-65535`).
     KEY_REST_SLOT
         .begin
-        .store(found.begin as u16, Ordering::Relaxed);
-    KEY_REST_SLOT.end.store(found.end as u16, Ordering::Relaxed);
+        .store(found.begin.get() as u16, Ordering::Relaxed);
+    KEY_REST_SLOT
+        .end
+        .store(found.end.get() as u16, Ordering::Relaxed);
     // The returned pointer refers to the static slot above.
     write_if_nonnull!(
         key_rest,
@@ -393,13 +395,16 @@ pub unsafe extern "C" fn pinyin_get_pinyin_offset(
     // consumed bytes but placed no key (apostrophes only) leaves the matrix
     // empty (`fill_matrix`, `phonetic_key_matrix.cpp:34-38`), and the first
     // read asserts (`phonetic_key_matrix.h:103`; register row 66).
-    if inst.core.pin_matrix_columns() == 0 && cursor.min(inst.core.pin_parsed_len()) >= 1 {
+    if inst.core.pin_matrix_columns() == 0 && cursor.min(inst.core.pin_parsed_len().get()) >= 1 {
         std::process::abort();
     }
-    let Ok(normalized) = inst.core.lookup_offset(cursor) else {
+    let Ok(normalized) = inst
+        .core
+        .lookup_offset(oxpinyin::input::InputPos::from_abi(cursor))
+    else {
         return false;
     };
-    write_if_nonnull!(offset, normalized);
+    write_if_nonnull!(offset, normalized.get());
     true
 }
 
@@ -448,14 +453,17 @@ pub unsafe extern "C" fn pinyin_get_left_pinyin_offset(
     if offset >= 1 {
         abort_past_matrix(&inst, offset - 1);
     }
-    let result = match inst.core.left_offset(offset) {
+    let result = match inst
+        .core
+        .left_offset(oxpinyin::input::Column::from_abi(offset))
+    {
         Ok(result) => result,
         // Register row 14: `assert(_check_offset(...))`,
         // `pinyin.cpp:3035`, `:3057`; an offset past the matrix asserts in
         // its `get_column_size` (`phonetic_key_matrix.h:103`).
         Err(_) => std::process::abort(),
     };
-    write_if_nonnull!(left, result);
+    write_if_nonnull!(left, result.get());
     true
 }
 
@@ -491,7 +499,10 @@ pub unsafe extern "C" fn pinyin_get_right_pinyin_offset(
     // The loop reads column `offset` and `_check_offset` column `offset - 1`
     // (`pinyin.cpp:3067`, `zhuyin.cpp:1556`).
     abort_past_matrix(&inst, offset);
-    let result = match inst.core.right_offset(offset) {
+    let result = match inst
+        .core
+        .right_offset(oxpinyin::input::Column::from_abi(offset))
+    {
         Ok(Some(result)) => result,
         // The pin's own graceful `false`, `pinyin.cpp:3087-3088`. An empty
         // matrix, where the loop's `get_column_size` asserts first, has no
@@ -502,7 +513,7 @@ pub unsafe extern "C" fn pinyin_get_right_pinyin_offset(
         // past its end.
         Err(_) => std::process::abort(),
     };
-    write_if_nonnull!(right, result);
+    write_if_nonnull!(right, result.get());
     true
 }
 
@@ -559,10 +570,10 @@ pub unsafe extern "C" fn pinyin_get_pinyin_key(
     // only the process-wide key slot.
     let inst = unsafe { instance_ref(instance) };
     check_key_matrix(&inst, offset);
-    let Ok(Some(found)) = inst.core.abi_key_at(offset) else {
+    let Ok(Some(found)) = inst.core.key_at(oxpinyin::input::Column::from_abi(offset)) else {
         return false;
     };
-    let packed = found.packed;
+    let packed = found.key.to_packed();
     KEY_SLOT.store(packed, Ordering::Relaxed);
     // The returned pointer refers to the static slot above.
     write_if_nonnull!(key, KEY_SLOT.as_ptr().cast::<ChewingKey>());

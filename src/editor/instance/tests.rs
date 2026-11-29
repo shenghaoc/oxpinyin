@@ -6,7 +6,7 @@
 //! Fixture selection follows the compiled backend. Initialization succeeds
 //! even after a failed system attach, so it cannot identify a file format.
 
-use crate::input::ChewingCorrections;
+use crate::input::corrections::ChewingCorrections;
 
 use crate::editor::test_fixture::{pinyin_instance, zhuyin_instance};
 
@@ -124,8 +124,8 @@ mod native {
     use crate::editor::engine::{CandidateKind, Selection};
     use crate::editor::test_fixture::{native_fixture::*, *};
     use crate::editor::{Context, Instance, Pinyin};
-    use crate::input::ChewingCorrections;
     use crate::input::OptionBits;
+    use crate::input::corrections::ChewingCorrections;
 
     // Register row 122 gives a leading separator an empty first column.
     #[rstest::rstest]

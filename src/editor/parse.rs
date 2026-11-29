@@ -145,12 +145,11 @@ impl<
 
     /// The zhuyin symbol(s) one keystroke maps to — the mapping half of
     /// `in_chewing_keyboard`, both facades' law: the live scheme's
-    /// symbols under the live `USE_TONE` flag. Empty means the key is
-    /// not on the keyboard (upstream's `false`).
-    #[must_use]
-    pub(crate) fn in_keyboard(&self, key: u8) -> Vec<&'static str> {
+    /// symbols under the live `USE_TONE` flag, appended to `out`. No symbol
+    /// means the key is not on the keyboard (`in_chewing_keyboard`'s `false`).
+    pub(crate) fn in_keyboard(&self, key: u8, out: &mut impl Extend<&'static str>) {
         let use_tone = self.options().contains(OptionBits::USE_TONE);
-        ZhuyinParser::with_scheme(self.live.zhuyin_scheme).symbols_for(key, use_tone)
+        ZhuyinParser::with_scheme(self.live.zhuyin_scheme).symbols_into(key, use_tone, out);
     }
 }
 

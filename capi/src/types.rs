@@ -134,16 +134,18 @@ const _: () = {
     assert!(align_of::<lookup_candidate_type_t>() == align_of::<c_uint>());
 };
 
-impl lookup_candidate_type_t {
-    /// The one byte a snapshot row stores the type in: the discriminant.
-    pub(crate) fn tag(self) -> u8 {
-        u32::from(self) as u8
-    }
-
-    /// The type [`Self::tag`] stored as `tag`. A row stores only tags of
-    /// real types; any other byte reads as `NORMAL_CANDIDATE`.
-    pub(crate) fn from_tag(tag: u8) -> Self {
-        Self::try_from(u32::from(tag)).unwrap_or(Self::NORMAL_CANDIDATE)
+impl From<oxpinyin::editor::PinyinCandidateKind> for lookup_candidate_type_t {
+    fn from(kind: oxpinyin::editor::PinyinCandidateKind) -> Self {
+        use oxpinyin::editor::PinyinCandidateKind as Kind;
+        match kind {
+            Kind::NbestMatch => Self::NBEST_MATCH_CANDIDATE,
+            Kind::Normal => Self::NORMAL_CANDIDATE,
+            Kind::PredictedBigram => Self::PREDICTED_BIGRAM_CANDIDATE,
+            Kind::PredictedPrefix => Self::PREDICTED_PREFIX_CANDIDATE,
+            Kind::Addon => Self::ADDON_CANDIDATE,
+            Kind::Longer => Self::LONGER_CANDIDATE,
+            Kind::PredictedPunctuation => Self::PREDICTED_PUNCTUATION_CANDIDATE,
+        }
     }
 }
 

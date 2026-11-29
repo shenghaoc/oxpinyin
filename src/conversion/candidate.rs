@@ -69,7 +69,7 @@ fn frequency_order_is_consistent(mut frequencies: impl Iterator<Item = u32> + Cl
 
 /// Where a candidate came from.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum CandidateKind {
+pub(crate) enum CandidateKind {
     /// A dictionary phrase covering part of the composition.
     Phrase,
     /// An addon-facade phrase (`ADDON_CANDIDATE`).
@@ -82,7 +82,7 @@ pub enum CandidateKind {
 
 /// One offered conversion.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Candidate {
+pub(crate) struct Candidate {
     text: PhraseText,
     token: Option<PhraseToken>,
     consumed_bytes: u32,
@@ -153,13 +153,13 @@ impl Candidate {
     /// answers `m_begin` as the new cursor (`zhuyin.cpp:1656-1660` at the
     /// pin).
     #[must_use]
-    pub const fn span_start(&self) -> usize {
+    pub(crate) const fn span_start(&self) -> usize {
         self.span_start as usize
     }
 
     /// The text this candidate would insert.
     #[must_use]
-    pub fn text(&self) -> &PhraseText {
+    pub(crate) fn text(&self) -> &PhraseText {
         &self.text
     }
 
@@ -180,13 +180,13 @@ impl Candidate {
 
     /// Where the candidate came from.
     #[must_use]
-    pub const fn kind(&self) -> CandidateKind {
+    pub(crate) const fn kind(&self) -> CandidateKind {
         self.kind
     }
 
     /// How many bytes of the raw input the candidate absorbs.
     #[must_use]
-    pub const fn consumed_bytes(&self) -> usize {
+    pub(crate) const fn consumed_bytes(&self) -> usize {
         self.consumed_bytes as usize
     }
 
@@ -197,7 +197,7 @@ impl Candidate {
     /// `BEFORE_CURSOR_ANCHOR` for a
     /// before-cursor window, whose rows carry their absolute end.
     #[must_use]
-    pub const fn span_end_at(&self, anchor: usize) -> usize {
+    pub(crate) const fn span_end_at(&self, anchor: usize) -> usize {
         anchor.saturating_add(self.consumed_bytes())
     }
 
@@ -206,7 +206,7 @@ impl Candidate {
     /// The session uses it as the bigram history for the next input. A
     /// sentence built from several phrases has no single token.
     #[must_use]
-    pub const fn token(&self) -> Option<PhraseToken> {
+    pub(crate) const fn token(&self) -> Option<PhraseToken> {
         self.token
     }
 
@@ -217,7 +217,7 @@ impl Candidate {
     /// earlier row's keeps its own rank, because upstream zombies the
     /// duplicate without renumbering.
     #[must_use]
-    pub const fn nbest_index(&self) -> u8 {
+    pub(crate) const fn nbest_index(&self) -> u8 {
         match self.nbest_index {
             Some(rank) => rank,
             None => 0,
@@ -227,7 +227,7 @@ impl Candidate {
 
 /// An ordered, deterministic candidate list.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct CandidateList {
+pub(crate) struct CandidateList {
     items: Vec<Candidate>,
 }
 
@@ -243,18 +243,19 @@ impl CandidateList {
 
     /// Number of candidates.
     #[must_use]
-    pub const fn len(&self) -> usize {
+    pub(crate) const fn len(&self) -> usize {
         self.items.len()
     }
 
     /// Whether there are no candidates.
+    #[cfg(test)]
     #[must_use]
-    pub const fn is_empty(&self) -> bool {
+    pub(crate) const fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
 
     /// Iterates the candidates in rank order.
-    pub fn iter(&self) -> slice::Iter<'_, Candidate> {
+    pub(crate) fn iter(&self) -> slice::Iter<'_, Candidate> {
         self.items.iter()
     }
 }

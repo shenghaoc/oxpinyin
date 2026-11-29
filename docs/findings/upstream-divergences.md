@@ -136,7 +136,7 @@ An entry holds nothing else.
 ### An addon row chosen on a context whose addon dictionary has no item for its token (class (b))
 
 - **Pin:** the failed `get_phrase_item` leaves the default `PhraseItem` (`src/storage/phrase_index.h:81-84`, `:646-652`; `phrase_index.cpp:180-205`), and `pinyin_choose_candidate` calls `add_index(0, phrase, token)` (`src/pinyin.cpp:2534-2558`, at `:2557`). Its prefix walk starts at `size_t len = phrase_length - 1`, which wraps to `SIZE_MAX`, and reads past the key buffer on every backend (`phrase_large_table3_tkrzwdb.cpp:215-218`, `phrase_large_table3_kyotodb.cpp:280-283`, `phrase_large_table3_bdb.cpp:298-305`). The empty-key branch that skips the walk is reachable only after an earlier promotion made that read.
-- **oxpinyin:** promotes nothing and rewrites nothing; the choose continues with the addon token and records no text (`try_promote_addon`, `capi/src/candidates.rs`). This covers a row from a context with other addon data and a same-instance row whose addon library was unloaded since the guess.
+- **oxpinyin:** promotes nothing and rewrites nothing; the choose continues with the addon token and records no text (`Session::choose_candidate`, `src/editor/session.rs`). This covers a row from a context with other addon data and a same-instance row whose addon library was unloaded since the guess.
 - **Decision:** accepted, class (b) (policy row 143): no part of the path has a defined pin result.
 - **Tests:** none for the undefined path.
 

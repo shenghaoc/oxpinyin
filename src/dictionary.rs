@@ -21,7 +21,6 @@ pub(crate) mod user;
 pub(crate) mod vocab;
 
 pub use data::{TableConf, TableConfSite};
-pub use model::TokenPhrase;
 pub use ucs4::OutwardWords;
 pub use user::library_loop::LibraryLoopStop;
 pub use user::replay::JournalFault;

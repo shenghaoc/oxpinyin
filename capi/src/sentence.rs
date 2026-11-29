@@ -131,7 +131,7 @@ pub unsafe extern "C" fn pinyin_guess_predicted_candidates_with_punctuations(
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(prefix) },
     );
-    let outcome = crate::predict::guess_predicted_with_punctuations(&mut inst, prefix.as_ref());
+    let outcome = inst.core.guess_predicted_with_punctuations(prefix.as_ref());
     crate::predict::prediction_answer(outcome)
 }
 
@@ -175,7 +175,7 @@ pub unsafe extern "C" fn pinyin_get_sentence(
     if !inst.core.sentence_lookup_active() {
         return false;
     }
-    let written = inst.core.with_sentence_phrases(index, |phrases| {
+    let written = inst.core.sentence_phrases(index).map(|phrases| {
         // The allocator's result, NULL where the pin's would be; the
         // answer is `true` (`lookup.cpp:69`).
         // SAFETY: The entry point guarantees Out-parameters: a non-NULL sentence destination is aligned
@@ -242,7 +242,10 @@ pub unsafe extern "C" fn pinyin_get_character_offset(
         unsafe { crate::ffi::borrow_c_string(phrase) },
     )
     .unwrap_or_default();
-    let char_count = match inst.core.character_offset(&text, offset) {
+    let char_count = match inst
+        .core
+        .character_offset(&text, oxpinyin::input::Column::from_abi(offset))
+    {
         Ok(CharacterOffset::Found(char_count)) => char_count,
         // The walk's own `false` still stores the length it reached
         // (`*plength = length`, `pinyin.cpp:3238`); the earlier returns (no
@@ -263,15 +266,16 @@ pub unsafe extern "C" fn pinyin_get_character_offset(
     true
 }
 
-/// The candidate window of one guess: the engine's lookup at the offset's
-/// column, searched on this call. `None` is a refused lookup, with the
-/// published rows cleared; an error the pin asserts on aborts.
+/// The candidates of one guess: the engine's lookup at the offset's column,
+/// searched on this call, each row with its own span. False is a refused
+/// lookup, with no row; an error the pin asserts on aborts.
 fn lookup_window(
     inst: &mut crate::state::CapiInstanceMut<'_>,
-    normalized: usize,
-) -> Option<oxpinyin::editor::CandidateLookup> {
-    let lookup = match inst.core.lookup_candidates(normalized) {
-        Ok(lookup) => lookup,
+    offset: oxpinyin::input::Column,
+    normalized: oxpinyin::input::Column,
+) -> bool {
+    match inst.core.lookup_candidates(offset, normalized) {
+        Ok(()) => true,
         // The engine terminates where the pin's own asserts fire during the
         // guess: the over-long suggestion index key (register rows 84 and
         // 95, `chewing_large_table2_bdb.cpp:282`; kc `:269`, tkrzw `:252`),
@@ -285,9 +289,8 @@ fn lookup_window(
         // token's grams reads past a partial value (class (b), one warning;
         // `pinyin.cpp:2214`, `:1848-1849`).
         Err(error @ oxpinyin::conversion::EngineError::UnsafeLookupPredecessor) => {
-            inst.state.candidates.clear();
             refuse_lookup_gram("pinyin_guess_candidates", &error);
-            return None;
+            false
         }
         Err(
             oxpinyin::conversion::EngineError::LookupOffsetOutOfRange { .. }
@@ -304,11 +307,9 @@ fn lookup_window(
             // mid-syllable byte is not an error — the window answers the
             // pin's empty-column law. The arm remains for genuine backend
             // failures during the re-anchored scan.
-            inst.state.candidates.clear();
-            return None;
+            false
         }
-    };
-    Some(lookup)
+    }
 }
 
 /// Guess candidates at the given offset with sort option.
@@ -365,13 +366,13 @@ pub unsafe extern "C" fn pinyin_guess_candidates(
     let mut inst = borrow_or_return!(instance, instance_mut, false);
     // The pin frees the candidates before any check (`pinyin.cpp:2193`),
     // so every `false` below leaves an empty list.
-    inst.state.candidates.clear();
+    inst.core.clear_candidates();
     // The pin answers `false` for a matrix without a step before it
     // stores the sort word (`pinyin.cpp:2195-2198`); a keyless parse is
     // such a matrix.
     // §9: the whole sort word, re-stored per call exactly as the pin's
     // `instance->m_sort_option = sort_option` (`pinyin.cpp:2203`) — the
-    // engine's sort keys, the LONGER gate and the snapshot's LONGER row
+    // engine's sort keys, the LONGER gate and the LONGER row of the candidates
     // are all functions of it. The lookup below searches the live
     // dictionary on every call and applies the over-long-index gate, which
     // the pin reaches only inside `_prepend_longer_candidates`
@@ -383,26 +384,23 @@ pub unsafe extern "C" fn pinyin_guess_candidates(
     // (`pinyin.cpp:2226`), and `get_column_size` asserts past the matrix
     // (`phonetic_key_matrix.h:103`; register row 66). The leading-separator
     // refusal keeps its silent `false`.
+    let offset = oxpinyin::input::Column::from_abi(offset);
     let normalized = match inst.core.abi_candidate_offset(offset) {
         Ok(normalized) => normalized,
         Err(oxpinyin::abi::CursorFault::PinAssert) => std::process::abort(),
         Err(oxpinyin::abi::CursorFault::Unreadable) => return false,
     };
-    // Publish each row of the re-anchored window with its own span. A later
+    // Each row of the re-anchored window has its own span. A later
     // `pinyin_choose_candidate` selects the row's span, as the pin's reads
     // `m_begin` and `m_end` off the row.
-    let Some(lookup) = lookup_window(&mut inst, normalized) else {
+    if !lookup_window(&mut inst, offset, normalized) {
         return false;
-    };
-    crate::candidates::snapshot_candidates(&mut inst, offset, &lookup);
-    // Every row now carries its span; the window's storage goes back to
-    // the session for the next guess.
-    inst.core.publish_window(lookup.window);
+    }
     // The pin's empty-matrix early return (`pinyin.cpp:2193`): a
     // parse that produced no keys answers false, not an empty list.
     // A non-empty parse with no candidates (apostrophe-only runs,
     // unmatchable tails) answers true with zero rows.
-    !(inst.state.candidates.is_empty() && inst.core.parsed_len() == 0)
+    !(inst.core.candidates().is_empty() && inst.core.parsed_len().get() == 0)
 }
 
 #[cfg(test)]

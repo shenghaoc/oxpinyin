@@ -10,9 +10,9 @@
 
 use std::path::Path;
 
+use crate::conversion::candidate::{Candidate, CandidateKind};
 use crate::editor::runtime::{Runtime, RuntimeDict, RuntimeLm};
 use oxpinyin::__internal::engine::Session;
-use oxpinyin::conversion::{Candidate, CandidateKind};
 
 use super::sentence_fixture::{OracleLine, SENTENCE_FIXTURE, load_fixture, load_residuals};
 

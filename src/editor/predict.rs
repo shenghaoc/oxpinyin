@@ -2,14 +2,13 @@
 //! `guess_sentence_with_prefix`, and the merged suggestion rows
 //! `_compute_predicted_prefix_candidates` ranks.
 
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
 use crate::dictionary::model::Dictionary;
 use crate::dictionary::user::UserStore;
 use crate::dictionary::vocab::{PhraseText, PhraseToken};
 use crate::editor::instance::{InstanceState, InstanceView};
 use crate::editor::runtime::RuntimeDict;
-use crate::marshal::phrase_text_bytes;
 
 /// Minimum user-bigram count for a predicted successor.
 ///
@@ -22,7 +21,7 @@ const BIGRAM_FILTER: u32 = 10;
 
 /// Where a predicted row comes from.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PredictedSource {
+pub(crate) enum PredictedSource {
     /// A user-bigram successor of a prefix token (`PREDICTED_BIGRAM_CANDIDATE`).
     Bigram,
     /// A phrase-table suggestion that starts with the prefix
@@ -32,7 +31,7 @@ pub enum PredictedSource {
 
 /// One predicted row, in its final order.
 #[derive(Clone, Copy, Debug)]
-pub struct PredictedRow<'a> {
+pub(crate) struct PredictedRow<'a> {
     /// The text the row displays.
     pub text: &'a PhraseText,
     /// The row's phrase token.
@@ -291,41 +290,10 @@ fn sort_predicted(items: &mut [Predicted]) {
 }
 
 impl<
-    S: std::borrow::Borrow<InstanceState>,
-    E: std::borrow::Borrow<crate::editor::engine::SessionState>,
-> InstanceView<'_, S, E>
-{
-    /// The punctuations of each prediction prefix token as C string bytes, in prefix
-    /// order then table order, keeping the first of equal strings
-    /// (`pinyin.cpp:2468-2494` at 074a2219). The pin's `g_strv_contains` compares C
-    /// strings with `g_str_equal`; `phrase_text_bytes` is that string, so equal bytes
-    /// are the test.
-    #[must_use]
-    pub(crate) fn prefix_punctuations(&self) -> Vec<Vec<u8>> {
-        let mut puncts: Vec<Vec<u8>> = Vec::new();
-        let mut seen: FxHashSet<Vec<u8>> = FxHashSet::default();
-        for token in self.session.candidate_prefixes() {
-            for punct in self.dict.punctuations(*token) {
-                let bytes = phrase_text_bytes(&punct).into_owned();
-                if seen.insert(bytes.clone()) {
-                    puncts.push(bytes);
-                }
-            }
-        }
-        puncts
-    }
-}
-
-impl<
     S: std::borrow::BorrowMut<InstanceState>,
     E: std::borrow::BorrowMut<crate::editor::engine::SessionState>,
 > InstanceView<'_, S, E>
 {
-    /// Empties the prediction prefixes (`m_prefixes`).
-    pub(crate) fn clear_candidate_prefixes(&mut self) {
-        self.session.set_candidate_prefixes(core::iter::empty());
-    }
-
     /// Runs `pinyin_guess_predicted_candidates` (`pinyin.cpp:2411-2451`) after the
     /// caller freed its previous rows: stores the prefix tokens, then calls `publish`
     /// for each predicted row in its final order. `lambda` is the `table.conf` value.

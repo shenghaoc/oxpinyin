@@ -115,6 +115,17 @@ pub enum lookup_candidate_type_t {
     ZOMBIE_CANDIDATE = 4,
 }
 
+impl From<oxpinyin::editor::ZhuyinCandidateKind> for lookup_candidate_type_t {
+    fn from(kind: oxpinyin::editor::ZhuyinCandidateKind) -> Self {
+        use oxpinyin::editor::ZhuyinCandidateKind as Kind;
+        match kind {
+            Kind::BestMatch => Self::BEST_MATCH_CANDIDATE,
+            Kind::NormalAfterCursor => Self::NORMAL_CANDIDATE_AFTER_CURSOR,
+            Kind::NormalBeforeCursor => Self::NORMAL_CANDIDATE_BEFORE_CURSOR,
+        }
+    }
+}
+
 // ── Type aliases matching glib/zhuyin.h scalar types ─────────────────
 
 /// `pinyin_option_t` — bitmask of pinyin table flags (also `zhuyin_option_t`,

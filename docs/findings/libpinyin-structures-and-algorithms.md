@@ -1174,9 +1174,9 @@ reset also frees it (`pinyin.cpp:2693-2704`, `zhuyin.cpp:1718-1729`).
 Prediction invalidates the old phonetic candidate list before resolving
 prefixes, including when there is no matching prefix (`pinyin.cpp:2420-2427`).
 The punctuation entry calls that same path (`:2459`). oxpinyin releases
-the old window alongside the snapshot it indexed.
+the old window alongside the candidates it indexed.
 
-Both Rust ABI parse modules therefore retain their `CandidateSnapshot` until
+Each instance therefore retains its `Candidates` until
 those invalidation boundaries. Parse resets also preserve its anchored engine
 window: a subsequent normal choose uses the retained token/span
 (`pinyin.cpp:2580-2587`, `zhuyin.cpp:1646-1666`), not a freshly decoded row at

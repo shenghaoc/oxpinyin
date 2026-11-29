@@ -25,7 +25,6 @@ pub fn phrase_text_bytes(text: &PhraseText) -> Cow<'_, [u8]> {
 /// The length of [`phrase_text_bytes`]`(text)`, without encoding it.
 #[must_use]
 #[inline]
-#[cfg(any(test, feature = "unstable-abi"))]
 pub fn phrase_text_len(text: &PhraseText) -> usize {
     match text.outward_bytes() {
         Some(bytes) => bytes.len(),
