@@ -55,10 +55,10 @@ unsafe fn import_readings(
 /// The readings of the item the dictionary resolves for `token`, as packed
 /// keys and frequencies in stored order.
 fn item_readings(
-    dict: &oxpinyin::facade::RuntimeDict<'_>,
+    dict: &oxpinyin::__internal::runtime::RuntimeDict<'_>,
     token: u32,
 ) -> Option<Vec<(Vec<u16>, u32)>> {
-    oxpinyin::facade::Dictionary::read_phrase_item(dict, token, |item| {
+    oxpinyin::__internal::model::Dictionary::read_phrase_item(dict, token, |item| {
         item.pronunciations()
             .map(|reading| {
                 let keys = reading.keys.as_chunks::<2>().0;
@@ -100,10 +100,11 @@ fn remember_user_input_keeps_the_double_pinyin_tone() {
     use crate::config::pinyin_set_double_pinyin_scheme;
     use crate::parse::pinyin_parse_more_double_pinyins;
 
-    let ni3 = oxpinyin::facade::ChewingKey::from_pinyin("ni")
-        .expect("ni is a key")
-        .with_tone(3)
-        .to_packed();
+    let ni3 = oxpinyin::facade::ChewingKey {
+        tone: 3,
+        ..oxpinyin::__internal::chewing_key_from_pinyin("ni").expect("ni is a key")
+    }
+    .to_packed();
     for (input, remembered) in [("ni3", true), ("ni2", false)] {
         let user_dir = TempUserDir::new("remember-double-tone");
         let (context, instance) = open(user_dir.path.to_str().expect("UTF-8 path"));

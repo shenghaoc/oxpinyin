@@ -50,7 +50,7 @@ tkrzw = ["oxpinyin/tkrzw"]
 workspace = true
 
 [dependencies]
-oxpinyin.workspace = true
+oxpinyin = { workspace = true, features = ["unstable-abi"] }
 glib-sys.workspace = true
 
 [dev-dependencies]

@@ -29,19 +29,19 @@ impl LibrarySet {
 
     /// Whether `library` is in the set.
     #[must_use]
-    pub const fn contains(&self, library: &u8) -> bool {
+    pub(crate) const fn contains(&self, library: &u8) -> bool {
         self.0 & Self::bit(*library) != 0
     }
 
     /// Adds `library`; `true` when it was not in the set.
-    pub const fn insert(&mut self, library: u8) -> bool {
+    pub(crate) const fn insert(&mut self, library: u8) -> bool {
         let added = Self::bit(library) != 0 && !self.contains(&library);
         self.0 |= Self::bit(library);
         added
     }
 
     /// Removes `library`; `true` when it was in the set.
-    pub const fn remove(&mut self, library: &u8) -> bool {
+    pub(crate) const fn remove(&mut self, library: &u8) -> bool {
         let held = self.contains(library);
         self.0 &= !Self::bit(*library);
         held
@@ -63,14 +63,14 @@ impl LibrarySet {
     /// Whether the set has no library.
     #[cfg(test)]
     #[must_use]
-    pub const fn is_empty(&self) -> bool {
+    pub(crate) const fn is_empty(&self) -> bool {
         self.0 == 0
     }
 
     /// The libraries of the set, in ascending order.
     #[cfg(test)]
     #[must_use]
-    pub fn iter(&self) -> impl DoubleEndedIterator<Item = u8> + use<'_> {
+    pub(crate) fn iter(&self) -> impl DoubleEndedIterator<Item = u8> + use<'_> {
         (0..PHRASE_INDEX_LIBRARY_COUNT).filter(|library| self.contains(library))
     }
 }

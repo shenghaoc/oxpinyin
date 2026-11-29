@@ -20,6 +20,7 @@ pub(crate) fn decode_filename(name: &CStr) -> PathBuf {
 
 /// Decode a nullable C filename at either C API boundary.
 #[must_use]
+#[cfg(any(test, feature = "unstable-abi"))]
 pub fn filename(input: Option<&CStr>) -> Option<PathBuf> {
     input.map(decode_filename)
 }
@@ -86,6 +87,7 @@ pub fn build_path(dir: &Path, name: &OsStr) -> PathBuf {
 /// `g_build_filename(dir, name, NULL)` as the C string `fprintf("%s")`
 /// writes. `None` is the pin's `NULL` element.
 #[must_use]
+#[cfg(any(test, feature = "unstable-abi"))]
 pub(crate) fn build_c_string(dir: Option<&Path>, name: Option<&str>) -> CString {
     let dir = dir.map(|dir| c_string(dir.as_os_str()));
     let name = name.map(|name| c_string(OsStr::new(name)));

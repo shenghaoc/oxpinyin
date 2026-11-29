@@ -132,6 +132,10 @@ jobs:
       # `--features kyotocabinet` at `--workspace` scope enables the peer on
       # every member that declares it (the store job's comment gives the mechanism).
       - run: cargo clippy --locked --workspace --all-targets --no-default-features --features kyotocabinet -- -D warnings
+      # oxpinyin alone, without the `unstable-abi` feature that the C crates
+      # enable in every workspace build: no public signature may reach a type
+      # that only the `abi` module names, and no code may be dead.
+      - run: cargo clippy --locked -p oxpinyin --all-targets --no-default-features --features kyotocabinet -- -D warnings
       # The directory selects the nightly in fuzz/rust-toolchain.toml.
       # No AFL++, corpus, sanitizer run or model data is needed. The fuzz
       # crate forwards the backend features; the soak selects the same one.

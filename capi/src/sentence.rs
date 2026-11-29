@@ -37,20 +37,13 @@ pub unsafe extern "C" fn pinyin_guess_sentence(instance: *mut PinyinInstance) ->
     // none and place nothing.
     let matrix_has_keys = inst.core.mode_has_keys();
     let result = inst.core.guess_sentence_with_matrix(matrix_has_keys);
-    oxpinyin::facade::guess_result(result, "pinyin_guess_sentence", crate::ffi::log_warning)
+    oxpinyin::abi::guess_result(result, "pinyin_guess_sentence", crate::ffi::log_warning)
 }
 
 /// Logs one warning for a lookup that would read past a predecessor's system
 /// or user bigram value. Returns `true` when it logs the warning.
 pub(crate) fn refuse_lookup_gram(name: &str, error: &oxpinyin::facade::EngineError) -> bool {
-    oxpinyin::facade::refuse_lookup_gram(name, error, crate::ffi::log_warning)
-}
-
-/// Whether the facade's `guint32` unigram total is zero: the loaded
-/// libraries' sum, the user store's deltas and the accepted
-/// `pinyin_token_add_unigram_frequency` deltas, wrapped.
-fn facade_total_is_zero(inst: &crate::state::CapiInstanceRead<'_>) -> bool {
-    inst.core.lm().amplified_total() == 0
+    oxpinyin::abi::refuse_lookup_gram(name, error, crate::ffi::log_warning)
 }
 
 // pinyin.cpp:1389-1424, pinyin.cpp:1426-1441.
@@ -82,7 +75,7 @@ pub unsafe extern "C" fn pinyin_guess_sentence_with_prefix(
     let mut inst = borrow_or_return!(instance, instance_mut, false);
     // `m_prefixes` becomes `[sentence_start]` and the prefix adds what it
     // converts to (`pinyin.cpp:1431-1434`); `None` adds nothing.
-    let prefix = oxpinyin::facade::prefix_text(
+    let prefix = oxpinyin::abi::prefix_text(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(prefix) },
@@ -90,14 +83,11 @@ pub unsafe extern "C" fn pinyin_guess_sentence_with_prefix(
     // `_compute_prefixes` reduces each tail substring's search with the
     // validating `reduce_tokens` (`pinyin.cpp:1415`), which asserts on more
     // than four tokens (`phrase_large_table3.h:95`) before the guess.
-    let Ok(prefixes) = oxpinyin::facade::compute_prefixes(inst.core.dict(), prefix.as_ref()) else {
-        std::process::abort();
-    };
     let matrix_has_keys = inst.core.mode_has_keys();
     let result = inst
         .core
-        .guess_sentence_with_prefix_and_matrix(&prefixes, matrix_has_keys);
-    oxpinyin::facade::guess_result(
+        .guess_sentence_with_prefix(prefix.as_ref(), matrix_has_keys);
+    oxpinyin::abi::guess_result(
         result,
         "pinyin_guess_sentence_with_prefix",
         crate::ffi::log_warning,
@@ -140,7 +130,7 @@ pub unsafe extern "C" fn pinyin_guess_predicted_candidates_with_punctuations(
     if crate::predict::clear_borrowed_prefix(&mut inst, prefix) {
         return true;
     }
-    let prefix = oxpinyin::facade::prefix_text(
+    let prefix = oxpinyin::abi::prefix_text(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(prefix) },
@@ -204,7 +194,7 @@ pub unsafe extern "C" fn pinyin_get_sentence(
             // index past them is `assert(index < results.size())`, and the
             // process aborts. No rows at all is the pin's own graceful
             // `false` (`:1470-1471`).
-            if index > 0 && inst.core.session().has_nbest_rank(0) {
+            if index > 0 && inst.core.has_nbest_rank(0) {
                 std::process::abort();
             }
             false
@@ -250,7 +240,7 @@ pub unsafe extern "C" fn pinyin_get_character_offset(
     if columns > 0 && offset >= columns {
         std::process::abort();
     }
-    let text = oxpinyin::facade::utf8_to_ucs4(
+    let text = oxpinyin::abi::utf8_to_ucs4(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(phrase) },
@@ -258,7 +248,7 @@ pub unsafe extern "C" fn pinyin_get_character_offset(
     .unwrap_or_default();
     let char_count = match inst
         .core
-        .character_offset(&text, offset, oxpinyin::facade::Law::Pinyin)
+        .character_offset(&text, offset, oxpinyin::abi::Law::Pinyin)
     {
         Ok(CharacterOffset::Found(char_count)) => char_count,
         // The walk's own `false` still stores the length it reached
@@ -280,81 +270,15 @@ pub unsafe extern "C" fn pinyin_get_character_offset(
     true
 }
 
-/// The coordinates of one `pinyin_guess_candidates` call.
-#[derive(Clone, Copy)]
-pub(crate) struct GuessFrame {
-    /// The caller's offset, in the active parse mode's original input
-    /// coordinates: a normal row's `m_begin`.
-    pub(crate) offset: usize,
-    /// The matrix column the lookup searches, in the session's coordinates.
-    pub(crate) session_offset: usize,
-    /// The lookup is strictly inside a key: only the prepended rows are kept.
-    pub(crate) sentence_rows_only: bool,
-    /// The facade total is zero and the lookup searches: ranking a searched
-    /// row aborts.
-    abort_on_rank: bool,
-}
-
-impl GuessFrame {
-    /// The frame of a lookup at `offset`, which `validated_lookup_offset`
-    /// normalized to `normalized`.
-    fn of(inst: &crate::state::CapiInstanceMut<'_>, offset: usize, normalized: usize) -> Self {
-        // Search on every guess, including the composition offset: library
-        // visibility can change without a parse (074a2219 pinyin.cpp:2193,
-        // :2224-2262).
-        //
-        // The caller's offset lives in the active parse mode's ORIGINAL input
-        // coordinates — the pin's matrix keeps each key at its key rest's
-        // `m_raw_begin` (`phonetic_key_matrix.cpp:52-56`) for every scheme —
-        // while the double-pinyin and chewing sessions are driven with the
-        // `'`-joined full-pinyin spelling. Those seams map the offset across to
-        // the matrix column of the key it starts (`*_session_offset`: 0, or the
-        // apostrophe in front of the key, the column a forcing there spells
-        // under); plain and index-parsed full pinyin are the identity.
-        let session_offset = if let Some(parse) = inst.core.double_parse() {
-            oxpinyin::facade::double_session_offset(parse, normalized)
-        } else if let Some(parse) = inst.core.zhuyin_parse() {
-            oxpinyin::facade::zhuyin_session_offset(parse, normalized)
-        } else {
-            normalized
-        };
-        // A lookup strictly inside a key of the active transformed parse: the
-        // pin's matrix column there is empty (keys sit on their key rests'
-        // `m_raw_begin` only), so the search finds nothing and the list is the
-        // prepended sentence rows alone (`pinyin.cpp:2224-2262`, `:2295-2296`).
-        // The rows keep their spans at the containing key for a later choose,
-        // as in the zhuyin facade (issue #577); only its sentence rows are
-        // snapshot.
-        let sentence_rows_only = if let Some(parse) = inst.core.double_parse() {
-            oxpinyin::facade::double_offset_is_mid_key(parse, normalized)
-        } else if let Some(parse) = inst.core.zhuyin_parse() {
-            oxpinyin::facade::zhuyin_offset_is_mid_key(parse, normalized)
-        } else {
-            false
-        };
-        let abort_on_rank = !sentence_rows_only && facade_total_is_zero(&inst.read());
-        Self {
-            offset,
-            session_offset,
-            sentence_rows_only,
-            abort_on_rank,
-        }
-    }
-}
-
-/// The candidate window of one guess: the engine's lookup at the frame's
+/// The candidate window of one guess: the engine's lookup at the offset's
 /// column, searched on this call. `None` is a refused lookup, with the
 /// published rows cleared; an error the pin asserts on aborts.
 fn lookup_window(
     inst: &mut crate::state::CapiInstanceMut<'_>,
-    frame: &GuessFrame,
-) -> Option<oxpinyin::facade::CandidateList> {
-    let window = match inst
-        .core
-        .session_mut()
-        .candidates_at_for_abi(frame.session_offset, frame.abort_on_rank)
-    {
-        Ok(window) => window,
+    normalized: usize,
+) -> Option<oxpinyin::facade::CandidateLookup> {
+    let lookup = match inst.core.lookup_pinyin_candidates(normalized) {
+        Ok(lookup) => lookup,
         // The engine terminates where the pin's own asserts fire during the
         // guess: the over-long suggestion index key (register rows 84 and
         // 95, `chewing_large_table2_bdb.cpp:282`; kc `:269`, tkrzw `:252`),
@@ -391,7 +315,7 @@ fn lookup_window(
             return None;
         }
     };
-    Some(window)
+    Some(lookup)
 }
 
 /// Guess candidates at the given offset with sort option.
@@ -419,7 +343,7 @@ fn lookup_window(
 /// `offset` to [`crate::candidates::pinyin_choose_candidate`] to select a row from this
 /// lookup.
 ///
-/// When [`SORT_WITHOUT_SENTENCE_CANDIDATE`](oxpinyin::facade::SORT_WITHOUT_SENTENCE_CANDIDATE)
+/// When `SORT_WITHOUT_SENTENCE_CANDIDATE`
 /// is clear, rows from [`pinyin_guess_sentence`] appear at the head as
 /// `NBEST_MATCH_CANDIDATE` entries with their tail rank. Setting the bit
 /// skips that prepend (`pinyin.cpp:2295-2296`). A phrase row with the same
@@ -449,16 +373,9 @@ pub unsafe extern "C" fn pinyin_guess_candidates(
     // The pin frees the candidates before any check (`pinyin.cpp:2193`),
     // so every `false` below leaves an empty list.
     inst.state.candidates.clear();
-    // The keyless check reads the keys of the matrix the last parse
-    // filled; the borrow ends before the sort-word store below. The
-    // session reads the context's option word (`pinyin.cpp:2189`).
-    //
     // The pin answers `false` for a matrix without a step before it
     // stores the sort word (`pinyin.cpp:2195-2198`); a keyless parse is
     // such a matrix.
-    if !inst.core.mode_has_keys() {
-        return false;
-    }
     // §9: the whole sort word, re-stored per call exactly as the pin's
     // `instance->m_sort_option = sort_option` (`pinyin.cpp:2203`) — the
     // engine's sort keys, the LONGER gate and the snapshot's LONGER row
@@ -466,8 +383,7 @@ pub unsafe extern "C" fn pinyin_guess_candidates(
     // dictionary on every call and applies the over-long-index gate, which
     // the pin reaches only inside `_prepend_longer_candidates`
     // (`pinyin.cpp:2292-2293`).
-    inst.core.session_mut().set_sort_options(sort_option);
-    if !inst.core.session().is_composing() {
+    if !inst.core.begin_pinyin_candidate_guess(sort_option) {
         return false;
     }
     // `_check_offset` reads the column before the offset, unasserted
@@ -476,23 +392,22 @@ pub unsafe extern "C" fn pinyin_guess_candidates(
     // refusal keeps its silent `false`.
     let normalized = match inst
         .core
-        .abi_candidate_offset(offset, oxpinyin::facade::Law::Pinyin)
+        .abi_candidate_offset(offset, oxpinyin::abi::Law::Pinyin)
     {
         Ok(normalized) => normalized,
-        Err(oxpinyin::facade::CursorFault::PinAssert) => std::process::abort(),
-        Err(oxpinyin::facade::CursorFault::Unreadable) => return false,
+        Err(oxpinyin::abi::CursorFault::PinAssert) => std::process::abort(),
+        Err(oxpinyin::abi::CursorFault::Unreadable) => return false,
     };
-    let frame = GuessFrame::of(&inst, offset, normalized);
     // Publish each row of the re-anchored window with its own span. A later
     // `pinyin_choose_candidate` selects the row's span, as the pin's reads
     // `m_begin` and `m_end` off the row.
-    let Some(window) = lookup_window(&mut inst, &frame) else {
+    let Some(lookup) = lookup_window(&mut inst, normalized) else {
         return false;
     };
-    crate::candidates::snapshot_candidates(&mut inst, &window, &frame);
+    crate::candidates::snapshot_candidates(&mut inst, offset, &lookup);
     // Every row now carries its span; the window's storage goes back to
     // the session for the next guess.
-    inst.core.publish_window(window);
+    inst.core.publish_window(lookup.window);
     // The pin's empty-matrix early return (`pinyin.cpp:2193`): a
     // parse that produced no keys answers false, not an empty list.
     // A non-empty parse with no candidates (apostrophe-only runs,

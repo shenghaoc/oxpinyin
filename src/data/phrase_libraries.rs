@@ -74,7 +74,7 @@ impl PhraseLibraries {
     /// well-formed `SubPhraseIndex` chunk, or when a nibble is named
     /// twice or lies outside the sixteen-library space.
     #[cfg(test)]
-    pub fn open<S: AsRef<std::ffi::OsStr>>(
+    pub(crate) fn open<S: AsRef<std::ffi::OsStr>>(
         dir: &Path,
         stems: &[(u8, S)],
     ) -> Result<Self, LibraryError> {
@@ -248,7 +248,7 @@ impl PhraseLibraries {
 
     /// Returns whether all library slots are empty.
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.by_nibble.iter().all(Option::is_none)
     }
 

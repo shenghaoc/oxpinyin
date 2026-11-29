@@ -456,7 +456,10 @@ mod native {
                 .unwrap(),
             69
         );
-        assert_eq!(context.user_store().bigram_count(t1, t2).unwrap(), 0);
+        assert_eq!(
+            context.runtime.user_store().bigram_count(t1, t2).unwrap(),
+            0
+        );
     }
 
     /// Chooses a normal phrase row of the offset-0 window and re-guesses,
@@ -529,8 +532,8 @@ mod native {
             "{result:?}"
         );
         assert_eq!(
-            crate::facade::training_answer(result),
-            Err(crate::facade::TrainingRefusal::Abort)
+            crate::facade::instance::training_answer(result),
+            Err(crate::facade::instance::TrainingRefusal::Abort)
         );
     }
 
@@ -543,9 +546,9 @@ mod native {
         assert_eq!(instance.bind(&context.runtime).parse_full_more("nihao"), 5);
         assert!(guess(&context, &mut instance));
         choose_a_phrase_and_reguess(&context, &mut instance);
-        let modified = context.user_store().is_modified();
+        let modified = context.runtime.user_store().is_modified();
         assert!(!instance.read(&context.runtime).train_aborts(0));
-        assert_eq!(context.user_store().is_modified(), modified);
+        assert_eq!(context.runtime.user_store().is_modified(), modified);
         assert!(
             context
                 .user_store()
@@ -554,7 +557,7 @@ mod native {
                 .is_empty()
         );
         assert!(context.train(&instance, 0).unwrap());
-        assert!(context.user_store().is_modified());
+        assert!(context.runtime.user_store().is_modified());
         assert!(
             !context
                 .user_store()

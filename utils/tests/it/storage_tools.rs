@@ -186,7 +186,7 @@ mod frozen {
                  default GB_DICTIONARY source.table gb_char.bin NULL SYSTEM_FILE\n\
                  addon 0 NULL NULL NULL NOT_USED\n\
                  addon 1 source.table addon.bin NULL DICTIONARY\n",
-                    oxpinyin::__internal::store::DEFAULT_STORE_DB_FORMAT,
+                    oxpinyin::__internal::data::DEFAULT_STORE_DB_FORMAT,
                 ))
                 .expect("configuration");
             directory
@@ -200,11 +200,12 @@ mod frozen {
                 .success()
                 .stdout("")
                 .stderr("");
-            let expected = oxpinyin::facade::ChewingKey::from_pinyin("ni")
-                .expect("ni")
-                .with_tone(3)
-                .to_packed()
-                .to_le_bytes();
+            let expected = oxpinyin::facade::ChewingKey {
+                tone: 3,
+                ..oxpinyin::__internal::chewing_key_from_pinyin("ni").expect("ni")
+            }
+            .to_packed()
+            .to_le_bytes();
             for name in ["gb_char.bin", "addon.bin"] {
                 let library = oxpinyin_tool_support::data::load_heap(&directory.path().join(name))
                     .expect("generated phrase library");
@@ -230,7 +231,7 @@ mod frozen {
                  default RESERVED NULL NULL NULL NOT_USED\n\
                  default GB_DICTIONARY source.table gb_char.bin NULL SYSTEM_FILE\n\
                  default GBK_DICTIONARY other.table gbk_char.bin NULL DICTIONARY\n",
-                    oxpinyin::__internal::store::DEFAULT_STORE_DB_FORMAT,
+                    oxpinyin::__internal::data::DEFAULT_STORE_DB_FORMAT,
                 ))
                 .expect("configuration");
             let rows = [
@@ -282,7 +283,7 @@ mod frozen {
                  source table format:pinyin\ndatabase format:{}\n\
                  default RESERVED NULL NULL NULL NOT_USED\n\
                  default GB_DICTIONARY source.table gb_char.bin NULL SYSTEM_FILE\n",
-                    oxpinyin::__internal::store::DEFAULT_STORE_DB_FORMAT,
+                    oxpinyin::__internal::data::DEFAULT_STORE_DB_FORMAT,
                 ))
                 .expect("configuration");
             directory

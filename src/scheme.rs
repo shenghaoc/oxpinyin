@@ -96,7 +96,7 @@ impl FullPinyinScheme {
     /// Returns the exact spelling index for Luoma or secondary Zhuyin. Hanyu uses
     /// the full-pinyin parser and has no alternate index.
     #[must_use]
-    pub const fn index(self) -> Option<crate::parser::FullPinyinIndex> {
+    pub(crate) const fn index(self) -> Option<crate::parser::FullPinyinIndex> {
         match self {
             Self::Luoma => Some(crate::full_pinyin_index::luoma_pinyin_index()),
             Self::SecondaryZhuyin => Some(crate::full_pinyin_index::secondary_zhuyin_index()),
@@ -496,9 +496,9 @@ impl ZhuyinKey {
 
     // _ChewingKey::get_zhuyin_string, chewing_key.cpp:74–89.
     /// Renders the canonical Zhuyin spelling. Tones zero and one have no mark. See
-    /// [`ChewingKey::zhuyin_string`].
+    /// [`ChewingKey::zhuyin_text`].
     #[must_use]
-    pub fn display(&self) -> String {
+    pub(crate) fn display(&self) -> String {
         self.key
             .chewing_key()
             .with_tone(self.tone)
@@ -907,7 +907,7 @@ impl ZhuyinScheme {
 impl ZhuyinParser {
     /// A parser for `ZHUYIN_DEFAULT = ZHUYIN_STANDARD`.
     #[must_use]
-    pub const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             scheme: ZhuyinScheme::Standard,
         }

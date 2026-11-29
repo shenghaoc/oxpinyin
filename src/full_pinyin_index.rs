@@ -13,7 +13,7 @@ use crate::static_strings::StringTable;
 
 /// An indexed full-pinyin spelling table, decoded on demand.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct FullPinyinIndex(StringTable<2>);
+pub(crate) struct FullPinyinIndex(StringTable<2>);
 
 impl FullPinyinIndex {
     /// Canonical pinyin for an exact input spelling.
@@ -42,7 +42,7 @@ const MAX_LOOKAHEAD: usize = 7;
 /// One parsed key: the canonical spelling the input segment maps to,
 /// its raw byte span (tone digit included), and the parsed tone.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct FullPinyinIndexKey {
+pub(crate) struct FullPinyinIndexKey {
     canonical: &'static str,
     start: usize,
     end: usize,
@@ -52,26 +52,26 @@ pub struct FullPinyinIndexKey {
 impl FullPinyinIndexKey {
     /// The canonical full-pinyin spelling this segment resolves to.
     #[must_use]
-    pub const fn canonical(&self) -> &'static str {
+    pub(crate) const fn canonical(&self) -> &'static str {
         self.canonical
     }
 
     /// Inclusive byte offset of the segment's first input byte.
     #[must_use]
-    pub const fn start(&self) -> usize {
+    pub(crate) const fn start(&self) -> usize {
         self.start
     }
 
     /// Exclusive byte offset one past the segment's last input byte
     /// (tone digit included).
     #[must_use]
-    pub const fn end(&self) -> usize {
+    pub(crate) const fn end(&self) -> usize {
         self.end
     }
 
     /// Tone number (1..5), or 0 for zero tone.
     #[must_use]
-    pub const fn tone(&self) -> u8 {
+    pub(crate) const fn tone(&self) -> u8 {
         self.tone
     }
 }
@@ -93,7 +93,7 @@ impl FullPinyinIndexKey {
 /// `USE_TONE` is also set (pin 074a2219 `pinyin_parser2.cpp:176-190`). Other
 /// option bits do not gate these rows. A rejected key ends the parsed prefix.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct FullPinyinIndexParse {
+pub(crate) struct FullPinyinIndexParse {
     keys: Vec<FullPinyinIndexKey>,
     consumed: usize,
 }
@@ -101,13 +101,13 @@ pub struct FullPinyinIndexParse {
 impl FullPinyinIndexParse {
     /// The parsed keys in input order.
     #[must_use]
-    pub fn keys(&self) -> &[FullPinyinIndexKey] {
+    pub(crate) fn keys(&self) -> &[FullPinyinIndexKey] {
         &self.keys
     }
 
     /// Number of original input bytes consumed.
     #[must_use]
-    pub const fn consumed(&self) -> usize {
+    pub(crate) const fn consumed(&self) -> usize {
         self.consumed
     }
 }

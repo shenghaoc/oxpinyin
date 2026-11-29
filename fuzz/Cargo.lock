@@ -442,7 +442,6 @@ dependencies = [
  "glib-sys",
  "num_enum",
  "oxpinyin",
- "rustc-hash",
 ]
 
 [[package]]

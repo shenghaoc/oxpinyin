@@ -73,7 +73,6 @@
 
 mod ffi;
 
-mod aux_matrix;
 mod live;
 mod state;
 

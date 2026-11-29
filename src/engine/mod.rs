@@ -9,18 +9,20 @@
 
 mod candidate;
 mod char_offset;
-mod constraint;
+pub(crate) mod constraint;
 mod cursor;
 mod error;
 pub(crate) mod nbest;
 pub(crate) mod phrase;
 pub(crate) mod session;
 
-pub use candidate::{Candidate, CandidateKind, CandidateList, rank_by_frequency};
+pub(crate) use candidate::rank_by_frequency;
+pub use candidate::{Candidate, CandidateKind, CandidateList};
+pub use char_offset::CharacterOffset;
 pub(crate) use char_offset::matrix_columns;
-pub use char_offset::{CharacterOffset, key_pronounced_by, remember_walk};
 pub(crate) use char_offset::{MatrixColumns, character_offset_walk};
-pub use cursor::MatrixKey;
+pub(crate) use char_offset::{key_pronounced_by, remember_walk};
+pub(crate) use cursor::MatrixKey;
 pub(crate) use cursor::lookup_offset_over_spans;
 pub(crate) use cursor::{
     KeySpans, MatrixKeys, left_word_offset_over_spans, right_word_offset_over_spans,
@@ -28,10 +30,15 @@ pub(crate) use cursor::{
 pub use error::EngineError;
 pub(crate) use error::{TrainingStop, abort_toned_incomplete};
 pub use nbest::NbestShape;
+#[cfg(any(test, feature = "unstable-abi"))]
+pub use session::BEFORE_CURSOR_ANCHOR;
+#[cfg(any(test, feature = "unstable-abi"))]
+pub use session::RowText;
+#[cfg(any(test, feature = "unstable-abi"))]
 pub(crate) use session::SentencePart;
-pub use session::{
-    BEFORE_CURSOR_ANCHOR, Law, RowText, SORT_WITHOUT_SENTENCE_CANDIDATE, Selection, Session,
-    SessionState, amplified_frequency,
-};
+pub use session::{Law, Selection, Session, SessionState};
+pub(crate) use session::{SORT_WITHOUT_SENTENCE_CANDIDATE, amplified_frequency};
 
-pub(crate) use session::{check_lookup_offset_range, normalize_lookup_offset, parse_time_keys};
+#[cfg(any(test, feature = "unstable-abi"))]
+pub(crate) use session::normalize_lookup_offset;
+pub(crate) use session::{check_lookup_offset_range, parse_time_keys};

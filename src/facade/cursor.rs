@@ -36,7 +36,8 @@ pub struct AbiItem {
 /// from. Each law asserts at its own sites, so the same error can be an
 /// assert under one law and a refusal under another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CursorLaw {
+#[cfg(any(test, feature = "unstable-abi"))]
+pub(crate) enum CursorLaw {
     /// The `_check_offset` laws: the left and right moves and the
     /// candidate-lookup offset. The pin asserts in `_check_offset`
     /// (`pinyin.cpp:3035`, `:3057`, `:3067`, `:3092`; `zhuyin.cpp:1453`
@@ -48,12 +49,14 @@ pub enum CursorLaw {
     /// `:3204`; `zhuyin.cpp:2110`, `:2158`) and in `_pre_compute_tokens`'
     /// `reduce_tokens` count (`pinyin.cpp:3117`, `zhuyin.cpp:2080`,
     /// `phrase_large_table3.h:95`).
+    #[cfg(test)]
     CharacterOffset,
 }
 
 /// How a C entry point answers an error of a cursor or lookup law. The C
 /// layer acts on it: it aborts the process or refuses the call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg(any(test, feature = "unstable-abi"))]
 pub enum CursorFault {
     /// One of the pin's asserts. The C layer aborts the process.
     PinAssert,
@@ -62,15 +65,18 @@ pub enum CursorFault {
     Unreadable,
 }
 
+#[cfg(any(test, feature = "unstable-abi"))]
 impl CursorFault {
     /// Classifies `error` under `law`.
     #[must_use]
-    pub fn of(error: &EngineError, law: CursorLaw) -> Self {
+    #[cfg(any(test, feature = "unstable-abi"))]
+    pub(crate) fn of(error: &EngineError, law: CursorLaw) -> Self {
         match error {
             EngineError::LookupOffsetOutOfRange { .. } | EngineError::ZeroKeyOffsetCheck => {
                 Self::PinAssert
             }
             EngineError::PinAssert => match law {
+                #[cfg(test)]
                 CursorLaw::CharacterOffset => Self::PinAssert,
                 CursorLaw::CheckOffset => Self::Unreadable,
             },
@@ -90,7 +96,7 @@ impl CursorFault {
 ///
 /// `None` for plain full pinyin, whose
 /// law runs over the session's own buffer.
-pub struct SpanSource<'a> {
+pub(crate) struct SpanSource<'a> {
     /// The mode's own input buffer.
     pub input: &'a [u8],
     /// The parse's consumed byte count.
@@ -107,7 +113,7 @@ pub struct SpanSource<'a> {
 /// order). Every getter reads them in place, so a getter costs a binary
 /// search instead of a copy of the key list.
 #[derive(Clone, Copy, Debug)]
-pub enum ModeKeys<'a> {
+pub(crate) enum ModeKeys<'a> {
     /// The parse-time matrix a scheme parse keeps (`parse_matrix`).
     Matrix(&'a [MatrixKey]),
     /// The matrix the plain full-pinyin session's last parse filled.
@@ -117,7 +123,7 @@ pub enum ModeKeys<'a> {
 impl ModeKeys<'_> {
     /// The number of keys.
     #[must_use]
-    pub const fn len(&self) -> usize {
+    pub(crate) const fn len(&self) -> usize {
         match self {
             Self::Matrix(keys) => keys.len(),
             Self::Session(keys) => keys.len(),
@@ -126,7 +132,7 @@ impl ModeKeys<'_> {
 
     /// Whether the parse holds no key.
     #[must_use]
-    pub const fn is_empty(&self) -> bool {
+    pub(crate) const fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
@@ -136,7 +142,7 @@ impl ModeKeys<'_> {
     ///
     /// Panics when `index` is at least [`Self::len`].
     #[must_use]
-    pub fn get(&self, index: usize) -> KeyAt {
+    pub(crate) fn get(&self, index: usize) -> KeyAt {
         match self {
             Self::Matrix(keys) => matrix_key_at(keys[index]),
             Self::Session(keys) => matrix_key_at(keys.get(index)),
@@ -144,7 +150,7 @@ impl ModeKeys<'_> {
     }
 
     /// Every key, in input order.
-    pub fn iter(&self) -> impl Iterator<Item = KeyAt> + '_ {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = KeyAt> + '_ {
         (0..self.len()).map(|index| self.get(index))
     }
 }
@@ -175,6 +181,7 @@ struct AbiColumns<'a> {
 
 impl AbiColumns<'_> {
     /// The table's length: the parsed length plus the reserved slot.
+    #[cfg(any(test, feature = "unstable-abi"))]
     const fn len(&self) -> usize {
         self.parsed_len + 1
     }
@@ -251,7 +258,7 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
     /// columns (`separators` false); the index parse consumes `'` as a
     /// separator (`separators` true). Plain full pinyin answers `None`.
     #[must_use]
-    pub fn span_source(&self) -> Option<SpanSource<'_>> {
+    pub(crate) fn span_source(&self) -> Option<SpanSource<'_>> {
         self.mode_parse.as_ref().map(|parse| SpanSource {
             input: self.parse_input.as_bytes(),
             parsed: parse.consumed(),
@@ -335,7 +342,7 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
     /// [`Self::mode_key_list`] can take the buffer again after mutating
     /// the session.
     #[must_use]
-    pub fn mode_input(&self) -> (&[u8], bool) {
+    pub(crate) fn mode_input(&self) -> (&[u8], bool) {
         match &self.mode_parse {
             Some(parse) => (
                 self.parse_input.as_bytes(),
@@ -348,7 +355,7 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
     /// The active parse mode's keys, copied out of
     /// [`Self::mode_key_source`].
     #[must_use]
-    pub fn mode_key_list(&self) -> Vec<KeyAt> {
+    pub(crate) fn mode_key_list(&self) -> Vec<KeyAt> {
         self.mode_key_source().iter().collect()
     }
 
@@ -390,7 +397,7 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
     /// double pinyin and chewing modes read the matrix kept with the parse
     /// (`parse_matrix`), with the pin's fuzzy, resplit and divided additions.
     #[must_use]
-    pub fn mode_key_source(&self) -> ModeKeys<'_> {
+    pub(crate) fn mode_key_source(&self) -> ModeKeys<'_> {
         // The three parsed modes keep the matrix the pin built at the parse,
         // with its fuzzy, resplit and divided additions, as plain full
         // pinyin's session does.
@@ -403,7 +410,7 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
     /// Lookup byte offset → character count within `phrase` in the
     /// instance's active parse mode — the `pinyin_get_character_offset` /
     /// `zhuyin_get_character_offset` law over
-    /// [`Self::mode_input`]'s dispatch: plain full pinyin walks the
+    /// `Self::mode_input`'s dispatch: plain full pinyin walks the
     /// session's own scan matrix; the other modes walk their parse's keys
     /// over the stored original input. The first result is the character
     /// count on success, or `None` on refusal. `law` selects the
@@ -442,7 +449,7 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
     /// `_remember_phrase_recur`'s walk; `None` is the empty matrix (a fresh
     /// instance, or a parse that placed no key).
     #[must_use]
-    pub fn matrix_columns(&self) -> Option<crate::engine::MatrixColumns> {
+    pub(crate) fn matrix_columns(&self) -> Option<crate::engine::MatrixColumns> {
         let (input, separators) = self.mode_input();
         let parsed = self.pin_parsed_len();
         // The index-parsed full pinyin, double pinyin and chewing modes keep
@@ -486,6 +493,7 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
     ///
     /// # Errors
     /// Returns the pin's zhuyin zero-column assertion as an error.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub fn abi_key_at(&self, offset: usize, law: Law) -> Result<Option<AbiItem>, EngineError> {
         let columns = self.abi_columns();
         if offset >= columns.len().saturating_sub(1) {
@@ -514,7 +522,8 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
     ///
     /// # Errors
     /// Returns out-of-range or the pin's zhuyin zero-column assertion.
-    pub fn validate_abi_lookup_offset(
+    #[cfg(any(test, feature = "unstable-abi"))]
+    pub(crate) fn validate_abi_lookup_offset(
         &self,
         offset: usize,
         law: Law,
@@ -522,6 +531,7 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
         self.validate_abi_lookup_offset_in(self.mode_key_source(), offset, law)
     }
 
+    #[cfg(any(test, feature = "unstable-abi"))]
     fn validate_abi_lookup_offset_in(
         &self,
         keys: ModeKeys<'_>,
@@ -563,6 +573,7 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
     ///
     /// [`CursorFault::PinAssert`] where the pin asserts, and
     /// [`CursorFault::Unreadable`] where the lookup is refused.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub fn abi_candidate_offset(&self, offset: usize, law: Law) -> Result<usize, CursorFault> {
         if offset > self.pin_matrix_columns() {
             return Err(CursorFault::PinAssert);
@@ -615,7 +626,7 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
     /// and the answer is that column's first item.
     #[cfg(test)]
     #[must_use]
-    pub fn key_at(&self, offset: usize) -> Option<KeyAt> {
+    pub(crate) fn key_at(&self, offset: usize) -> Option<KeyAt> {
         let AbiItem { packed, begin, end } = self.abi_key_at(offset, Law::Pinyin).ok()??;
         if packed == 0 {
             return None;

@@ -652,10 +652,7 @@ fn zhuyin_parse_matches_the_frozen_oracle_pin() {
             .map(|key| {
                 format!(
                     "{}@{}:{}",
-                    key.key()
-                        .chewing_key()
-                        .with_tone(key.tone())
-                        .pinyin_string(),
+                    key.key().chewing_key().with_tone(key.tone()).pinyin_text(),
                     key.start(),
                     key.end()
                 )

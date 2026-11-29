@@ -6,6 +6,8 @@
 use crate::test_support::token_of;
 #[cfg(unix)]
 use crate::test_support::{directory_reads_as_a_chunk_here, init_private};
+#[cfg(unix)]
+use oxpinyin::__internal::facade::ContextCoreStorage as _;
 
 use crate::candidates::{pinyin_choose_candidate, pinyin_train};
 

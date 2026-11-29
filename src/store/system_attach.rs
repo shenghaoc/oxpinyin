@@ -35,7 +35,7 @@ impl SystemAttachment {
     ///
     /// # Errors
     /// Returns failures before the native open, such as a path containing NUL.
-    pub fn open(path: &Path, kind: DbmKind) -> Result<Self, StoreError> {
+    pub(crate) fn open(path: &Path, kind: DbmKind) -> Result<Self, StoreError> {
         Self::attach(path, kind, AccessMode::ReadOnly)
     }
 

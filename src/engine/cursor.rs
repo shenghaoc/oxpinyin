@@ -385,7 +385,7 @@ pub(crate) fn right_word_offset_over_spans(
 /// (`pinyin_parser2.cpp:282` sets `m_raw_begin` over the one-pinyin
 /// substring), so the syllable start is the value that matches.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub struct MatrixKey {
+pub(crate) struct MatrixKey {
     key: crate::parser::ChewingKey,
     syllable_start: usize,
     end: usize,
@@ -396,7 +396,7 @@ impl MatrixKey {
     /// (the facade's non-full-pinyin parse modes) whose keys come from a
     /// parse other than the session's own scan matrix.
     #[must_use]
-    pub fn new(key: SyllableKey, tone: u8, syllable_start: usize, end: usize) -> Self {
+    pub(crate) fn new(key: SyllableKey, tone: u8, syllable_start: usize, end: usize) -> Self {
         Self::from_chewing(key.chewing_key().with_tone(tone), syllable_start, end)
     }
 
@@ -416,13 +416,13 @@ impl MatrixKey {
 
     /// The syllable this key matched.
     #[must_use]
-    pub const fn key(self) -> crate::parser::ChewingKey {
+    pub(crate) const fn key(self) -> crate::parser::ChewingKey {
         self.key
     }
 
     /// The tone consumed with this key under `USE_TONE`, or 0.
     #[must_use]
-    pub const fn tone(self) -> u8 {
+    pub(crate) const fn tone(self) -> u8 {
         self.key.tone
     }
 
@@ -436,7 +436,7 @@ impl MatrixKey {
     /// Byte offset one past the key's last byte — the pin's
     /// `ChewingKeyRest::m_raw_end`.
     #[must_use]
-    pub const fn end(self) -> usize {
+    pub(crate) const fn end(self) -> usize {
         self.end
     }
 }
@@ -450,7 +450,7 @@ impl MatrixKey {
 /// pin's column order (`matrix.get_item(column, …)`): the getters and the
 /// offset laws read them in place.
 #[derive(Clone, Copy, Debug)]
-pub struct MatrixKeys<'a> {
+pub(crate) struct MatrixKeys<'a> {
     keys: &'a [crate::engine::session::ScanKey],
 }
 

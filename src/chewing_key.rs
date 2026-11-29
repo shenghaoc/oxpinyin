@@ -16,7 +16,7 @@ use crate::chewing_key_data::{
 ///
 /// For table lookup and display, the initial must be in `0..24`, the middle in `0..4`,
 /// the final in `0..18`, and the tone in `0..6`. Some combinations inside those
-/// dimensions have no spelling row. [`Self::from_pinyin`] looks up a spelling and
+/// dimensions have no spelling row. `Self::from_pinyin` looks up a spelling and
 /// [`Self::to_packed`] encodes the key for the C interface.
 ///
 /// A missing spelling row has an empty base. Pinyin, Luoma and secondary Zhuyin
@@ -50,7 +50,7 @@ impl ChewingKey {
 
     /// Builds a key from upstream element values.
     #[must_use]
-    pub const fn new(initial: u8, middle: u8, final_: u8, tone: u8) -> Self {
+    pub(crate) const fn new(initial: u8, middle: u8, final_: u8, tone: u8) -> Self {
         Self {
             initial,
             middle,
@@ -66,7 +66,7 @@ impl ChewingKey {
     /// Initials must match. Middle and final must match unless either key has both set to
     /// zero. Tones must match unless either tone is zero.
     #[must_use]
-    pub const fn matches_with_tones(self, stored: Self) -> bool {
+    pub(crate) const fn matches_with_tones(self, stored: Self) -> bool {
         self.initial == stored.initial
             && ((self.middle == stored.middle && self.final_ == stored.final_)
                 || (self.middle == 0 && self.final_ == 0)
@@ -76,7 +76,7 @@ impl ChewingKey {
 
     /// The key with `m_tone` set to `tone`.
     #[must_use]
-    pub const fn with_tone(mut self, tone: u8) -> Self {
+    pub(crate) const fn with_tone(mut self, tone: u8) -> Self {
         self.tone = tone;
         self
     }
@@ -125,7 +125,7 @@ impl ChewingKey {
 
     /// The key for a full-pinyin spelling, tone zero.
     #[must_use]
-    pub fn from_pinyin(text: &str) -> Option<Self> {
+    pub(crate) fn from_pinyin(text: &str) -> Option<Self> {
         let spelling = spelling_key(text)?;
         let position = CONTENT_KEYS
             .binary_search_by(|row| row.spelling.cmp(&spelling))
@@ -164,26 +164,20 @@ impl ChewingKey {
 
     /// Canonical pinyin spelling of this key.
     #[must_use]
-    pub fn text(self) -> &'static str {
+    pub(crate) fn text(self) -> &'static str {
         self.pinyin_spelling()
     }
 
     /// The row's canonical spelling without tone.
     #[must_use]
-    pub fn pinyin_spelling(self) -> &'static str {
+    pub(crate) fn pinyin_spelling(self) -> &'static str {
         self.content_string(0)
     }
 
     /// `_ChewingKey::get_pinyin_string` (`chewing_key.cpp:47-58`): the
-    /// canonical spelling, tone digit appended for a non-zero tone.
-    #[must_use]
-    pub fn pinyin_string(self) -> String {
-        self.pinyin_text().to_string()
-    }
-
-    /// How `_ChewingKey::get_pinyin_string` builds its result
-    /// (`chewing_key.cpp:53-57`): `g_strdup` of the spelling for the zero
-    /// tone, `g_strdup_printf("%s%d", …)` otherwise.
+    /// canonical spelling, tone digit appended for a non-zero tone. The text
+    /// records how the pin builds it (`chewing_key.cpp:53-57`): `g_strdup` of
+    /// the spelling for the zero tone, `g_strdup_printf("%s%d", …)` otherwise.
     #[must_use]
     pub fn pinyin_text(self) -> KeyText {
         digit_text(self.content_string(0), self.tone)
@@ -205,13 +199,7 @@ impl ChewingKey {
 
     /// `_ChewingKey::get_zhuyin_string` (`chewing_key.cpp:74-89`): the
     /// zhuyin spelling; zero and first tones bare, tones 2..5 with their
-    /// tone mark.
-    #[must_use]
-    pub fn zhuyin_string(self) -> String {
-        self.zhuyin_text().to_string()
-    }
-
-    /// How `_ChewingKey::get_zhuyin_string` builds its result
+    /// tone mark. The text records how the pin builds it
     /// (`chewing_key.cpp:80-88`): `g_strdup` of the spelling for the zero
     /// and first tones, `g_strdup_printf("%s%s", …)` with the tone mark
     /// otherwise.

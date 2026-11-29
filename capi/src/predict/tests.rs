@@ -5,6 +5,7 @@
 
 // Nextest isolates the process-wide read-fault key by running each test in its own process.
 use crate::test_support::{PREDICTED_BIGRAM, PREDICTED_PREFIX, predicted_texts};
+use oxpinyin::__internal::facade::InstanceViewReaders as _;
 
 use crate::test_support::{close, open_at, wrap_facade_total_to_zero};
 
@@ -136,28 +137,6 @@ fn prediction_replaces_every_row_with_a_spanless_one(
     assert!(spanless);
     unsafe { crate::instance::pinyin_free_instance(instance) };
     unsafe { crate::context::pinyin_fini(context) };
-}
-
-#[test]
-fn predicted_sort_is_stable_and_uses_wrapping_frequency_after_length() {
-    use super::{Predicted, sort_predicted};
-    use crate::types::lookup_candidate_type_t;
-    use oxpinyin::facade::PhraseText;
-    let mut items: Vec<_> = [(1, 2, 1), (2, 3, 0), (3, 2, u32::MAX), (4, 2, 1), (5, 2, 0)]
-        .into_iter()
-        .map(|(token, phrase_length, frequency)| Predicted {
-            text: PhraseText::from("test"),
-            phrase_length,
-            token,
-            candidate_type: lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE,
-            frequency,
-        })
-        .collect();
-    sort_predicted(&mut items);
-    assert_eq!(
-        items.iter().map(|i| i.token).collect::<Vec<_>>(),
-        [2, 1, 4, 5, 3]
-    );
 }
 
 /// The predicted scorer passes no predecessor, so neither DYNAMIC_ADJUST

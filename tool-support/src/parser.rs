@@ -30,9 +30,11 @@ impl Key {
     pub fn from_syllable(key: SyllableKey, tone: u8, span: Range<usize>) -> Self {
         Self {
             // Every SyllableKey names a row in the same chewing inventory.
-            key: ChewingKey::from_pinyin(key.text())
-                .expect("SyllableKey names a chewing content row")
-                .with_tone(tone),
+            key: ChewingKey {
+                tone,
+                ..oxpinyin::__internal::chewing_key_from_pinyin(key.text())
+                    .expect("SyllableKey names a chewing content row")
+            },
             span,
         }
     }
@@ -50,25 +52,26 @@ pub struct Parse {
 // PinyinDirectParser2::parse and ZhuyinDirectParser2::parse, pinyin_parser2.cpp:623–715
 // and zhuyin_parser2.cpp:858–960.
 /// Parses space- or apostrophe-separated full pinyin, or Zhuyin text under
-/// [`Law::Zhuyin`](oxpinyin::facade::Law::Zhuyin). Each segment must spell one key. After a match, separator runs count toward the
+/// [`Law::Zhuyin`](oxpinyin::__internal::engine::Law::Zhuyin). Each segment must spell one key. After a match, separator runs count toward the
 /// consumed byte prefix. A leading separator or a rejected segment stops the parse.
 #[must_use]
 pub fn parse_direct(
     input: &[u8],
     options: oxpinyin::OptionBits,
-    law: oxpinyin::facade::Law,
+    law: oxpinyin::__internal::engine::Law,
 ) -> Parse {
     let mut keys = Vec::new();
     let consumed = oxpinyin::__internal::scan_direct(
         input,
         |span| {
             let segment = &input[span];
-            if law == oxpinyin::facade::Law::Zhuyin {
+            if law == oxpinyin::__internal::engine::Law::Zhuyin {
                 let (key, tone) = oxpinyin::__internal::parse_zhuyin_direct_key(
                     core::str::from_utf8(segment).ok()?,
                     options,
                 )?;
-                ChewingKey::from_pinyin(key.text()).map(|key| key.with_tone(tone))
+                oxpinyin::__internal::chewing_key_from_pinyin(key.text())
+                    .map(|key| ChewingKey { tone, ..key })
             } else {
                 FullPinyinParser::parse_one_key(options, core::str::from_utf8(segment).ok()?)
             }

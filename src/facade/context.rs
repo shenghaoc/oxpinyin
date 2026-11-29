@@ -12,7 +12,7 @@ use crate::runtime::{
     FileType, OpenError, RemapStep, RowFault, Runtime, TableConfError, TableConfSite,
 };
 use crate::user::MaskStop;
-use crate::user::{JournalFault, MaskLogs, UserConfLaw, UserStore, UserStoreError};
+use crate::user::{JournalFault, MaskLogs, UserConfLaw, UserStoreError};
 
 /// The `mask_out` answer for a fault of the user tables.
 fn mask_error_outcome(error: &UserStoreError) -> MaskOutOutcome {
@@ -120,7 +120,7 @@ pub enum OpenFailure {
 /// How the C facade reports a failed init. The ABI adapter performs the
 /// abort or writes the diagnostic in its own log domain.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum InitRefusal {
+pub(crate) enum InitRefusal {
     /// The pin asserts or aborts.
     Abort,
     /// The pin writes the raw table-conf load-failed line.
@@ -137,7 +137,7 @@ impl OpenFailure {
     ///
     /// # Aborts
     ///
-    /// Terminates the process when [`Self::init_refusal`] returns [`InitRefusal::Abort`].
+    /// Terminates the process when `Self::init_refusal` returns `InitRefusal::Abort`.
     pub fn refuse_init(
         &self,
         system_path: &Path,
@@ -160,7 +160,7 @@ impl OpenFailure {
     /// Classifies an initialization failure for the supplied system directory.
     /// [`Self::refuse_init`] acts on the returned decision.
     #[must_use]
-    pub fn init_refusal(&self, system_path: &Path) -> InitRefusal {
+    pub(crate) fn init_refusal(&self, system_path: &Path) -> InitRefusal {
         let Self::Runtime(error) = self;
         match error {
             OpenError::Journal(_) | OpenError::UserSession(_) => InitRefusal::Abort,
@@ -292,32 +292,38 @@ impl LiveOptions {
 
     /// The live option word.
     #[must_use]
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub fn options(&self) -> OptionBits {
         self.options.get()
     }
 
     /// The selected full-pinyin scheme.
     #[must_use]
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub fn full_scheme(&self) -> FullPinyinScheme {
         self.full_scheme.get()
     }
 
     /// Selects the full-pinyin scheme.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub fn set_full_scheme(&self, scheme: FullPinyinScheme) {
         self.full_scheme.set(scheme);
     }
 
     /// Selects the double-pinyin scheme.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub fn set_double_scheme(&self, scheme: DoublePinyinScheme) {
         self.double_scheme.set(scheme);
     }
 
     /// Records whether an unknown double-pinyin scheme cleared the fallback.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub fn set_double_fallback_cleared(&self, cleared: bool) {
         self.double_fallback_cleared.set(cleared);
     }
 
     /// Selects the Zhuyin scheme.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub fn set_zhuyin_scheme(&self, scheme: ZhuyinScheme) {
         self.zhuyin_scheme.set(scheme);
     }
@@ -346,21 +352,65 @@ pub struct ContextCore {
 }
 
 impl ContextCore {
-    /// The shared assembly and the context's user store.
-    #[must_use]
-    pub const fn runtime(&self) -> &Runtime {
-        &self.runtime
+    /// Borrow the context's user store for one read operation.
+    #[cfg(test)]
+    pub(crate) fn user_store(&self) -> &crate::user::UserStore {
+        self.runtime.user_store()
     }
 
-    /// The shared assembly and the context's user store, for a change.
-    pub const fn runtime_mut(&mut self) -> &mut Runtime {
-        &mut self.runtime
+    /// Borrow the sole learning-store owner for a write operation.
+    #[cfg(test)]
+    pub(crate) fn user_store_mut(&mut self) -> &mut crate::user::UserStore {
+        self.runtime.user_store_mut()
     }
 
     /// The live option and scheme word, shared with every instance.
     #[must_use]
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub const fn live(&self) -> &LiveOptions {
         &self.live
+    }
+
+    /// Borrows `instance` with this context's phrase storage for a shared operation.
+    #[must_use]
+    pub fn read_instance<'a>(
+        &'a self,
+        instance: &'a crate::facade::instance::InstanceCore,
+    ) -> crate::facade::instance::InstanceRead<'a> {
+        instance.read(&self.runtime)
+    }
+
+    /// Borrows `instance` with this context's phrase storage for an operation that changes
+    /// only the instance's composition.
+    pub fn bind_instance<'a>(
+        &'a self,
+        instance: &'a mut crate::facade::instance::InstanceCore,
+    ) -> crate::facade::instance::InstanceMut<'a> {
+        instance.bind(&self.runtime)
+    }
+
+    /// The `lambda` of the system `table.conf`, as the pin's `gfloat` scan reads it
+    /// (`table_info.cpp:220`).
+    #[must_use]
+    pub fn predicted_lambda(&self) -> f32 {
+        self.runtime.table_conf().lambda_f32()
+    }
+
+    /// Whether the pin's `MemoryChunk::mmap` asserts on this context's system directory
+    /// ([`null_chunk_asserts`]).
+    #[must_use]
+    pub fn null_chunk_asserts(&self) -> bool {
+        null_chunk_asserts(self.runtime.system_dir())
+    }
+
+    /// Unloads the system addon library `index`. Returns the pin's answer.
+    pub fn unload_system_addon(&mut self, index: u8) -> bool {
+        self.runtime.unload_system_addon(index)
+    }
+
+    /// Adds `delta` to the live unigram of `token`. Returns false on a failed update.
+    pub fn add_unigram_frequency(&mut self, token: u32, delta: u32) -> bool {
+        self.runtime.add_unigram_delta(token, delta)
     }
 
     /// Run public context fini now; retained C handles may still borrow the
@@ -389,7 +439,7 @@ impl ContextCore {
     /// `None` means the runtime cannot open. [`Self::try_open`] says why.
     #[cfg(test)]
     #[must_use]
-    pub fn open(
+    pub(crate) fn open(
         system_dir: &Path,
         user_dir: Option<&Path>,
         option_word: OptionBits,
@@ -456,7 +506,7 @@ impl ContextCore {
     /// A failed chunk-header write, a failed header read during a remap and a fatal database
     /// copy abort at the operation. [`SaveOutcome::Saved`] means the save sequence completed.
     pub fn save_user(&mut self) -> SaveOutcome {
-        let store = self.user_store();
+        let store = self.runtime.user_store();
         if !store.has_user_directory() || !store.is_modified() {
             return SaveOutcome::NotSaved;
         }
@@ -466,7 +516,7 @@ impl ContextCore {
         // becomes zero, while the facade aggregate already excludes it.
         let compacted = self.compact_layout_failed();
         let unloaded = self.runtime.unloaded_libraries();
-        let store = self.user_store_mut();
+        let store = self.runtime.user_store_mut();
         // `_write_files` maps each loaded system library again, in the
         // library loop, to diff it against the live one (`pinyin.cpp:955`,
         // `zhuyin.cpp:588`), after the earlier libraries' files are written.
@@ -522,7 +572,7 @@ impl ContextCore {
     /// `zhuyin.cpp:542`) and at the end of `mask_out` (`pinyin.cpp:1294`,
     /// `zhuyin.cpp:829`). Returns the compacted nibbles.
     #[must_use]
-    pub fn compact_layout_failed(&mut self) -> Vec<u8> {
+    pub(crate) fn compact_layout_failed(&mut self) -> Vec<u8> {
         self.runtime.compact_layout_failed()
     }
 
@@ -547,7 +597,7 @@ impl ContextCore {
         // The user tables come first (`pinyin.cpp:1228-1230`,
         // `zhuyin.cpp:763-765`): their faults precede any system library or
         // journal, so find them before opening one. This changes no state.
-        let checked = match self.user_store().check_mask_out(mask, value) {
+        let checked = match self.runtime.user_store().check_mask_out(mask, value) {
             Ok(checked) => checked,
             Err(error) => return mask_error_outcome(&error),
         };
@@ -584,7 +634,7 @@ impl ContextCore {
             }
             remap
         };
-        let store = self.user_store_mut();
+        let store = self.runtime.user_store_mut();
         // The user tables masked (`pinyin.cpp:1228-1230`, `zhuyin.cpp:763-765`).
         // The remap walk and the log reads above wrote nothing to them, so
         // the check at the top of the call still holds.
@@ -604,12 +654,10 @@ impl ContextCore {
         // merged, and a merge of theirs that asserts comes first.
         {
             let mut originals = walk.into_originals();
-            let replay = self.user_store_mut().reload_system_libraries_prefetched(
-                &mut originals,
-                mask,
-                value,
-                logs,
-            );
+            let replay = self
+                .runtime
+                .user_store_mut()
+                .reload_system_libraries_prefetched(&mut originals, mask, value, logs);
             self.runtime.install_baselines(originals);
             // The replay stops at the first library whose merge asserts, so
             // a fault the walk found comes after the merges before it.
@@ -625,7 +673,7 @@ impl ContextCore {
             // total becomes zero.
             let _compacted = self.compact_layout_failed();
         }
-        self.user_store_mut().compact_libraries();
+        self.runtime.user_store_mut().compact_libraries();
         MaskOutOutcome::Done(true)
     }
 
@@ -696,7 +744,7 @@ impl ContextCore {
             Some(RemapStep::Mapped(_)) | None => {}
         }
         let mut originals = walk.into_originals();
-        let store = self.user_store_mut();
+        let store = self.runtime.user_store_mut();
         let replay = {
             if user_file {
                 store.load_user_library(index);
@@ -778,7 +826,7 @@ impl ContextCore {
         let system_file = runtime.dict().library_visible(index)
             && runtime.dict().system().libraries().is_loaded(index);
         {
-            let store = self.user_store_mut();
+            let store = self.runtime.user_store_mut();
             if user_file {
                 store.unload_user_library(index);
             } else if system_file {
@@ -786,17 +834,6 @@ impl ContextCore {
             }
         }
         self.runtime.unload_library(index)
-    }
-
-    /// Borrow the context's user store for one read operation.
-    #[must_use]
-    pub fn user_store(&self) -> &UserStore {
-        self.runtime.user_store()
-    }
-
-    /// Borrow the sole learning-store owner for a write operation.
-    pub fn user_store_mut(&mut self) -> &mut UserStore {
-        self.runtime.user_store_mut()
     }
 
     /// The import iterator's close step (`pinyin_end_add_phrases`,
@@ -810,7 +847,7 @@ impl ContextCore {
     /// (`phrase_index.cpp:261-269`).
     pub fn end_import(&mut self) {
         let _compacted = self.compact_layout_failed();
-        let user = self.user_store_mut();
+        let user = self.runtime.user_store_mut();
         user.compact_libraries();
         user.mark_modified();
     }

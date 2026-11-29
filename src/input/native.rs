@@ -517,6 +517,7 @@ pub(crate) fn report_rename_failed(from: &CStr, to: &CStr) {
 }
 
 /// `fprintf(stderr, "load %s failed!\n", filename)`.
+#[cfg(any(test, feature = "unstable-abi"))]
 pub(crate) fn report_load_failed(filename: &CStr) {
     // SAFETY: as `report_system_open_failed`.
     unsafe {

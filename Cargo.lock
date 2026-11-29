@@ -626,7 +626,6 @@ dependencies = [
  "num_enum",
  "oxpinyin",
  "rstest",
- "rustc-hash",
  "tempfile",
 ]
 

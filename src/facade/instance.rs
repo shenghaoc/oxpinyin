@@ -2,10 +2,14 @@
 //! the parse-mode state machine, and the snapshot-adjacent fields both
 //! facades' C layers borrow against.
 
-use crate::engine::{
-    CandidateList, EngineError, Selection, SentencePart, check_lookup_offset_range,
-    normalize_lookup_offset,
-};
+#[cfg(any(test, feature = "unstable-abi"))]
+use crate::engine::SentencePart;
+#[cfg(any(test, feature = "unstable-abi"))]
+use crate::engine::check_lookup_offset_range;
+#[cfg(any(test, feature = "unstable-abi"))]
+use crate::engine::normalize_lookup_offset;
+use crate::engine::{CandidateList, EngineError, Selection};
+#[cfg(any(test, feature = "unstable-abi"))]
 use crate::marshal::SentencePhrase;
 use crate::parser::{DoublePinyinParse, FullPinyinIndexParse, ZhuyinParse};
 use crate::runtime::{Runtime, RuntimeDict, RuntimeLm};
@@ -22,6 +26,7 @@ use crate::facade::context::LiveOptions;
 /// the choosing instance's current parse. The row's display text takes no
 /// part.
 #[derive(Clone, Copy, Debug)]
+#[cfg(any(test, feature = "unstable-abi"))]
 pub struct PublishedRow {
     /// `m_begin`.
     pub begin: u16,
@@ -74,6 +79,7 @@ impl ModeParse {
 impl InstanceState {
     /// The context's live option and scheme state.
     #[must_use]
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub const fn live(&self) -> &LiveOptions {
         &self.live
     }
@@ -86,14 +92,14 @@ impl InstanceState {
 
     /// The original input of the stored scheme parse; empty when there is none.
     #[must_use]
-    pub fn parse_input(&self) -> &str {
+    pub(crate) fn parse_input(&self) -> &str {
         &self.parse_input
     }
 
     /// The stored zhuyin parse, when the last parse call was the chewing
     /// entry point.
     #[must_use]
-    pub const fn zhuyin_parse(&self) -> Option<&ZhuyinParse> {
+    pub(crate) const fn zhuyin_parse(&self) -> Option<&ZhuyinParse> {
         match &self.mode_parse {
             Some(ModeParse::Zhuyin(parse)) => Some(parse),
             _ => None,
@@ -103,7 +109,7 @@ impl InstanceState {
     /// The stored double-pinyin parse, when the last parse call was the
     /// double-pinyin entry point.
     #[must_use]
-    pub const fn double_parse(&self) -> Option<&DoublePinyinParse> {
+    pub(crate) const fn double_parse(&self) -> Option<&DoublePinyinParse> {
         match &self.mode_parse {
             Some(ModeParse::Double(parse)) => Some(parse),
             _ => None,
@@ -113,7 +119,7 @@ impl InstanceState {
     /// The stored full-pinyin index parse, when the last parse call was
     /// the full-pinyin entry point under LUOMA or `SECONDARY_ZHUYIN`.
     #[must_use]
-    pub const fn full_parse(&self) -> Option<&FullPinyinIndexParse> {
+    pub(crate) const fn full_parse(&self) -> Option<&FullPinyinIndexParse> {
         match &self.mode_parse {
             Some(ModeParse::Full(parse)) => Some(parse),
             _ => None,
@@ -181,39 +187,6 @@ pub struct InstanceView<'a, S, E> {
     pub(crate) lm: RuntimeLm<'a>,
     /// Borrowed cursor, parse and presentation state.
     pub(crate) state: S,
-}
-
-impl<'a, S, E> InstanceView<'a, S, E> {
-    /// The composition, with the current dictionary and model readers.
-    #[must_use]
-    pub const fn session(&self) -> &crate::engine::Session<RuntimeDict<'a>, RuntimeLm<'a>, E> {
-        &self.session
-    }
-
-    /// The composition, for a change.
-    pub const fn session_mut(
-        &mut self,
-    ) -> &mut crate::engine::Session<RuntimeDict<'a>, RuntimeLm<'a>, E> {
-        &mut self.session
-    }
-
-    /// The learning store borrowed for this operation.
-    #[must_use]
-    pub const fn user(&self) -> &'a UserStore {
-        self.user
-    }
-
-    /// The current dictionary reader.
-    #[must_use]
-    pub const fn dict(&self) -> &RuntimeDict<'a> {
-        &self.dict
-    }
-
-    /// The current language-model reader.
-    #[must_use]
-    pub const fn lm(&self) -> &RuntimeLm<'a> {
-        &self.lm
-    }
 }
 
 /// An operation that can change composition but only read phrase storage.
@@ -286,7 +259,7 @@ impl InstanceCore {
     }
 
     /// Re-borrow storage for a shared operation.
-    pub fn read<'a>(&'a self, runtime: &'a Runtime) -> InstanceRead<'a> {
+    pub(crate) fn read<'a>(&'a self, runtime: &'a Runtime) -> InstanceRead<'a> {
         InstanceView {
             session: self
                 .session
@@ -299,7 +272,7 @@ impl InstanceCore {
     }
 
     /// Re-borrow storage while changing only this instance's composition state.
-    pub fn bind<'a>(&'a mut self, runtime: &'a Runtime) -> InstanceMut<'a> {
+    pub(crate) fn bind<'a>(&'a mut self, runtime: &'a Runtime) -> InstanceMut<'a> {
         InstanceView {
             session: runtime.session(&mut self.session, self.state.live.options.get()),
             user: runtime.user_store(),
@@ -340,10 +313,12 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
     ///
     /// Returns [`EngineError`] when `offset` exceeds the active parse's
     /// consumed input, per the range law above.
-    pub fn validate_lookup_offset(&self, offset: usize) -> Result<usize, EngineError> {
+    #[cfg(any(test, feature = "unstable-abi"))]
+    pub(crate) fn validate_lookup_offset(&self, offset: usize) -> Result<usize, EngineError> {
         self.validate_abi_lookup_offset(offset, crate::engine::Law::Pinyin)
     }
 
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn validate_lookup_offset_impl(&self, offset: usize) -> Result<usize, EngineError> {
         match &self.mode_parse {
             Some(ModeParse::Zhuyin(parse)) => check_lookup_offset_range(parse.consumed(), offset),
@@ -367,6 +342,18 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
             .tokens_for_ucs4(&phrase.outward_words().collect::<Vec<_>>())
     }
 
+    /// The number of phrase libraries whose phrase table is enabled: the arrays the
+    /// pin's `reduce_tokens` appends from (`phrase_large_table3.h:79-95`).
+    #[must_use]
+    pub fn enabled_phrase_table_count(&self) -> usize {
+        (0..crate::vocab::PHRASE_INDEX_LIBRARY_COUNT)
+            .filter(|&library| {
+                self.dict
+                    .phrase_table_token_enabled(crate::vocab::phrase_index_make_token(library, 0))
+            })
+            .count()
+    }
+
     /// The stored length and text of `token`'s item, as the C token getters
     /// read them.
     #[must_use]
@@ -378,6 +365,28 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
     #[must_use]
     pub fn token_pronunciation_count(&self, token: u32) -> Option<u32> {
         self.dict.token_pronunciation_count(token)
+    }
+
+    /// The `nth` stored pronunciation of `token`, for a system library item.
+    #[must_use]
+    pub fn token_nth_pronunciation(
+        &self,
+        token: u32,
+        nth: usize,
+    ) -> Option<crate::runtime::TokenPronunciation> {
+        self.dict.token_nth_pronunciation(token, nth)
+    }
+
+    /// Lends the stored words of the `nth` pronunciation of a `USER_FILE` item to `read`.
+    /// Returns `None` when the item or the pronunciation does not exist.
+    pub fn with_user_nth_pronunciation_words<R>(
+        &self,
+        token: u32,
+        nth: usize,
+        read: impl FnOnce(usize, Option<&[u8]>) -> R,
+    ) -> Option<R> {
+        self.dict
+            .with_user_nth_pronunciation_words(token, nth, read)
     }
 
     /// The active parse's consumed input length, in its own coordinates.
@@ -410,6 +419,7 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
     /// A part whose [`SentencePhrase::utf8_len`] is `None` is one where
     /// `g_ucs4_to_utf8` answers NULL for the item's words
     /// (`src/lookup/lookup.cpp:58`), which `convert_to_utf8` then leaves out.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub fn sentence_phrases(&self, index: u8) -> Option<impl Iterator<Item = SentencePhrase> + '_> {
         // The last token that resolved in this read. No write can reach the
         // index while `&self` is borrowed, so reading it again answers the
@@ -429,6 +439,13 @@ impl<S: std::borrow::Borrow<InstanceState>, E: std::borrow::Borrow<crate::engine
                 SentencePart::Raw(text) => SentencePhrase::Text(text),
             }
         }))
+    }
+
+    /// Whether this instance's decoded results hold rank `rank` and row 0,
+    /// which the pin's NBEST choose asserts (074a2219 `pinyin.cpp:2517-2518`).
+    #[must_use]
+    pub fn has_nbest_rank(&self, rank: u8) -> bool {
+        self.session.has_nbest_rank(rank)
     }
 
     /// The phrase-segment result's token count.
@@ -502,7 +519,7 @@ impl<
     /// own span and token, so a later choose uses the retained row's token
     /// and span rather than an index into the new parse's candidate list
     /// (074a2219, pinyin.cpp:2580-2587, zhuyin.cpp:1646-1666).
-    pub fn reset_parse_state(&mut self) {
+    pub(crate) fn reset_parse_state(&mut self) {
         self.parsed_len = 0;
         self.mode_parse = None;
         self.parse_input.clear();
@@ -552,6 +569,7 @@ impl<
     /// # Errors
     ///
     /// Returns [`EngineError`] from the engine's selection.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub fn select_published(&mut self, row: &PublishedRow) -> Result<Selection, EngineError> {
         self.note_validation();
         let (begin, end) = (usize::from(row.begin), usize::from(row.end));
@@ -617,7 +635,7 @@ impl<
     /// key images, so every candidate reuses the same allocation.
     /// The original-coordinate bound a published row carries for the
     /// session position `offset`, the inverse of the mapping
-    /// [`Self::select_published`] applies: a key's column maps to its
+    /// `Self::select_published` applies: a key's column maps to its
     /// original start, a key's text end to its original end, and a
     /// position inside a key, such as a divided or resplit column
     /// (`phonetic_key_matrix.cpp:150-200`), to the same distance into the
@@ -629,13 +647,6 @@ impl<
                 .as_ref()
                 .map_or(offset, |images| published_bound(images, offset))
         }
-    }
-
-    /// Whether this instance's decoded results hold rank `rank` and row 0,
-    /// which the pin's NBEST choose asserts (074a2219 `pinyin.cpp:2517-2518`).
-    #[must_use]
-    pub fn has_nbest_rank(&self, rank: u8) -> bool {
-        self.session.has_nbest_rank(rank)
     }
 
     /// The pin's NBEST choose on this instance: its own results at `rank`
@@ -751,7 +762,7 @@ impl<
     /// # Errors
     ///
     /// Returns [`EngineError`] from the lookup.
-    pub fn guess_sentence_with_prefix_and_matrix(
+    pub(crate) fn guess_sentence_with_prefix_and_matrix(
         &mut self,
         prefixes: &[u32],
         matrix_has_keys: bool,
@@ -764,6 +775,28 @@ impl<
             return Ok(false);
         }
         self.session.guess_sentence_with_prefix(prefixes)
+    }
+
+    /// Runs the sentence lookup seeded with the tokens `prefix` resolves to, after the
+    /// caller's matrix check.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EngineError`] from the lookup.
+    ///
+    /// # Aborts
+    ///
+    /// Aborts where the pin's `_compute_prefixes` asserts: more than four tokens for one
+    /// prefix suffix (`pinyin.cpp:1415`, `phrase_large_table3.h:95`).
+    pub fn guess_sentence_with_prefix(
+        &mut self,
+        prefix: Option<&PhraseText>,
+        matrix_has_keys: bool,
+    ) -> Result<bool, EngineError> {
+        let Ok(prefixes) = crate::facade::predict::compute_prefixes(&self.dict, prefix) else {
+            std::process::abort();
+        };
+        self.guess_sentence_with_prefix_and_matrix(&prefixes, matrix_has_keys)
     }
 
     /// The full reset — `pinyin_reset`/`zhuyin_reset`'s law: the parse
@@ -782,13 +815,14 @@ impl<
     /// still indexes the constraint columns of the last validation. The next validation,
     /// which a guess or a validating choose runs, checks the constraints against the
     /// replacement matrix.
-    pub fn begin_parse(&mut self) {
+    pub(crate) fn begin_parse(&mut self) {
         self.reset_parse_state();
     }
 }
 
 /// How the C facade reports a shared training fault.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg(any(test, feature = "unstable-abi"))]
 pub enum TrainingRefusal {
     /// The pin asserts during a training step's store operations.
     Abort,
@@ -804,6 +838,7 @@ pub enum TrainingRefusal {
 ///
 /// Returns the store's abort sites or the partial-item refusal. Earlier
 /// training steps have already made the same changes when this runs.
+#[cfg(any(test, feature = "unstable-abi"))]
 pub fn training_answer(result: Result<bool, EngineError>) -> Result<bool, TrainingRefusal> {
     match result {
         Ok(trained) => Ok(trained),
@@ -826,6 +861,7 @@ pub fn training_answer(result: Result<bool, EngineError>) -> Result<bool, Traini
 
 /// Returns the plain or prefixed sentence guess. On a lookup error, apply
 /// the facade's diagnostic or abort, then return false if control returns.
+#[cfg(any(test, feature = "unstable-abi"))]
 pub fn guess_result(result: Result<bool, EngineError>, name: &str, log: impl FnOnce(&str)) -> bool {
     match result {
         Ok(found) => found,
@@ -850,6 +886,7 @@ pub fn guess_result(result: Result<bool, EngineError>, name: &str, log: impl FnO
 /// bigram read that fails after its size check. The engine aborts at the lookup
 /// site for a toned incomplete key or when the lookup needs to read a total
 /// from a predecessor value too short to hold it.
+#[cfg(any(test, feature = "unstable-abi"))]
 pub fn refuse_lookup_gram(name: &str, error: &EngineError, log: impl FnOnce(&str)) -> bool {
     let message = match error {
         EngineError::ReadAfterCheck => {

@@ -13,10 +13,8 @@
 use std::cell::Cell;
 use std::os::raw::c_int;
 
-use oxpinyin::facade::{
-    PhraseToken, SORT_WITHOUT_SENTENCE_CANDIDATE, UnigramAdd, is_user_token, phrase_text_bytes,
-    phrase_text_len,
-};
+use oxpinyin::abi::{phrase_text_bytes, phrase_text_len};
+use oxpinyin::facade::{PhraseToken, is_user_token};
 
 use crate::ffi::{borrow_or_return, write_if_nonnull};
 use crate::state::{CapiCandidate, candidate_ptr, candidate_ref, instance_mut, instance_ref};
@@ -269,8 +267,7 @@ pub unsafe extern "C" fn pinyin_remove_user_candidate(
     // SAFETY: the candidate reads are complete and the retained owner is now
     // borrowed exclusively for the store mutation.
     let ctx = unsafe { crate::state::instance_context_mut(instance) };
-    let user = ctx.core.user_store_mut();
-    match user.remove_user_phrase(token) {
+    match ctx.core.remove_user_phrase(token) {
         Ok(true) => true,
         // Class (b), register row 98: the call's `user_bigram->mask_out`
         // (`pinyin.cpp:3766`) would read past a partial item tail
@@ -344,9 +341,10 @@ fn row_type(cand: &oxpinyin::facade::Candidate, is_longer: bool) -> lookup_candi
 /// caller returns the window to the session afterwards.
 pub(crate) fn snapshot_candidates(
     inst: &mut crate::state::CapiInstanceMut<'_>,
-    window: &oxpinyin::facade::CandidateList,
-    frame: &crate::sentence::GuessFrame,
+    offset: usize,
+    lookup: &oxpinyin::facade::CandidateLookup,
 ) {
+    let window = &lookup.window;
     // One row vector and one text buffer, each sized once for the window
     // (rows the loop skips leave a little slack, never a second growth).
     // The size is the texts' encoded length, so each text is encoded once,
@@ -384,7 +382,7 @@ pub(crate) fn snapshot_candidates(
         // so the span loop finds no phrase row, but its two prepends still
         // run (`pinyin.cpp:2292-2296`) — the list is the sentence rows with
         // the LONGER row beneath them. Keep exactly those kinds.
-        if frame.sentence_rows_only
+        if lookup.sentence_rows_only
             && cand.kind() != oxpinyin::facade::CandidateKind::Sentence
             && !is_longer
         {
@@ -406,8 +404,8 @@ pub(crate) fn snapshot_candidates(
             // The span ends at a raw-buffer position, which a segment-graph
             // position bounds (`oxpinyin::__internal::graph::MAX_GRAPH_POSITION`).
             (
-                frame.offset as u16,
-                published_bound(cand.span_end_at(frame.session_offset)) as u16,
+                offset as u16,
+                published_bound(cand.span_end_at(lookup.session_offset)) as u16,
             )
         };
         if cand.text().outward_bytes().is_none() {
@@ -433,7 +431,7 @@ fn choose_phrase_row(
     offset: usize,
     row: &RowArgs,
     token: Option<PhraseToken>,
-    text: oxpinyin::facade::RowText,
+    text: oxpinyin::abi::RowText,
 ) -> c_int {
     let Some(token) = token else {
         return match inst.core.choose_tokenless() {
@@ -441,7 +439,7 @@ fn choose_phrase_row(
             Err(_) => -1,
         };
     };
-    let published = oxpinyin::facade::PublishedRow {
+    let published = oxpinyin::abi::PublishedRow {
         begin: row.begin,
         end: row.end,
         token,
@@ -541,19 +539,16 @@ pub unsafe extern "C" fn pinyin_choose_candidate(
         // SAFETY: no instance view is live; this serialized C operation
         // exclusively borrows the retained owner for the unigram write.
         let ctx = unsafe { crate::state::instance_context_mut(instance) };
-        return unigram_leg_answer(ctx.core.runtime_mut().add_unigram_outcome(
-            token,
-            oxpinyin::facade::unigram_delta(oxpinyin::facade::INITIAL_SEED),
-        ));
+        return c_int::from(ctx.core.choose_unigram_leg(token));
     }
     let mut token = row.token;
-    let mut text = oxpinyin::facade::RowText::Resolve;
+    let mut text = oxpinyin::abi::RowText::Resolve;
     if row.candidate_type == lookup_candidate_type_t::ADDON_CANDIDATE {
         // SAFETY: no instance or candidate view is live; the handle meets
         // the export's precondition.
         match unsafe { try_promote_addon(instance, candidate) } {
             Some(promoted) => token = Some(promoted),
-            None => text = oxpinyin::facade::RowText::Empty,
+            None => text = oxpinyin::abi::RowText::Empty,
         }
     }
     // SAFETY: promotion has released its context borrow; the live instance
@@ -562,7 +557,7 @@ pub unsafe extern "C" fn pinyin_choose_candidate(
     // The `SORT_WITHOUT_SENTENCE_CANDIDATE` leg (`pinyin.cpp:2565-2576`),
     // reached after the addon promotion exactly as the pin's dispatch
     // falls through to it.
-    if inst.core.session().sort_options() & SORT_WITHOUT_SENTENCE_CANDIDATE != 0 {
+    if inst.core.sorts_without_sentence_candidate() {
         if offset != 0 {
             // Register row 45: the pin's `assert(0 == offset)` (`:2566`),
             // after the addon promotion above, which is in memory.
@@ -576,10 +571,7 @@ pub unsafe extern "C" fn pinyin_choose_candidate(
         // operation exclusively borrows its retained owner for the unigram
         // write.
         let ctx = unsafe { crate::state::instance_context_mut(instance) };
-        return unigram_leg_answer(ctx.core.runtime_mut().add_unigram_outcome(
-            token,
-            oxpinyin::facade::unigram_delta(oxpinyin::facade::INITIAL_SEED),
-        ));
+        return c_int::from(ctx.core.choose_unigram_leg(token));
     }
     choose_phrase_row(&mut inst, offset, &row, token, text)
 }
@@ -614,19 +606,6 @@ impl RowArgs {
 fn choose_answer(offset: usize, span_len: usize) -> c_int {
     let len = usize::from(span_len as u8);
     offset.wrapping_add(len) as u32 as c_int
-}
-
-/// The answer of a choose leg that only trains a unigram
-/// (`pinyin.cpp:2523-2531`, `:2565-2575`). The pin returns `false`, the `int`
-/// `0`, for `ERROR_INTEGER_OVERFLOW` alone and `true`, the `int` `1`, for every
-/// other answer: a library with no sub-index (`ERROR_NO_SUB_PHRASE_INDEX`) and
-/// a missing item (`ERROR_NO_ITEM`) among them.
-fn unigram_leg_answer(outcome: UnigramAdd) -> c_int {
-    if matches!(outcome, UnigramAdd::Refused) {
-        0
-    } else {
-        1
-    }
 }
 
 // pinyin.cpp:2641-2647, pinyin.h:585-593.
@@ -689,25 +668,15 @@ unsafe fn try_promote_addon(
     instance: *mut PinyinInstance,
     candidate: *mut LookupCandidate,
 ) -> Option<PhraseToken> {
-    let item = {
-        // SAFETY: the caller supplies a live candidate row; the view ends
-        // with this block.
-        let addon_token = unsafe { candidate_ref(candidate) }.token.get()?;
-        // SAFETY: the caller supplies a live instance with no other view.
-        let inst = unsafe { instance_ref(instance) };
-        inst.core.dict().addon_phrase_item(addon_token)?
-    };
+    // SAFETY: the caller supplies a live candidate row; the view ends
+    // with this statement.
+    let addon_token = unsafe { candidate_ref(candidate) }.token.get()?;
     let promoted = {
-        // SAFETY: the read views above have ended; the caller serializes
-        // this context mutation with every other operation on its
+        // SAFETY: the caller supplies a live instance with no other view and
+        // serializes this context mutation with every other operation on its
         // instances.
-        let ctx = unsafe { crate::state::instance_context_mut(instance) };
-        let store = ctx.core.user_store_mut();
-        let range_end = store.addon_promotion_range_end()?;
-        // `pinyin.cpp:2547-2558`: both index adds and `add_phrase_item`
-        // take this one token.
-        store.promote_addon_phrase(range_end, &item).ok()?;
-        range_end
+        let (core, ctx) = unsafe { crate::state::instance_core_and_context_mut(instance) };
+        ctx.core.promote_addon(core, addon_token)?
     };
     // SAFETY: the context write has ended. The row is reached only through
     // this shared view, and its tag and token are cells, so the rewrite
@@ -777,43 +746,18 @@ pub unsafe extern "C" fn pinyin_choose_predicted_candidate(
     let Some(token) = token else {
         return false;
     };
-    // SAFETY: `instance` is non-null and was produced by
-    // `pinyin_alloc_instance`; the candidate view has ended, and this shared
-    // view ends before either exclusive context borrow below.
-    let inst = unsafe { instance_ref(instance) };
-    // A prefix row whose item the receiver lacks is still selectable. The
-    // pin advances the loaded facade's total by 483 and ignores
-    // the failing sub-index write; the prefix branch then answers true
-    // without a bigram (`pinyin.cpp:2608-2616`, `phrase_index.h:628-634`;
-    // #1231 ruling). The receiver decides, not the row's display string.
-    if candidate_type == lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE
-        && !inst.core.dict().token_exists(token)
-    {
-        // An unloaded library has no sub-index: the pin returns
-        // ERROR_NO_SUB_PHRASE_INDEX before touching the facade total,
-        // and the prefix branch still answers true.
-        if inst.core.dict().phrase_table_token_enabled(token) {
-            // SAFETY: the read view is no longer used; the retained owner is
-            // exclusively borrowed for this serialized unigram mutation.
-            let ctx = unsafe { crate::state::instance_context_mut(instance) };
-            let _ = ctx.core.runtime_mut().add_unigram_delta(
-                token,
-                oxpinyin::facade::unigram_delta(oxpinyin::facade::INITIAL_SEED),
-            );
-        }
-        return true;
-    }
-    let last = inst.core.session().prefix_predecessor();
-    let prefix = candidate_type == lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE;
-    // SAFETY: all candidate and prefix reads are complete; the retained owner
-    // is exclusively borrowed for the prediction training write.
-    let ctx = unsafe { crate::state::instance_context_mut(instance) };
-    let user = ctx.core.user_store_mut();
-    if prefix {
-        user.observe_predicted_prefix(token).is_ok()
+    let source = if candidate_type == lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE {
+        oxpinyin::facade::PredictedSource::Prefix
     } else {
-        match user.observe_predicted(last, token) {
-            Ok(_) => true,
+        oxpinyin::facade::PredictedSource::Bigram
+    };
+    // SAFETY: `instance` is non-null and was produced by
+    // `pinyin_alloc_instance`; the candidate view has ended, and the retained
+    // owner is exclusively borrowed for the prediction training write.
+    let (core, ctx) = unsafe { crate::state::instance_core_and_context_mut(instance) };
+    {
+        match ctx.core.choose_predicted(core, token, source) {
+            Ok(trained) => trained,
             // Register row 85, `pinyin.cpp:2630` through `memory_chunk.h:390`:
             // after the in-memory unigram add (`pinyin.cpp:2609-2612`) the pin loads
             // the predecessor's gram, one too short for its total, and
@@ -890,8 +834,8 @@ pub unsafe extern "C" fn pinyin_train(instance: *mut PinyinInstance, index: u8) 
 /// training aborts — the supplied n-best index included (074a2219
 /// `pinyin.cpp:2684`) — terminate in the engine before this runs.
 fn train_answer(result: Result<bool, oxpinyin::facade::EngineError>) -> bool {
-    use oxpinyin::facade::TrainingRefusal;
-    match oxpinyin::facade::training_answer(result) {
+    use oxpinyin::abi::TrainingRefusal;
+    match oxpinyin::abi::training_answer(result) {
         Ok(trained) => trained,
         Err(TrainingRefusal::Abort) => std::process::abort(),
         Err(TrainingRefusal::PartialBigram) => {
@@ -950,7 +894,7 @@ pub unsafe fn oxpinyin_choose_aborts(
         | lookup_candidate_type_t::ZOMBIE_CANDIDATE
         | lookup_candidate_type_t::PREDICTED_PUNCTUATION_CANDIDATE
         | lookup_candidate_type_t::ADDON_CANDIDATE => {
-            offset != 0 && inst.core.session().sort_options() & SORT_WITHOUT_SENTENCE_CANDIDATE != 0
+            offset != 0 && inst.core.sorts_without_sentence_candidate()
         }
     }
 }

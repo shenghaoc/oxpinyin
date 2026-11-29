@@ -444,7 +444,7 @@ impl SystemOriginals {
     }
 
     /// One operation's original library view.
-    pub fn get(&self, nibble: &u8) -> Option<SystemLibraryRef<'_>> {
+    pub(crate) fn get(&self, nibble: &u8) -> Option<SystemLibraryRef<'_>> {
         let library = self.libraries.get(nibble)?;
         Some(SystemLibrary {
             total: library.total,
@@ -458,7 +458,7 @@ impl SystemOriginals {
     }
 
     /// Original library views, in nibble order.
-    pub fn iter(&self) -> impl Iterator<Item = (&u8, SystemLibraryRef<'_>)> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&u8, SystemLibraryRef<'_>)> {
         self.libraries.iter().map(|(nibble, library)| {
             (
                 nibble,

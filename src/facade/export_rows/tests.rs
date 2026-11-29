@@ -10,7 +10,7 @@ use std::collections::HashMap;
 /// The pair the walk holds, concatenated as the pin's `m_phrase` is
 /// (`pinyin.cpp:821-829`); `None` after `drop_phrase`.
 fn pair_text(walk: &BigramExportWalk) -> Option<PhraseText> {
-    walk.pair().map(|(first, second)| {
+    walk.pair.as_ref().map(|(first, second)| {
         let mut phrase = PhraseTextConcat::new();
         phrase.push(first);
         phrase.push(second);
@@ -151,11 +151,11 @@ fn the_walk_is_the_pins_state_machine() {
 fn a_dropped_phrase_is_the_pins_null_m_phrase() {
     let mut walk = scenario();
     assert_eq!(walk.has_next(), Ok(true));
-    assert_eq!(walk.walk.loads(), 1);
     assert_eq!(
-        walk.walk.pair(),
+        walk.walk.take_loaded_pair(),
         Some((&PhraseText::from("你"), &PhraseText::from("我")))
     );
+    assert_eq!(walk.walk.take_loaded_pair(), None);
     walk.walk.drop_phrase();
     assert_eq!(pair_text(&walk.walk), None);
     let BigramStep::Row(row, more) = walk.get_next() else {
@@ -163,9 +163,8 @@ fn a_dropped_phrase_is_the_pins_null_m_phrase() {
     };
     assert_eq!(row.pinyin, "ni'wo");
     assert_eq!(more, Ok(true));
-    assert_eq!(walk.walk.loads(), 2);
     assert_eq!(
-        walk.walk.pair(),
+        walk.walk.take_loaded_pair(),
         Some((&PhraseText::from("你"), &PhraseText::from("好")))
     );
 }
@@ -258,7 +257,7 @@ fn an_empty_bigram_export_stays_empty_after_the_first_write() {
     let mut ctx = open();
     let mut walk = ctx.bigram_export_walk().unwrap();
     assert!(!walk.has_next(&ctx).unwrap());
-    seed_bigram(ctx.user_store_mut(), 1, &[(2, 69)]);
+    seed_bigram(ctx.runtime.user_store_mut(), 1, &[(2, 69)]);
     assert!(!walk.has_next(&ctx).unwrap());
 }
 
@@ -409,10 +408,11 @@ fn an_addon_promoted_into_a_missing_library_is_exported() {
         UserConfLaw::Pinyin,
     )
     .unwrap();
-    assert_eq!(ctx.user_store().addon_promotion_range_end(), None);
+    assert_eq!(ctx.runtime.user_store().addon_promotion_range_end(), None);
     assert!(!ctx.phrase_export_cursor(5).has_next());
 
-    ctx.user_store_mut()
+    ctx.runtime
+        .user_store_mut()
         .promote_addon_phrase(
             0x0500_0001,
             &crate::data::phrase_library::encode_phrase_item(
@@ -437,7 +437,7 @@ fn an_addon_promoted_into_a_missing_library_is_exported() {
         )
         .unwrap();
     assert_eq!(
-        ctx.user_store().user_unigram_frequency(0x0500_0001),
+        ctx.runtime.user_store().user_unigram_frequency(0x0500_0001),
         Some(9)
     );
     let mut cursor = ctx.phrase_export_cursor(5);
@@ -488,7 +488,8 @@ fn the_re_probe_reads_a_reading_imported_under_the_next_system_token() {
         .found()
         .expect("item");
     let keys = user_keys(&spellings, 1);
-    ctx.user_store_mut()
+    ctx.runtime
+        .user_store_mut()
         .add_system_phrase_in(
             1,
             Some(next),
@@ -518,7 +519,7 @@ fn the_re_probe_reads_a_reading_imported_under_the_next_system_token() {
 #[test]
 fn a_user_library_import_after_begin_is_exported() {
     let mut ctx = open();
-    let store = ctx.user_store_mut();
+    let store = ctx.runtime.user_store_mut();
     store
         .add_phrase_in(
             USER_DICTIONARY,
@@ -529,7 +530,7 @@ fn a_user_library_import_after_begin_is_exported() {
         .expect("first");
     let mut cursor = ctx.phrase_export_cursor(u32::from(USER_DICTIONARY));
     assert!(cursor.has_next());
-    let store = ctx.user_store_mut();
+    let store = ctx.runtime.user_store_mut();
     store
         .add_phrase_in(
             USER_DICTIONARY,
@@ -572,7 +573,7 @@ mod native {
     }
 
     fn row(context: &ContextCore, walk: &mut BigramExportWalk) -> WalkStep {
-        let (first, second) = walk.pair().unwrap();
+        let (first, second) = walk.pair.as_ref().unwrap();
         let text = format!("{}{}", first.as_str().unwrap(), second.as_str().unwrap());
         let BigramStep::Row(row, more) = walk.get_next(context) else {
             panic!("a buffered row")

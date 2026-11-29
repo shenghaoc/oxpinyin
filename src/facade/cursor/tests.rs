@@ -357,7 +357,7 @@ mod native {
         assert_eq!(instance.bind(&context.runtime).parse_double_more("nihk"), 4);
         assert!(guess(&context, &mut instance));
         for offset in [0, 2] {
-            assert!(!crate::facade::double_offset_is_mid_key(
+            assert!(!crate::facade::offsets::double_offset_is_mid_key(
                 instance.read(&context.runtime).double_parse().unwrap(),
                 offset
             ));
@@ -368,7 +368,7 @@ mod native {
             );
         }
         for offset in [1, 3] {
-            assert!(crate::facade::double_offset_is_mid_key(
+            assert!(crate::facade::offsets::double_offset_is_mid_key(
                 instance.read(&context.runtime).double_parse().unwrap(),
                 offset
             ));

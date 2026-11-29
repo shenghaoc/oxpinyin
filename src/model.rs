@@ -319,7 +319,7 @@ pub trait PhraseList {
     /// under `compute_incomplete_chewing_index` (`pinyin_phrase3.h:170-178`),
     /// which projects each position to its initial. The record comparison
     /// still checks each complete syllable with `pinyin_compare_with_tones`
-    /// (`chewing_large_table2.h:102-104`; [`ChewingKey::matches_with_tones`]).
+    /// (`chewing_large_table2.h:102-104`; `ChewingKey::matches_with_tones`).
     ///
     /// # Errors
     ///
@@ -737,7 +737,7 @@ impl PhraseIndexRange {
     }
 }
 
-/// The pin's `PhraseIndexRanges`: one array of [`PhraseIndexRange`]s per
+/// The pin's `PhraseIndexRanges`: one array of `PhraseIndexRange`s per
 /// library, each in append order, plus the entry every ranged token
 /// resolved to. A token whose library is loaded but whose entry could not
 /// be resolved keeps its place in its range with no entry, as the pin's
@@ -963,7 +963,7 @@ impl<I: Iterator<Item = Vec<ChewingKey>>> ReadingWalk for Lent<I> {
 // pinyin_guess_candidates loads it before the candidate loop;
 // _compute_frequency_of_items reads get_freq inside the loop.
 /// A predecessor's bigram row after applying the user overlay. Supply whole records
-/// ordered by token so that [`single_gram::checked_search`] can locate the requested range.
+/// ordered by token so that `single_gram::checked_search` can locate the requested range.
 /// Merging keeps record order and does not deduplicate a single input. With one input,
 /// its bytes are retained for later reads. With two, the merge reads both headers and
 /// walks both record lists.
@@ -982,7 +982,7 @@ impl MergedGram {
     /// given; each field is stored as the pin's `guint32`.
     #[cfg(test)]
     #[must_use]
-    pub fn new(total: u64, records: Vec<(u32, u64)>) -> Self {
+    pub(crate) fn new(total: u64, records: Vec<(u32, u64)>) -> Self {
         let records: Vec<_> = records
             .into_iter()
             .map(|(token, count)| (token, count as u32))
@@ -1073,7 +1073,7 @@ impl MergedGram {
     /// A copy of the merged chunk's bytes.
     #[cfg(test)]
     #[must_use]
-    pub fn to_bytes(&self) -> Vec<u8> {
+    pub(crate) fn to_bytes(&self) -> Vec<u8> {
         self.chunk.clone()
     }
 }
@@ -1322,8 +1322,8 @@ impl Default for NbestStepCosts {
 }
 
 /// One token's step costs before any predecessor's row item: what
-/// [`LanguageModel::nbest_token_costs`] returns. [`Self::costs`] completes
-/// them for one item; [`Self::blended`] and [`Self::unigram`] are its two
+/// [`LanguageModel::nbest_token_costs`] returns. `Self::costs` completes
+/// them for one item; `Self::blended` and `Self::unigram` are its two
 /// branches.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NbestTokenCosts {

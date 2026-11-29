@@ -25,7 +25,11 @@ fn remembered_paths(
         readings.len(),
         &mut |key, index| Ok(readings[index].contains(&key.key().pinyin_spelling())),
         &mut |path| {
-            paths.push(path.iter().map(|key| key.key().pinyin_string()).collect());
+            paths.push(
+                path.iter()
+                    .map(|key| key.key().pinyin_text().to_string())
+                    .collect(),
+            );
             Ok(true)
         },
     )

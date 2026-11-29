@@ -57,7 +57,7 @@ The two text-table modes also stage the authored `fixtures/datagen-toned` text t
 ## Library modules
 
 The library is one crate. Its top-level modules divide the behaviour.
-`facade` is the only public module; `__internal` is public and hidden from Rustdoc. Every other module is private to the crate.
+`facade` is the only public module of the Rust interface. `__internal` is public and hidden from Rustdoc. `abi` exists only with the `unstable-abi` feature: it serves the two C crates and is not public API. Every other module is private to the crate.
 Each row names what the module owns.
 The next section states which modules it may depend on.
 
@@ -72,7 +72,7 @@ The next section states which modules it may depend on.
 | `data` | The shared on-disk formats and the system-data readers: the row and chunk formats, the pinyin and phrase tables, the phrase libraries, the bigram, punctuation, `table.conf` and the user-file names. |
 | `user` | The user overlays, the learning state and the profile persistence of one session: the user phrase arenas, the user pinyin index and phrase table, the user bigram, the live system items and the save cycle. |
 | `runtime` | The engine assembly: it opens a system data directory and a user store, and hands out sessions over the merged models. |
-| `facade` | The orchestration that the two C crates share: the context and instance state machines, the parse modes, the candidate snapshots, the cursor and offset laws, import, export and prediction. |
+| `facade` | The orchestration that the two C crates share: the context and instance state machines, the parse modes, the candidate snapshots and lookup, the cursor and offset laws, import, export, prediction, the remember walk, the choose-time store writes and the auxiliary text. |
 | `marshal` | Safe conversions between C-facing bytes and Rust values. |
 
 `fixture_doubles` and `parser_rows` are test-only modules.
@@ -98,7 +98,7 @@ The table states the rule for production code.
 
 The rules that follow from the table:
 
-- No module depends on `facade`. The C crates import from `facade` and the crate root only; `facade` re-exports the items of the modules below it that they name.
+- No module depends on `facade`. The C crates import from `facade`, `abi` and the crate root only. `facade` re-exports the items of the modules below it that are part of the Rust interface. `abi` names the items that only the C boundary needs: the pin's abort-or-refuse classification, C string and filename decoding, and the per-library law switches. A C entry point calls a facade method for each operation; the engine logic behind it stays in `oxpinyin`.
 - No module below `runtime` depends on `runtime`.
 - `engine` depends on no storage module: not on `store`, `data`, `user` or `runtime`.
 - Only `data` and `user` name `store` directly. `runtime` and `facade` reach the backend through them, and the C crates reach it through `facade`.
@@ -111,7 +111,7 @@ They use `data::row_format` for DBM keys and index and punctuation values, `sing
 They reach these modules through `oxpinyin::__internal`, which re-exports each item under its owning module's path.
 Readers and writers share one layout definition per format.
 
-Items are `pub(crate)` or private by default, and the crate warns on `unreachable_pub`. An item is `pub` only when `facade`, `__internal` or the crate root exports it, or when an exported item's signature names it. Owners re-export the items that other modules need. A struct field is public only on a plain value that outside callers build or read by field.
+Items are `pub(crate)` or private by default, and the crate warns on `unreachable_pub`. An item is `pub` only when `facade`, `abi`, `__internal` or the crate root exports it. The workspace warns on `unnameable_types`: each type that a public signature can reach has a public name. A method whose signature uses an `abi` type, and the code that only such methods use, is behind `unstable-abi`, so a build without the feature has no dead code. `unreachable_pub` is checked in the builds that have the `abi` module. Owners re-export the items that other modules need. A struct field is public only on a plain value that outside callers build or read by field.
 
 The tools, the fuzz targets and the test fixtures call shared engine, storage and native I/O operations through `oxpinyin::__internal`; they take an item from `facade` when `facade` exports it. Rustdoc hides this unsupported workspace interface. Any Rust crate can still import it. The split follows libpinyin’s separation of internal archives and utility code. Code that only the tools use and that needs no library internals belongs in `oxpinyin-tool-support`.
 
@@ -262,7 +262,7 @@ Its deliberate pinned algorithms are:
   The arithmetic lives in `data`'s `*_with_user_delta` methods.
   Gate 2 merges whole rows through `load_merged_row` over `model::MergedGram`.
 - Suggestion row order through `runtime::merge_suggestion_rows`.
-  The C crates consume it through `oxpinyin::facade::merged_suggestions`.
+  `InstanceView::guess_predicted` (`src/facade/predict.rs`) consumes it.
 
 Each algorithm's source cites the pin.
 

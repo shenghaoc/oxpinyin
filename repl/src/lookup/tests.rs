@@ -26,7 +26,7 @@ fn embedded_nul_lookup_keeps_the_original_terminal_column() {
             let prepared = prepare_lookup(input, options).unwrap();
             assert_eq!(prepared.parsed.consumed, consumed);
             assert_eq!(prepared.parsed.keys.len(), 1);
-            assert_eq!(prepared.parsed.keys[0].key.pinyin_string(), "ni");
+            assert_eq!(prepared.parsed.keys[0].key.pinyin_text().to_string(), "ni");
             assert_eq!(prepared.parsed.keys[0].span, 0..key_end);
             let rows = lookup.phonetic(&prepared).unwrap();
             assert_eq!(rows.len(), 3);

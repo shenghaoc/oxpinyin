@@ -1,5 +1,6 @@
 use super::*;
 use crate::test_support::{TempUserDir, candidate, finalize_public_context, open_at};
+use oxpinyin::__internal::facade::ContextCoreStorage as _;
 
 #[test]
 fn handles_retain_context_and_borrow_the_live_backing() {

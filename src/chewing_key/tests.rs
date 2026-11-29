@@ -13,10 +13,10 @@ fn tables_cross_validate() {
         assert_eq!(key.table_index(), index, "{}", row.pinyin);
         assert_eq!(
             [
-                key.pinyin_string(),
+                key.pinyin_text().to_string(),
                 key.shengmu_string().to_owned(),
                 key.yunmu_string().to_owned(),
-                key.zhuyin_string(),
+                key.zhuyin_text().to_string(),
                 key.luoma_pinyin_text().to_string(),
                 key.secondary_zhuyin_text().to_string(),
             ],
@@ -61,11 +61,14 @@ fn renderers_match_the_pinned_rows() {
         ("zhong", 1, "ㄓㄨㄥ", "jhong1", "jung1"),
     ] {
         let key = key(spelling).with_tone(tone);
-        assert_eq!(key.zhuyin_string(), zhuyin);
+        assert_eq!(key.zhuyin_text().to_string(), zhuyin);
         assert_eq!(key.luoma_pinyin_text().to_string(), luoma);
         assert_eq!(key.secondary_zhuyin_text().to_string(), secondary);
     }
-    assert_eq!(key("zhang").with_tone(3).pinyin_string(), "zhang3");
+    assert_eq!(
+        key("zhang").with_tone(3).pinyin_text().to_string(),
+        "zhang3"
+    );
 }
 
 fn key(spelling: &str) -> ChewingKey {

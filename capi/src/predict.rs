@@ -7,32 +7,14 @@
 //! and the punctuation prefix of
 //! `pinyin_guess_predicted_candidates_with_punctuations` (`:2454-2498`).
 
-use oxpinyin::facade::{PhraseText, UserStore, phrase_text_bytes};
-use rustc_hash::{FxHashMap, FxHashSet};
+use oxpinyin::abi::phrase_text_bytes;
+use oxpinyin::facade::{PhraseText, PredictedSource, PredictionFault};
 use std::cell::Cell;
 use std::os::raw::c_char;
 
 use crate::ffi::borrow_or_return;
-use crate::state::{CapiCandidate, SharedDict, instance_mut};
+use crate::state::{CapiCandidate, instance_mut};
 use crate::types::{PinyinInstance, lookup_candidate_type_t};
-
-/// Minimum user-bigram count for a predicted successor.
-///
-/// Copied from `_compute_predicted_bigram_candidates`:
-/// `const guint32 filter = 10` (`pinyin.cpp:2311`) and
-/// `if (phrase_item->m_count < filter) continue` (`pinyin.cpp:2349-2350`).
-/// Not a design choice — public `pinyin_train` first-seeds 69, so the
-/// 9-vs-10 edge is planted in the union data, not trained.
-const BIGRAM_FILTER: u32 = 10;
-
-/// One predicted item before sort/dedup.
-struct Predicted {
-    text: PhraseText,
-    phrase_length: usize,
-    token: u32,
-    candidate_type: lookup_candidate_type_t,
-    frequency: u32,
-}
 
 /// Fill the candidate snapshot, returning false for a missing prefix.
 ///
@@ -41,78 +23,32 @@ struct Predicted {
 fn guess_predicted_result(
     inst: &mut crate::state::CapiInstanceMut<'_>,
     prefix: Option<&PhraseText>,
-) -> Result<bool, &'static str> {
+) -> Result<bool, PredictionFault> {
     // Prediction frees the previous list first (074a2219 pinyin.cpp:2420).
     // Its rows carry the pin's default span, `m_begin = m_end = 0`
     // (`pinyin.cpp:114`).
     inst.state.candidates.clear();
-    // `_compute_prefixes`' validating `reduce_tokens` (`pinyin.cpp:2424`,
-    // `:1415`; `phrase_large_table3.h:95`) asserts on a tail substring with
-    // more than four tokens, before the empty check.
-    let Ok(prefixes) = oxpinyin::facade::compute_prefixes(inst.core.dict(), prefix) else {
-        std::process::abort();
-    };
-    // `m_prefixes` is emptied and refilled before the empty check
-    // (`pinyin.cpp:2423-2426`).
-    inst.core.session_mut().set_candidate_prefixes(prefixes);
-    let prefixes = inst.core.session().candidate_prefixes();
-    let Some(prefix) = prefix.filter(|_| !prefixes.is_empty()) else {
-        return Ok(false);
-    };
-
-    // `_compute_predicted_bigram_candidates` (`pinyin.cpp:2310-2341`). A
-    // gram the pin reads past in its walk is refused here: one warning and
-    // `false`, with the candidate list left empty in both APIs (the short
-    // and the residual-total grams abort inside the walk).
-    let successors = oxpinyin::facade::predicted_bigram_items(inst.core.user(), prefixes)?;
-
-    let mut items = Vec::new();
-    append_predicted_bigrams(inst.core.dict(), &successors, &mut items);
-    append_predicted_prefix(inst.core.dict(), inst.core.user(), prefix, &mut items);
-    score_predictions(
-        &mut items,
-        inst.core.dict(),
-        inst.core.user(),
-        inst.core.lm().amplified_total(),
-        inst.state.predicted_lambda,
-    );
-    sort_predicted(&mut items);
-
-    // Dedup retains the numerically higher score even if the pin's signed
-    // comparator put it later (`pinyin.cpp:2128-2136`). Equal scores keep
-    // the first row. The winner remains at its original sorted position.
-    let mut winners = FxHashMap::default();
-    for (index, item) in items.iter().enumerate() {
-        let winner = winners.entry(&item.text).or_insert(index);
-        if item.frequency > items[*winner].frequency {
-            *winner = index;
-        }
-    }
-    for (index, item) in items.iter().enumerate() {
-        if winners.get(&item.text) != Some(&index) {
-            continue;
-        }
-        let bytes = phrase_text_bytes(&item.text);
-        let Some(text) = inst.state.candidates.intern(&bytes) else {
-            continue;
+    let lambda = inst.state.predicted_lambda;
+    let candidates = &mut inst.state.candidates;
+    inst.core.guess_predicted(prefix, lambda, |row| {
+        let bytes = phrase_text_bytes(row.text);
+        let Some(text) = candidates.intern(&bytes) else {
+            return;
         };
-        inst.state.candidates.push(CapiCandidate {
+        let candidate_type = match row.source {
+            PredictedSource::Bigram => lookup_candidate_type_t::PREDICTED_BIGRAM_CANDIDATE,
+            PredictedSource::Prefix => lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE,
+        };
+        candidates.push(CapiCandidate {
             text,
             text_ptr: std::ptr::null(),
-            type_tag: Cell::new(item.candidate_type.tag()),
+            type_tag: Cell::new(candidate_type.tag()),
             nbest_index: 0,
-            token: Cell::new(Some(item.token)),
+            token: Cell::new(Some(row.token)),
             begin: 0,
             end: 0,
         });
-    }
-    Ok(true)
-}
-
-/// Stably rank predicted rows by phrase length and guarded wrapping frequency
-/// (`pinyin.cpp:2440-2445`). Prediction has no pinyin-span key.
-fn sort_predicted(items: &mut [Predicted]) {
-    oxpinyin::facade::rank_by_frequency(items, |row| (row.phrase_length, 0, row.frequency));
+    })
 }
 
 /// Whether `prefix` is one of the instance's own candidate strings; if so,
@@ -136,9 +72,7 @@ pub(crate) fn clear_borrowed_prefix(
             .any(|candidate| std::ptr::eq(candidate.text_ptr, prefix));
     if borrowed {
         inst.state.candidates.clear();
-        inst.core
-            .session_mut()
-            .set_candidate_prefixes(core::iter::empty());
+        inst.core.clear_candidate_prefixes();
     }
     borrowed
 }
@@ -175,7 +109,7 @@ pub unsafe extern "C" fn pinyin_guess_predicted_candidates(
     if clear_borrowed_prefix(&mut inst, prefix) {
         return false;
     }
-    let prefix = oxpinyin::facade::prefix_text(
+    let prefix = oxpinyin::abi::prefix_text(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(prefix) },
@@ -191,7 +125,7 @@ pub unsafe extern "C" fn pinyin_guess_predicted_candidates(
 pub(crate) fn guess_predicted_with_punctuations(
     inst: &mut crate::state::CapiInstanceMut<'_>,
     prefix: Option<&PhraseText>,
-) -> Result<bool, &'static str> {
+) -> Result<bool, PredictionFault> {
     guess_predicted_result(inst, prefix)?;
     // The pin walks `m_prefixes` as the prediction left it (`pinyin.cpp:2463`).
     prepend_punctuations(inst);
@@ -199,11 +133,11 @@ pub(crate) fn guess_predicted_with_punctuations(
 }
 
 /// Finish prediction after the instance view's last use.
-pub(crate) fn prediction_answer(outcome: Result<bool, &'static str>) -> bool {
+pub(crate) fn prediction_answer(outcome: Result<bool, PredictionFault>) -> bool {
     match outcome {
         Ok(answer) => answer,
-        Err(warning) => {
-            crate::ffi::log_warning(warning);
+        Err(fault) => {
+            crate::ffi::log_warning(fault.warning());
             false
         }
     }
@@ -216,16 +150,7 @@ pub(crate) fn prediction_answer(outcome: Result<bool, &'static str>) -> bool {
 /// the test. Existing candidates take no part, and the reverse
 /// `g_array_prepend_val` leaves the punctuations first in this order.
 fn prepend_punctuations(inst: &mut crate::state::CapiInstanceMut<'_>) {
-    let mut puncts: Vec<Vec<u8>> = Vec::new();
-    let mut seen: FxHashSet<Vec<u8>> = FxHashSet::default();
-    for token in inst.core.session().candidate_prefixes() {
-        for punct in inst.core.dict().punctuations(*token) {
-            let bytes = phrase_text_bytes(&punct).into_owned();
-            if seen.insert(bytes.clone()) {
-                puncts.push(bytes);
-            }
-        }
-    }
+    let puncts = inst.core.prefix_punctuations();
     if puncts.is_empty() {
         return;
     }
@@ -245,96 +170,6 @@ fn prepend_punctuations(inst: &mut crate::state::CapiInstanceMut<'_>) {
         });
     }
     inst.state.candidates.append(rest);
-}
-
-/// Appends readable one- and two-character successors in gram order.
-fn append_predicted_bigrams(
-    dict: &SharedDict,
-    successors: &[(u32, u32)],
-    into: &mut Vec<Predicted>,
-) {
-    for &(token, count) in successors {
-        if count < BIGRAM_FILTER || !dict.phrase_table_token_enabled(token) {
-            continue;
-        }
-        let Some(text) = dict.token_text(token) else {
-            continue;
-        };
-        let phrase_length = text.phrase_length();
-        if !(1..=2).contains(&phrase_length) {
-            continue;
-        }
-        into.push(Predicted {
-            phrase_length,
-            frequency: 0,
-            text,
-            token,
-            candidate_type: lookup_candidate_type_t::PREDICTED_BIGRAM_CANDIDATE,
-        });
-    }
-}
-
-fn append_predicted_prefix(
-    dict: &SharedDict,
-    user: &UserStore,
-    prefix: &PhraseText,
-    into: &mut Vec<Predicted>,
-) {
-    // `m_prefix_len`, the converted word count (`pinyin.cpp:2395`, `:2401`).
-    let prefix_len = prefix.outward_words().count();
-    if prefix_len == 0 {
-        return;
-    }
-    let limit = prefix_len.saturating_mul(2).saturating_add(1);
-    // The facade merge reproduces reduce_tokens: library groups first,
-    // then each DBM's UCS-4 byte cursor order. The stable length/score sort
-    // preserves this collection order on ties, including user/system ties.
-    for (token, text) in oxpinyin::facade::merged_suggestions(dict, user, prefix) {
-        let phrase_length = text.phrase_length();
-        if phrase_length > limit {
-            continue;
-        }
-        // The prefix subtraction the pin applies twice (`pinyin.cpp:1976-1980`):
-        // the display string is sliced from `m_begin` (`:2018-2023`) and the
-        // phrase-length sort key subtracts it. Storing the sliced text here
-        // drives both — the sort counts `text.chars()`, the dedup and the
-        // emitted candidate reuse the same string, matching upstream's
-        // `_remove_duplicated_items_by_phrase_string` on the final string.
-        let display = text.skip_chars(prefix_len);
-        let display_length = display
-            .char_count()
-            .unwrap_or_else(|| phrase_length.saturating_sub(prefix_len));
-        into.push(Predicted {
-            frequency: 0,
-            text: display,
-            phrase_length: display_length,
-            token,
-            candidate_type: lookup_candidate_type_t::PREDICTED_PREFIX_CANDIDATE,
-        });
-    }
-}
-
-/// Scores after both lookups. Only bigram rows reach the ranking assertion
-/// (`pinyin.cpp:1812–1825, 1855–1859, 2432–2438`). The caller passes
-/// `null_token` as the predecessor, leaving the bigram term at zero.
-fn score_predictions(
-    items: &mut [Predicted],
-    dict: &SharedDict,
-    user: &UserStore,
-    total: u64,
-    lambda: f32,
-) {
-    for item in items {
-        let unigram = dict
-            .live_items()
-            .effective_unigram(item.token)
-            .unwrap_or_else(|| user.unigram_delta(item.token));
-        if total == 0 && item.candidate_type == lookup_candidate_type_t::PREDICTED_BIGRAM_CANDIDATE
-        {
-            std::process::abort();
-        }
-        item.frequency = oxpinyin::facade::amplified_frequency(unigram, total, lambda);
-    }
 }
 
 #[cfg(test)]

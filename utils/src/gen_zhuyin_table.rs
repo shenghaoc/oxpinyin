@@ -2,8 +2,9 @@
 //! Rows are `phrase frequency zhuyin`; the tree, stable sort and token
 //! numbering are shared with `gen_pinyin_table` (:90-98, :197-237, :241-334).
 use crate::gen_pinyin_table::{Table, entries};
+use oxpinyin::__internal::parser::parse_zhuyin_direct;
 use oxpinyin::OptionBits;
-use oxpinyin::facade::{ChewingKey, parse_zhuyin_direct};
+use oxpinyin::facade::ChewingKey;
 use oxpinyin_tool_support::input::gen_pinyin_table as common;
 use oxpinyin_tool_support::input::gen_zhuyin_table as edge;
 use oxpinyin_tool_support::input::{self as tool, LineReader, OutputStream};
@@ -26,7 +27,8 @@ fn parse_keys(bytes: &[u8]) -> Vec<ChewingKey> {
     parse_zhuyin_direct(text, OptionBits::USE_TONE | OptionBits::FORCE_TONE)
         .into_iter()
         .filter_map(|(key, tone)| {
-            ChewingKey::from_pinyin(key.text()).map(|key| key.with_tone(tone))
+            oxpinyin::__internal::chewing_key_from_pinyin(key.text())
+                .map(|key| ChewingKey { tone, ..key })
         })
         .collect()
 }
@@ -73,7 +75,7 @@ pub fn main(args: impl IntoIterator<Item = OsString>) {
     sorted.write_with(
         &output,
         phrase_index,
-        ChewingKey::zhuyin_string,
+        |key: ChewingKey| key.zhuyin_text().to_string(),
         edge::unconverted_phrase,
     );
     output.close();

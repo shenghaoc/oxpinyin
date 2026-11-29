@@ -122,7 +122,7 @@ impl<R> CandidateSnapshot<R> {
     ///
     /// The packed copy of a stored-words phrase is lossy: it stops at the
     /// first zero word and drops the stored length
-    /// ([`crate::marshal::phrase_text_bytes`]). This keeps the source words
+    /// (`crate::marshal::phrase_text_bytes`). This keeps the source words
     /// and stored length alongside that packed copy. Call it only for such
     /// a text; the packed bytes of every other text are exact.
     pub fn keep_stored_text(&mut self, text: PhraseText) {
@@ -134,7 +134,7 @@ impl<R> CandidateSnapshot<R> {
     /// buffer (which the type's own calls never produce) reads as empty.
     #[cfg(test)]
     #[must_use]
-    pub fn text_bytes(&self, span: TextSpan) -> &[u8] {
+    pub(crate) fn text_bytes(&self, span: TextSpan) -> &[u8] {
         let start = span.start as usize;
         self.text
             .get(start..start.saturating_add(span.len as usize))
@@ -144,7 +144,7 @@ impl<R> CandidateSnapshot<R> {
     /// `span`'s string with its terminator.
     #[cfg(test)]
     #[must_use]
-    pub fn text(&self, span: TextSpan) -> &CStr {
+    pub(crate) fn text(&self, span: TextSpan) -> &CStr {
         let start = span.start as usize;
         self.text
             .get(start..=start.saturating_add(span.len as usize))
@@ -156,7 +156,7 @@ impl<R> CandidateSnapshot<R> {
     /// string inside the buffer, NUL-terminated there.
     #[cfg(test)]
     #[must_use]
-    pub fn text_ptr(&self, span: TextSpan) -> *const c_char {
+    pub(crate) fn text_ptr(&self, span: TextSpan) -> *const c_char {
         span_ptr(&self.text, span)
     }
 

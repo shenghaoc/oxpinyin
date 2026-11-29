@@ -4,6 +4,7 @@
 )]
 
 use crate::candidates::{zhuyin_get_candidate, zhuyin_get_candidate_type, zhuyin_get_n_candidate};
+use oxpinyin::__internal::facade::InstanceViewReaders as _;
 
 use crate::parse::zhuyin_parse_more_chewings;
 

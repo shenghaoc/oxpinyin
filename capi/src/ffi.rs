@@ -218,7 +218,7 @@ pub(crate) fn symbol_vector(items: &[impl AsRef<str>]) -> *mut *mut c_char {
 /// result are then freed (`:66-67`). GLib aborts if its own allocation
 /// fails. NULL when every conversion failed.
 pub(crate) fn sentence_text(
-    phrases: impl IntoIterator<Item = impl core::borrow::Borrow<oxpinyin::facade::SentencePhrase>>,
+    phrases: impl IntoIterator<Item = impl core::borrow::Borrow<oxpinyin::abi::SentencePhrase>>,
 ) -> *mut c_char {
     let mut result: *mut c_char = ptr::null_mut();
     for phrase in phrases {
@@ -266,7 +266,7 @@ pub(crate) fn sentence_text(
 /// with no warning and no abort; it also answers NULL when `fill` wrote
 /// another length. `fill` writes each of the `len` bytes into the
 /// uninitialized buffer, none of them NUL: every caller writes phrase text,
-/// whose bytes hold no NUL (`oxpinyin::facade::phrase_text_bytes`,
+/// whose bytes hold no NUL (`oxpinyin::abi::phrase_text_bytes`,
 /// `write_stored_words_utf8`). The buffer is neither zeroed nor scanned.
 /// The caller frees the result with `g_free`.
 pub(crate) fn malloc_cstr_with(

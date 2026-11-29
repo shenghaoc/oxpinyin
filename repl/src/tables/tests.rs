@@ -21,7 +21,7 @@ fn an_empty_phrase_row_still_reports_continuation() {
 #[test]
 fn a_zero_cursor_keeps_the_following_chewing_token() {
     use oxpinyin::__internal::data::row_format::pinyin_index::encode_item;
-    let key = ChewingKey::from_pinyin("ni").unwrap();
+    let key = oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap();
     let mut bytes = Vec::new();
     for token in [0, 1, 2] {
         bytes.extend(encode_item(token, &[key]));

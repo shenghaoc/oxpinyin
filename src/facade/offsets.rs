@@ -17,7 +17,7 @@ use crate::parser::{DoublePinyinParse, ZhuyinParse};
 /// there; an offset inside a transformed key is clamped to that key's
 /// original end (the same place a candidate would consume it).
 #[must_use]
-pub fn zhuyin_original_offset(parse: &ZhuyinParse, offset: usize) -> usize {
+pub(crate) fn zhuyin_original_offset(parse: &ZhuyinParse, offset: usize) -> usize {
     let mut transformed = 0;
     for item in parse.keys() {
         let key_len = item.key().text().len();
@@ -44,7 +44,7 @@ pub fn zhuyin_original_offset(parse: &ZhuyinParse, offset: usize) -> usize {
 /// column. A before-cursor lookup already answers nothing for a span
 /// ending mid-key.
 #[must_use]
-pub fn zhuyin_offset_is_mid_key(parse: &ZhuyinParse, offset: usize) -> bool {
+pub(crate) fn zhuyin_offset_is_mid_key(parse: &ZhuyinParse, offset: usize) -> bool {
     offset < parse.consumed() && !parse.keys().iter().any(|item| item.start() == offset)
 }
 
@@ -56,7 +56,7 @@ pub fn zhuyin_offset_is_mid_key(parse: &ZhuyinParse, offset: usize) -> bool {
 /// nothing and answers the prepended sentence rows alone
 /// (`pinyin.cpp:2224-2262`, `:2295-2296`).
 #[must_use]
-pub fn double_offset_is_mid_key(parse: &DoublePinyinParse, offset: usize) -> bool {
+pub(crate) fn double_offset_is_mid_key(parse: &DoublePinyinParse, offset: usize) -> bool {
     parse
         .keys()
         .iter()
@@ -71,7 +71,7 @@ pub fn double_offset_is_mid_key(parse: &DoublePinyinParse, offset: usize) -> boo
 /// starts at column zero. A later key starts at its preceding apostrophe. An offset past
 /// the keys maps to the last transformed end.
 #[must_use]
-pub fn double_session_offset(parse: &DoublePinyinParse, offset: usize) -> usize {
+pub(crate) fn double_session_offset(parse: &DoublePinyinParse, offset: usize) -> usize {
     session_column(
         parse
             .keys()
@@ -102,7 +102,7 @@ fn session_column(keys: impl Iterator<Item = (usize, usize)>, offset: usize) -> 
 /// Maps an original Zhuyin keystroke offset to the corresponding transformed session
 /// column. See [`double_session_offset`] for the same mapping on double pinyin.
 #[must_use]
-pub fn zhuyin_session_offset(parse: &ZhuyinParse, offset: usize) -> usize {
+pub(crate) fn zhuyin_session_offset(parse: &ZhuyinParse, offset: usize) -> usize {
     session_column(
         parse
             .keys()
@@ -118,7 +118,7 @@ pub fn zhuyin_session_offset(parse: &ZhuyinParse, offset: usize) -> usize {
 /// returns `session_len`. An after-cursor lookup uses the current key's column through
 /// [`zhuyin_session_offset`].
 #[must_use]
-pub fn zhuyin_lookup_session_offset(
+pub(crate) fn zhuyin_lookup_session_offset(
     parse: &ZhuyinParse,
     session_len: usize,
     offset: usize,

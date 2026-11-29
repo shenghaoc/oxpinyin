@@ -63,7 +63,7 @@ mod fixture {
             fs::copy(source.join(name), dir.path().join(name)).unwrap();
         }
 
-        let key = ChewingKey::from_pinyin("ni").unwrap();
+        let key = oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap();
         write_libraries(dir.path(), case, total, key);
         write_index(dir.path(), case, key);
         (dir, user)
@@ -85,7 +85,13 @@ mod fixture {
                     0x11,
                     1,
                     "你",
-                    vec![(key.with_tone(3).to_packed().to_le_bytes().to_vec(), 1)],
+                    vec![(
+                        ChewingKey { tone: 3, ..key }
+                            .to_packed()
+                            .to_le_bytes()
+                            .to_vec(),
+                        1,
+                    )],
                 );
             }
             fs::write(dir.join(name), chunk.build()).unwrap();
@@ -99,11 +105,14 @@ mod fixture {
         #[cfg(not(unix))]
         let masked = matches!(case, Case::MaskedExtension);
         let token = if masked { 0x0200_0001 } else { 0x0100_0010 };
-        let mut value = encode_item(token, &[key.with_tone(3)]);
+        let mut value = encode_item(token, &[ChewingKey { tone: 3, ..key }]);
         if matches!(case, Case::Pair | Case::Mixed) {
-            value.extend(encode_item(0x0100_0011, &[key.with_tone(3)]));
+            value.extend(encode_item(0x0100_0011, &[ChewingKey { tone: 3, ..key }]));
         }
-        let extension = encode_complete_key(&[key, ChewingKey::from_pinyin("hao").unwrap()]);
+        let extension = encode_complete_key(&[
+            key,
+            oxpinyin::__internal::chewing_key_from_pinyin("hao").unwrap(),
+        ]);
         let key = encode_complete_key(&[key]);
         let index = DefaultStore::create(&dir.join("pinyin_index.bin")).unwrap();
         index.set_raw(&key, &value).unwrap();

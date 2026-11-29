@@ -6,10 +6,9 @@
 
 use std::os::raw::{c_char, c_int};
 
-use oxpinyin::OptionBits;
-use oxpinyin::facade::{ImportPlan, PinyinKey, parse_zhuyin_direct, toned_key};
+use oxpinyin::facade::ImportError;
 
-use crate::state::{ContextOwner, context_owner, owner_mut, owner_ref};
+use crate::state::{ContextOwner, context_owner, owner_mut};
 use crate::types::{ImportIterator, ZhuyinContext};
 
 /// Import cursor state and a shared owner of the context allocation. Each add
@@ -104,71 +103,48 @@ pub unsafe extern "C" fn zhuyin_iterator_add_phrase(
     let Some(owner) = handle.owner.as_mut() else {
         return false;
     };
-    let plan = {
-        // SAFETY: the iterator retains the allocation; the C caller excludes concurrent mutation.
-        let context = unsafe { owner_ref(owner) };
-
-        // SAFETY: The entry point guarantees Strings: both pointers are NULL or live NUL-terminated
-        // strings, unchanged for this call.
-        unsafe { plan_import(&context.core, index, phrase, pinyin) }
-    };
-    let (phrase, keys, original) = match plan {
-        ImportPlan::Refuse => return false,
-        ImportPlan::LookupFailed => {
+    // SAFETY: The entry point guarantees Strings: both pointers are NULL or live NUL-terminated
+    // strings, unchanged for this call.
+    let (phrase, pinyin) = unsafe { import_pair(phrase, pinyin) };
+    // SAFETY: the iterator retains the allocation; this call owns the context mutation.
+    let context = unsafe { owner_mut(owner) };
+    match context.core.import_zhuyin(index, phrase, &pinyin, count) {
+        Ok(added) => added,
+        Err(ImportError::LookupFailed) => {
             crate::ffi::log_warning("zhuyin_iterator_add_phrase: phrase-table lookup failed");
-            return false;
+            false
         }
         // Register rows 74, 89, 90 and 104: the pin's `reduce_tokens` count
         // assert (`phrase_large_table3.h:95`) and `_add_phrase`'s asserts
         // (`zhuyin.cpp:440`, `:454`, `:457`), before either add call.
-        ImportPlan::Abort => std::process::abort(),
-        ImportPlan::Add {
-            phrase,
-            keys,
-            original,
-        } => (phrase, keys, original),
-    };
-    // SAFETY: the planning readers ended above; this call now owns the context mutation.
-    let context = unsafe { owner_mut(owner) };
-    context
-        .core
-        .commit_import(index, &phrase, &keys, original, count)
+        Err(ImportError::Abort) => std::process::abort(),
+    }
 }
 
-/// `zhuyin.cpp:500-534` and `_add_phrase` (`:400-458`) up to the add calls:
-/// the parse, the length gates and the phrase-table checks, in the pin's
-/// order. Reads only.
+/// The phrase and the direct reading of `zhuyin_iterator_add_phrase`
+/// (`zhuyin.cpp:500-524`), for the library's parse, length gates and phrase-table checks
+/// in the pin's order.
 ///
 /// # Safety
 ///
 /// Under the crate-level rules, Strings: both pointers are NULL or live
 /// NUL-terminated strings, unchanged for this call.
-unsafe fn plan_import(
-    core: &oxpinyin::facade::ContextCore,
-    index: u8,
+unsafe fn import_pair(
     phrase: *const c_char,
     pinyin: *const c_char,
-) -> ImportPlan {
-    let phrase = oxpinyin::facade::utf8_to_ucs4(
+) -> (oxpinyin::facade::PhraseText, String) {
+    let phrase = oxpinyin::abi::utf8_to_ucs4(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(phrase) },
     )
     .unwrap_or_default();
-    let pinyin = oxpinyin::facade::direct_zhuyin_reading(
+    let pinyin = oxpinyin::abi::direct_zhuyin_reading(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(pinyin) },
     );
-    let Some(keys) = parse_zhuyin_direct(&pinyin, OptionBits::USE_TONE | OptionBits::FORCE_TONE)
-        .into_iter()
-        .map(|(key, tone)| toned_key(key.index(), tone))
-        .collect::<Option<Vec<PinyinKey>>>()
-    else {
-        return ImportPlan::Refuse;
-    };
-    // The facade checks the phrase/key lengths, then plans the add.
-    core.plan_import(index, phrase, keys)
+    (phrase, pinyin)
 }
 
 /// Finish the import and release the iterator.

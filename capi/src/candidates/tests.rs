@@ -6,7 +6,10 @@
 use crate::test_support::{
     IBUS_DEFAULT_SORT, NORMAL, PREDICTED_PUNCTUATION, Pair, user_row_of_dada,
 };
-use oxpinyin::facade::{Dictionary as _, TextSpan};
+use oxpinyin::__internal::facade::ContextCoreStorage as _;
+use oxpinyin::__internal::facade::InstanceViewReaders as _;
+use oxpinyin::__internal::model::Dictionary as _;
+use oxpinyin::facade::TextSpan;
 
 use crate::test_support::packed_key;
 use crate::test_support::{alloc, close, init_at, open_at, parse, token_of};
@@ -1104,8 +1107,10 @@ fn choosing_an_addon_without_sub_index_5_skips_promotion() {
             .iter()
             .map(|pair| {
                 let packed = oxpinyin::facade::ChewingKey::from_packed(u16::from_le_bytes(*pair));
-                oxpinyin::facade::SyllableKey::from_text(packed.pinyin_spelling())
-                    .expect("stored key")
+                let spelling = oxpinyin::facade::ChewingKey { tone: 0, ..packed }
+                    .pinyin_text()
+                    .to_string();
+                oxpinyin::facade::SyllableKey::from_text(&spelling).expect("stored key")
             })
             .collect();
         (

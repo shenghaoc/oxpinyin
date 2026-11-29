@@ -393,7 +393,7 @@ fn a_gated_parser_row_follows_its_option_bit(
                 key.to_packed(),
                 u16::try_from(edge.syllable_start()).unwrap(),
                 u16::try_from(edge.to()).unwrap(),
-                key.pinyin_string(),
+                key.pinyin_text().to_string(),
             )
         })
         .collect();
@@ -418,7 +418,8 @@ fn an_import_reading_parses_past_long_separator_runs() {
                 edge.key()
                     .chewing_key()
                     .with_tone(edge.tone())
-                    .pinyin_string()
+                    .pinyin_text()
+                    .to_string()
             })
             .collect::<Vec<_>>(),
         ["ni3", "hao3"]

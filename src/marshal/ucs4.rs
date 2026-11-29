@@ -9,13 +9,16 @@
 //! module deliberately does not build `char` or `str` values, so a
 //! non-scalar code point survives as the value the phrase table stores.
 
+#[cfg(any(test, feature = "unstable-abi"))]
 use std::ffi::CStr;
 
+#[cfg(any(test, feature = "unstable-abi"))]
 use crate::vocab::PhraseText;
 
 /// A byte sequence outside the converter's accepted set.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 #[error("invalid historical UTF-8 sequence")]
+#[cfg(any(test, feature = "unstable-abi"))]
 pub(crate) struct Ucs4Error;
 
 /// Decodes `bytes` to raw UCS-4 words.
@@ -24,6 +27,7 @@ pub(crate) struct Ucs4Error;
 ///
 /// Returns [`Ucs4Error`] for a continuation byte in lead position, a
 /// truncated sequence, an overlong form, or a `0xfe`/`0xff` byte.
+#[cfg(any(test, feature = "unstable-abi"))]
 pub(crate) fn decode(bytes: &[u8]) -> Result<Vec<u32>, Ucs4Error> {
     let mut words = Vec::with_capacity(bytes.len());
     let mut position = 0;
@@ -65,6 +69,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Vec<u32>, Ucs4Error> {
 /// Empty or rejected input yields [`None`]. [`crate::marshal::utf8_to_ucs4`] also
 /// accepts an empty phrase. Supply a valid C string for prefix conversion.
 #[must_use]
+#[cfg(any(test, feature = "unstable-abi"))]
 pub fn prefix_text(prefix: Option<&CStr>) -> Option<PhraseText> {
     crate::marshal::utf8_to_ucs4(prefix).filter(|text| !text.is_empty())
 }

@@ -19,13 +19,13 @@ fn prediction_reads_imports_after_its_first_query() {
     .unwrap();
     let prefix = PhraseText::from("龘");
     let dict = ctx.runtime.dict();
-    assert!(merged_suggestions(&dict, ctx.user_store(), &prefix).is_empty());
+    assert!(merged_suggestions(&dict, ctx.runtime.user_store(), &prefix).is_empty());
     let key = toned_key(SyllableKey::from_text("da").unwrap().index(), 2).unwrap();
     let token = ctx
         .user_store_mut()
         .add_phrase(&PhraseText::from("龘龘"), &[key, key], Some(7))
         .unwrap();
-    let rows = merged_suggestions(&ctx.runtime.dict(), ctx.user_store(), &prefix);
+    let rows = merged_suggestions(&ctx.runtime.dict(), ctx.runtime.user_store(), &prefix);
     assert!(rows.iter().any(|(found, _)| *found == token), "{rows:?}");
 }
 
@@ -37,7 +37,8 @@ mod native {
 
     fn prefix_guess(context: &ContextCore, instance: &mut InstanceCore, prefix: &str) -> bool {
         let prefixes =
-            crate::facade::compute_prefixes(&context.runtime.dict(), Some(&prefix.into())).unwrap();
+            crate::facade::predict::compute_prefixes(&context.runtime.dict(), Some(&prefix.into()))
+                .unwrap();
         let mut view = instance.bind(&context.runtime);
         let has_keys = view.mode_has_keys();
         view.guess_sentence_with_prefix_and_matrix(&prefixes, has_keys)
@@ -68,7 +69,11 @@ mod native {
             (short, hao),
             (long, number),
         ] {
-            crate::user::seed_bigram(context.user_store_mut(), previous, &[(next, 1_000_000)]);
+            crate::user::seed_bigram(
+                context.runtime.user_store_mut(),
+                previous,
+                &[(next, 1_000_000)],
+            );
         }
         context.set_options(OptionBits::DYNAMIC_ADJUST);
         assert!(!prefix_guess(&context, &mut instance, "你好"));
@@ -115,4 +120,24 @@ mod native {
         );
         assert!(!rank(&context, &mut instance));
     }
+}
+
+#[test]
+fn predicted_sort_is_stable_and_uses_wrapping_frequency_after_length() {
+    use super::{Predicted, PredictedSource, sort_predicted};
+    let mut items: Vec<_> = [(1, 2, 1), (2, 3, 0), (3, 2, u32::MAX), (4, 2, 1), (5, 2, 0)]
+        .into_iter()
+        .map(|(token, phrase_length, frequency)| Predicted {
+            text: PhraseText::from("test"),
+            phrase_length,
+            token,
+            source: PredictedSource::Prefix,
+            frequency,
+        })
+        .collect();
+    sort_predicted(&mut items);
+    assert_eq!(
+        items.iter().map(|i| i.token).collect::<Vec<_>>(),
+        [2, 1, 4, 5, 3]
+    );
 }

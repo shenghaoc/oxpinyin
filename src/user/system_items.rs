@@ -300,6 +300,7 @@ impl SystemItems {
     /// ([`ReplayedLibrary::field_view`]): the library's live buffer, and
     /// the frozen words. `None` where the item's bytes end before a
     /// declared word.
+    #[cfg(any(test, feature = "unstable-abi"))]
     pub(crate) fn live_words(
         &self,
         token: PhraseToken,

@@ -82,7 +82,7 @@ fn an_import_finds_the_token_of_its_library_under_high_bits() {
     );
     assert_eq!(tokens(&context, "龘龘"), [token | 0x8000_0000]);
     assert_eq!(
-        context.user_store().user_pronunciation_count(token),
+        context.runtime.user_store().user_pronunciation_count(token),
         Some(2)
     );
 }

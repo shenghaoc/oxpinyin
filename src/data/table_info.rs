@@ -122,7 +122,7 @@ pub struct FileName(OsString);
 impl FileName {
     /// The name made of `bytes`.
     #[must_use]
-    pub fn from_bytes(bytes: &[u8]) -> Self {
+    pub(crate) fn from_bytes(bytes: &[u8]) -> Self {
         Self(crate::input::path_from_bytes(bytes).into_os_string())
     }
 
@@ -136,7 +136,7 @@ impl FileName {
 
     /// The name for a message (invalid bytes replaced).
     #[must_use]
-    pub fn display(&self) -> std::borrow::Cow<'_, str> {
+    pub(crate) fn display(&self) -> std::borrow::Cow<'_, str> {
         self.0.to_string_lossy()
     }
 }
@@ -267,7 +267,7 @@ impl TableConfError {
     /// The warning a facade logs once for this refusal; `None` for the
     /// pin's ordinary `false` return, which is silent.
     #[must_use]
-    pub const fn warning(self) -> Option<&'static str> {
+    pub(crate) const fn warning(self) -> Option<&'static str> {
         match self {
             Self::Unopenable | Self::Header => None,
             Self::UninitialisedSourceFormat => {

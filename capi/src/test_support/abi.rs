@@ -798,10 +798,11 @@ pub(crate) unsafe fn take_exported_row(
 
 /// The packed key of `spelling` at `tone`, as an addon item stores it.
 pub(crate) fn packed_key(spelling: &str, tone: u8) -> u16 {
-    oxpinyin::facade::ChewingKey::from_pinyin(spelling)
-        .expect("frozen syllable")
-        .with_tone(tone)
-        .to_packed()
+    oxpinyin::facade::ChewingKey {
+        tone,
+        ..oxpinyin::__internal::chewing_key_from_pinyin(spelling).expect("frozen syllable")
+    }
+    .to_packed()
 }
 
 /// Frees a caller-owned buffer the export iterators hand out.

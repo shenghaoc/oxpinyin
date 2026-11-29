@@ -14,6 +14,7 @@ pub(crate) mod diagnostic;
 )]
 pub(crate) mod native;
 pub(crate) mod path;
+#[cfg(any(test, feature = "unstable-abi"))]
 pub use path::filename;
 pub(crate) use path::{c_string, rename, unlink};
 pub use path::{path_from_bytes, path_to_bytes};
@@ -67,4 +68,6 @@ impl FileName for CString {
     }
 }
 
-pub(crate) use path::{build_c_string, build_path};
+#[cfg(any(test, feature = "unstable-abi"))]
+pub(crate) use path::build_c_string;
+pub(crate) use path::build_path;

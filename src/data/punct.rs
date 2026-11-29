@@ -39,14 +39,14 @@ impl PunctTable {
 
     /// An empty table: every lookup returns no punctuation.
     #[must_use]
-    pub const fn empty() -> Self {
+    pub(crate) const fn empty() -> Self {
         Self { dbm: None }
     }
 
     /// Whether a table file is open behind this handle.
     #[cfg(test)]
     #[must_use]
-    pub fn is_open(&self) -> bool {
+    pub(crate) fn is_open(&self) -> bool {
         self.dbm
             .as_ref()
             .is_some_and(|dbm| !dbm.attachment_failed())
