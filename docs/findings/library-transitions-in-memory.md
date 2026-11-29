@@ -106,13 +106,13 @@ These paths add no abort. The fuzz harnesses need no filter:
 
 ## Tests
 
-- `facade::context::tests` in `src/facade/context/tests.rs`:
+- `editor::context::tests` in `src/editor/context/tests.rs`:
   `unload_then_reload_restores_the_saved_library`,
   `unload_then_save_leaves_the_unloaded_librarys_log_alone` and
   `reload_after_an_unreadable_log_loads_the_system_chunk_alone` (a missing
   and a short `.dbin`).
 - `a_save_skips_an_unloaded_user_library` and
-  `library_transitions_keep_the_independent_index` in `src/user/store_libpinyin/tests.rs`.
+  `library_transitions_keep_the_independent_index` in `src/dictionary/user/store_libpinyin/tests.rs`.
 
 | Claim | Test |
 |---|---|
@@ -122,7 +122,7 @@ These paths add no abort. The fuzz harnesses need no filter:
 
 These tests run under the pinyin rules; no test runs them under the zhuyin rules.
 Policy rows 76, 102, 103 and 104 name the tests of the other unload, reload and candidate behaviour.
-`an_unloaded_library_leaves_the_model` (`src/data/lm/tests.rs`)
+`an_unloaded_library_leaves_the_model` (`src/dictionary/data/lm/tests.rs`)
 holds the model total while a library is unloaded.
 The export iterator tests are in the row 62 line of [Pin aborts reproduced](upstream-divergences.md#pin-aborts-reproduced).
 

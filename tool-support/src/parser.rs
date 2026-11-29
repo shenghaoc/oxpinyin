@@ -7,7 +7,8 @@
 use core::ops::Range;
 
 use oxpinyin::__internal::parser::FullPinyinParser;
-use oxpinyin::facade::{ChewingKey, SyllableKey};
+use oxpinyin::dictionary::SyllableKey;
+use oxpinyin::input::ChewingKey;
 
 /// A key and its `ChewingKeyRest`, retained together so their counts agree.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -57,7 +58,7 @@ pub struct Parse {
 #[must_use]
 pub fn parse_direct(
     input: &[u8],
-    options: oxpinyin::OptionBits,
+    options: oxpinyin::editor::OptionBits,
     law: oxpinyin::__internal::engine::Law,
 ) -> Parse {
     let mut keys = Vec::new();
@@ -90,7 +91,10 @@ mod tests;
 /// finals (`phonetic_key_matrix.cpp:238-306`), so an initial bit and a
 /// final bit compose (`can` → `chang` under `AMB_C_CH` + `AMB_AN_ANG`).
 #[must_use]
-pub fn fuzzy_alternatives(key: SyllableKey, options: oxpinyin::OptionBits) -> Vec<SyllableKey> {
+pub fn fuzzy_alternatives(
+    key: SyllableKey,
+    options: oxpinyin::editor::OptionBits,
+) -> Vec<SyllableKey> {
     fuzzy_chewing_alternatives(key.chewing_key(), options)
         .into_iter()
         .map(SyllableKey::from_matrix_key)
@@ -102,7 +106,10 @@ pub fn fuzzy_alternatives(key: SyllableKey, options: oxpinyin::OptionBits) -> Ve
 /// The original key is omitted. Final substitutions apply to the original and to each
 /// admitted initial alternative, even when the resulting final has no spelling row.
 #[must_use]
-fn fuzzy_chewing_alternatives(key: ChewingKey, options: oxpinyin::OptionBits) -> Vec<ChewingKey> {
+fn fuzzy_chewing_alternatives(
+    key: ChewingKey,
+    options: oxpinyin::editor::OptionBits,
+) -> Vec<ChewingKey> {
     let initials = oxpinyin::__internal::fuzzy_chewing_initials(key, options);
     let mut out = initials.clone();
     for source in std::iter::once(key).chain(initials) {

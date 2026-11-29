@@ -158,7 +158,8 @@ fn an_option_change_during_a_composition_leaves_the_mask_walk_entry() {
     let instance = unsafe { alloc(context) };
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
     assert_eq!(unsafe { parse(instance, "ni") }, 2);
-    let incomplete = oxpinyin::OptionBits::USE_TONE | oxpinyin::OptionBits::PINYIN_INCOMPLETE;
+    let incomplete =
+        oxpinyin::editor::OptionBits::USE_TONE | oxpinyin::editor::OptionBits::PINYIN_INCOMPLETE;
     assert!(unsafe { pinyin_set_options(context, incomplete.bits()) });
     // SAFETY: as above.
     assert_eq!(unsafe { parse(instance, "ni") }, 2);

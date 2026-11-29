@@ -8,7 +8,8 @@
 //! `pinyin_guess_predicted_candidates_with_punctuations` (`:2454-2498`).
 
 use oxpinyin::abi::phrase_text_bytes;
-use oxpinyin::facade::{PhraseText, PredictedSource, PredictionFault};
+use oxpinyin::dictionary::PhraseText;
+use oxpinyin::editor::{PredictedSource, PredictionFault};
 use std::cell::Cell;
 use std::os::raw::c_char;
 

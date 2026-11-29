@@ -353,7 +353,7 @@ jobs:
           echo "elapsed=$((EPOCHSECONDS - start))" >> "$GITHUB_OUTPUT"
       # The Kyoto Cabinet feature's own suite under ASan + LeakSanitizer. The
       # backend crosses into C++ through a cxx bridge
-      # (src/store/kyotocabinet/adapter.cc): visitor regions are borrowed for
+      # (src/dictionary/store/kyotocabinet/adapter.cc): visitor regions are borrowed for
       # one callback, cursors borrow their database, and an empty region must
       # not reach Kyoto Cabinet as address 1. The store's build script
       # instruments the adapter and cxx's generated glue under address.

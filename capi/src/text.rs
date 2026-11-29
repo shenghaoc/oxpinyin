@@ -3,7 +3,7 @@
 //! Full-pinyin text separates syllable keys with spaces and places `|` at
 //! the cursor. Double-pinyin and chewing text follows the selected scheme.
 
-use oxpinyin::facade::AuxText;
+use oxpinyin::input::AuxText;
 
 use crate::ffi::{borrow_or_return, strconcat_aux, strdup, write_if_nonnull};
 use crate::state::instance_ref;

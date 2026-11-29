@@ -89,7 +89,7 @@ use oxpinyin::__internal::user::{
     CEILING_SEED, INITIAL_SEED, LibraryLoopRows, PinyinKey, SystemOriginals, UserStore,
 };
 use oxpinyin::__internal::vocab::phrase_index_library_index;
-use oxpinyin::facade::{
+use oxpinyin::dictionary::{
     NETWORK_DICTIONARY, PHRASE_INDEX_LIBRARY_MASK, PHRASE_MASK, PhraseText, SyllableKey, TableConf,
     USER_DICTIONARY, UserConfLaw, UserStoreError, phrase_index_make_token,
 };

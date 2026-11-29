@@ -2,7 +2,10 @@
 //! compatibility with the pinned upstream release.
 //!
 //! The product is the C ABI: `oxpinyin-capi` provides `libpinyin` and `oxzhuyin-capi`
-//! provides `libzhuyin`. [`facade`] is the Rust layer that those two crates build on.
+//! provides `libzhuyin`. Four modules are the Rust layer that those two crates build on:
+//! [`editor`] (contexts, instances and their operations), [`conversion`] (candidates and the
+//! decoder's contracts), [`input`] (keys, parsers and schemes) and [`dictionary`] (phrase
+//! libraries, the user store and the storage backends).
 //!
 //! ## Further reading
 //!
@@ -39,65 +42,17 @@ pub mod __internal;
 #[forbid(unsafe_code)]
 pub mod abi;
 #[forbid(unsafe_code)]
-mod chewing_key;
+pub mod conversion;
+pub mod dictionary;
 #[forbid(unsafe_code)]
-mod chewing_key_data;
-#[forbid(unsafe_code)]
-mod data;
-#[forbid(unsafe_code)]
-mod direct;
-#[forbid(unsafe_code)]
-mod engine;
-#[forbid(unsafe_code)]
-pub mod facade;
+pub mod editor;
 #[cfg(test)]
 #[path = "../tests/common/fixture_doubles.rs"]
 #[forbid(unsafe_code)]
 mod fixture_doubles;
 #[forbid(unsafe_code)]
-mod full_pinyin_index;
-#[forbid(unsafe_code)]
-mod graph;
-mod input;
+pub mod input;
 #[forbid(unsafe_code)]
 mod marshal;
 #[forbid(unsafe_code)]
-mod model;
-#[forbid(unsafe_code)]
-mod options;
-#[forbid(unsafe_code)]
-mod packed_records;
-#[forbid(unsafe_code)]
-mod parser;
-#[forbid(unsafe_code)]
-mod phrase_item;
-#[forbid(unsafe_code)]
-mod runtime;
-#[forbid(unsafe_code)]
-mod scheme;
-#[forbid(unsafe_code)]
-mod single_gram;
-#[forbid(unsafe_code)]
-mod stable_sort;
-#[forbid(unsafe_code)]
-mod static_strings;
-mod store;
-#[forbid(unsafe_code)]
-mod ucs4;
-#[forbid(unsafe_code)]
-mod user;
-#[forbid(unsafe_code)]
-mod string_tables {
-    use crate::options::table_row::{
-        ZHUYIN_CORRECT_ETEN26, ZHUYIN_CORRECT_HSU, ZHUYIN_CORRECT_SHUFFLE, ZHUYIN_INCOMPLETE,
-    };
-    include!(concat!(env!("OUT_DIR"), "/string_tables.rs"));
-}
-#[forbid(unsafe_code)]
-mod syllables;
-#[forbid(unsafe_code)]
-mod vocab;
-#[forbid(unsafe_code)]
-mod zhuyin_map;
-
-pub use options::OptionBits;
+mod util;

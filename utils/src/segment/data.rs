@@ -16,7 +16,7 @@ use std::path::Path;
 use crate::utils_helper::SystemLibraryError;
 use oxpinyin::__internal::data::phrase_library::{LibraryError, RowFault};
 use oxpinyin::__internal::data::{BigramTable, PhraseLibraries, TableConfError};
-use oxpinyin::facade::TableConf;
+use oxpinyin::dictionary::TableConf;
 use oxpinyin_tool_support::data::PhraseIndexTable;
 use oxpinyin_tool_support::input as tool;
 

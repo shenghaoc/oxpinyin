@@ -13,7 +13,7 @@
 use std::ffi::CStr;
 
 #[cfg(any(test, feature = "unstable-abi"))]
-use crate::vocab::PhraseText;
+use crate::dictionary::vocab::PhraseText;
 
 /// A byte sequence outside the converter's accepted set.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]

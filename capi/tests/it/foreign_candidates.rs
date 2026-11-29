@@ -619,12 +619,12 @@ fn a_span_ending_inside_a_receiver_key_clears_and_forces_nothing() {
 fn a_divided_column_row_forces_its_span(#[values(true, false)] same_instance: bool) {
     // A private library 1 holding 西 under `xi` and 安 under `an`.
     let scratch = tempfile::tempdir().expect("scratch");
-    let xi = oxpinyin::facade::ChewingKey {
+    let xi = oxpinyin::input::ChewingKey {
         tone: 1,
         ..oxpinyin::__internal::chewing_key_from_pinyin("xi").expect("frozen syllable")
     }
     .to_packed();
-    let an = oxpinyin::facade::ChewingKey {
+    let an = oxpinyin::input::ChewingKey {
         tone: 1,
         ..oxpinyin::__internal::chewing_key_from_pinyin("an").expect("frozen syllable")
     }

@@ -20,7 +20,7 @@ use oxpinyin::__internal::data::row_format::pinyin_index::{
 };
 use oxpinyin::__internal::data::{FileType, PhoneticType, TableRow};
 use oxpinyin::__internal::vocab::phrase_index_library_index;
-use oxpinyin::facade::{PHRASE_MASK, TableConf};
+use oxpinyin::dictionary::{PHRASE_MASK, TableConf};
 use oxpinyin_tool_support::data::encode_tokens;
 use oxpinyin_tool_support::data::exact_compare2;
 use oxpinyin_tool_support::input as tool;
@@ -148,7 +148,7 @@ pub fn load_chewing(table: Option<&Tree>, file: &mut TableFile, phonetic: Phonet
 
 /// `ChewingLargeTable2::add_index` (`:179-198`): both key spaces, then
 /// `add_index_internal`'s prefix fill.
-fn add_index(table: Option<&Tree>, keys: &[oxpinyin::facade::ChewingKey], token: u32) {
+fn add_index(table: Option<&Tree>, keys: &[oxpinyin::input::ChewingKey], token: u32) {
     let incomplete = encode_incomplete_key(keys);
     add_index_space(table, &incomplete, keys, token);
     let complete = encode_complete_key(keys);
@@ -160,7 +160,7 @@ fn add_index(table: Option<&Tree>, keys: &[oxpinyin::facade::ChewingKey], token:
 fn add_index_space(
     table: Option<&Tree>,
     key: &[u8],
-    keys: &[oxpinyin::facade::ChewingKey],
+    keys: &[oxpinyin::input::ChewingKey],
     token: u32,
 ) {
     let Some(table) = table else {
@@ -169,7 +169,7 @@ fn add_index_space(
     };
     // `add_index_internal(phrase_length, ...)`'s switch has cases 1..=16
     // and `abort()` elsewhere.
-    if keys.is_empty() || keys.len() > oxpinyin::facade::MAX_PHRASE_LENGTH {
+    if keys.is_empty() || keys.len() > oxpinyin::dictionary::MAX_PHRASE_LENGTH {
         tool::abort();
     }
     let phrase_length = key.len() / 2;
@@ -333,7 +333,7 @@ fn fresh_item() -> ChunkItem {
 
 /// `PhraseItem::add_pronunciation` (`src/storage/phrase_index.cpp:56-93`);
 /// `freq` is `input.freq` narrowed to the `guint32` delta.
-fn add_pronunciation(item: &mut ChunkItem, keys: &[oxpinyin::facade::ChewingKey], freq: usize) {
+fn add_pronunciation(item: &mut ChunkItem, keys: &[oxpinyin::input::ChewingKey], freq: usize) {
     // The pin parses `size_t freq` and passes it to
     // `PhraseItem::add_pronunciation(..., guint32 delta)`
     // (`phrase_index.cpp:556`, `:524-583`): the narrowing is unsigned

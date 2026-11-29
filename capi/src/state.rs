@@ -6,7 +6,7 @@
 //!
 //! The orchestration half of both structs — the runtime assembly, the
 //! user store, the live option/scheme word, the parse-mode state machine,
-//! the re-anchored window — lives in [`oxpinyin::facade`]'s
+//! the re-anchored window — lives in [`oxpinyin::editor`]'s
 //! `ContextCore`/`InstanceCore`, shared with the zhuyin facade; this file
 //! keeps only the C-facing shell: the context back-pointer, the ABI key
 //! slots, the `CString` candidate snapshot, and this facade's §9
@@ -18,13 +18,12 @@ use std::{
     rc::Rc,
 };
 
-use oxpinyin::OptionBits;
-use oxpinyin::facade::{
-    CandidateSnapshot, ContextCore, OpenFailure, PHRASE_INDEX_LIBRARY_COUNT, PhraseToken,
-    SnapshotRow, TextSpan,
-};
+use oxpinyin::conversion::{CandidateSnapshot, SnapshotRow, TextSpan};
+use oxpinyin::dictionary::{PHRASE_INDEX_LIBRARY_COUNT, PhraseToken};
+use oxpinyin::editor::OptionBits;
+use oxpinyin::editor::{ContextCore, OpenFailure};
 
-pub(crate) use oxpinyin::facade::InstanceCore;
+pub(crate) use oxpinyin::editor::InstanceCore;
 
 use crate::types::{LookupCandidate, PinyinContext, PinyinInstance};
 
@@ -58,8 +57,8 @@ impl CapiContext {
         let core = ContextCore::try_open(
             system_dir,
             user_dir,
-            oxpinyin::facade::PINYIN_DEFAULT_OPTION_WORD,
-            oxpinyin::facade::UserConfLaw::Pinyin,
+            oxpinyin::editor::PINYIN_DEFAULT_OPTION_WORD,
+            oxpinyin::dictionary::UserConfLaw::Pinyin,
         )?;
         // Use the `gfloat` scanned by `table_info.cpp:220` directly.
         let predicted_lambda = core.predicted_lambda();
@@ -105,13 +104,13 @@ impl CapiContext {
             // the facade has written the pin's `mmap %s failed!` line and
             // the pin dies of SIGSEGV on the empty chunk (class (b)), so
             // the call fails with one warning.
-            Err(oxpinyin::facade::LibraryRowAssert::NullChunkName)
+            Err(oxpinyin::editor::LibraryRowAssert::NullChunkName)
                 if self.core.null_chunk_asserts() =>
             {
                 std::process::abort()
             }
-            Err(oxpinyin::facade::LibraryRowAssert::NullChunkName) => {
-                Err(oxpinyin::facade::TableConfSite::NullSystemFile.warning())
+            Err(oxpinyin::editor::LibraryRowAssert::NullChunkName) => {
+                Err(oxpinyin::dictionary::TableConfSite::NullSystemFile.warning())
             }
         }
     }
@@ -238,16 +237,16 @@ pub(crate) struct CapiInstanceState {
 }
 
 pub(crate) type CapiInstanceRead<'a> =
-    CapiInstance<oxpinyin::facade::InstanceRead<'a>, &'a CapiInstanceState, &'a ContextOwner>;
+    CapiInstance<oxpinyin::editor::InstanceRead<'a>, &'a CapiInstanceState, &'a ContextOwner>;
 pub(crate) type CapiInstanceMut<'a> =
-    CapiInstance<oxpinyin::facade::InstanceMut<'a>, &'a mut CapiInstanceState, &'a ContextOwner>;
+    CapiInstance<oxpinyin::editor::InstanceMut<'a>, &'a mut CapiInstanceState, &'a ContextOwner>;
 
 impl<
-    S: std::borrow::Borrow<oxpinyin::facade::InstanceState>,
-    E: std::borrow::Borrow<oxpinyin::facade::SessionState>,
+    S: std::borrow::Borrow<oxpinyin::editor::InstanceState>,
+    E: std::borrow::Borrow<oxpinyin::editor::SessionState>,
     V: std::borrow::Borrow<CapiInstanceState>,
     O: std::borrow::Borrow<ContextOwner>,
-> CapiInstance<oxpinyin::facade::InstanceView<'_, S, E>, V, O>
+> CapiInstance<oxpinyin::editor::InstanceView<'_, S, E>, V, O>
 {
     pub(crate) fn read(&self) -> CapiInstanceRead<'_> {
         CapiInstance {
@@ -382,7 +381,7 @@ pub(crate) unsafe fn instance_mut<'a>(ptr: *mut PinyinInstance) -> CapiInstanceM
 pub(crate) unsafe fn train_instance(
     ptr: *mut PinyinInstance,
     index: u8,
-) -> Result<bool, oxpinyin::facade::EngineError> {
+) -> Result<bool, oxpinyin::conversion::EngineError> {
     // SAFETY: the caller grants this operation exclusive access to the live instance.
     let instance = unsafe { handles::instance_mut(ptr) };
     // SAFETY: the owner retains the allocation; serialized C calls exclude other readers.

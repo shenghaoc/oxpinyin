@@ -141,7 +141,7 @@ pub(crate) mod logs {
 /// Writes a `user.conf` that conforms to the `table.conf` of `system`, with
 /// open counter 0, so the next init keeps the profile under `user_dir`.
 pub(crate) fn write_user_conf(user_dir: &std::path::Path, system: &std::path::Path) {
-    let conf = oxpinyin::facade::TableConf::load_from_dir(system).expect("system table.conf");
+    let conf = oxpinyin::dictionary::TableConf::load_from_dir(system).expect("system table.conf");
     let versions = oxpinyin::__internal::data::user_files::SystemVersions::from_conf(&conf);
     assert!(
         oxpinyin::__internal::data::user_files::UserTableInfo::conform_to(&versions)
@@ -271,7 +271,7 @@ pub(crate) fn modify_header(token: u32, old: u32, new: u32) -> Vec<u8> {
 
 pub(crate) fn plant_log(user_dir: &std::path::Path, file: &str, payload: &[u8]) {
     let conf =
-        oxpinyin::facade::TableConf::load_from_dir(&system_dir()).expect("fixture table.conf");
+        oxpinyin::dictionary::TableConf::load_from_dir(&system_dir()).expect("fixture table.conf");
     let versions = oxpinyin::__internal::data::user_files::SystemVersions::from_conf(&conf);
     assert!(
         oxpinyin::__internal::data::user_files::UserTableInfo::conform_to(&versions)
@@ -289,7 +289,7 @@ pub(crate) fn plant_log(user_dir: &std::path::Path, file: &str, payload: &[u8]) 
 /// such as one too short for its `guint32` total.
 pub(crate) fn plant_bigram(user_dir: &std::path::Path, rows: &[(Vec<u8>, Vec<u8>)]) {
     let conf =
-        oxpinyin::facade::TableConf::load_from_dir(&system_dir()).expect("fixture table.conf");
+        oxpinyin::dictionary::TableConf::load_from_dir(&system_dir()).expect("fixture table.conf");
     let versions = oxpinyin::__internal::data::user_files::SystemVersions::from_conf(&conf);
     let mut marker = oxpinyin::__internal::data::user_files::UserTableInfo::conform_to(&versions);
     marker.open_counter = 1;
@@ -308,8 +308,8 @@ pub(crate) fn plant_bigram(user_dir: &std::path::Path, rows: &[(Vec<u8>, Vec<u8>
 pub(crate) fn set_phrase_table_row(user_dir: &std::path::Path, phrase: &str, tokens: &[u32]) {
     use oxpinyin::__internal::store::{RawReadStore as _, WriteStore as _};
     if !user_dir.join("user.conf").exists() {
-        let conf =
-            oxpinyin::facade::TableConf::load_from_dir(&system_dir()).expect("fixture table.conf");
+        let conf = oxpinyin::dictionary::TableConf::load_from_dir(&system_dir())
+            .expect("fixture table.conf");
         let versions = oxpinyin::__internal::data::user_files::SystemVersions::from_conf(&conf);
         let mut marker =
             oxpinyin::__internal::data::user_files::UserTableInfo::conform_to(&versions);

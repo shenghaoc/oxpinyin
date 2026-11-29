@@ -3,8 +3,8 @@
 use std::ffi::{CString, OsString};
 
 use oxpinyin::__internal::parser::{DoublePinyinParser, ZhuyinParser};
-use oxpinyin::OptionBits;
-use oxpinyin::facade::ZhuyinScheme;
+use oxpinyin::editor::OptionBits;
+use oxpinyin::input::ZhuyinScheme;
 use oxpinyin_tool_support::input::{self as tool, OptionArg, OptionEntry};
 use oxpinyin_tool_support::parser::{Key, Parse, parse_direct};
 

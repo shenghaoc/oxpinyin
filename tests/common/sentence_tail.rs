@@ -10,23 +10,23 @@
 
 use std::path::Path;
 
-use crate::runtime::{Runtime, RuntimeDict, RuntimeLm};
+use crate::editor::runtime::{Runtime, RuntimeDict, RuntimeLm};
 use oxpinyin::__internal::engine::Session;
-use oxpinyin::facade::{Candidate, CandidateKind};
+use oxpinyin::conversion::{Candidate, CandidateKind};
 
 use super::sentence_fixture::{OracleLine, SENTENCE_FIXTURE, load_fixture, load_residuals};
 
 /// The concrete port session the measurement drives.
 pub(crate) struct PortSession {
     runtime: Runtime,
-    state: oxpinyin::facade::SessionState,
+    state: crate::editor::SessionState,
     /// The option word each operation binds under.
-    pub(crate) options: oxpinyin::OptionBits,
+    pub(crate) options: oxpinyin::editor::OptionBits,
 }
 
 /// One operation over the retained composition and the runtime's tables.
 pub(crate) type PortRead<'a> =
-    Session<RuntimeDict<'a>, RuntimeLm<'a>, &'a mut oxpinyin::facade::SessionState>;
+    Session<RuntimeDict<'a>, RuntimeLm<'a>, &'a mut crate::editor::SessionState>;
 
 impl PortSession {
     /// Open the unchanged data directory and retain only composition.
@@ -38,8 +38,8 @@ impl PortSession {
             .map_err(|error| format!("cannot open the runtime: {error}"))?;
         Ok(Self {
             runtime,
-            state: oxpinyin::facade::SessionState::default(),
-            options: crate::engine::session::tests::TEST_OPTIONS,
+            state: crate::editor::SessionState::default(),
+            options: crate::editor::engine::session::tests::TEST_OPTIONS,
         })
     }
 
@@ -77,10 +77,10 @@ fn observe_port(owner: &mut PortSession, input: &str) -> Result<PortSurface, Str
 
     // `proven` mirrors `observe_sentence_surface`: read only the indices a
     // surviving NBEST row proves are in range, clamped to `MAX_INDEX`.
-    let proven = crate::engine::session::tests::window(&mut session)
+    let proven = crate::editor::engine::session::tests::window(&mut session)
         .iter()
         .filter(|cand| cand.kind() == CandidateKind::Sentence)
-        .filter_map(crate::engine::session::tests::nbest_rank)
+        .filter_map(crate::editor::engine::session::tests::nbest_rank)
         .max()
         .unwrap_or(0)
         .min(MAX_INDEX);
@@ -93,7 +93,7 @@ fn observe_port(owner: &mut PortSession, input: &str) -> Result<PortSurface, Str
         })
         .collect();
 
-    let rows: Vec<String> = crate::engine::session::tests::window(&mut session)
+    let rows: Vec<String> = crate::editor::engine::session::tests::window(&mut session)
         .iter()
         .take(ROW_DEPTH)
         .map(render_row)
@@ -115,7 +115,7 @@ fn render_row(cand: &Candidate) -> String {
         CandidateKind::Fallback => "f",
     };
     let nbest = match cand.kind() {
-        CandidateKind::Sentence => crate::engine::session::tests::nbest_rank(cand)
+        CandidateKind::Sentence => crate::editor::engine::session::tests::nbest_rank(cand)
             .map_or_else(|| "-".to_owned(), |rank| rank.to_string()),
         CandidateKind::Phrase | CandidateKind::Addon | CandidateKind::Fallback => "-".to_owned(),
     };

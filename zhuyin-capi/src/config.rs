@@ -6,7 +6,7 @@
 //! [`zhuyin_unload_phrase_library`]. [`zhuyin_mask_out`] removes matching
 //! user data.
 
-use oxpinyin::facade::{PHRASE_INDEX_LIBRARY_COUNT, TSI_DICTIONARY};
+use oxpinyin::dictionary::{PHRASE_INDEX_LIBRARY_COUNT, TSI_DICTIONARY};
 use std::os::raw::c_int;
 
 use crate::ffi::borrow_or_return;
@@ -40,8 +40,8 @@ pub unsafe extern "C" fn zhuyin_set_chewing_scheme(
     scheme: c_int,
 ) -> bool {
     let ctx = borrow_or_return!(context, context_mut, false);
-    let Some(scheme) = oxpinyin::facade::zhuyin_scheme(scheme)
-        .filter(|scheme| *scheme != oxpinyin::facade::ZhuyinScheme::StandardDvorak)
+    let Some(scheme) = oxpinyin::editor::zhuyin_scheme(scheme)
+        .filter(|scheme| *scheme != oxpinyin::input::ZhuyinScheme::StandardDvorak)
     else {
         // Register rows 5c and 5d: the dvorak slot (7) falls through to
         // `zhuyin_parser2.cpp:295`, every out-of-enum value to
@@ -79,7 +79,7 @@ pub unsafe extern "C" fn zhuyin_set_full_pinyin_scheme(
     scheme: c_int,
 ) -> bool {
     let ctx = borrow_or_return!(context, context_mut, false);
-    let Some(scheme) = oxpinyin::facade::full_scheme(scheme) else {
+    let Some(scheme) = oxpinyin::editor::full_scheme(scheme) else {
         // Register row 5d, `pinyin_parser2.cpp:398`: `abort()` in
         // `FullPinyinParser2::set_scheme`, after `zhuyin.cpp:703` stored the
         // scheme in memory.
@@ -114,7 +114,7 @@ pub unsafe extern "C" fn zhuyin_set_options(
     // The shared set_options law (the stored word, `pinyin.cpp:1299-1307`);
     // the pinyin facade's setter runs the same body. Bits without a flag are kept.
     ctx.core
-        .set_options(oxpinyin::OptionBits::from_bits_retain(options));
+        .set_options(oxpinyin::editor::OptionBits::from_bits_retain(options));
     true
 }
 
@@ -154,21 +154,21 @@ pub unsafe extern "C" fn zhuyin_mask_out(
     let ctx = borrow_or_return!(context, context_mut, false);
     let outcome = ctx.core.mask_out(mask, value);
     match outcome {
-        oxpinyin::facade::MaskOutOutcome::Done(answer) => answer,
+        oxpinyin::editor::MaskOutOutcome::Done(answer) => answer,
         // Register rows 84 and 94, `chewing_large_table2_bdb.cpp:529` (kc
         // `:499`, tkrzw `:466`): the user pinyin index carries a key past
         // MAX_PHRASE_LENGTH syllables, or one with no whole syllable, and
         // the pin's `mask_out` switch falls to `default: abort()`.
-        oxpinyin::facade::MaskOutOutcome::OverlongIndexKey => std::process::abort(),
+        oxpinyin::editor::MaskOutOutcome::OverlongIndexKey => std::process::abort(),
         // Register row 86, `ngram_bdb.cpp:199` (kc `:173`, tkrzw `:150`):
         // the user bigram carries a key that is not a phrase_token_t and
         // the pin's `get_all_items` assert dies.
-        oxpinyin::facade::MaskOutOutcome::NonTokenUserBigramKey => std::process::abort(),
+        oxpinyin::editor::MaskOutOutcome::NonTokenUserBigramKey => std::process::abort(),
         // Register row 85, `memory_chunk.h:390` through `ngram.cpp:80`:
         // the user bigram's mask loads a gram too short for its total and
         // the pin's `get_total_freq` assert dies.
-        oxpinyin::facade::MaskOutOutcome::ShortUserBigramValue => std::process::abort(),
-        oxpinyin::facade::MaskOutOutcome::PartialUserBigramTail => {
+        oxpinyin::editor::MaskOutOutcome::ShortUserBigramValue => std::process::abort(),
+        oxpinyin::editor::MaskOutOutcome::PartialUserBigramTail => {
             // Class (b), register row 98: a partial item tail makes
             // `SingleGram::mask_out` over-read (`ngram.cpp:76-86`). One
             // warning, as before.
@@ -183,16 +183,16 @@ pub unsafe extern "C" fn zhuyin_mask_out(
         // every item of a gram whose total its items did not cover, and the
         // pin's `get_length` assert dies (`Bigram::mask_out`,
         // `ngram_bdb.cpp:243`).
-        oxpinyin::facade::MaskOutOutcome::ResidualUserBigramGram => std::process::abort(),
+        oxpinyin::editor::MaskOutOutcome::ResidualUserBigramGram => std::process::abort(),
         // Register rows 91, 92, 97 and 108: a reloaded system library's
         // `.dbin` reached an assertion in `merge_with_mask`
         // (`phrase_index_logger.h:202`, `phrase_index.cpp:745`,
         // `phrase_index_logger.h:245`/`:257`, `memory_chunk.h:390`), after
         // the user tables were masked; the pin dies there.
-        oxpinyin::facade::MaskOutOutcome::Journal(_) => std::process::abort(),
+        oxpinyin::editor::MaskOutOutcome::Journal(_) => std::process::abort(),
         // Register row 96, `memory_chunk.h:493`: after the user tables, the
         // mask maps each loaded system library again and one is a directory.
-        oxpinyin::facade::MaskOutOutcome::ChunkHeaderRead => std::process::abort(),
+        oxpinyin::editor::MaskOutOutcome::ChunkHeaderRead => std::process::abort(),
     }
 }
 
@@ -236,7 +236,7 @@ pub unsafe extern "C" fn zhuyin_load_phrase_library(
         // Register rows 91 and 108: the reloaded library's saved `.dbin`
         // merge reached a pin assertion (`zhuyin.cpp:219`, then
         // `phrase_index_logger.h:202` or `memory_chunk.h:390`).
-        Err(oxpinyin::facade::LibraryLoadFault::Journal(_)) => std::process::abort(),
+        Err(oxpinyin::editor::LibraryLoadFault::Journal(_)) => std::process::abort(),
     }
 }
 

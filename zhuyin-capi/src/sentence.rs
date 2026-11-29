@@ -9,7 +9,7 @@
 
 use std::os::raw::c_char;
 
-use oxpinyin::facade::CharacterOffset;
+use oxpinyin::editor::CharacterOffset;
 
 use crate::ffi::{borrow_or_return, write_if_nonnull};
 use crate::state::{instance_mut, instance_ref};
@@ -39,7 +39,7 @@ pub unsafe extern "C" fn zhuyin_guess_sentence(instance: *mut ZhuyinInstance) ->
 
 /// Logs one warning for a lookup that would read past a predecessor's system
 /// or user bigram value. Returns `true` when it logs the warning.
-pub(crate) fn refuse_lookup_gram(name: &str, error: &oxpinyin::facade::EngineError) -> bool {
+pub(crate) fn refuse_lookup_gram(name: &str, error: &oxpinyin::conversion::EngineError) -> bool {
     oxpinyin::abi::refuse_lookup_gram(name, error, crate::ffi::log_warning)
 }
 
@@ -271,7 +271,7 @@ pub unsafe extern "C" fn zhuyin_guess_candidates_before_cursor(
 
 #[derive(Clone, Copy)]
 enum CandidateGuessRefusal {
-    Lookup(oxpinyin::facade::EngineError),
+    Lookup(oxpinyin::conversion::EngineError),
 }
 
 /// Emit a refused lookup's diagnostic after its instance view is gone.
@@ -304,7 +304,7 @@ fn lookup_window(
     inst: &mut crate::state::CapiInstanceMut<'_>,
     normalized: usize,
     before_cursor: bool,
-) -> Result<oxpinyin::facade::CandidateLookup, CandidateGuessRefusal> {
+) -> Result<oxpinyin::editor::CandidateLookup, CandidateGuessRefusal> {
     let lookup = match inst
         .core
         .lookup_zhuyin_candidates(normalized, before_cursor)
@@ -313,16 +313,16 @@ fn lookup_window(
         // The engine terminates where the pin's toned-initial and
         // short-total asserts fire during the guess; the Kyoto Cabinet
         // read that fails after its size check still arrives here.
-        Err(oxpinyin::facade::EngineError::ReadAfterCheck) => std::process::abort(),
+        Err(oxpinyin::conversion::EngineError::ReadAfterCheck) => std::process::abort(),
         Err(
-            error @ (oxpinyin::facade::EngineError::LookupOffsetOutOfRange { .. }
-            | oxpinyin::facade::EngineError::Failure
-            | oxpinyin::facade::EngineError::ZeroKeyOffsetCheck
-            | oxpinyin::facade::EngineError::PinAssert
-            | oxpinyin::facade::EngineError::UnsafeTrainingPredecessor
-            | oxpinyin::facade::EngineError::TrainingAbort
-            | oxpinyin::facade::EngineError::UnsafeLookupPredecessor
-            | oxpinyin::facade::EngineError::UserModel),
+            error @ (oxpinyin::conversion::EngineError::LookupOffsetOutOfRange { .. }
+            | oxpinyin::conversion::EngineError::Failure
+            | oxpinyin::conversion::EngineError::ZeroKeyOffsetCheck
+            | oxpinyin::conversion::EngineError::PinAssert
+            | oxpinyin::conversion::EngineError::UnsafeTrainingPredecessor
+            | oxpinyin::conversion::EngineError::TrainingAbort
+            | oxpinyin::conversion::EngineError::UnsafeLookupPredecessor
+            | oxpinyin::conversion::EngineError::UserModel),
         ) => {
             inst.state.candidates.clear();
             return Err(CandidateGuessRefusal::Lookup(error));

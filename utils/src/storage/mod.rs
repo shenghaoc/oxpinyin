@@ -30,7 +30,7 @@
 use std::ffi::CString;
 
 use oxpinyin::__internal::data::TableConfError;
-use oxpinyin::facade::TableConf;
+use oxpinyin::dictionary::TableConf;
 use oxpinyin_tool_support::input as tool;
 use oxpinyin_tool_support::input::{OptionArg, OptionEntry};
 

@@ -77,7 +77,9 @@ fn remember_stores_a_fuzzy_final_alternate_with_no_table_row() {
     assert!(unsafe {
         pinyin_set_options(
             context,
-            (oxpinyin::OptionBits::USE_TONE | oxpinyin::OptionBits::PINYIN_AMB_EN_ENG).bits(),
+            (oxpinyin::editor::OptionBits::USE_TONE
+                | oxpinyin::editor::OptionBits::PINYIN_AMB_EN_ENG)
+                .bits(),
         )
     });
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
@@ -87,7 +89,7 @@ fn remember_stores_a_fuzzy_final_alternate_with_no_table_row() {
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
     let token = unsafe { lookup(instance, "甲") }
         .into_iter()
-        .find(|&token| oxpinyin::facade::is_user_token(token))
+        .find(|&token| oxpinyin::dictionary::is_user_token(token))
         .expect("the remembered library-7 token");
     assert_eq!(
         // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.

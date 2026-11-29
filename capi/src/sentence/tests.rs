@@ -6,7 +6,7 @@
 use crate::test_support::{Fixture, n_candidate};
 use oxpinyin::__internal::facade::InstanceViewReaders as _;
 use oxpinyin::__internal::model::Dictionary as _;
-use oxpinyin::facade::PhraseText;
+use oxpinyin::dictionary::PhraseText;
 
 use crate::test_support::{alloc, open_at, parse, wrap_facade_total_to_zero};
 
@@ -24,7 +24,7 @@ use crate::test_support::{TempUserDir, assert_aborts, cstr, open};
 
 use crate::types::PinyinInstance;
 
-use oxpinyin::OptionBits;
+use oxpinyin::editor::OptionBits;
 
 /// With the facade total wrapped to zero, the candidate guess aborts in
 /// the scorer.
@@ -122,7 +122,7 @@ fn a_read_failure_after_the_size_check_aborts() {
     crate::test_support::assert_aborts(
         "sentence::tests::a_read_failure_after_the_size_check_aborts",
         || {
-            let error = oxpinyin::facade::EngineError::ReadAfterCheck;
+            let error = oxpinyin::conversion::EngineError::ReadAfterCheck;
             crate::sentence::refuse_lookup_gram("pinyin_phrase_segment", &error);
         },
     );

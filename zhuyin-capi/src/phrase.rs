@@ -134,7 +134,7 @@ pub unsafe extern "C" fn zhuyin_get_phrase_token(
     token: *mut PhraseTokenT,
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false);
-    write_if_nonnull!(token, oxpinyin::facade::NULL_TOKEN);
+    write_if_nonnull!(token, oxpinyin::dictionary::NULL_TOKEN);
     let Some(value) = inst.core.phrase_token(index as usize) else {
         return false;
     };

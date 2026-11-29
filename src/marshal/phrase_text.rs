@@ -8,7 +8,7 @@
 
 use std::borrow::Cow;
 
-use crate::vocab::PhraseText;
+use crate::dictionary::vocab::PhraseText;
 
 /// Borrows the NUL-free bytes of scalar text. For stored text, encodes each
 /// word before the first zero with `g_unichar_to_utf8`'s historical widths,
@@ -90,7 +90,7 @@ pub enum SentencePhrase {
     /// An item's stored UCS-4 words, copied as `get_phrase_string` copies
     /// them into a stack buffer (`:46-47`). Up to `MAX_PHRASE_LENGTH` words
     /// stay inline; a crafted item's longer header count spills to the heap.
-    Words(smallvec::SmallVec<[u32; crate::vocab::MAX_PHRASE_LENGTH]>),
+    Words(smallvec::SmallVec<[u32; crate::dictionary::vocab::MAX_PHRASE_LENGTH]>),
     /// Text with no item behind it: a raw part, or the empty text an
     /// unresolved first token repeats.
     Text(PhraseText),

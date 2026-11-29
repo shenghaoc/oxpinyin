@@ -18,7 +18,7 @@ use std::ffi::{CString, OsStr};
 use crate::utils_helper::{SystemLibraryError, load_system_libraries, tag_token_text};
 use oxpinyin::__internal::data::phrase_library::LibraryError;
 use oxpinyin::__internal::data::{FileName, PhraseLibraries, TableConfError};
-use oxpinyin::facade::TableConf;
+use oxpinyin::dictionary::TableConf;
 use oxpinyin_tool_support::input::{self as tool, k_mixture_model as edge};
 
 /// One loaded phrase index.

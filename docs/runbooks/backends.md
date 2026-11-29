@@ -33,11 +33,11 @@ use is in [Linux setup](setup.md#linux) and [verification rule 9](verification.m
 - Berkeley DB is bound through its C header. No copy of it is compiled into any oxpinyin
   artifact.
 - tkrzw is bound through a cxx bridge over its C++ classes
-  (`src/store/tkrzw/bridge.rs`, with the adapter
+  (`src/dictionary/store/tkrzw/bridge.rs`, with the adapter
   `adapter.cc`). The bridge is compiled against the installed tkrzw headers and linked
   to the system libtkrzw.
 - Kyoto Cabinet is bound through a cxx bridge
-  (`src/store/kyotocabinet/bridge.rs`, with the adapter
+  (`src/dictionary/store/kyotocabinet/bridge.rs`, with the adapter
   `adapter.cc`) that compiles its header code into the facade, as the libpinyin
   build does ([packaging](../packaging.md#kyoto-cabinet-build-headers-must-match-the-installed-library)).
   The system libkyotocabinet supplies the rest.
@@ -107,7 +107,7 @@ step by construction. `codegen/store.rs` gives the
 full reasons.
 
 The Berkeley DB backend refuses at open any linked libdb other than 5.3
-(`check_runtime_version` in `src/store/bdb/ffi.rs`).
+(`check_runtime_version` in `src/dictionary/store/bdb/ffi.rs`).
 The build defaults to `-ldb`, not a version-specific library name, and
 accepts the library overrides above. It does not enforce 5.3 at link time.
 Linux `libdb-dev` and Homebrew `berkeley-db@5` are the surveyed 5.3.

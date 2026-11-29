@@ -6,7 +6,7 @@
 
 use std::os::raw::{c_char, c_int};
 
-use oxpinyin::facade::ImportError;
+use oxpinyin::dictionary::ImportError;
 
 use crate::state::{ContextOwner, context_owner, owner_mut};
 use crate::types::{ImportIterator, ZhuyinContext};
@@ -132,7 +132,7 @@ pub unsafe extern "C" fn zhuyin_iterator_add_phrase(
 unsafe fn import_pair(
     phrase: *const c_char,
     pinyin: *const c_char,
-) -> (oxpinyin::facade::PhraseText, String) {
+) -> (oxpinyin::dictionary::PhraseText, String) {
     let phrase = oxpinyin::abi::utf8_to_ucs4(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.

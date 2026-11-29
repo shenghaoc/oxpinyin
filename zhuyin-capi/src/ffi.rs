@@ -1,12 +1,12 @@
 //! Output allocation and diagnostics for the exposed C boundary.
-//! The input conversion functions are shared in [`oxpinyin::facade`].
+//! The input conversion functions are shared in [`oxpinyin::abi`].
 
 use std::ffi::{CStr, CString};
 use std::mem::MaybeUninit;
 use std::os::raw::{c_char, c_int, c_void};
 use std::ptr;
 
-use oxpinyin::facade::KeyText;
+use oxpinyin::input::KeyText;
 
 // `void *malloc(size_t)` and `void free(void *)` from the host's libc.
 unsafe extern "C" {

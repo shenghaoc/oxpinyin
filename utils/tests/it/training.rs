@@ -401,7 +401,7 @@ mod frozen {
         use crate::support::{inventory, mask_glib_prefix, snapshot_inputs};
         use assert_cmd::cargo::cargo_bin_cmd;
         use assert_fs::{TempDir, prelude::*};
-        use oxpinyin::facade::ChewingKey;
+        use oxpinyin::input::ChewingKey;
         use rstest::rstest;
 
         use super::bigram_db_not_berkeley_db;
@@ -463,9 +463,9 @@ mod frozen {
         // deliberately absent from some index rows: the decoded probe text
         // identifies the winning key without calling a private helper.
         fn readings_fixture(
-            readings: &[(oxpinyin::facade::ChewingKey, u32)],
-            other_key: oxpinyin::facade::ChewingKey,
-            index: &[(u32, oxpinyin::facade::ChewingKey)],
+            readings: &[(oxpinyin::input::ChewingKey, u32)],
+            other_key: oxpinyin::input::ChewingKey,
+            index: &[(u32, oxpinyin::input::ChewingKey)],
         ) -> TempDir {
             use oxpinyin::__internal::data::phrase_library::{ChunkItem, build_chunk};
             use oxpinyin::__internal::data::row_format::pinyin_index::{

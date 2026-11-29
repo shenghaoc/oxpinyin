@@ -155,7 +155,7 @@ Current scoring and selection:
 
 - `LanguageModel::nbest_step_costs` gives the two pre-log branches of §2
   for one step. It is a defaulted method of the `LanguageModel` trait in
-  `src/model.rs`. The default returns no cost data, so a model that
+  `src/conversion/model.rs`. The default returns no cost data, so a model that
   keeps the default produces no rows. The blended branch answers only
   when the previous token's bigram row carries the successor (count > 0),
   as `search_bigram2` walks merged-gram successors.
@@ -215,7 +215,7 @@ it (§7).
 
 ## 7. The C ABI n-best wiring
 
-`SharedLm` (a re-export of `oxpinyin::runtime::RuntimeLm`) overrides
+`SharedLm` (a re-export of `oxpinyin::editor::runtime::RuntimeLm`) overrides
 `nbest_step_costs` and forwards to the model behind it, the same model
 that the rest of the C ABI decode scores against. The trellis, the
 comparator and the candidate code did not change for this. The trait
@@ -334,7 +334,7 @@ phrase slice that shifts because a different number of NBEST rows survive
 is an intact phrase order seen through a shifted 6-row window.
 
 The fixture holds the pin's answer. The gate is the test module
-`sentence_surface_parity` (`src/runtime/tests.rs`), which calls
+`sentence_surface_parity` (`src/editor/runtime/tests.rs`), which calls
 `sentence_tail::measure` over the pinned libpinyin-data package and asserts
 the current numbers. A move is a deliberate change of this section, not a
 silent drift.
@@ -360,7 +360,7 @@ tiebreak too — heap-pop order is seeded by the exact-float comparator — so
 no fixed-point transform recovers the order either.
 
 This is **not** the Class A species. Class A's `amplified_frequency`
-(`src/engine/session/mod.rs`) is `(1−λ)·unigram/total·2²⁴`
+(`src/editor/engine/session/mod.rs`) is `(1−λ)·unigram/total·2²⁴`
 — multiply, divide, cast: IEEE-754 basic ops, correctly rounded and
 bit-identical on every platform. The `gfloat` cost adds a transcendental,
 and the surfaces do not share the arithmetic (§11), so this divergence is
@@ -393,7 +393,7 @@ truncation (`:174–178`). `g_ptr_array_sort` calls GLib's stable
 The Rust port uses hand-written libstdc++ push/pop/make-heap assignments
 and that merge; no Rust sort takes the cyclic trellis comparator. The
 remaining generation sort orders integer library identifiers only. See
-`src/engine/nbest.rs` (`loses_to`, `heap_push`,
+`src/editor/engine/nbest.rs` (`loses_to`, `heap_push`,
 `heap_adjust`, `heap_pop`, `heap_make`, `tail_compare`, `tail_merge`,
 `GenerationView`). A `'` is a physical separator in plain and
 index-parsed full pinyin only (`InputBuffer::physical_separators`); ordinary
@@ -798,7 +798,7 @@ third pop is position 12 (䏻) for `neng` and position 11 (鐞) for `nou`:
 libstdc++'s order among equal heap elements.
 
 **Oxpinyin.** `Trellis::candidates` builds the same batch
-(`src/engine/nbest.rs:427–445`) and `selection_compare`
+(`src/editor/engine/nbest.rs:427–445`) and `selection_compare`
 orders equal adjusted scores by earlier batch position (`:223–234`),
 selecting position 8 (㴰) and position 3 (鎒). S3 cannot change the
 selected set.

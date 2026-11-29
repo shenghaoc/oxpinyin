@@ -1,13 +1,13 @@
 //! Input parsing for full pinyin, double pinyin, and chewing in an editor instance.
 //!
-//! The shared [`oxpinyin::facade::InstanceCore`] applies the continue-or-restart
+//! The shared [`oxpinyin::editor::InstanceCore`] applies the continue-or-restart
 //! rule, selects the scheme, and parses the exact input. It also handles the
 //! LUOMA and `SECONDARY_ZHUYIN` index schemes for both C libraries. Chewing parses use [`ChewingCorrections::Masked`]
 //! to clear the caller's Zhuyin correction flags.
 
 use std::os::raw::c_char;
 
-use oxpinyin::facade::ChewingCorrections;
+use oxpinyin::editor::ChewingCorrections;
 
 use crate::ffi::borrow_or_return;
 use crate::state::{instance_mut, instance_ref};

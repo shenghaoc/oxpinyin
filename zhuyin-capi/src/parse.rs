@@ -70,7 +70,7 @@ pub unsafe extern "C" fn zhuyin_parse_more_chewings(
     // The pin preserves candidate rows and strings across parsing; only a
     // candidate guess, reset or instance destruction invalidates them.
     inst.core
-        .parse_chewing_more(&text, oxpinyin::facade::ChewingCorrections::FromOptions)
+        .parse_chewing_more(&text, oxpinyin::editor::ChewingCorrections::FromOptions)
 }
 
 /// Get the parsed length of the input.

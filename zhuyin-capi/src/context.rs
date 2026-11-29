@@ -54,7 +54,7 @@ pub unsafe extern "C" fn zhuyin_init(
         // `g_build_filename(NULL, "table.conf", NULL)` is `""`: the load's
         // `setlocale` and failed `fopen("")` with its `open  failed.` line,
         // then the init's `load  failed!` (`table_info.cpp:197-202`).
-        let _ = oxpinyin::facade::TableConf::load(c"");
+        let _ = oxpinyin::dictionary::TableConf::load(c"");
         oxpinyin::abi::table_conf_load_failed(None);
         return ptr::null_mut();
     };
@@ -150,8 +150,8 @@ pub unsafe extern "C" fn zhuyin_save(context: *mut ZhuyinContext) -> bool {
     // (`table_info.cpp:378`). The two early returns do not reach it.
     let outcome = ctx.core.save_user();
     match outcome {
-        outcome @ (oxpinyin::facade::SaveOutcome::NotSaved
-        | oxpinyin::facade::SaveOutcome::Saved) => outcome.is_saved(),
+        outcome @ (oxpinyin::editor::SaveOutcome::NotSaved
+        | oxpinyin::editor::SaveOutcome::Saved) => outcome.is_saved(),
     }
 }
 

@@ -775,7 +775,7 @@ The stored frequency is a key of the candidate sort (`:1701-1705`).
 A clamp between two `gfloat` bounds is not enough. A comparison passes NaN through, so the conversion stays undefined. `G_MAXUINT32` as a `gfloat` rounds to 2^32, so a score clamped to that bound still does not fit.
 
 oxpinyin stores the score with a saturating conversion: a negative or NaN score is 0, and a score of 2^32 or more is `0xffffffff`.
-A total of 0 is the exception: oxpinyin answers 0 before the division (`amplified_frequency_with_bigram`, `src/engine/session/mod.rs`), where the pin's expression is infinite or NaN.
+A total of 0 is the exception: oxpinyin answers 0 before the division (`amplified_frequency_with_bigram`, `src/editor/engine/session/mod.rs`), where the pin's expression is infinite or NaN.
 The unit test `candidate_scores_follow_rusts_saturating_conversion` holds each case.
 
 ---
@@ -792,7 +792,7 @@ With `lambda` above 1 the unigram term is negative. When the scaled sum is −1 
 
 **Suggested fix:** the range check and the guarded store of item 14.
 
-oxpinyin stores the score with the same saturating conversion (`src/engine/session/lookup.rs`).
+oxpinyin stores the score with the same saturating conversion (`src/editor/engine/session/lookup.rs`).
 
 ---
 

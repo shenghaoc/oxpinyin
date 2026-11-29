@@ -6,14 +6,14 @@
 //!
 //! The orchestration half of both structs — the runtime assembly, the
 //! user store, the live option/scheme word, the parse-mode state machine,
-//! the re-anchored window — lives in [`oxpinyin::facade`]'s
+//! the re-anchored window — lives in [`oxpinyin::editor`]'s
 //! `ContextCore`/`InstanceCore`, shared with the pinyin facade; this file
 //! keeps only the zhuyin-facing shell: the ABI
 //! key slots, the `CString` candidate snapshot (with the zhuyin-local
 //! 4-value candidate-type enum), and this facade's distinguishing
 //! seeds and sentence-row display law.
 
-use oxpinyin::facade::{ContextCore, InstanceCore, OpenFailure};
+use oxpinyin::editor::{ContextCore, InstanceCore, OpenFailure};
 use std::path::Path;
 use std::{cell::UnsafeCell, rc::Rc};
 
@@ -39,8 +39,8 @@ impl CapiContext {
             core: ContextCore::try_open(
                 system_dir,
                 user_dir,
-                oxpinyin::facade::ZHUYIN_DEFAULT_OPTION_WORD,
-                oxpinyin::facade::UserConfLaw::Zhuyin,
+                oxpinyin::editor::ZHUYIN_DEFAULT_OPTION_WORD,
+                oxpinyin::dictionary::UserConfLaw::Zhuyin,
             )?,
         })
     }
@@ -57,7 +57,7 @@ impl CapiContext {
             owner,
             core,
             state: CapiInstanceState {
-                candidates: oxpinyin::facade::CandidateSnapshot::new(),
+                candidates: oxpinyin::conversion::CandidateSnapshot::new(),
             },
         }
     }
@@ -69,14 +69,14 @@ impl CapiContext {
 /// `lookup_candidate_t *` can borrow into it across C calls.
 ///
 /// Sized to need, as the pinyin facade's row is: the text lives in the
-/// instance's [`CandidateSnapshot`](oxpinyin::facade::CandidateSnapshot)
+/// instance's [`CandidateSnapshot`](oxpinyin::conversion::CandidateSnapshot)
 /// buffer and the counts are `u32`. It carries only what this facade's
 /// getters and its choose read: the pin's choose reads the row's own
 /// `m_begin`, `m_end` and `m_token` (`zhuyin.cpp:1646-1666` at 074a2219),
 /// on whichever instance a caller passes it to.
 pub(crate) struct CapiCandidate {
     /// The row's string in the snapshot's packed text buffer.
-    pub(crate) text: oxpinyin::facade::TextSpan,
+    pub(crate) text: oxpinyin::conversion::TextSpan,
     /// The pointer `zhuyin_get_candidate_string` answers — from the row
     /// alone, as the pin reads only the candidate there — kept current by
     /// the snapshot.
@@ -91,7 +91,7 @@ pub(crate) struct CapiCandidate {
     /// also returned when reparsing makes the span refuse.
     pub(crate) span_end: u16,
     /// The row's scoring token, `m_token`, which a choose forces.
-    pub(crate) token: Option<oxpinyin::facade::PhraseToken>,
+    pub(crate) token: Option<oxpinyin::dictionary::PhraseToken>,
 }
 
 // The row width the doc above claims; a field that grows it shows up here.
@@ -112,12 +112,12 @@ impl CapiCandidate {
     }
 }
 
-impl oxpinyin::facade::SnapshotRow for CapiCandidate {
-    fn text_span(&self) -> oxpinyin::facade::TextSpan {
+impl oxpinyin::conversion::SnapshotRow for CapiCandidate {
+    fn text_span(&self) -> oxpinyin::conversion::TextSpan {
         self.text
     }
 
-    fn set_text(&mut self, span: oxpinyin::facade::TextSpan, ptr: *const std::ffi::c_char) {
+    fn set_text(&mut self, span: oxpinyin::conversion::TextSpan, ptr: *const std::ffi::c_char) {
         self.text = span;
         self.text_ptr = ptr;
     }
@@ -139,20 +139,20 @@ pub(crate) struct CapiInstanceState {
     /// Snapshotted candidates, rebuilt by `zhuyin_guess_candidates_*`:
     /// the rows `lookup_candidate_t *` pointers address and the packed
     /// strings they read.
-    pub(crate) candidates: oxpinyin::facade::CandidateSnapshot<CapiCandidate>,
+    pub(crate) candidates: oxpinyin::conversion::CandidateSnapshot<CapiCandidate>,
 }
 
 pub(crate) type CapiInstanceRead<'a> =
-    CapiInstance<oxpinyin::facade::InstanceRead<'a>, &'a CapiInstanceState, &'a ContextOwner>;
+    CapiInstance<oxpinyin::editor::InstanceRead<'a>, &'a CapiInstanceState, &'a ContextOwner>;
 pub(crate) type CapiInstanceMut<'a> =
-    CapiInstance<oxpinyin::facade::InstanceMut<'a>, &'a mut CapiInstanceState, &'a ContextOwner>;
+    CapiInstance<oxpinyin::editor::InstanceMut<'a>, &'a mut CapiInstanceState, &'a ContextOwner>;
 
 impl<
-    S: std::borrow::Borrow<oxpinyin::facade::InstanceState>,
-    E: std::borrow::Borrow<oxpinyin::facade::SessionState>,
+    S: std::borrow::Borrow<oxpinyin::editor::InstanceState>,
+    E: std::borrow::Borrow<oxpinyin::editor::SessionState>,
     V: std::borrow::Borrow<CapiInstanceState>,
     O: std::borrow::Borrow<ContextOwner>,
-> CapiInstance<oxpinyin::facade::InstanceView<'_, S, E>, V, O>
+> CapiInstance<oxpinyin::editor::InstanceView<'_, S, E>, V, O>
 {
     pub(crate) fn read(&self) -> CapiInstanceRead<'_> {
         CapiInstance {
@@ -269,7 +269,7 @@ pub(crate) unsafe fn instance_mut<'a>(ptr: *mut ZhuyinInstance) -> CapiInstanceM
 pub(crate) unsafe fn train_instance(
     ptr: *mut ZhuyinInstance,
     index: u8,
-) -> Result<bool, oxpinyin::facade::EngineError> {
+) -> Result<bool, oxpinyin::conversion::EngineError> {
     // SAFETY: the caller grants this operation exclusive access to the live instance.
     let instance = unsafe { handles::instance_mut(ptr) };
     // SAFETY: the owner retains the allocation; serialized C calls exclude other readers.

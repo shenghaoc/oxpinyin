@@ -6,7 +6,7 @@
 
 use std::os::raw::c_char;
 
-use oxpinyin::facade::CharacterOffset;
+use oxpinyin::editor::CharacterOffset;
 
 use crate::ffi::{borrow_or_return, write_if_nonnull};
 use crate::state::{instance_mut, instance_ref};
@@ -42,7 +42,7 @@ pub unsafe extern "C" fn pinyin_guess_sentence(instance: *mut PinyinInstance) ->
 
 /// Logs one warning for a lookup that would read past a predecessor's system
 /// or user bigram value. Returns `true` when it logs the warning.
-pub(crate) fn refuse_lookup_gram(name: &str, error: &oxpinyin::facade::EngineError) -> bool {
+pub(crate) fn refuse_lookup_gram(name: &str, error: &oxpinyin::conversion::EngineError) -> bool {
     oxpinyin::abi::refuse_lookup_gram(name, error, crate::ffi::log_warning)
 }
 
@@ -276,7 +276,7 @@ pub unsafe extern "C" fn pinyin_get_character_offset(
 fn lookup_window(
     inst: &mut crate::state::CapiInstanceMut<'_>,
     normalized: usize,
-) -> Option<oxpinyin::facade::CandidateLookup> {
+) -> Option<oxpinyin::editor::CandidateLookup> {
     let lookup = match inst.core.lookup_pinyin_candidates(normalized) {
         Ok(lookup) => lookup,
         // The engine terminates where the pin's own asserts fire during the
@@ -287,23 +287,23 @@ fn lookup_window(
         // (ngram.cpp:303-304, pinyin.cpp:1848).
         // A Kyoto Cabinet body read after its size check asserts at the load
         // (pinyin.cpp:2212, ngram_kyotodb.cpp:138-139).
-        Err(oxpinyin::facade::EngineError::ReadAfterCheck) => std::process::abort(),
+        Err(oxpinyin::conversion::EngineError::ReadAfterCheck) => std::process::abort(),
         // Register row 98: the DYNAMIC_ADJUST merge or read of the previous
         // token's grams reads past a partial value (class (b), one warning;
         // `pinyin.cpp:2214`, `:1848-1849`).
-        Err(error @ oxpinyin::facade::EngineError::UnsafeLookupPredecessor) => {
+        Err(error @ oxpinyin::conversion::EngineError::UnsafeLookupPredecessor) => {
             inst.state.candidates.clear();
             refuse_lookup_gram("pinyin_guess_candidates", &error);
             return None;
         }
         Err(
-            oxpinyin::facade::EngineError::LookupOffsetOutOfRange { .. }
-            | oxpinyin::facade::EngineError::Failure
-            | oxpinyin::facade::EngineError::ZeroKeyOffsetCheck
-            | oxpinyin::facade::EngineError::PinAssert
-            | oxpinyin::facade::EngineError::UnsafeTrainingPredecessor
-            | oxpinyin::facade::EngineError::TrainingAbort
-            | oxpinyin::facade::EngineError::UserModel,
+            oxpinyin::conversion::EngineError::LookupOffsetOutOfRange { .. }
+            | oxpinyin::conversion::EngineError::Failure
+            | oxpinyin::conversion::EngineError::ZeroKeyOffsetCheck
+            | oxpinyin::conversion::EngineError::PinAssert
+            | oxpinyin::conversion::EngineError::UnsafeTrainingPredecessor
+            | oxpinyin::conversion::EngineError::TrainingAbort
+            | oxpinyin::conversion::EngineError::UserModel,
         ) => {
             // Unreachable for a well-formed lookup: the offset-shaped
             // contracts are refused by `validate_lookup_offset` and
@@ -331,7 +331,7 @@ fn lookup_window(
 /// separator run (ibus-libpinyin ≥ 1.16.1 passes the raw begin of the next
 /// key rest, issue #570). libpinyin@dbff264 normalizes it back to the first
 /// byte of that run and validates the normalized offset —
-/// [`oxpinyin::facade::InstanceView::validate_lookup_offset`] runs that law in
+/// [`oxpinyin::editor::InstanceView::validate_lookup_offset`] runs that law in
 /// the active parse mode's own coordinates: the full walk where `'` is a
 /// zero-key separator (plain full pinyin, Luoma/secondary-zhuyin), the
 /// range refusal alone where a composition cannot hold one (double pinyin,

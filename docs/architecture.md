@@ -56,64 +56,71 @@ The two text-table modes also stage the authored `fixtures/datagen-toned` text t
 
 ## Library modules
 
-The library is one crate. Its top-level modules divide the behaviour.
-`facade` is the only public module of the Rust interface. `__internal` is public and hidden from Rustdoc. `abi` exists only with the `unstable-abi` feature: it serves the two C crates and is not public API. Every other module is private to the crate.
-Each row names what the module owns.
-The next section states which modules it may depend on.
+The library is one crate. Four public modules at the crate root divide the behaviour: `editor`, `conversion`, `input` and `dictionary`. The crate root re-exports nothing. Each public module holds its implementation in private submodules, and visibility is set item by item.
+`__internal` is public and hidden from Rustdoc. `abi` exists only with the `unstable-abi` feature: it serves the two C crates and is not public API. `marshal` and `util` are private.
+Each row names what the submodules own.
+The next section states which modules they may depend on.
 
-| Module | Owns |
-|---|---|
-| `options`, `static_strings`, `string_tables`, `ucs4`, `direct`, `chewing_key`, `chewing_key_data`, `full_pinyin_index`, `syllables`, `vocab`, `zhuyin_map`, `scheme`, `parser` | The parser layer: option bits, the frozen string and content tables, UCS-4 phrase text, the packed `ChewingKey` and its renderers, the syllable inventory and the full-pinyin, double-pinyin and zhuyin parsers. `vocab` also holds the one definition of the pin's `novel_types.h` types and constants: `PhraseToken`, the alias of `phrase_token_t` (`typedef guint32`), the token masks, the library count and library ids, `null_token`, `sentence_start`, `MAX_PHRASE_LENGTH`, and `PHRASE_INDEX_LIBRARY_INDEX` and `PHRASE_INDEX_MAKE_TOKEN`. The `vocab` module owns these names and exposes phrase text from the `ucs4` implementation. The `parser` module exposes the phonetic keys and parser types from their implementation files. The only item re-exported at the crate root is `OptionBits`. |
-| `graph` | The weighted segment graph and the decoder over it. |
-| `model`, `single_gram`, `phrase_item` | The dictionary and language-model contracts, the `SingleGram` value layout and operations, and the `PhraseItem` view that every layer reads an item through. |
-| `engine` | Session state, candidate construction, selection, constraints, training plans and decoding. It is storage-free: it reads the system and user models only through the `model` traits. |
-| `store` | The ordered key–value store traits and the three DBM backends, `DefaultStore` included. |
-| `input` | The external-I/O boundary: the pin's C-library and GLib calls for configuration, locale, chunk files, the save path and diagnostics. |
-| `data` | The shared on-disk formats and the system-data readers: the row and chunk formats, the pinyin and phrase tables, the phrase libraries, the bigram, punctuation, `table.conf` and the user-file names. |
-| `user` | The user overlays, the learning state and the profile persistence of one session: the user phrase arenas, the user pinyin index and phrase table, the user bigram, the live system items and the save cycle. |
-| `runtime` | The engine assembly: it opens a system data directory and a user store, and hands out sessions over the merged models. |
-| `facade` | The orchestration that the two C crates share: the context and instance state machines, the parse modes, the candidate snapshots and lookup, the cursor and offset laws, import, export, prediction, the remember walk, the choose-time store writes and the auxiliary text. |
-| `marshal` | Safe conversions between C-facing bytes and Rust values. |
+| Public module | Submodules | Owns |
+|---|---|---|
+| `input` | `parser`, `scheme`, `direct`, `chewing_key`, `chewing_key_data`, `full_pinyin_index`, `syllables`, `zhuyin_map` | The parser layer: the packed `ChewingKey` and its renderers, the syllable inventory, the scheme tables and the full-pinyin, double-pinyin and zhuyin parsers. |
+| `input` | `graph` | The weighted segment graph and the decoder over it. |
+| `input` | `aux_text` | The auxiliary text of a parse. |
+| `dictionary` | `vocab`, `ucs4`, `phrase_item`, `single_gram`, `packed_records` | Syllable keys, phrase tokens, UCS-4 phrase text, the `SingleGram` value layout and operations, and the `PhraseItem` view that every layer reads an item through. |
+| `dictionary` | `store` | The ordered key–value store traits and the three DBM backends, `DefaultStore` included. |
+| `dictionary` | `io` | The external-I/O boundary: the pin's C-library and GLib calls for configuration, locale, chunk files, the save path and diagnostics. |
+| `dictionary` | `data` | The shared on-disk formats and the system-data readers: the row and chunk formats, the pinyin and phrase tables, the phrase libraries, the bigram, punctuation, `table.conf` and the user-file names. |
+| `dictionary` | `user` | The user overlays, the learning state and the profile persistence of one session: the user phrase arenas, the user pinyin index and phrase table, the user bigram, the live system items and the save cycle. |
+| `dictionary` | `import`, `export_rows` | Phrase import and the phrase and bigram export of a context. |
+| `conversion` | `model`, `candidate`, `phrase`, `error`, `snapshot` | The dictionary and language-model contracts, candidates and their ranking, phrase segmentation, `EngineError` and the candidate snapshot. |
+| `editor` | `options` | The option bits. |
+| `editor` | `engine` | Session state, candidate construction, selection, constraints, the n-best decoder and training plans. It is storage-free: it reads the system and user models only through the `conversion::model` traits. |
+| `editor` | `runtime` | The engine assembly: it opens a system data directory and a user store, and hands out sessions over the merged models. |
+| `editor` | `context`, `instance`, `cursor`, `parse`, `offsets`, `lookup`, `predict`, `choose`, `remember` | The orchestration that the two C crates share: the context and instance state machines, the parse modes, the candidate lookup, the cursor and offset laws, prediction, the remember walk and the choose-time store writes. |
+| (private) | `marshal` | Safe conversions between C-facing bytes and Rust values. |
+| (private) | `util` | The stable sort body and the generated string tables. |
 
 `fixture_doubles` and `parser_rows` are test-only modules.
 
 ### Module dependencies
 
-The base is the parser layer with `graph`, `model`, `single_gram` and `phrase_item`.
-Base modules may depend on each other. Inside the crate, callers name each item through its owning module; `OptionBits` is available at the crate root.
+The base is the parser layer with `graph`, `conversion::model`, `single_gram` and `phrase_item`.
+Base modules may depend on each other. Inside the crate, callers name each item through its owning module.
 Every other module may depend on the base and on the modules that this table names.
 The table states the rule for production code.
 
 | Module | May depend on |
 |---|---|
 | Base | Other base modules. |
-| `engine` | The base only. |
-| `store` | No other module. |
-| `input` | No other module. |
-| `data` | `store`, `input`. |
-| `user` | `data`, `store`, `input`. |
-| `runtime` | `engine`, `user`, `data`, `input`. |
-| `facade` | `runtime`, `engine`, `user`, `data`, `input`, `marshal`. |
+| `editor::engine` | The base and `conversion`. |
+| `dictionary::store` | No other module. |
+| `dictionary::io` | No other module. |
+| `dictionary::data` | `store`, `io`. |
+| `dictionary::user` | `data`, `store`, `io`. |
+| `editor::runtime` | `engine`, `user`, `data`, `io`. |
+| The other `editor` submodules | `runtime`, `engine`, `conversion`, `user`, `data`, `io`, `marshal`. |
 | `marshal` | The base only. |
 
 The rules that follow from the table:
 
-- No module depends on `facade`. The C crates import from `facade`, `abi` and the crate root only. `facade` re-exports the items of the modules below it that are part of the Rust interface. `abi` names the items that only the C boundary needs: the pin's abort-or-refuse classification, C string and filename decoding, and the per-library law switches. A C entry point calls a facade method for each operation; the engine logic behind it stays in `oxpinyin`.
-- No module below `runtime` depends on `runtime`.
-- `engine` depends on no storage module: not on `store`, `data`, `user` or `runtime`.
-- Only `data` and `user` name `store` directly. `runtime` and `facade` reach the backend through them, and the C crates reach it through `facade`.
-- `store` and `input` depend on no other module, so the native bindings stay below every behaviour.
+- `editor` depends on `conversion`; `conversion` does not depend on `editor`.
+- `input` and `dictionary` name `editor::options` for the option bits. `input::aux_text`, `dictionary::import` and `dictionary::export_rows` hold methods of the `editor` types, so they also name those types. No other submodule of `input`, `dictionary` or `conversion` names `editor`.
+- The C crates import from the four public modules and from `abi`. `abi` names the items that only the C boundary needs: the pin's abort-or-refuse classification, C string and filename decoding, and the per-library law switches. A C entry point calls a method for each operation; the engine logic behind it stays in `oxpinyin`.
+- No module below `editor::runtime` depends on it.
+- `editor::engine` depends on no storage module: not on `store`, `data`, `user` or `runtime`.
+- Only `data` and `user` name `store` directly. `runtime` and the rest of `editor` reach the backend through them, and the C crates reach it through `editor`.
+- `store` and `io` depend on no other module, so the native bindings stay below every behaviour.
 
 Tests may cross these edges to share fixtures. For example, the `data` tests open the fixture directories that `user`'s test support builds.
 
-The data generators in `oxpinyin-utils` use `data::chunk_format` for the `MemoryChunk` header and checksum and `data::phrase_library` for the `SubPhraseIndex` payload.
-They use `data::row_format` for DBM keys and index and punctuation values, `single_gram` for bigram values, and `data` for library names.
+The data generators in `oxpinyin-utils` use `dictionary::data::chunk_format` for the `MemoryChunk` header and checksum and `dictionary::data::phrase_library` for the `SubPhraseIndex` payload.
+They use `dictionary::data::row_format` for DBM keys and index and punctuation values, `single_gram` for bigram values, and `data` for library names.
 They reach these modules through `oxpinyin::__internal`, which re-exports each item under its owning module's path.
 Readers and writers share one layout definition per format.
 
-Items are `pub(crate)` or private by default, and the crate warns on `unreachable_pub`. An item is `pub` only when `facade`, `abi`, `__internal` or the crate root exports it. The workspace warns on `unnameable_types`: each type that a public signature can reach has a public name. A method whose signature uses an `abi` type, and the code that only such methods use, is behind `unstable-abi`, so a build without the feature has no dead code. `unreachable_pub` is checked in the builds that have the `abi` module. Owners re-export the items that other modules need. A struct field is public only on a plain value that outside callers build or read by field.
+Items are `pub(crate)` or private by default, and the crate warns on `unreachable_pub`. An item is `pub` only when a public module, `abi` or `__internal` exports it. The workspace warns on `unnameable_types`: each type that a public signature can reach has a public name. A method whose signature uses an `abi` type, and the code that only such methods use, is behind `unstable-abi`, so a build without the feature has no dead code. `unreachable_pub` is checked in the builds that have the `abi` module. Owners re-export the items that other modules need. A struct field is public only on a plain value that outside callers build or read by field.
 
-The tools, the fuzz targets and the test fixtures call shared engine, storage and native I/O operations through `oxpinyin::__internal`; they take an item from `facade` when `facade` exports it. Rustdoc hides this unsupported workspace interface. Any Rust crate can still import it. The split follows libpinyin’s separation of internal archives and utility code. Code that only the tools use and that needs no library internals belongs in `oxpinyin-tool-support`.
+The tools, the fuzz targets and the test fixtures call shared engine, storage and native I/O operations through `oxpinyin::__internal`; they take an item from a public module when one exports it. Rustdoc hides this unsupported workspace interface. Any Rust crate can still import it. The split follows libpinyin’s separation of internal archives and utility code. Code that only the tools use and that needs no library internals belongs in `oxpinyin-tool-support`.
 
 The fixture `Dictionary`/`LanguageModel` doubles are one source file, `tests/common/fixture_doubles.rs`.
 Each test target that needs them includes the file with `#[path]`, so no shared test crate can close a dependency cycle through the library.
@@ -149,7 +156,7 @@ No symbol is feature-gated, so a bopomofo-only facade would be additive: a new f
 
 ### Facades
 
-Both C crates use the shared context and instance state machines in `facade`.
+Both C crates use the shared context and instance state machines in `editor`.
 The private support crate owns the C-facade drivers and the parser and lookup adapters. It calls the existing C entry points and core graph, matrix and decoder operations. The utilities and REPL forbid unsafe code.
 `runtime` assembles the dictionary, language-model and user handles for each session.
 Each C crate forwards its backend selection to the library.
@@ -184,12 +191,12 @@ The tree has no pure-Rust database backend.
 `glib-sys` binds a C library.
 Kyoto Cabinet, tkrzw and Berkeley DB link to the distribution's libraries.
 Berkeley DB is used through its official C API, `db.h`, with bindgen over system headers.
-tkrzw binds with CXX over the concrete classes the pin uses (`src/store/tkrzw/bridge.rs`, with the semantic adapter `adapter.cc`).
+tkrzw binds with CXX over the concrete classes the pin uses (`src/dictionary/store/tkrzw/bridge.rs`, with the semantic adapter `adapter.cc`).
 The library finds the backends with `system-deps`: tkrzw and Kyoto Cabinet through their `.pc` files, and Berkeley DB without pkg-config, because the distributions and Homebrew install no `.pc` file for it.
 The `SYSTEM_DEPS_BDB_*` overrides reach a Berkeley DB outside the defaults ([discovery and overrides](runbooks/backends.md#discovery-and-overrides)).
 
 Kyoto Cabinet is used as libpinyin uses it.
-Kyoto Cabinet binds with CXX over the concrete classes the pin uses (`src/store/kyotocabinet/bridge.rs`, with the semantic adapter `adapter.cc`), under the `kyotocabinet` feature.
+Kyoto Cabinet binds with CXX over the concrete classes the pin uses (`src/dictionary/store/kyotocabinet/bridge.rs`, with the semantic adapter `adapter.cc`), under the `kyotocabinet` feature.
 It constructs `TreeDB`, `HashDB`, `StashDB` and `ProtoTreeDB` from build-time headers.
 No bridge function returns `Result`, so a C++ exception terminates the process, as it ends the pin's.
 Like libpinyin, it depends on the system library's C++ ABI.
@@ -211,12 +218,12 @@ The core declares the C library's `stderr` and the private support crate declare
   The fixed headers contain only a few little-endian fields.
   Some readers must check fields in order, and variable-length records still need explicit stride calculations and bounds checks.
 - `arrayvec` is not used.
-  The bounded collections already stay inline, as the `SmallVec` `QueryKey` in `user::user_index` does, or use plain arrays, as `engine::nbest` does.
+  The bounded collections already stay inline, as the `SmallVec` `QueryKey` in `dictionary::user::user_index` does, or use plain arrays, as `editor::engine::nbest` does.
 
 ## External I/O
 
 `input` owns the bidirectional external calls, in its scoped unsafe modules.
-Library configuration read/write and locale belong to `oxpinyin::input`.
+Library configuration read/write and locale belong to `oxpinyin::dictionary::io`.
 The [external I/O boundary](findings/external-io-boundary.md) covers chunks, save and rename, diagnostics, and tools.
 All five stages are implemented.
 The C crates retain ABI marshalling.
@@ -251,7 +258,7 @@ The [release `SHA256SUMS`](packaging.md#release-artifacts-release-packagesyml) v
 
 Decodable engines are constructed in exactly one place, `runtime`.
 It assembles the system tables, the unigram model, λ, a persistent or transient user store, the addons and the punctuation.
-`facade`, the C crates and future adapters consume that assembly.
+`editor`, the C crates and future adapters consume that assembly.
 Nothing else assembles equivalents independently.
 This prevents native and C-ABI paths from silently diverging.
 
@@ -260,9 +267,9 @@ Its deliberate pinned algorithms are:
 
 - The user-count overlay feed.
   The arithmetic lives in `data`'s `*_with_user_delta` methods.
-  Gate 2 merges whole rows through `load_merged_row` over `model::MergedGram`.
-- Suggestion row order through `runtime::merge_suggestion_rows`.
-  `InstanceView::guess_predicted` (`src/facade/predict.rs`) consumes it.
+  Gate 2 merges whole rows through `load_merged_row` over `conversion::model::MergedGram`.
+- Suggestion row order through `editor::runtime::merge_suggestion_rows`.
+  `InstanceView::guess_predicted` (`src/editor/predict.rs`) consumes it.
 
 Each algorithm's source cites the pin.
 
@@ -274,7 +281,7 @@ Each reader opens a handle and performs a point read.
 Chunk files use mmap and checksums.
 Nothing is scanned at open.
 
-`table.conf` is read once through `data::table_info`, the `input` scanner and `SystemTableInfo2::load`'s own calls.
+`table.conf` is read once through `dictionary::data::table_info`, the `input` scanner and `SystemTableInfo2::load`'s own calls.
 Its rows determine which libraries exist, their filenames and which calls accept them.
 Its header supplies λ and the versions used to check the user profile.
 `runtime` opens the same system directory as `pinyin_init` for that backend.

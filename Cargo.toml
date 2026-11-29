@@ -45,7 +45,7 @@ cc = { version = "1.4.3", optional = true }
 # Declares and finds the native backends (#1434); see the metadata below.
 system-deps = { version = "9.0.0", optional = true }
 # Generates and compiles the bridges' C++ side, with the semantic adapters
-# in src/store/tkrzw/adapter.cc and src/store/kyotocabinet/adapter.cc.
+# in src/dictionary/store/tkrzw/adapter.cc and src/dictionary/store/kyotocabinet/adapter.cc.
 cxx-build = { version = "1.0.205", optional = true }
 
 # Generates the phf maps over the frozen syllable inventories (see build.rs).
