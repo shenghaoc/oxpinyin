@@ -3429,7 +3429,6 @@ fn choosing_a_predicted_word_of_an_unloaded_library_keeps_its_bigram() {
     let ni_key = crate::dictionary::vocab::SyllableKey::from_text("ni").unwrap();
     let gbk = dict
         .lookup(&[ni_key])
-        .unwrap()
         .into_iter()
         .find(|row| row.token() >> 24 == 2)
         .unwrap()

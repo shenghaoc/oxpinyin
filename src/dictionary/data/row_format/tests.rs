@@ -51,7 +51,7 @@ fn round_trip_multi_key_item_and_multi_record_value() {
     };
     let encoded = encode_items(std::slice::from_ref(&ni_hao));
     assert_eq!(encoded.len(), item2_stride(2));
-    assert_eq!(decode_items(&encoded, 2).unwrap(), vec![ni_hao]);
+    assert_eq!(decode_items(&encoded, 2), vec![ni_hao]);
 
     let items = vec![
         PinyinIndexItem {
@@ -65,7 +65,7 @@ fn round_trip_multi_key_item_and_multi_record_value() {
     ];
     let encoded = encode_items(&items);
     assert_eq!(encoded.len(), item2_stride(1) * 2);
-    assert_eq!(decode_items(&encoded, 1).unwrap(), items);
+    assert_eq!(decode_items(&encoded, 1), items);
 }
 
 // Rust encode_item writes the token, packed keys and zero padding in little-endian order.
@@ -92,14 +92,14 @@ fn decode_items_drops_a_partial_record_and_rejects_zero_length() {
     for keys in [vec![ni3], vec![ni3; 3]] {
         let mut row = encode_item(0x0100_0001, &keys);
         row.extend_from_slice(&encode_item(0x0100_0002, &keys)[..4]);
-        let items = decode_items(&row, keys.len()).unwrap();
+        let items = decode_items(&row, keys.len());
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].token, 0x0100_0001);
         assert_eq!(items[0].keys, keys);
     }
-    assert!(decode_items(&[0; 7], 1).unwrap().is_empty());
-    assert!(decode_items(&[0; 8], 0).is_err());
-    assert!(decode_items(&[], 1).unwrap().is_empty());
+    assert!(decode_items(&[0; 7], 1).is_empty());
+    assert!(decode_items(&[0; 8], 0).is_empty());
+    assert!(decode_items(&[], 1).is_empty());
 }
 
 // Rust phrase index keys encode UCS-4 words in little-endian order.

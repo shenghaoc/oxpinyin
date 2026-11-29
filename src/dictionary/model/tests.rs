@@ -28,15 +28,11 @@ fn tokens_sort_by_their_masked_library_and_keep_their_order_within_it() {
 }
 
 #[test]
-fn trellis_path_memo_keeps_the_first_value_and_nothing_on_failure() {
-    // Rust contract: TrellisPathMemo retries failed initialization and retains its first value.
+fn trellis_path_memo_keeps_the_first_value() {
+    // Rust contract: TrellisPathMemo retains its first value.
     let memo = TrellisPathMemo::<u8>::default();
-    assert_eq!(memo.get_or_try_init(|| Err::<u8, _>("boom")), Err("boom"));
-    assert_eq!(memo.get_or_try_init(|| Ok::<_, ()>(7)), Ok(&7));
-    assert_eq!(
-        memo.get_or_try_init::<()>(|| panic!("init runs on a filled memo")),
-        Ok(&7)
-    );
+    assert_eq!(memo.get_or_init(|| 7), &7);
+    assert_eq!(memo.get_or_init(|| 9), &7);
 }
 
 fn spans(ranges: &PhraseIndexRanges<u32>) -> Vec<(u8, u32, u32)> {

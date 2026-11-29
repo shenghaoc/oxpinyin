@@ -148,7 +148,7 @@ mod session_replay {
         );
         assert_eq!(session.selected_tokens(), [prefix]);
         assert_eq!(
-            &session.raw_input()[session.composition_offset()..],
+            &session.raw_text()[session.composition_offset()..],
             "zhongguo"
         );
         assert_eq!(window(&mut session).iter().next().unwrap().text(), "中国");

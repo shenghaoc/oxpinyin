@@ -6,5 +6,3 @@ pub(crate) mod constraint;
 pub(crate) mod error;
 pub(crate) mod nbest;
 pub(crate) mod phrase;
-
-pub use error::EngineError;

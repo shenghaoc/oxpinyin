@@ -424,23 +424,6 @@ fn choosing_a_longer_row_whose_unigram_add_overflows_answers_zero() {
     assert_eq!(unsafe { pinyin_choose_candidate(open.instance, 0, row) }, 0);
 }
 
-/// `phonetic_lookup.h:904`: training stores into the failed Berkeley DB
-/// user bigram container and the pin's `check_result` dies. Only
-/// running out of memory makes that container, so the training answer
-/// is handed to the refusal directly.
-#[test]
-fn a_store_into_the_failed_user_bigram_aborts_training() {
-    let stderr = crate::test_support::assert_aborts(
-        "candidates::tests::a_store_into_the_failed_user_bigram_aborts_training",
-        || {
-            super::train_answer(Err(oxpinyin::conversion::EngineError::TrainingAbort));
-        },
-    );
-    // No Rust panic text or other line: the pin writes none here but
-    // glibc's assert line, the register's policy-accepted missing line.
-    assert!(stderr.is_empty(), "{}", String::from_utf8_lossy(&stderr));
-}
-
 /// `_get_previous_token(instance, 0)` (`pinyin.cpp:1711-1740`): a predicted
 /// bigram is trained after the longest token of the prediction prefix. The
 /// bigram export reads the stored count of that pair.

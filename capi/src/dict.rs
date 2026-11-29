@@ -88,9 +88,10 @@ pub unsafe extern "C" fn pinyin_lookup_tokens(
             // logs a critical and returns before reading the data pointer.
             unsafe { append_vals::<u32>(tokenarray, &[]) };
         }
-        if reduce_asserts {
-            std::process::abort();
-        }
+        assert!(
+            !reduce_asserts,
+            "the pin asserts at phrase_large_table3.h:95"
+        );
         return !tokens.is_empty();
     }
     // The retval is `SEARCH_OK & retval`: exact hits exist.
@@ -103,9 +104,10 @@ pub unsafe extern "C" fn pinyin_lookup_tokens(
     // The tokens slice is a live Rust allocation and stays valid
     // for the duration of the call.
     unsafe { append_vals(tokenarray, tokens) };
-    if reduce_asserts {
-        std::process::abort();
-    }
+    assert!(
+        !reduce_asserts,
+        "the pin asserts at phrase_large_table3.h:95"
+    );
     true
 }
 

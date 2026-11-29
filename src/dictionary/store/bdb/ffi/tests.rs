@@ -7,6 +7,12 @@ fn only_a_failed_native_open_is_a_failed_attach() {
     assert!(
         matches!(attach_outcome::<Db>(Err(error)), Err(StoreError::Backend(e)) if e.message == "unsupported runtime")
     );
+    // A failed `db_create` goes to the caller, which ends at its own pin site.
+    let error = OpenFailure::Create(StoreError::Backend("no handle".into()));
+    assert!(matches!(
+        attach_outcome::<Db>(Err(error)),
+        Err(StoreError::HandleNotCreated)
+    ));
 }
 
 fn fresh_cursor(db: &Db) -> Cursor<'_> {

@@ -2,10 +2,9 @@
 //! compatibility with the pinned upstream release.
 //!
 //! The product is the C ABI: `oxpinyin-capi` provides `libpinyin` and `oxzhuyin-capi`
-//! provides `libzhuyin`. Four modules are the Rust layer that those two crates build on:
-//! [`editor`] (contexts, instances and their operations), [`conversion`] (candidates and the
-//! decoder's contracts), [`input`] (keys, parsers and schemes) and [`dictionary`] (phrase
-//! libraries, the user store and the storage backends).
+//! provides `libzhuyin`. Three modules are the Rust layer that those two crates build on:
+//! [`editor`] (contexts, instances and their operations), [`input`] (keys, parsers and
+//! schemes) and [`dictionary`] (phrase libraries, the user store and the storage backends).
 //!
 //! ## Further reading
 //!
@@ -42,7 +41,7 @@ pub mod __internal;
 #[forbid(unsafe_code)]
 pub mod abi;
 #[forbid(unsafe_code)]
-pub mod conversion;
+pub(crate) mod conversion;
 pub mod dictionary;
 #[forbid(unsafe_code)]
 pub mod editor;

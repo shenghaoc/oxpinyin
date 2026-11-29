@@ -466,13 +466,13 @@ impl Trellis {
         dictionary: &D,
         cache: &'cache mut TokenMap<Option<TokenPhrase>>,
         token: u32,
-    ) -> Result<Option<&'cache TokenPhrase>, EngineError>
+    ) -> Option<&'cache TokenPhrase>
     where
         D: Dictionary<Syllable = SyllableKey>,
     {
         let slot = match cache.entry(token) {
             std::collections::hash_map::Entry::Occupied(slot) => {
-                return Ok(slot.into_mut().as_ref());
+                return slot.into_mut().as_ref();
             }
             std::collections::hash_map::Entry::Vacant(slot) => slot,
         };
@@ -483,15 +483,13 @@ impl Trellis {
                     self.text_keys.get(range.clone()),
                     self.text_tones.get(range),
                 ) {
-                    (Some(keys), Some(tones)) => dictionary
-                        .trellis_step_text(keys, tones, token)
-                        .map_err(|_| EngineError::Failure)?,
+                    (Some(keys), Some(tones)) => dictionary.trellis_step_text(keys, tones, token),
                     _ => None,
                 }
             }
             None => None,
         };
-        Ok(slot.insert(text).as_ref())
+        slot.insert(text).as_ref()
     }
 
     /// The row's string as `convert_to_utf8` builds it
@@ -508,22 +506,20 @@ impl Trellis {
         dictionary: &D,
         cache: &mut TokenMap<Option<TokenPhrase>>,
         spans: &[(usize, u32)],
-    ) -> Result<Option<PhraseText>, EngineError>
+    ) -> Option<PhraseText>
     where
         D: Dictionary<Syllable = SyllableKey>,
     {
         let mut text = crate::dictionary::ucs4::PhraseTextConcat::new();
         let mut converted = false;
         for (_, token) in spans {
-            let Some(part) = self.token_text(dictionary, cache, *token)? else {
-                return Ok(None);
-            };
+            let part = self.token_text(dictionary, cache, *token)?;
             if let Some(part) = &part.text {
                 text.push(part);
                 converted = true;
             }
         }
-        Ok(converted.then(|| text.finish()))
+        converted.then(|| text.finish())
     }
 }
 
@@ -687,13 +683,9 @@ where
         keys: &[SyllableKey],
         tones: &[u8],
         token: u32,
-    ) -> Result<Option<TrellisItem>, EngineError> {
-        let Some(memo) = self.memos.get(id as usize) else {
-            return Ok(None);
-        };
-        self.dictionary
-            .trellis_step_item(keys, tones, token, memo)
-            .map_err(|_| EngineError::Failure)
+    ) -> Option<TrellisItem> {
+        let memo = self.memos.get(id as usize)?;
+        self.dictionary.trellis_step_item(keys, tones, token, memo)
     }
 
     /// `slot`'s entry for `token`; `None` when the dictionary reads no
@@ -710,7 +702,7 @@ where
             return Ok(priced.as_ref());
         }
         let (keys, tones) = self.paths.path(slot.path);
-        let item = self.item_on_path(slot.path, keys, tones, token)?;
+        let item = self.item_on_path(slot.path, keys, tones, token);
         let entry = if let Some(item) = item {
             let mut path = 0_u32;
             let pronunciation = self.generation.sum_paths(
@@ -728,7 +720,7 @@ where
                     let priced = if id == slot.path {
                         Some(item)
                     } else {
-                        self.item_on_path(id, keys, tones, token)?
+                        self.item_on_path(id, keys, tones, token)
                     };
                     Ok(priced.map_or(0.0, |priced| {
                         priced.pronunciation.map_or(1.0, |(matched, total)| {
@@ -898,7 +890,7 @@ where
         )?;
     }
 
-    nbest_rows(&mut trellis, dictionary, bound)
+    Ok(nbest_rows(&mut trellis, dictionary, bound))
 }
 
 /// One span search to a forced step's fixed end, for the forced token only:
@@ -943,11 +935,7 @@ where
 
 /// The n-best rows of a finished walk over `bound` columns: one row per
 /// trellis tail whose every span has a present phrase item.
-fn nbest_rows<D>(
-    trellis: &mut Trellis,
-    dictionary: &D,
-    bound: usize,
-) -> Result<Vec<NbestRow>, EngineError>
+fn nbest_rows<D>(trellis: &mut Trellis, dictionary: &D, bound: usize) -> Vec<NbestRow>
 where
     D: Dictionary<Syllable = SyllableKey>,
 {
@@ -956,7 +944,7 @@ where
     let mut texts = TokenMap::default();
     for tail in trellis.tails() {
         let spans = trellis.extract(&tail);
-        let text = trellis.text(dictionary, &mut texts, &spans)?;
+        let text = trellis.text(dictionary, &mut texts, &spans);
         // Each span needs a present item. It keeps the stored length for
         // constraint writes and training even if its text does not convert.
         let Some(phrase_spans) = spans
@@ -979,7 +967,7 @@ where
             span,
         });
     }
-    Ok(rows)
+    rows
 }
 
 #[derive(Default)]
@@ -1093,14 +1081,12 @@ impl GenerationView<'_> {
             // `search_matrix_recur`'s leaf searches the table, which asserts
             // on a toned first initial-only key (`pinyin_phrase3.h:152`).
             crate::conversion::error::abort_toned_incomplete(&path.keys, &path.tones);
-            let hit = dictionary
-                .trellis_ranges_continued(
-                    &path.keys,
-                    &path.tones,
-                    &mut path.ranges,
-                    &mut path.value,
-                )
-                .map_err(|_| EngineError::Failure)?;
+            let hit = dictionary.trellis_ranges_continued(
+                &path.keys,
+                &path.tones,
+                &mut path.ranges,
+                &mut path.value,
+            );
             let id = into.push_path(&path.keys, &path.tones);
             // Drains the scratch, keeping its capacity for the next path.
             into.ranges
@@ -1240,10 +1226,8 @@ impl<'a> ConstraintSpelling<'a> {
     where
         D: Dictionary<Syllable = SyllableKey>,
     {
-        let dictionary_error = |_: D::Error| EngineError::Failure;
         dictionary
             .read_phrase_item(token, |item| self.item_spells(item, start, end))
-            .map_err(dictionary_error)?
             .unwrap_or(Ok(false))
     }
 

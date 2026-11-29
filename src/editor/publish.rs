@@ -25,7 +25,7 @@ impl<
 > InstanceView<'_, S, E>
 {
     /// Runs the libpinyin candidate lookup at `normalized`, the caller's `offset` after
-    /// `Self::abi_candidate_offset`, and adds its rows to `out`. Each row has its span in
+    /// `Self::candidate_lookup_column`, and adds its rows to `out`. Each row has its span in
     /// the caller's original coordinates.
     ///
     /// # Errors
@@ -117,7 +117,7 @@ impl<
     }
 
     /// Runs the libzhuyin candidate lookup at `normalized`, the caller's offset after
-    /// `Self::abi_candidate_offset`, and adds its rows to `out`: the spans that end at
+    /// `Self::candidate_lookup_column`, and adds its rows to `out`: the spans that end at
     /// the offset before the cursor, the spans that start at it after the cursor.
     ///
     /// # Errors

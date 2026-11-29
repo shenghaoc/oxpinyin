@@ -14,17 +14,11 @@ The [roadmap](../ROADMAP.md) records the stages and their status.
    See [shipping-library sizes](packaging.md#shipping-library-sizes).
 3. **No local AI.** oxpinyin has no client neural inference or LLM inference.
 4. **Failure behaviour.** oxpinyin follows the pin's observable failure behaviour.
-   Where the pin asserts or aborts, oxpinyin calls `std::process::abort()` at the corresponding failure point, after the pin's preceding observable work.
-   This may occur in any crate when all affected call paths require termination.
-   Shared code may instead return a typed error when the caller must determine the abort point.
-   `abort()` does not unwind or run destructors.
-   Release builds abort on panic; tests and profiling unwind. `std::process::abort()` therefore ends the process with SIGABRT and runs no destructors in every profile.
-   An unhandled panic in a Rust tool ordinarily exits with status 101; a panic attempting to cross a non-unwinding C ABI boundary aborts.
-   A panic-producing assertion is permitted only where failure is proven unreachable under the applicable preconditions.
+   Where the pin asserts or aborts, the process ends with SIGABRT at the corresponding failure point, after the pin's preceding observable work: an `assert!` for a pin `assert`, `std::process::abort()` for a pin `abort()`.
+   Where the pin returns failure, oxpinyin returns failure.
    No abort or panic is introduced where the pin continues or returns an error.
-   Error handling is idiomatic Rust; internal Rust APIs do not all need to return `Result`.
    Class (b) rulings stay authoritative.
-   The [failure-behaviour rule](findings/compatibility-policy.md#failure-behaviour) gives the details, and the [Rust conventions](rust-conventions.md#panics-and-errors) give the lint expectations.
+   The [failure-behaviour rule](findings/compatibility-policy.md#failure-behaviour) states how each crate ends the process and what an error type holds. The [Rust conventions](rust-conventions.md#panics-and-errors) link to it.
 5. **Unsafe code.** The target allowlist is:
    - The `oxpinyin` crate root denies unsafe code. Every top-level module except `input` and `store` forbids it at its declaration.
    - In `oxpinyin::dictionary::io`, `native` owns the library's libc, GLib and mapping operations. The test-only `config::tests::numeric_locale` module queries and restores the process locale.

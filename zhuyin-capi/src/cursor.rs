@@ -41,13 +41,6 @@ static KEY_REST_SLOT: KeyRestSlot = KeyRestSlot {
     end: AtomicU16::new(0),
 };
 
-/// Applies the empty-matrix failure at the C key-accessor boundary.
-fn check_key_matrix(inst: &crate::state::CapiInstanceRead<'_>, offset: usize) {
-    if offset != usize::MAX && !inst.core.mode_has_keys() {
-        std::process::abort();
-    }
-}
-
 /// Get the zhuyin key rest at an offset.
 ///
 /// # C signature
@@ -86,11 +79,8 @@ pub unsafe extern "C" fn zhuyin_get_zhuyin_key_rest(
     // `zhuyin_alloc_instance`; this call only reads the instance and writes
     // only the process-wide key slot.
     let inst = unsafe { instance_ref(instance) };
-    check_key_matrix(&inst, offset);
-    let found = match inst.core.key_at(oxpinyin::input::Column::from_abi(offset)) {
-        Ok(Some(found)) => found,
-        Ok(None) => return false,
-        Err(_) => std::process::abort(),
+    let Some(found) = inst.core.key_at(oxpinyin::input::Column::from_abi(offset)) else {
+        return false;
     };
     // `m_raw_begin`/`m_raw_end` are `guint16` (`chewing_key.h:102-103`),
     // and the pin's `int` positions narrow into them mod 2^16: past byte
@@ -221,11 +211,8 @@ pub unsafe extern "C" fn zhuyin_get_zhuyin_key(
     // `zhuyin_alloc_instance`; this call only reads the instance and writes
     // only the process-wide key slot.
     let inst = unsafe { instance_ref(instance) };
-    check_key_matrix(&inst, offset);
-    let found = match inst.core.key_at(oxpinyin::input::Column::from_abi(offset)) {
-        Ok(Some(found)) => found,
-        Ok(None) => return false,
-        Err(_) => std::process::abort(),
+    let Some(found) = inst.core.key_at(oxpinyin::input::Column::from_abi(offset)) else {
+        return false;
     };
     let packed = found.key.to_packed();
     KEY_SLOT.store(packed, Ordering::Relaxed);
@@ -267,29 +254,13 @@ pub unsafe extern "C" fn zhuyin_get_zhuyin_offset(
     // `get_column_size` at each position from there down. A parse that
     // consumed bytes but placed no key (apostrophes only) leaves the matrix
     // empty (`fill_matrix`, `phonetic_key_matrix.cpp:34-38`), and the first
-    // read asserts (`phonetic_key_matrix.h:103`; register row 66).
-    if inst.core.pin_matrix_columns() == 0 && cursor.min(inst.core.pin_parsed_len().get()) >= 1 {
-        std::process::abort();
-    }
-    let Ok(normalized) = inst
+    // read asserts (`phonetic_key_matrix.h:103`; register row 66), in the
+    // library.
+    let normalized = inst
         .core
-        .lookup_offset(oxpinyin::input::InputPos::from_abi(cursor))
-    else {
-        return false;
-    };
+        .lookup_offset(oxpinyin::input::InputPos::from_abi(cursor));
     write_if_nonnull!(offset, normalized.get());
     true
-}
-
-/// The pin reads matrix column `index` with `get_column_size`, which asserts
-/// `index < size` (`phonetic_key_matrix.h:103`). The matrix has
-/// `parsed_len + 1` columns, fewer than the input has bytes when the parse
-/// stopped early, and none while it placed no key; the process aborts for a
-/// column outside it.
-fn abort_past_matrix(inst: &crate::state::CapiInstanceRead<'_>, index: usize) {
-    if index >= inst.core.pin_matrix_columns() {
-        std::process::abort();
-    }
 }
 
 /// Get the left offset from a lookup offset.
@@ -318,21 +289,12 @@ pub unsafe extern "C" fn zhuyin_get_left_zhuyin_offset(
     left: *mut usize,
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false);
-    // `_check_offset` reads column `offset - 1` (`zhuyin.cpp:1449`), which
-    // an empty matrix does not have; offset 0 reads no column and answers 0.
-    if offset > 0 {
-        abort_past_matrix(&inst, offset - 1);
-    }
-    let result = match inst
+    // The library asserts where the pin does: `_check_offset`'s read of
+    // column `offset - 1` past the matrix (`phonetic_key_matrix.h:103`) and
+    // its zero-key answer (register rows 14 and 66).
+    let result = inst
         .core
-        .abi_left_offset(oxpinyin::input::Column::from_abi(offset))
-    {
-        Ok(result) => result,
-        // Register row 66: `_check_offset`'s assert (`zhuyin.cpp:1453`,
-        // via `:1998` and `:2020`), and its `get_column_size` past the
-        // matrix (`phonetic_key_matrix.h:103`).
-        Err(_) => std::process::abort(),
-    };
+        .left_offset(oxpinyin::input::Column::from_abi(offset));
     write_if_nonnull!(left, result.get());
     true
 }
@@ -364,21 +326,17 @@ pub unsafe extern "C" fn zhuyin_get_right_zhuyin_offset(
     right: *mut usize,
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false);
-    // The loop reads column `offset` and `_check_offset` column `offset - 1`
-    // (`pinyin.cpp:3067`, `zhuyin.cpp:1556`). An empty matrix has no column,
-    // so this also aborts there (register row 66).
-    abort_past_matrix(&inst, offset);
-    let result = match inst
+    // The library asserts where the pin does: the loop's read of column
+    // `offset` past the matrix, an empty matrix included
+    // (`phonetic_key_matrix.h:103`), and `_check_offset`'s zero-key answer
+    // (register rows 14 and 66).
+    let Some(result) = inst
         .core
         .right_offset(oxpinyin::input::Column::from_abi(offset))
-    {
-        Ok(Some(result)) => result,
-        // The pin's own graceful `false` (`zhuyin.cpp:2050-2051`).
-        Ok(None) => return false,
-        // Register row 66: `_check_offset`'s assert (`zhuyin.cpp:1453`,
-        // via `:2030` and `:2055`), and its `get_column_size` past the
-        // matrix (`phonetic_key_matrix.h:103`).
-        Err(_) => std::process::abort(),
+    else {
+        // The pin's own graceful `false` (`pinyin.cpp:3087-3088`,
+        // `zhuyin.cpp:2050-2051`).
+        return false;
     };
     write_if_nonnull!(right, result.get());
     true

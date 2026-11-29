@@ -65,10 +65,10 @@ pub unsafe extern "C" fn pinyin_phrase_segment(
             .segment_phrases(&oxpinyin::dictionary::PhraseText::default())
         {
             Ok(matched) => matched,
-            Err(error) => {
-                crate::sentence::refuse_lookup_gram("phrase_segment", &error);
-                false
-            }
+            Err(error) => crate::sentence::refuse_lookup(
+                "phrase_segment",
+                error == oxpinyin::editor::SegmentError::PartialBigram,
+            ),
         };
     }
     let Some(text) = oxpinyin::abi::utf8_to_ucs4(
@@ -86,10 +86,10 @@ pub unsafe extern "C" fn pinyin_phrase_segment(
     let mut inst = unsafe { instance_mut(instance) };
     match inst.core.segment_phrases(&text) {
         Ok(matched) => matched,
-        Err(error) => {
-            crate::sentence::refuse_lookup_gram("pinyin_phrase_segment", &error);
-            false
-        }
+        Err(error) => crate::sentence::refuse_lookup(
+            "pinyin_phrase_segment",
+            error == oxpinyin::editor::SegmentError::PartialBigram,
+        ),
     }
 }
 

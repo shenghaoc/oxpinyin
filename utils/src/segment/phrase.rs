@@ -72,7 +72,7 @@ impl<'a> PhraseSearch<'a> {
         let Some(table) = self.table else {
             return Found::default();
         };
-        let Ok(Some(tokens)) = table.search_ucs4(words) else {
+        let Some(tokens) = table.search_ucs4(words) else {
             return Found::default();
         };
         let mut kept: Vec<u32> = tokens

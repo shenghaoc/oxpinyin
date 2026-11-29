@@ -24,16 +24,14 @@ The workspace denies `clippy::undocumented_unsafe_blocks`: Clippy enforces that 
 
 ## Panics and errors
 
-The [constitution](constitution.md) (§4) decides where a panic is permitted: only where failure is proven unreachable under the applicable preconditions.
-A reachable pin assert or abort uses `std::process::abort()` at the corresponding failure point, in any crate when all affected call paths require termination.
-Shared code may instead return a typed error when the caller must determine the abort point.
-A panic can run `Drop` implementations before termination and is not a substitute for the pin's abort.
-
-Use `# Aborts` to document when a function aborts the process.
+The [failure-behaviour rule](findings/compatibility-policy.md#failure-behaviour) decides where the code panics, aborts or returns an error.
+A pin `assert(cond)` is `assert!(cond, "the pin asserts at <pin file>:<line>")` in the library and in the C crates, documented as the [failure-behaviour rule](findings/compatibility-policy.md#failure-behaviour) states.
+A pin `abort()` is `std::process::abort()` in every crate, documented under `# Aborts`.
 For `# Errors`, `# Panics`, and `# Safety`, see the [Rust API Guidelines on failure and safety](https://rust-lang.github.io/api-guidelines/documentation.html#c-failure).
 
 The non-test crate roots deny `clippy::unwrap_used`, `clippy::expect_used`, `clippy::panic`, `clippy::panic_in_result_fn` and `clippy::unreachable`, and these denials stay.
 A permitted site carries the narrowest scoped `#[expect(..., reason = "...")]`, which cites the established invariant that makes failure unreachable.
+A function that returns `Result` and holds a pin assert carries `#[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]`.
 Where both panic lints fire for `panic!` in a `Result`-returning function, the expectation covers both.
 The code has no broad module suppressions and no relaxed crate-wide denials.
 It has no `arithmetic_side_effects` or `indexing_slicing` restrictions.

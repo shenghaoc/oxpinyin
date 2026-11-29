@@ -56,27 +56,22 @@ impl PhraseIndexTable {
 
     /// `PhraseLargeTable3::search`: `None` when the key is absent,
     /// `Some(tokens)` when it is present, empty for a continuation marker.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DictError`] when the DBM read fails.
-    pub fn search_ucs4(&self, words: &[u32]) -> Result<Option<Vec<u32>>, DictError> {
+    #[must_use]
+    pub fn search_ucs4(&self, words: &[u32]) -> Option<Vec<u32>> {
         if words.is_empty() {
-            return Ok(None);
+            return None;
         }
         let key =
             oxpinyin::__internal::data::row_format::phrase_index::encode_ucs4_key_scalars(words);
-        let Some(value) = self.phrase.present_key(&key)? else {
-            return Ok(None);
-        };
-        Ok(Some(
+        let value = self.phrase.present_key(&key)?;
+        Some(
             value
                 .as_chunks::<4>()
                 .0
                 .iter()
                 .map(|word| u32::from_le_bytes(*word))
                 .collect(),
-        ))
+        )
     }
 }
 
@@ -110,11 +105,8 @@ impl PinyinIndexTable {
     /// `ChewingLargeTable2::search` without the caller's library filter:
     /// the matching records' tokens, empty when the index key is absent or
     /// no record matches.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DictError`] when the DBM read or a record decode fails.
-    pub fn search(&self, keys: &[ChewingKey]) -> Result<Vec<u32>, DictError> {
+    #[must_use]
+    pub fn search(&self, keys: &[ChewingKey]) -> Vec<u32> {
         self.pinyin.search(keys)
     }
 
@@ -127,14 +119,9 @@ impl PinyinIndexTable {
 
 /// SEARCH_CONTINUED after decoding a physical-matrix path, including
 /// the pin search's malformed-row checks.
-///
-/// # Errors
-/// Returns native table errors.
-pub fn system_key_exists(tables: &SystemTables, keys: &[ChewingKey]) -> Result<bool, DictError> {
-    tables
-        .pinyin()
-        .search_continued(keys, &mut Vec::new())
-        .map(|(continued, _)| continued)
+#[must_use]
+pub fn system_key_exists(tables: &SystemTables, keys: &[ChewingKey]) -> bool {
+    tables.pinyin().search_continued(keys, &mut Vec::new()).0
 }
 
 /// Attach the one index read by a standalone pin lookup program.
@@ -143,7 +130,18 @@ pub fn system_key_exists(tables: &SystemTables, keys: &[ChewingKey]) -> Result<b
 /// # Errors
 /// Returns a native DBM construction error.
 pub fn lookup_tables(path: &Path, phonetic: bool) -> Result<SystemTables, DictError> {
-    let attached = DefaultDbm::attach(path, oxpinyin::__internal::store::DbmKind::Tree)?;
+    // The pin's `attach` of the table asserts that Berkeley DB's `db_create` made
+    // the handle.
+    let created_site = if phonetic {
+        "chewing_large_table2_bdb.cpp:88"
+    } else {
+        "phrase_large_table3_bdb.cpp:103"
+    };
+    let attached = DefaultDbm::attach(
+        path,
+        oxpinyin::__internal::store::DbmKind::Tree,
+        created_site,
+    )?;
     let empty = DefaultDbm::new(
         <DefaultStore as WriteStore>::create_in_memory()
             .map_err(|error| DictError::Table(error.into()))?,
@@ -165,23 +163,17 @@ pub fn lookup_tables(path: &Path, phonetic: bool) -> Result<SystemTables, DictEr
 /// Returns whether a row was present for a nonempty query and its matching tokens in
 /// stored order. A present empty prefix marker or a row with no matching readings still
 /// reports presence.
-///
-/// # Errors
-///
-/// Propagates a row-decoding error.
-pub fn search_row(
-    keys: &[ChewingKey],
-    value: Option<&[u8]>,
-) -> Result<(bool, Vec<u32>), DictError> {
+#[must_use]
+pub fn search_row(keys: &[ChewingKey], value: Option<&[u8]>) -> (bool, Vec<u32>) {
     if keys.is_empty() {
-        return Ok((false, Vec::new()));
+        return (false, Vec::new());
     }
     let Some(value) = value else {
-        return Ok((false, Vec::new()));
+        return (false, Vec::new());
     };
     let mut tokens = Vec::new();
-    visit_matching_items(keys, value, |token| tokens.push(token))?;
-    Ok((true, tokens))
+    visit_matching_items(keys, value, |token| tokens.push(token));
+    (true, tokens)
 }
 
 /// Opens a bigram DBM lazily (no scan). libpinyin's `bigram.db` is
@@ -199,8 +191,18 @@ pub fn open_bigram(path: &Path) -> Result<BigramTable, DictError> {
 ///
 /// # Errors
 /// Returns an error that occurs before the native open.
+///
+/// # Panics
+/// Panics where the pin asserts: Berkeley DB's `db_create` did not make the handle
+/// (`ngram_bdb.cpp:117`).
+#[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
 pub fn attach_bigram(path: &Path, access: AccessMode) -> Result<Option<DefaultStore>, StoreError> {
-    match SystemAttachment::attach_bigram(path, access)? {
+    let attached = SystemAttachment::attach_bigram(path, access);
+    assert!(
+        !matches!(attached, Err(StoreError::HandleNotCreated)),
+        "the pin asserts at ngram_bdb.cpp:117"
+    );
+    match attached? {
         SystemAttachment::Open(store) => Ok(Some(store)),
         SystemAttachment::Unopened => Ok(None),
     }

@@ -38,6 +38,7 @@ impl BigramTable {
         Ok(Self::new(DefaultDbm::attach(
             path,
             crate::dictionary::store::DbmKind::Hash,
+            "ngram_bdb.cpp:117",
         )?))
     }
 }

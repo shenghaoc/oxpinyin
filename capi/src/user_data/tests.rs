@@ -69,8 +69,6 @@ fn item_readings(
             })
             .collect()
     })
-    .ok()
-    .flatten()
 }
 
 /// The stored readings of `token` as `(packed first key, frequency)`.

@@ -121,8 +121,8 @@ mod language_model {
         assert_eq!(lm.unigram_count(GBK), Some(3));
         assert_eq!(lm.unigram_count(0x0300_0001), None, "no such library");
         assert_eq!(lm.unigram_total(), 16 + 3, "Σ item over both chunks");
-        assert_eq!(LanguageModel::unigram_freq(&lm, &NI).unwrap(), Some(10));
-        assert_eq!(LanguageModel::unigram_total(&lm).unwrap(), Some(19));
+        assert_eq!(LanguageModel::unigram_freq(&lm, &NI), Some(10));
+        assert_eq!(LanguageModel::unigram_total(&lm), Some(19));
     }
 
     // Rust BigramLanguageModel excludes masked libraries from both counts and totals.

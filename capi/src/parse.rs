@@ -44,6 +44,8 @@ pub unsafe extern "C" fn pinyin_parse_more_full_pinyins(
     // candidate guess, reset or instance destruction invalidates them.
     inst.core
         .parse(oxpinyin::editor::PinyinInputMode::FullPinyin, keys)
+        // Keys too long for the segment graph parse nothing: the pin's 0.
+        .unwrap_or(0)
 }
 
 /// Parse multiple double pinyins.
@@ -75,6 +77,8 @@ pub unsafe extern "C" fn pinyin_parse_more_double_pinyins(
         .map_or(&[][..], std::ffi::CStr::to_bytes);
     inst.core
         .parse(oxpinyin::editor::PinyinInputMode::DoublePinyin, keys)
+        // Keys too long for the segment graph parse nothing: the pin's 0.
+        .unwrap_or(0)
 }
 
 /// Parse multiple chewing (bopomofo) inputs.
@@ -106,6 +110,8 @@ pub unsafe extern "C" fn pinyin_parse_more_chewings(
         .map_or(&[][..], std::ffi::CStr::to_bytes);
     inst.core
         .parse(oxpinyin::editor::PinyinInputMode::Chewing, keys)
+        // Keys too long for the segment graph parse nothing: the pin's 0.
+        .unwrap_or(0)
 }
 
 /// Get the parsed length of the input.

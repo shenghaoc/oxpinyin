@@ -712,6 +712,21 @@ impl Db {
 
 impl Drop for Db {
     fn drop(&mut self) {
+        // A pin assert writes nothing after it. A caller that unwinds from the
+        // panic of one drops the handle here. `close` of a writable `HashDB`
+        // or `TreeDB` writes its cached pages and its header to the file, and
+        // the destructor of an open object closes it (Kyoto Cabinet 1.2.80
+        // `kchashdb.h`, `kcplantdb.h`), so the object is left as the pin's
+        // `assert` leaves it: not closed and not destroyed. A `StashDB` and a
+        // `ProtoTreeDB` have no file, and a read-only file is not written.
+        if self.opened
+            && !self.read_only
+            && matches!(self.db_type, DbType::Hash | DbType::Tree)
+            && std::thread::panicking()
+        {
+            std::mem::forget(std::mem::replace(&mut self.db, UniquePtr::null()));
+            return;
+        }
         #[cfg(test)]
         let object = self.address();
         if self.opened {

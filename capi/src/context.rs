@@ -155,11 +155,7 @@ pub unsafe extern "C" fn pinyin_save(context: *mut PinyinContext) -> bool {
     // Past both guards the save's `mark_version` writes user.conf through
     // `UserTableInfo::save`, which resets LC_NUMERIC to "C"
     // (`table_info.cpp:378`). The two early returns do not reach it.
-    let outcome = ctx.core.save_user();
-    match outcome {
-        outcome @ (oxpinyin::editor::SaveOutcome::NotSaved
-        | oxpinyin::editor::SaveOutcome::Saved) => outcome.is_saved(),
-    }
+    ctx.core.save_user().is_ok()
 }
 
 #[cfg(test)]

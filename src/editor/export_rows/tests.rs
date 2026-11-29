@@ -34,7 +34,7 @@ impl TestWalk {
 
     fn get_next(&mut self) -> BigramStep {
         let Self { walk, grams, items } = self;
-        walk.next_row(|walk| Self::advance(walk, grams, items))
+        walk.next_row(|row| row, |walk| Self::advance(walk, grams, items))
     }
 
     fn advance(
@@ -171,16 +171,26 @@ fn a_dropped_phrase_is_the_pins_null_m_phrase() {
 
 // 074a2219 pinyin.cpp:790–911 requires a current predecessor for get_next.
 #[test]
+#[should_panic(expected = "the pin asserts at pinyin.cpp:902")]
 fn get_next_without_a_predecessor_is_the_pins_abort() {
     let mut walk = walk(&[], &[]);
     assert_eq!(walk.has_next(), Ok(false));
-    assert_eq!(walk.get_next(), BigramStep::Aborts);
+    let _ = walk.get_next();
 }
 
 // 074a2219 ngram.cpp:133–141 reads the predecessor when the walk advances.
 #[test]
+#[should_panic(expected = "the pin asserts at memory_chunk.h:390")]
 fn a_short_predecessor_faults_where_the_walk_loads_it() {
     let short = 0x0100_0003;
+    let mut direct = walk(&[short], &[]);
+    direct.grams.insert(short, None);
+    assert_eq!(
+        direct.has_next(),
+        Err(BigramProbeFault::Gram(GramLoadFault::ShortTotal {
+            token: short
+        }))
+    );
     let mut planted = walk(
         &[0x0100_0001, short, 0x0100_0004],
         &[(0x0100_0001, &[(0x0100_0002, 138), (0x0100_0004, 69)])],
@@ -191,24 +201,8 @@ fn a_short_predecessor_faults_where_the_walk_loads_it() {
     let BigramStep::Row(_, Ok(true)) = planted.get_next() else {
         panic!("the first predecessor's first row");
     };
-    let BigramStep::Row(row, more) = planted.get_next() else {
-        panic!("the first predecessor's second row");
-    };
-    assert_eq!(row.count, 138);
-    assert_eq!(
-        more,
-        Err(BigramProbeFault::Gram(GramLoadFault::ShortTotal {
-            token: short
-        }))
-    );
-    let mut direct = walk(&[short], &[]);
-    direct.grams.insert(short, None);
-    assert_eq!(
-        direct.has_next(),
-        Err(BigramProbeFault::Gram(GramLoadFault::ShortTotal {
-            token: short
-        }))
-    );
+    // The second row's step loads the short predecessor.
+    let _ = planted.get_next();
 }
 
 // 074a2219 pinyin.cpp:839–872 renders each first reading before the second readings.
@@ -231,7 +225,7 @@ fn a_pair_asserts_in_the_pins_render_order() {
     );
 }
 
-use super::{ExportAssert, ExportRow, ExportStep, PhraseExportCursor};
+use super::{ExportAssert, ExportRow, PhraseExportCursor};
 use crate::dictionary::user::toned_key;
 use crate::dictionary::vocab::{SyllableKey, USER_DICTIONARY};
 use crate::editor::{Context, Pinyin};
@@ -306,10 +300,7 @@ fn next_row<F: crate::editor::flavor::Flavor>(
     ctx: &Context<F>,
     cursor: &mut PhraseExportCursor,
 ) -> Option<Row> {
-    match cursor.get_next_with(ctx, render) {
-        ExportStep::Row(row) => row,
-        ExportStep::Assert(_) => None,
-    }
+    cursor.get_next_with(ctx, render)
 }
 
 /// Every row the cursor still yields, driven as a C caller drives the
@@ -372,18 +363,14 @@ fn begin_probes_one_token_and_the_guint8_alias_drains_like_library_1() {
 }
 
 // 074a2219 pinyin.cpp:670–767 distinguishes unused and invalid library indices.
-#[test]
-fn an_unused_nibble_and_the_pins_asserts_are_reported() {
+#[rstest::rstest]
+#[should_panic(expected = "the pin asserts at pinyin.cpp:709")]
+fn an_unused_nibble_and_the_pins_asserts_are_reported(#[values(0, 8, 15, 16, 255)] index: u32) {
     let ctx = open();
-    for index in [0, 8, 15, 16, 255] {
-        let mut cursor = ctx.phrase_export_cursor(index);
-        assert!(!cursor.has_next(), "nibble {index}");
-        assert!(matches!(
-            cursor.get_next_with(&ctx, |_| ()),
-            ExportStep::Assert(ExportAssert::Item)
-        ));
-    }
     assert!(!PhraseExportCursor::default().has_next());
+    let mut cursor = ctx.phrase_export_cursor(index);
+    assert!(!cursor.has_next(), "nibble {index}");
+    cursor.get_next_with(&ctx, |_| ());
 }
 
 // 074a2219 phrase_index.h:663–670 makes the promoted sub-index visible.
@@ -563,11 +550,9 @@ fn a_user_library_import_after_begin_is_exported() {
 }
 
 mod native {
-    use super::super::{BigramExportWalk, BigramProbeFault, BigramStep, ExportAssert, ExportStep};
+    use super::super::{BigramExportWalk, BigramStep};
 
     use crate::editor::Context;
-    #[cfg(unix)]
-    use crate::editor::SaveOutcome;
     use crate::editor::test_fixture::{native_fixture::*, *};
 
     #[derive(Debug, PartialEq)]
@@ -582,7 +567,7 @@ mod native {
     ) -> WalkStep {
         let (first, second) = walk.pair.as_ref().unwrap();
         let text = format!("{}{}", first.as_str().unwrap(), second.as_str().unwrap());
-        let BigramStep::Row(row, more) = walk.get_next(context) else {
+        let BigramStep::Row(row, more) = walk.get_next_with(context, |row| row) else {
             panic!("a buffered row")
         };
         WalkStep::Row(more.unwrap(), text, row.pinyin, row.count)
@@ -670,10 +655,7 @@ mod native {
     }
 
     // 074a2219 chewing_key.cpp:29–57 validates the tone before the key fields.
-    #[rstest::rstest]
-    #[case::tone(0x6081, ExportAssert::KeyTone)]
-    #[case::fields(0x109f, ExportAssert::KeyFields)]
-    fn export_refuses_an_invalid_system_reading(#[case] key: u16, #[case] expected: ExportAssert) {
+    fn export_refuses_an_invalid_system_reading(key: u16) {
         let scratch = tempfile::tempdir().unwrap();
         let system = items_system(
             &system_dir(),
@@ -684,19 +666,23 @@ mod native {
         let user = TempUserDir::new("export-system-key");
         let context = native_context::<crate::editor::Pinyin>(&system, &user.path);
         let mut cursor = context.phrase_export_cursor(1);
-        assert!(
-            matches!(cursor.get_next_with(&context, |_| ()), ExportStep::Assert(site) if site == expected)
-        );
+        cursor.get_next_with(&context, |_| ());
+    }
+
+    #[test]
+    #[should_panic(expected = "the pin asserts at chewing_key.cpp:48")]
+    fn export_refuses_an_invalid_system_reading_tone() {
+        export_refuses_an_invalid_system_reading(0x6081);
+    }
+
+    #[test]
+    #[should_panic(expected = "the pin asserts at chewing_key.cpp:30-32")]
+    fn export_refuses_an_invalid_system_reading_fields() {
+        export_refuses_an_invalid_system_reading(0x109f);
     }
 
     // 074a2219 pinyin.cpp:846,859,910 probes the next pair after returning the current row.
-    #[rstest::rstest]
-    #[case::tone(0x6081, ExportAssert::KeyTone)]
-    #[case::fields(0x109f, ExportAssert::KeyFields)]
-    fn bigram_export_refuses_an_invalid_system_reading(
-        #[case] key: u16,
-        #[case] expected: ExportAssert,
-    ) {
+    fn bigram_export_refuses_an_invalid_system_reading(key: u16) {
         let scratch = tempfile::tempdir().unwrap();
         let system = items_system(
             &system_dir(),
@@ -715,17 +701,22 @@ mod native {
         );
         let context = native_context::<crate::editor::Pinyin>(&system, &user.path);
         let mut walk = context.bigram_export_walk().unwrap();
-        let fault = Err(BigramProbeFault::Key(expected));
         assert_eq!(walk.has_next(&context), Ok(false));
         assert_eq!(walk.has_next(&context), Ok(true));
-        let BigramStep::Row(row, more) = walk.get_next(&context) else {
-            panic!("the row of the pair before the fault")
-        };
-        assert_eq!(row.count, 200);
-        assert_eq!(more, fault);
-        for _ in 0..2 {
-            assert_eq!(walk.has_next(&context), fault);
-        }
+        // The row's step probes the next pair, with the invalid reading.
+        let _ = walk.get_next_with(&context, |row| row);
+    }
+
+    #[test]
+    #[should_panic(expected = "the pin asserts at chewing_key.cpp:48")]
+    fn bigram_export_refuses_an_invalid_system_reading_tone() {
+        bigram_export_refuses_an_invalid_system_reading(0x6081);
+    }
+
+    #[test]
+    #[should_panic(expected = "the pin asserts at chewing_key.cpp:30-32")]
+    fn bigram_export_refuses_an_invalid_system_reading_fields() {
+        bigram_export_refuses_an_invalid_system_reading(0x109f);
     }
 
     // 074a2219 ngram.cpp:133–151 returns all stored items in their original order.
@@ -795,7 +786,7 @@ mod native {
             .token_for_phrase("龘龘")
             .unwrap()
             .unwrap();
-        assert_eq!(context.save_user(), SaveOutcome::Saved);
+        assert_eq!(context.save_user(), Ok(()));
         context.finish();
         drop(context);
         lay_gram(&user.path, dalong, &[(dalong, 100)]);
@@ -870,7 +861,7 @@ mod native {
                     context
                         .bind_instance(&mut instance)
                         .parse_full_more("nihao"),
-                    5
+                    Ok(5)
                 );
                 assert!(guess(&context, &mut instance));
                 let first = published(&context, &mut instance, 0, "你");

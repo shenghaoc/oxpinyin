@@ -218,7 +218,7 @@ a failed read leaves the item as it was (`storage/phrase_index.cpp:180-206`,
 `storage/phrase_index.h:81-84`). The C helpers (`ffi::sentence_text`,
 `write_owned_sentence`) take that iterator. The GLib calls and their order
 are unchanged. The candidate
-string stays a snapshot (`zhuyin.cpp:1865-1870`). `BigramExportWalk::get_next` does not
+string stays a snapshot (`zhuyin.cpp:1865-1870`). `BigramExportWalk::get_next_with` does not
 build the phrase of the row. `ExportedBigramRow` carries the pinyin and count.
 The adapter copies the `m_phrase` that it converted from
 `BigramExportWalk::take_loaded_pair`.

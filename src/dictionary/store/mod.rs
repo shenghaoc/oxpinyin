@@ -65,6 +65,15 @@ pub enum StoreError {
     /// (`ngram_kyotodb.cpp:131-139` at the pin).
     #[error("store read failed after its size check")]
     ReadAfterCheck,
+    /// Berkeley DB's `db_create` did not make the handle of an attach. The pin
+    /// asserts on it in the `attach` of each system table and of the bigram
+    /// (`chewing_large_table2_bdb.cpp:88`, `phrase_large_table3_bdb.cpp:103`,
+    /// `punct_table_bdb.cpp:65`, `ngram_bdb.cpp:117`) and calls `abort()` in
+    /// the flexible n-gram (`flexible_ngram_bdb.h:108`), so each caller of an
+    /// attach ends at its own site. The other backends make their object
+    /// with `new` and never return this.
+    #[error("db_create did not make the handle")]
+    HandleNotCreated,
 }
 
 /// A non-I/O failure reported by the storage backend.

@@ -127,6 +127,8 @@ impl Database {
             // `:72`; `bdb_utils.h:61`, `:67`); the flexible bigram does not
             // copy, so it never reaches here.
             Err(LoadError::Store(StoreError::ReadAfterCheck)) => abort(),
+            // Not reached: only an attach returns it.
+            Err(LoadError::Store(StoreError::HandleNotCreated)) => abort(),
             Err(LoadError::Store(
                 StoreError::Io(_)
                 | StoreError::Backend(_)

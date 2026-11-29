@@ -153,26 +153,14 @@ pub unsafe extern "C" fn zhuyin_mask_out(
     value: u32,
 ) -> bool {
     let ctx = borrow_or_return!(context, context_mut, false);
-    let outcome = ctx.core.mask_out(mask, value);
-    match outcome {
-        oxpinyin::editor::MaskOutOutcome::Done(answer) => answer,
-        // Register rows 84 and 94, `chewing_large_table2_bdb.cpp:529` (kc
-        // `:499`, tkrzw `:466`): the user pinyin index carries a key past
-        // MAX_PHRASE_LENGTH syllables, or one with no whole syllable, and
-        // the pin's `mask_out` switch falls to `default: abort()`.
-        oxpinyin::editor::MaskOutOutcome::OverlongIndexKey => std::process::abort(),
-        // Register row 86, `ngram_bdb.cpp:199` (kc `:173`, tkrzw `:150`):
-        // the user bigram carries a key that is not a phrase_token_t and
-        // the pin's `get_all_items` assert dies.
-        oxpinyin::editor::MaskOutOutcome::NonTokenUserBigramKey => std::process::abort(),
-        // Register row 85, `memory_chunk.h:390` through `ngram.cpp:80`:
-        // the user bigram's mask loads a gram too short for its total and
-        // the pin's `get_total_freq` assert dies.
-        oxpinyin::editor::MaskOutOutcome::ShortUserBigramValue => std::process::abort(),
-        oxpinyin::editor::MaskOutOutcome::PartialUserBigramTail => {
-            // Class (b), register row 98: a partial item tail makes
-            // `SingleGram::mask_out` over-read (`ngram.cpp:76-86`). One
-            // warning, as before.
+    // The library asserts or aborts where the pin does (register rows 84 to 87,
+    // 91, 92, 94, 96, 97 and 108).
+    match ctx.core.mask_out(mask, value) {
+        Ok(answer) => answer,
+        // Class (b), register row 98: a partial item tail makes
+        // `SingleGram::mask_out` over-read (`ngram.cpp:76-86`). One
+        // warning, as before.
+        Err(oxpinyin::editor::MaskOutError::PartialBigram) => {
             crate::ffi::log_warning(
                 "zhuyin_mask_out: malformed user bigram value \
                  (upstream asserts on a missing total or reads past a partial item; \
@@ -180,20 +168,6 @@ pub unsafe extern "C" fn zhuyin_mask_out(
             );
             false
         }
-        // Register row 87, `ngram.cpp:70`: masking a user bigram removed
-        // every item of a gram whose total its items did not cover, and the
-        // pin's `get_length` assert dies (`Bigram::mask_out`,
-        // `ngram_bdb.cpp:243`).
-        oxpinyin::editor::MaskOutOutcome::ResidualUserBigramGram => std::process::abort(),
-        // Register rows 91, 92, 97 and 108: a reloaded system library's
-        // `.dbin` reached an assertion in `merge_with_mask`
-        // (`phrase_index_logger.h:202`, `phrase_index.cpp:745`,
-        // `phrase_index_logger.h:245`/`:257`, `memory_chunk.h:390`), after
-        // the user tables were masked; the pin dies there.
-        oxpinyin::editor::MaskOutOutcome::Journal(_) => std::process::abort(),
-        // Register row 96, `memory_chunk.h:493`: after the user tables, the
-        // mask maps each loaded system library again and one is a directory.
-        oxpinyin::editor::MaskOutOutcome::ChunkHeaderRead => std::process::abort(),
     }
 }
 
@@ -232,13 +206,9 @@ pub unsafe extern "C" fn zhuyin_load_phrase_library(
     // `false` first, `:362-363`); which rows are is the context's
     // `table.conf`. The facade answers that before it maps or logs
     // anything, and the process aborts (register rows 66 and 79).
-    match ctx.core.load_phrase_library(index) {
-        Ok(loaded) => loaded,
-        // Register rows 91 and 108: the reloaded library's saved `.dbin`
-        // merge reached a pin assertion (`zhuyin.cpp:219`, then
-        // `phrase_index_logger.h:202` or `memory_chunk.h:390`).
-        Err(oxpinyin::editor::LibraryLoadFault::Journal(_)) => std::process::abort(),
-    }
+    // The library asserts where the reloaded library's saved `.dbin` merge
+    // reaches a pin assertion (register rows 91 and 108).
+    ctx.core.load_phrase_library(index)
 }
 
 /// Unload a default phrase library by index.
@@ -266,11 +236,12 @@ pub unsafe extern "C" fn zhuyin_unload_phrase_library(
     context: *mut ZhuyinContext,
     index: u8,
 ) -> bool {
-    if index >= PHRASE_INDEX_LIBRARY_COUNT {
-        // Register row 66, `zhuyin.cpp:381`: `assert`, before the context is
-        // read, so a NULL context aborts as well.
-        std::process::abort();
-    }
+    // Register row 66, `zhuyin.cpp:381`: `assert`, before the context is
+    // read, so a NULL context aborts as well.
+    assert!(
+        index < PHRASE_INDEX_LIBRARY_COUNT,
+        "the pin asserts at zhuyin.cpp:381"
+    );
     // `tsi.bin` can't be unloaded (`zhuyin.cpp:383-385`), and the refusal
     // precedes the context read at `:388`; any other library is unloaded,
     // and the pin ignores what `unload` returns.

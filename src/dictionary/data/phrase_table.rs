@@ -90,19 +90,17 @@ impl PhraseTable {
     }
 
     fn search_key(&self, key: &[u8]) -> Result<Vec<u32>, DictError> {
-        self.present_key(key)?
+        self.present_key(key)
             .map_or_else(|| Ok(Vec::new()), |value| decode_tokens(&value))
     }
 
     /// `PhraseLargeTable3::search`'s answer without decoding: `None` when
     /// the key is absent, `Some(value)` when it is present, a prefix marker
     /// with an empty value included.
-    pub fn present_key(&self, key: &[u8]) -> Result<Option<Vec<u8>>, DictError> {
+    #[must_use]
+    pub fn present_key(&self, key: &[u8]) -> Option<Vec<u8>> {
         let mut value = Vec::new();
-        if !self.dbm.get_phrase_row(key, &mut value)? {
-            return Ok(None);
-        }
-        Ok(Some(value))
+        self.dbm.get_phrase_row(key, &mut value).then_some(value)
     }
 
     /// Tokens of every stored phrase that starts with `prefix` and is
@@ -138,16 +136,26 @@ impl PhraseTable {
         }
         let upper = prefix_upper_bound(&key);
         let mut tokens = Vec::new();
+        let mut failure = None;
         self.dbm.walk(&key, upper.as_deref(), |row_key, value| {
             // The jump lands on the prefix's own row; upstream steps past
             // it before reading.
             if row_key.len() <= key.len() || !row_key.starts_with(&key) {
-                return Ok(false);
+                return false;
             }
-            tokens.extend(decode_tokens(value)?);
-            Ok(false)
-        })?;
-        Ok(tokens)
+            // A value that does not decode ends the walk.
+            match decode_tokens(value) {
+                Ok(decoded) => {
+                    tokens.extend(decoded);
+                    false
+                }
+                Err(error) => {
+                    failure = Some(error);
+                    true
+                }
+            }
+        });
+        failure.map_or(Ok(tokens), Err)
     }
 }
 

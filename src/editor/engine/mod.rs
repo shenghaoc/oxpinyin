@@ -18,7 +18,7 @@ pub(crate) use crate::conversion::candidate::{Candidate, CandidateKind};
 pub(crate) use crate::conversion::error::EngineError;
 pub(crate) use crate::conversion::error::TrainingStop;
 pub use crate::conversion::nbest::NbestShape;
-pub use char_offset::CharacterOffset;
+pub(crate) use char_offset::CharacterOffset;
 pub(crate) use char_offset::matrix_columns;
 pub(crate) use char_offset::{MatrixColumns, character_offset_walk};
 pub(crate) use char_offset::{key_pronounced_by, remember_walk};
@@ -35,6 +35,5 @@ pub(crate) use session::SentencePart;
 pub use session::{Law, Session, SessionState};
 pub(crate) use session::{SORT_WITHOUT_SENTENCE_CANDIDATE, amplified_frequency};
 
-#[cfg(any(test, feature = "unstable-abi"))]
 pub(crate) use session::normalize_lookup_offset;
 pub(crate) use session::{check_lookup_offset_range, parse_time_keys};

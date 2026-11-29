@@ -64,9 +64,9 @@ impl<
         // Inspect the consumed prefix without rebuilding the parse matrix.
         self.session
             .raw_input()
-            .bytes()
+            .iter()
             .take(self.parsed_len)
-            .any(|byte| byte != b'\'')
+            .any(|byte| *byte != b'\'')
     }
 
     /// The original zhuyin offset of the session offset `offset`, or `None` when the
@@ -95,7 +95,7 @@ impl<
     }
 
     /// The libpinyin candidate lookup at `normalized`, the caller's offset after
-    /// `Self::abi_candidate_offset`.
+    /// `Self::candidate_lookup_column`.
     ///
     /// # Errors
     ///
@@ -151,7 +151,7 @@ impl<
     }
 
     /// The libzhuyin candidate lookup at `normalized`, the caller's offset after
-    /// `Self::abi_candidate_offset`, after the cursor or before it.
+    /// `Self::candidate_lookup_column`, after the cursor or before it.
     ///
     /// # Errors
     ///

@@ -26,69 +26,41 @@ impl<E> From<PinAbort> for TrainingStop<E> {
     }
 }
 
-/// Anything a session can fail at.
+/// The input is longer than the segment graph can hold
+/// (`crate::input::graph::MAX_GRAPH_POSITION` bytes). The pin has no such limit.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct InputTooLong;
+
+/// What a lookup can fail at without a pin assert. Each public method maps it to the
+/// error enum of its own operation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum EngineError {
-    /// A lookup offset lay beyond the raw input's one-past-end position —
-    /// upstream reads its matrix out of bounds there, so the range has no
-    /// pinned behaviour and the engine refuses it.
-    #[error("lookup offset {offset} is out of range 0..={len}")]
-    LookupOffsetOutOfRange {
-        /// The offset the caller asked to look up at.
-        offset: usize,
-        /// The raw input length the offset may at most equal.
-        len: usize,
-    },
-    /// A cursor normalization or word move examined an offset one past a
-    /// lone zero-key matrix column — the shape the pin's `_check_offset`
-    /// aborts on (`assert(zero_key != key)`, `pinyin.cpp:2175` at the pin)
-    /// The engine answers with an error; the left and right moves abort on
-    /// it in the C adapters.
-    #[error("an offset sits one past a lone zero-key column")]
-    ZeroKeyOffsetCheck,
-    /// The character-offset walk reached a matrix column the pin asserts
-    /// on: an empty column at a stepped-to position (`assert(size > 0)`,
-    /// `pinyin.cpp:3152` at the pin) or a zero key sharing a column with
-    /// real keys (`assert(1 == size)`, `pinyin.cpp:3166`). Answered as an
-    /// error, on which the C adapters abort. The same
-    /// answer carries `reduce_tokens`' assert on more than four tokens
-    /// (`phrase_large_table3.h:95`, `:106`) in character-offset and prefix lookup.
-    #[error("a matrix column or phrase-token count failed the pin's check")]
-    PinAssert,
-    /// A training step would load a predecessor whose stored user-bigram
-    /// value has a partial item tail. The pin's `insert_freq`
-    /// (`ngram.cpp:178`, loop `:190`), `get_freq` (`:231`, loop `:241`) and `set_freq`
-    /// (`:252`, loop `:261`) walk
-    /// with `cur_item != end` and read past it; the
-    /// engine answers an error, before observing anything.
-    #[error("a predecessor has a partial user-bigram item")]
-    UnsafeTrainingPredecessor,
-    /// A training step would load a predecessor whose stored user-bigram
-    /// value is shorter than its `guint32` total: the pin's
-    /// `get_total_freq` asserts on it (`phonetic_lookup.h:884` through
-    /// `ngram.cpp:49`, `memory_chunk.h:390`). The engine
-    /// answers an error, before observing anything. The same answer carries
-    /// the pin's `set_freq` and user-bigram `store` checks
-    /// (`phonetic_lookup.h:903-904`).
-    #[error("a training store check failed at a pin assertion")]
-    TrainingAbort,
     /// A lookup would read past a predecessor's bigram value: a partial
     /// item the merge consumes (`ngram.cpp:318-349`), or a `get_freq` or
-    /// `search` walk (`:241-248`, `:167-173`) that leaves the value. The engine answers an error instead.
+    /// `search` walk (`:241-248`, `:167-173`) that leaves the value. The pin reads
+    /// past it.
     #[error("reading a predecessor's bigram leaves its value")]
-    UnsafeLookupPredecessor,
-    /// A checked backend read found a record, then failed to read its
-    /// value or read a different size. Kyoto Cabinet's `Bigram::load`
-    /// asserts at that point (`ngram_kyotodb.cpp:131-139` at 074a2219);
-    /// the engine answers an error instead.
-    #[error("a predecessor's bigram read failed after its size check")]
-    ReadAfterCheck,
-    /// The user-model backend failed (the learning/observation seam).
-    #[error("user model error")]
-    UserModel,
-    /// An ordinary graph, dictionary, model or selection failure.
-    #[error("operation failed")]
-    Failure,
+    PartialBigram,
+    /// The model could not read a bigram row.
+    #[error("the model could not read a bigram row")]
+    ModelRead,
+}
+
+/// What an offset law found. Most callers assert on it, as the pin does. The
+/// libpinyin candidate lookup ignores the zero-key answer (`pinyin.cpp:2226`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum OffsetFault {
+    /// The offset is past the columns of the matrix: the pin's `get_column_size`
+    /// asserts (`phonetic_key_matrix.h:103`).
+    OutOfRange {
+        /// The offset the caller asked for.
+        offset: usize,
+        /// The last offset the matrix holds.
+        len: usize,
+    },
+    /// The column before the offset holds one zero key: the shape that
+    /// `_check_offset` reports (`pinyin.cpp:2175`, `zhuyin.cpp:1453`).
+    ZeroKey,
 }
 
 /// The pin's table-search assert over `keys` (with their typed `tones`):
@@ -105,11 +77,10 @@ pub(crate) fn abort_toned_incomplete(keys: &[crate::dictionary::vocab::SyllableK
     let first = keys
         .iter()
         .position(|key| key.completeness() == crate::input::parser::Completeness::Partial);
-    if let Some(index) = first
-        && tones.get(index).is_some_and(|tone| *tone != 0)
-    {
-        std::process::abort();
-    }
+    assert!(
+        !first.is_some_and(|index| tones.get(index).is_some_and(|tone| *tone != 0)),
+        "the pin asserts at pinyin_phrase3.h:152"
+    );
 }
 
 impl EngineError {
@@ -125,25 +96,33 @@ impl EngineError {
     /// `memory_chunk.h:390`.
     #[must_use]
     pub(crate) fn lookup_gram(fault: crate::dictionary::single_gram::GramFault) -> Self {
+        assert!(
+            fault != crate::dictionary::single_gram::GramFault::Short,
+            "the pin asserts at memory_chunk.h:390"
+        );
         match fault {
+            // Not reached: the assert above.
             crate::dictionary::single_gram::GramFault::Short => std::process::abort(),
-            crate::dictionary::single_gram::GramFault::OverRead => Self::UnsafeLookupPredecessor,
+            crate::dictionary::single_gram::GramFault::OverRead => Self::PartialBigram,
         }
     }
 
-    /// A model failure while reading a bigram row:
-    /// [`Self::ReadAfterCheck`] where the model reports the read that failed
-    /// after its size check (Kyoto Cabinet's `Bigram::load` assert,
-    /// `ngram_kyotodb.cpp:138-139` at 074a2219), a scoring error otherwise.
+    /// A model failure while reading a bigram row.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the model reports the read that failed after its size check:
+    /// Kyoto Cabinet's `Bigram::load` asserts there (`ngram_kyotodb.cpp:138-139` at
+    /// 074a2219).
     pub(crate) fn row_read<L>(model: &L, error: &L::Error) -> Self
     where
         L: crate::dictionary::model::LanguageModel + ?Sized,
     {
-        if model.is_read_after_check(error) {
-            Self::ReadAfterCheck
-        } else {
-            Self::Failure
-        }
+        assert!(
+            !model.is_read_after_check(error),
+            "the pin asserts at ngram_kyotodb.cpp:138-139"
+        );
+        Self::ModelRead
     }
 }
 

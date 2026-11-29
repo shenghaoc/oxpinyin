@@ -74,16 +74,11 @@ impl CapiContext {
             Ok(loaded) => Ok(loaded),
             // Register row 79, `memory_chunk.h:493`: a row naming no chunk
             // maps the system directory, and where that directory reads as
-            // a chunk the pin asserts on its length word. Where it does not,
-            // the facade has written the pin's `mmap %s failed!` line and
-            // the pin dies of SIGSEGV on the empty chunk (class (b)), so
-            // the call fails with one warning.
-            Err(oxpinyin::editor::LibraryRowAssert::NullChunkName)
-                if self.core.null_chunk_asserts() =>
-            {
-                std::process::abort()
-            }
-            Err(oxpinyin::editor::LibraryRowAssert::NullChunkName) => {
+            // a chunk the pin asserts on its length word, in the library.
+            // Where it does not, the library has written the pin's
+            // `mmap %s failed!` line and the pin dies of SIGSEGV on the empty
+            // chunk (class (b)), so the call fails with one warning.
+            Err(oxpinyin::editor::AddonLoadError::NullChunk) => {
                 Err(oxpinyin::dictionary::TableConfSite::NullSystemFile.warning())
             }
         }
@@ -294,7 +289,7 @@ pub(crate) unsafe fn instance_mut<'a>(ptr: *mut PinyinInstance) -> CapiInstanceM
 pub(crate) unsafe fn train_instance(
     ptr: *mut PinyinInstance,
     index: u8,
-) -> Result<bool, oxpinyin::conversion::EngineError> {
+) -> Result<bool, oxpinyin::editor::TrainError> {
     // SAFETY: the caller grants this operation exclusive access to the live instance.
     let instance = unsafe { handles::instance_mut(ptr) };
     // SAFETY: the owner retains the allocation; serialized C calls exclude other readers.

@@ -29,7 +29,7 @@ use crate::editor::flavor::Flavor;
 ///
 /// The probes skip a token only where the pin's do: an absent item or one
 /// with no pronunciation. A present item that is malformed is read and
-/// refused at the pin's assert site ([`ExportAssert`]). Every read is
+/// refused at the pin's assert site, where the read panics. Every read is
 /// infallible, as the pin's in-memory sub-index read is.
 #[derive(Default)]
 pub struct PhraseExportCursor {
@@ -55,7 +55,7 @@ struct Memo {
 /// and the read dies at one of these. With asserts enabled, `check_result`
 /// is `assert` (`pinyin_utils.h:30`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ExportAssert {
+pub(crate) enum ExportAssert {
     /// `assert(ERROR_OK == retval)` after `get_phrase_item` (`:709`): no
     /// item under the probed token, or no probed token at all.
     Item,
@@ -72,11 +72,55 @@ pub enum ExportAssert {
     KeyFields,
 }
 
+impl ExportAssert {
+    /// The pin assert.
+    const fn pin_site(self) -> &'static str {
+        match self {
+            Self::Item => "pinyin.cpp:709",
+            Self::Pronunciation => "pinyin.cpp:721",
+            Self::KeyTone => "chewing_key.cpp:48",
+            Self::KeyFields => "chewing_key.cpp:30-32",
+        }
+    }
+}
+
+/// Why the bigram export walk has no answer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum BigramExportError {
+    /// A predecessor's user-bigram value has a partial item tail, which the pin's
+    /// `retrieve_all` reads past (`ngram.cpp:133-143`). The walk ends there.
+    #[error("a user bigram value has a partial item tail")]
+    PartialTail,
+}
+
+/// The public answer of a probe.
+///
+/// # Panics
+///
+/// Panics where the pin asserts: a predecessor value shorter than its total
+/// (`memory_chunk.h:390`), and a stored key outside the tables (`chewing_key.cpp:48`,
+/// `:30-32`).
+#[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
+fn probe_answer(probe: Result<bool, BigramProbeFault>) -> Result<bool, BigramExportError> {
+    assert!(
+        !matches!(
+            probe,
+            Err(BigramProbeFault::Gram(GramLoadFault::ShortTotal { .. }))
+        ),
+        "the pin asserts at memory_chunk.h:390"
+    );
+    if let Err(BigramProbeFault::Key(assert)) = probe {
+        let site = assert.pin_site();
+        assert!(site.is_empty(), "the pin asserts at {site}");
+    }
+    probe.map_err(|_| BigramExportError::PartialTail)
+}
+
 /// What one [`PhraseExportCursor::get_next_with`] call produced: a row, or
 /// the assert site the pin dies at. There is no third outcome: the pin's
 /// sub-index read cannot fail, and neither can the session's.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ExportStep<R> {
+pub(crate) enum ExportStep<R> {
     /// A row.
     Row(R),
     /// One of the pin's assert sites; the cursor stays where it is, so a
@@ -253,14 +297,27 @@ impl PhraseExportCursor {
     // pinyin_iterator_get_next_phrase, pinyin.cpp:698–768.
     /// Reads the currently probed item and pronunciation with the supplied context. The
     /// cursor calls `read` only after checking the item and keys, then advances to the next
-    /// reading or token. A failed check returns an [`ExportStep`] with the cursor still at
-    /// that row.
+    /// reading or token.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: no item under the probed token (`pinyin.cpp:709`),
+    /// an item that no longer holds the pronunciation (`:721`), and a reading with a
+    /// tone or a field outside the tables (`chewing_key.cpp:48`, `:30-32`).
     pub fn get_next_with<R, F: Flavor>(
         &mut self,
         context: &Context<F>,
         read: impl FnOnce(&ExportRow<'_>) -> R,
-    ) -> ExportStep<R> {
-        self.read(context).get_next_with(read)
+    ) -> R {
+        match self.read(context).get_next_with(read) {
+            ExportStep::Row(row) => row,
+            ExportStep::Assert(assert) => {
+                let site = assert.pin_site();
+                assert!(site.is_empty(), "the pin asserts at {site}");
+                // Not reached: the assert above.
+                std::process::abort()
+            }
+        }
     }
 
     /// `pinyin_iterator_has_next_phrase` (`pinyin.cpp:690-695`): whether
@@ -473,15 +530,24 @@ impl<F: Flavor> Context<F> {
     /// (`ngram_bdb.cpp:199`; Kyoto Cabinet `:173`, tkrzw `:150`) before the
     /// begin returns. A container whose keys cannot be read gives an empty
     /// walk.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the walk meets a key that is not a four-byte token: the pin's
+    /// `get_all_items` asserts (`ngram_bdb.cpp:199`).
     #[must_use]
-    pub fn bigram_export_begin(&self) -> Option<BigramExportWalk> {
-        match self.runtime.user_store().bigram_export_predecessors() {
-            Ok(Some(items)) => Some(BigramExportWalk {
+    pub fn bigram_export_begin(&self) -> BigramExportWalk {
+        let predecessors = self.runtime.user_store().bigram_export_predecessors();
+        assert!(
+            !matches!(predecessors, Ok(None)),
+            "the pin asserts at ngram_bdb.cpp:199"
+        );
+        match predecessors {
+            Ok(Some(items)) => BigramExportWalk {
                 items: items.into(),
                 ..BigramExportWalk::default()
-            }),
-            Ok(None) => None,
-            Err(_) => Some(BigramExportWalk::default()),
+            },
+            Ok(None) | Err(_) => BigramExportWalk::default(),
         }
     }
 }
@@ -639,7 +705,7 @@ pub struct ExportedBigramRow {
 /// (`pinyin.cpp:888-889`, `ngram.cpp:133-143`), after the rows of the
 /// predecessors before it were handed out.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum GramLoadFault {
+pub(crate) enum GramLoadFault {
     /// Shorter than its `guint32` total: `get_total_freq`'s assert
     /// (`memory_chunk.h:390`). The C adapter aborts.
     ShortTotal {
@@ -658,7 +724,7 @@ pub enum GramLoadFault {
 /// ([`BigramExportWalk::has_next`]) where the pin's
 /// `pinyin_bigram_iterator_has_next_phrase` does not return normally.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum BigramProbeFault {
+pub(crate) enum BigramProbeFault {
     /// The gram of the predecessor the walk loaded cannot be read.
     Gram(GramLoadFault),
     /// A stored key of the pair the walk loaded lies outside the table: the
@@ -714,19 +780,13 @@ impl std::fmt::Debug for BigramExportWalk {
     }
 }
 
-/// What one [`BigramExportWalk::get_next`] produced.
+/// What one [`BigramExportWalk::get_next_with`] produced. `R` is what the caller's
+/// closure made of the row.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum BigramStep {
+pub enum BigramStep<R = ExportedBigramRow> {
     /// A row, and the `has_next` the pin's `get_next` runs after it
-    /// (`pinyin.cpp:910`): its answer, or the [`BigramProbeFault`] of a
-    /// predecessor it loaded and could not read, or of a pair with a stored
-    /// key outside the table. The pin has written the row's out-params by
-    /// then (`:904-906`), so the C adapter writes them before it aborts.
-    Row(ExportedBigramRow, Result<bool, BigramProbeFault>),
-    // pinyin_bigram_iterator_get_next_phrase asserts the predecessor at pinyin.cpp:902.
-    /// The caller requested a row without a current predecessor or with the sentence-start
-    /// predecessor. The iterator returns this decision to the facade.
-    Aborts,
+    /// (`pinyin.cpp:910`).
+    Row(R, Result<bool, BigramExportError>),
     /// No pinyin at the current position: the pin reads past `m_pinyins`
     /// (`pinyin.cpp:905`), undefined behaviour.
     Undefined,
@@ -739,11 +799,20 @@ impl BigramExportWalk {
     ///
     /// # Errors
     ///
-    /// Returns [`BigramProbeFault::Gram`] if a predecessor cannot be loaded for the next pair.
-    /// Returns [`BigramProbeFault::Key`] if a stored key of the next pair is outside the table,
-    /// where the pin asserts (`pinyin.cpp:846`, `:859`; `chewing_key.cpp:47-50`, `:29-32`). The
-    /// C adapter aborts the process on that fault. Earlier rows have already been handed out.
-    pub fn has_next<F: Flavor>(&mut self, context: &Context<F>) -> Result<bool, BigramProbeFault> {
+    /// Returns [`BigramExportError::PartialTail`] if the predecessor of the next pair has a
+    /// partial item tail, which the pin reads past (`ngram.cpp:133-143`).
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: a predecessor value shorter than its total
+    /// (`memory_chunk.h:390`, from `pinyin.cpp:889`), and a stored key of the next pair
+    /// outside the table (`pinyin.cpp:846`, `:859`; `chewing_key.cpp:48`, `:30-32`). Earlier
+    /// rows have already been handed out.
+    pub fn has_next<F: Flavor>(&mut self, context: &Context<F>) -> Result<bool, BigramExportError> {
+        probe_answer(self.probe(context))
+    }
+
+    fn probe<F: Flavor>(&mut self, context: &Context<F>) -> Result<bool, BigramProbeFault> {
         let source = ExportSource {
             user: context.runtime.user_store(),
             dict: context.runtime.dict(),
@@ -811,22 +880,33 @@ impl BigramExportWalk {
     // pinyin_bigram_iterator_get_next_phrase writes the out parameters before calling
     // has_next (pinyin.cpp:896–911). The count expression at 901,906 multiplies by a guint32
     // factor before assigning to gint.
-    /// Returns the current row — count × 2 in `guint32` — and advances the iterator. A
-    /// [`BigramStep::Row`] can contain the current row together with an error from probing
-    /// the following row. For a [`BigramProbeFault::Key`], the C adapter writes the row's
-    /// out-parameters and then aborts the process, as the pin's assert does. Call
-    /// [`Self::has_next`] before requesting a row.
-    pub fn get_next<F: Flavor>(&mut self, context: &Context<F>) -> BigramStep {
-        self.next_row(|walk| walk.has_next(context))
+    /// Hands the current row — count × 2 in `guint32` — to `emit` and advances the
+    /// iterator, with the answer of the probe for the following row. Call
+    /// [`Self::has_next`] before requesting a row. The pin writes the row before that
+    /// probe (`pinyin.cpp:904-906`, `:910`), so a caller that must have the row when the
+    /// probe panics takes it in `emit`.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: a walk with no current predecessor (`pinyin.cpp:902`),
+    /// and the sites of [`Self::has_next`] in the probe for the following row.
+    pub fn get_next_with<F: Flavor, R>(
+        &mut self,
+        context: &Context<F>,
+        emit: impl FnOnce(ExportedBigramRow) -> R,
+    ) -> BigramStep<R> {
+        self.next_row(emit, |walk| walk.probe(context))
     }
 
-    fn next_row(
+    fn next_row<R>(
         &mut self,
+        emit: impl FnOnce(ExportedBigramRow) -> R,
         advance: impl FnOnce(&mut Self) -> Result<bool, BigramProbeFault>,
-    ) -> BigramStep {
-        if self.index_token == NULL_TOKEN || self.index_token == SENTENCE_START {
-            return BigramStep::Aborts;
-        }
+    ) -> BigramStep<R> {
+        assert!(
+            self.index_token != NULL_TOKEN && self.index_token != SENTENCE_START,
+            "the pin asserts at pinyin.cpp:902"
+        );
         let Some(pinyin) = self.pinyins.get(self.pinyin_index).cloned() else {
             return BigramStep::Undefined;
         };
@@ -835,7 +915,8 @@ impl BigramExportWalk {
             count: i64::from(self.count.wrapping_mul(2).cast_signed()),
         };
         self.pinyin_index += 1;
-        let more = advance(self);
+        let row = emit(row);
+        let more = probe_answer(advance(self));
         BigramStep::Row(row, more)
     }
 

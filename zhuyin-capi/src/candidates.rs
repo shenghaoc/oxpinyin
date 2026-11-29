@@ -278,20 +278,20 @@ pub unsafe extern "C" fn zhuyin_train(instance: *mut ZhuyinInstance) -> bool {
     train_answer(unsafe { crate::state::train_instance(instance, 0) })
 }
 
-/// `zhuyin_train`'s answer for its training result: the process aborts where the
-/// pin dies, and a refused over-read is `false` with one warning.
-fn train_answer(result: Result<bool, oxpinyin::conversion::EngineError>) -> bool {
-    use oxpinyin::abi::TrainingRefusal;
-    match oxpinyin::abi::training_answer(result) {
+/// `zhuyin_train`'s answer for its training result: a refused over-read is `false`
+/// with one warning, and any other refusal is `false`. The library ends at the
+/// pin's own training asserts before this runs.
+fn train_answer(result: Result<bool, oxpinyin::editor::TrainError>) -> bool {
+    match result {
         Ok(trained) => trained,
-        Err(TrainingRefusal::Abort) => std::process::abort(),
-        Err(TrainingRefusal::PartialBigram) => {
+        Err(oxpinyin::editor::TrainError::PartialBigram) => {
             crate::ffi::log_warning(
                 "zhuyin_train: a user bigram value has a partial item tail \
                  (upstream reads past it, ngram.cpp:190)",
             );
             false
         }
+        Err(oxpinyin::editor::TrainError::Store) => false,
     }
 }
 

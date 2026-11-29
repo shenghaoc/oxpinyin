@@ -123,8 +123,14 @@ where
 
     /// The raw input typed so far.
     #[must_use]
-    pub(crate) fn raw_input(&self) -> &str {
-        self.input.as_str()
+    pub(crate) fn raw_input(&self) -> &[u8] {
+        self.input.as_bytes()
+    }
+
+    /// The raw input as text, for the tests, whose inputs are UTF-8.
+    #[cfg(test)]
+    pub(crate) fn raw_text(&self) -> &str {
+        std::str::from_utf8(self.input.as_bytes()).expect("a UTF-8 test input")
     }
 
     /// Whether a composition is in progress.
@@ -209,14 +215,15 @@ where
     ///
     /// # Errors
     ///
-    /// A parse or reconciliation error can leave the new input visible.
-    pub(crate) fn replace_raw(&mut self, text: &str) -> Result<(), EngineError> {
+    /// Returns [`InputTooLong`] when the new input does not fit the segment graph. The
+    /// new input stays visible with the empty parse.
+    pub(crate) fn replace_raw(&mut self, text: &str) -> Result<(), InputTooLong> {
         self.input.clear_exact();
         let continuous = self.replacement_extends_selection(text);
         self.refill_raw(text);
         self.reparse()?;
         if !continuous {
-            self.reconcile_replaced_selection()?;
+            self.reconcile_replaced_selection();
         }
         Ok(())
     }
@@ -236,19 +243,18 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`EngineError`] when the parse or the reconciliation under
-    /// the new input hits a backend failure.
+    /// As [`Session::replace_raw`].
     pub(crate) fn replace_raw_exact(
         &mut self,
         text: &str,
         segments: &[ExactSegment],
-    ) -> Result<(), EngineError> {
+    ) -> Result<(), InputTooLong> {
         let continuous = self.replacement_extends_selection(text);
         self.refill_raw(text);
         self.input.set_exact(segments);
         self.reparse()?;
         if !continuous {
-            self.reconcile_replaced_selection()?;
+            self.reconcile_replaced_selection();
         }
         Ok(())
     }
@@ -263,18 +269,19 @@ where
     /// `text`; a segment reaching past its end is dropped.
     ///
     /// # Errors
-    /// Returns [`EngineError`] if the parse or the reconciliation of the new input fails.
+    ///
+    /// As [`Session::replace_raw`].
     pub(crate) fn replace_raw_full_pinyin(
         &mut self,
         text: &str,
         segments: &[ExactSegment],
-    ) -> Result<(), EngineError> {
+    ) -> Result<(), InputTooLong> {
         let continuous = self.replacement_extends_selection(text);
         self.refill_raw(text);
         self.input.set_full_pinyin(segments);
         self.reparse()?;
         if !continuous {
-            self.reconcile_replaced_selection()?;
+            self.reconcile_replaced_selection();
         }
         Ok(())
     }
@@ -284,18 +291,25 @@ where
     /// parse never touches m_constraints (074a2219, pinyin.cpp:1497-1525).
     /// Validate a temporary copy so the record cannot retain stale text;
     /// the real store is resized and validated at the next guess.
-    pub(super) fn reconcile_replaced_selection(&mut self) -> Result<(), EngineError> {
+    pub(super) fn reconcile_replaced_selection(&mut self) {
         if self.record.consumed() == 0 {
-            return Ok(());
+            return;
         }
         let parse = self.retained_parse();
         let bound = parse.matrix.bound;
         let mut retained = self.constraints.clone();
         if bound > 0 {
             let spelling = crate::conversion::nbest::ConstraintSpelling::new(&parse.matrix);
-            retained.validate(bound + 1, |start, end, token| {
-                spelling.spells(&self.dictionary, start, end, token)
-            })?;
+            // The spelling probe reads the phrase items that the dictionary lends and
+            // sums the matrix paths. It has no failure.
+            if retained
+                .validate(bound + 1, |start, end, token| {
+                    spelling.spells(&self.dictionary, start, end, token)
+                })
+                .is_err()
+            {
+                std::process::abort();
+            }
         } else {
             // No selection text is valid for this matrix. The real
             // constraints still survive until something validates them.
@@ -305,7 +319,6 @@ where
         state
             .record
             .rebuild_from_constraints(state.input.len(), &retained.runs());
-        Ok(())
     }
 
     /// The shared body of the two replace seams: refill the raw buffer
@@ -320,13 +333,6 @@ where
             // Restore their selection record when the input returns.
             self.rebuild_selection_from_constraints();
         }
-        // A stale consumed from the replaced composition may now sit inside
-        // a multi-byte character of the new raw (`a` selected to consumed 1,
-        // then `，` replaces it). `refresh`/`scan_window` slice
-        // `raw[consumed..]`, so the clamp must land on a char boundary —
-        // the composition restarts from the boundary before it.
-        let state = self.state.borrow_mut();
-        state.record.clamp_consumed(state.input.as_str());
     }
 
     /// Apply the candidate-surface sort-option word — `m_sort_option`

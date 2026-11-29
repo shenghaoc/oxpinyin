@@ -18,13 +18,22 @@ use oxpinyin::__internal::store::{
     AccessMode, DbmKind, DefaultStore, RawReadStore, StoreError, SystemAttachment, WriteStore,
 };
 
-/// The utility checks the result of this attachment.
+/// The utility checks the result of this attachment. `created_site` is the place
+/// where the pin's Berkeley DB `attach` of the table asserts that `db_create` made
+/// the handle.
+#[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
 fn open_required(
     path: &Path,
     kind: DbmKind,
     access: AccessMode,
+    created_site: &'static str,
 ) -> Result<DefaultStore, StoreError> {
-    match SystemAttachment::attach(path, kind, access)? {
+    let attached = SystemAttachment::attach(path, kind, access);
+    assert!(
+        !matches!(attached, Err(StoreError::HandleNotCreated)),
+        "the pin asserts at {created_site}"
+    );
+    match attached? {
         SystemAttachment::Open(store) => Ok(store),
         SystemAttachment::Unopened => Err(StoreError::Backend("the container did not open".into())),
     }
@@ -62,9 +71,9 @@ impl Tree {
     }
 
     /// `attach(filename, ATTACH_READWRITE|ATTACH_CREATE)`.
-    pub(crate) fn create(path: &Path) -> Result<Self, StoreError> {
+    pub(crate) fn create(path: &Path, created_site: &'static str) -> Result<Self, StoreError> {
         Ok(Self {
-            store: open_required(path, DbmKind::Tree, AccessMode::ReadWrite)?,
+            store: open_required(path, DbmKind::Tree, AccessMode::ReadWrite, created_site)?,
         })
     }
 
@@ -77,9 +86,12 @@ impl Tree {
     }
 
     /// `attach(filename, ATTACH_READONLY)`.
-    pub(crate) fn open_read_only(path: &Path) -> Result<Self, StoreError> {
+    pub(crate) fn open_read_only(
+        path: &Path,
+        created_site: &'static str,
+    ) -> Result<Self, StoreError> {
         Ok(Self {
-            store: open_required(path, DbmKind::Tree, AccessMode::ReadOnly)?,
+            store: open_required(path, DbmKind::Tree, AccessMode::ReadOnly, created_site)?,
         })
     }
 
@@ -108,7 +120,12 @@ impl Hash {
     /// class.
     pub(crate) fn create(path: &Path) -> Result<Self, StoreError> {
         Ok(Self {
-            store: Some(open_required(path, DbmKind::Hash, AccessMode::ReadWrite)?),
+            store: Some(open_required(
+                path,
+                DbmKind::Hash,
+                AccessMode::ReadWrite,
+                "ngram_bdb.cpp:117",
+            )?),
         })
     }
 

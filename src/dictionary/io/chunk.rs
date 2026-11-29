@@ -30,7 +30,7 @@ pub(crate) const fn opens_directories() -> bool {
 pub(crate) use read::{ChunkLoadError, load, load_for_mask_prefetch};
 
 /// What a failed chunk header read does. `MemoryChunk::load` asserts on it
-/// (`memory_chunk.h:433-438`); a mask walk that must first replay the
+/// (`memory_chunk.h:434`, `:438`); a mask walk that must first replay the
 /// libraries before this one defers it to an error instead.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum HeaderFault {
@@ -129,6 +129,7 @@ pub(crate) mod read {
         })
     }
 
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
     pub(super) fn load_header(
         file_size: u64,
         header_fault: super::HeaderFault,
@@ -137,14 +138,19 @@ pub(crate) mod read {
         if file_size < 8 {
             return Err(ChunkLoadError::ShortHeader);
         }
-        // MemoryChunk::load asserts on a failed header read (memory_chunk.h:433-438).
-        let mut read = || match read_word() {
-            Ok(word) => Ok(word),
-            Err(_) if header_fault == super::HeaderFault::Defer => Err(ChunkLoadError::Header),
-            Err(_) => std::process::abort(),
-        };
-        let length = read()?;
-        let checksum = read()?;
+        // MemoryChunk::load asserts after each of its two header reads.
+        let length = read_word();
+        assert!(
+            length.is_ok() || header_fault == super::HeaderFault::Defer,
+            "the pin asserts at memory_chunk.h:434"
+        );
+        let length = length.map_err(|_| ChunkLoadError::Header)?;
+        let checksum = read_word();
+        assert!(
+            checksum.is_ok() || header_fault == super::HeaderFault::Defer,
+            "the pin asserts at memory_chunk.h:438"
+        );
+        let checksum = checksum.map_err(|_| ChunkLoadError::Header)?;
         Ok((length, checksum))
     }
 }

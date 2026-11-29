@@ -63,25 +63,15 @@ pub unsafe extern "C" fn pinyin_parse_full_pinyin(
         unsafe { crate::ffi::borrow_c_string(onepinyin) }
         .map_or(&[][..], std::ffi::CStr::to_bytes);
     // Register row 21, `pinyin_parser2.cpp:170`: `parse_one_key` asserts
-    // the text holds no `'`, and the process aborts.
-    if
-    // SAFETY: Strings guarantees valid, unchanged storage.
-    // The borrow ends in this statement.
-    unsafe { crate::ffi::borrow_c_string(onepinyin) }
-        .is_some_and(|input| input.to_bytes().contains(&b'\''))
-    {
-        std::process::abort();
-    }
-    // SAFETY: Null-checked above; written through the caller's
-    // storage exactly once per branch.
+    // the text holds no `'`; the library asserts there.
+    // It asserts before it writes the key (`:170`, then `key = ChewingKey()`
+    // at `:174`), so the call comes before the write.
+    let key = inst.core.parse_one_full_pinyin(text);
+    // SAFETY: Null-checked above; written through the caller's storage once.
     unsafe {
-        *onekey = ChewingKey::ZERO;
+        *onekey = key.map_or(ChewingKey::ZERO, ChewingKey::from_core);
     }
-    inst.core.parse_one_full_pinyin(text).is_some_and(|key| {
-        // SAFETY: Null-checked above.
-        unsafe { *onekey = ChewingKey::from_core(key) };
-        true
-    })
+    key.is_some()
 }
 
 /// Parse one double pinyin into a key.
@@ -271,15 +261,14 @@ unsafe fn display_string_getter(
     }
     // SAFETY: Borrowed objects guarantees a readable key; NULL was checked.
     let core = unsafe { *key }.to_core();
-    if !core.elements_in_dims() {
-        std::process::abort();
-    }
+    assert!(
+        core.elements_in_dims(),
+        "the pin asserts at chewing_key.cpp:30-32"
+    );
     if core.table_index() == 0 {
         return false;
     }
-    if !core.tone_in_dims() {
-        std::process::abort();
-    }
+    assert!(core.tone_in_dims(), "the pin asserts at chewing_key.cpp:40");
     // SAFETY: Out-parameters guarantees aligned writable storage; NULL was checked.
     unsafe {
         *utf8_str = key_text(render(core));
@@ -321,8 +310,9 @@ pub unsafe extern "C" fn pinyin_get_pinyin_is_incomplete(
     let incomplete = core.middle == 0 && core.final_ == 0;
     // Register row 4, `pinyin.cpp:2769`:
     // `assert(CHEWING_ZERO_TONE == key->m_tone)` on an initial-only key.
-    if incomplete && core.tone != 0 {
-        std::process::abort();
-    }
+    assert!(
+        !incomplete || core.tone == 0,
+        "the pin asserts at pinyin.cpp:2769"
+    );
     incomplete
 }

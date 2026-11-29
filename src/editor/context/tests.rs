@@ -28,19 +28,29 @@ fn every_table_conf_abort_site_refuses_the_init_with_an_abort() {
     use super::InitRefusal;
     use crate::dictionary::data::{TableConfError, TableConfSite};
     let refusal = |error| OpenError::TableConf(error).init_refusal(Path::new("system"));
+    // The pin calls `abort()` at these sites.
     for site in [
         TableConfSite::SourceFormat,
         TableConfSite::DatabaseFormat,
         TableConfSite::Target,
         TableConfSite::DefaultIndex,
         TableConfSite::FileType,
-        TableConfSite::AddonIndex,
-        TableConfSite::DefaultDictionary,
-        TableConfSite::NullUserFile,
     ] {
         assert_eq!(
             refusal(TableConfError::Abort(site)),
             InitRefusal::Abort,
+            "{site:?}"
+        );
+    }
+    // The pin asserts at these sites.
+    for (site, pin) in [
+        (TableConfSite::AddonIndex, "table_info.cpp:276"),
+        (TableConfSite::DefaultDictionary, "pinyin.cpp:388"),
+        (TableConfSite::NullUserFile, "memory_chunk.h:434"),
+    ] {
+        assert_eq!(
+            refusal(TableConfError::Abort(site)),
+            InitRefusal::Assert(pin),
             "{site:?}"
         );
     }
@@ -61,7 +71,7 @@ fn every_table_conf_abort_site_refuses_the_init_with_an_abort() {
     assert_eq!(
         OpenError::UserSession(crate::dictionary::user::UserStoreError::SessionSeed)
             .init_refusal(Path::new("system")),
-        InitRefusal::Abort,
+        InitRefusal::Assert("ngram_bdb.cpp:51-52"),
     );
 }
 
@@ -95,23 +105,23 @@ fn init_warning_keeps_dictionary_and_model_details() {
 
     let cases = [
         (
-            OpenError::Dict(DictError::Table(TableError::Store(StoreError::Backend(
-                "dictionary backend failed".into(),
+            OpenError::Dict(Box::new(DictError::Table(TableError::Store(
+                StoreError::Backend("dictionary backend failed".into()),
             )))),
             "pinyin_init",
             "pinyin_init: dictionary error: table error: store error: store error: dictionary backend failed (systemdir \"system\")",
         ),
         (
-            OpenError::Dict(DictError::Library(LibraryError::Unmappable {
+            OpenError::Dict(Box::new(DictError::Library(LibraryError::Unmappable {
                 path: "system/gb_char.bin".into(),
                 cause: Box::new(LibraryError::Format("chunk shorter than its header".into())),
-            })),
+            }))),
             "pinyin_init",
             "pinyin_init: dictionary error: phrase library error: phrase library format error: chunk shorter than its header (systemdir \"system\")",
         ),
         (
-            OpenError::Lm(LmError::Table(TableError::Store(StoreError::Backend(
-                "model backend failed".into(),
+            OpenError::Lm(Box::new(LmError::Table(TableError::Store(
+                StoreError::Backend("model backend failed".into()),
             )))),
             "pinyin_init",
             "pinyin_init: language model error: table error: store error: store error: model backend failed (systemdir \"system\")",
@@ -131,7 +141,6 @@ fn init_warning_keeps_dictionary_and_model_details() {
 
 #[cfg(unix)]
 use super::RemapStep;
-use super::SaveOutcome;
 #[cfg(unix)]
 use crate::dictionary::data::phrase_library::PhraseLibrary;
 #[cfg(unix)]
@@ -240,7 +249,7 @@ fn mask_out_preserves_the_first_fault_and_its_effects() {
         merged.seek(SeekFrom::Start(4)).unwrap();
         merged.write_all(&checksum.map(|byte| !byte)).unwrap();
     }
-    let result = ctx.mask_out(0, 0);
+    let result = ctx.mask_out_outcome(0, 0);
     assert!(
         matches!(
             result,
@@ -262,7 +271,7 @@ fn unload_then_save_leaves_the_unloaded_librarys_log_alone() {
     let (gbk, gbk_text) = first_item(&ctx, GBK);
     import(&mut ctx, GB, gb, &gb_text, 1);
     import(&mut ctx, GBK, gbk, &gbk_text, 1);
-    assert_eq!(ctx.save_user(), SaveOutcome::Saved);
+    assert_eq!(ctx.save_user(), Ok(()));
     let gb_log = user.path().join("gb_char.dbin");
     let gbk_log = user.path().join("gbk_char.dbin");
     let saved_gb = std::fs::read(&gb_log).expect("gb log");
@@ -272,7 +281,7 @@ fn unload_then_save_leaves_the_unloaded_librarys_log_alone() {
     let with_unsaved = readings(&ctx, gbk);
     assert!(ctx.unload_phrase_library(GBK));
     assert_eq!(readings(&ctx, gbk), 0, "unload drops the sub-index");
-    assert_eq!(ctx.save_user(), SaveOutcome::Saved);
+    assert_eq!(ctx.save_user(), Ok(()));
     assert_eq!(
         std::fs::read(&gbk_log).expect("gbk log"),
         saved_gbk,
@@ -283,9 +292,9 @@ fn unload_then_save_leaves_the_unloaded_librarys_log_alone() {
         saved_gb,
         "the loaded library is saved"
     );
-    assert_eq!(ctx.load_phrase_library(GBK), Ok(true));
+    assert!(ctx.load_phrase_library(GBK));
     assert_eq!(readings(&ctx, gbk), with_unsaved - 1);
-    assert_eq!(ctx.load_phrase_library(GBK), Ok(false));
+    assert!(!ctx.load_phrase_library(GBK));
 }
 
 // Rust contract: reloading a saved library restores its live readings.
@@ -295,13 +304,13 @@ fn unload_then_reload_restores_the_saved_library() {
     let mut ctx = open(user.path());
     let (gbk, text) = first_item(&ctx, GBK);
     import(&mut ctx, GBK, gbk, &text, 1);
-    assert_eq!(ctx.save_user(), SaveOutcome::Saved);
+    assert_eq!(ctx.save_user(), Ok(()));
     let saved = readings(&ctx, gbk);
     assert!(saved > 0);
     for _ in 0..2 {
         assert!(ctx.unload_phrase_library(GBK));
         assert!(!ctx.runtime.dict().library_visible(GBK));
-        assert_eq!(ctx.load_phrase_library(GBK), Ok(true));
+        assert!(ctx.load_phrase_library(GBK));
         assert_eq!(readings(&ctx, gbk), saved);
     }
 }
@@ -314,7 +323,7 @@ fn reload_after_an_unreadable_log_loads_the_system_chunk_alone() {
     let (gbk, text) = first_item(&ctx, GBK);
     let original_readings = readings(&ctx, gbk);
     import(&mut ctx, GBK, gbk, &text, 1);
-    assert_eq!(ctx.save_user(), SaveOutcome::Saved);
+    assert_eq!(ctx.save_user(), Ok(()));
     assert!(readings(&ctx, gbk) > original_readings);
     let log = user.path().join("gbk_char.dbin");
     for unreadable in [None, Some(&b"abc"[..])] {
@@ -323,7 +332,7 @@ fn reload_after_an_unreadable_log_loads_the_system_chunk_alone() {
             None => std::fs::remove_file(&log).expect("remove log"),
             Some(bytes) => std::fs::write(&log, bytes).expect("short log"),
         }
-        assert_eq!(ctx.load_phrase_library(GBK), Ok(true));
+        assert!(ctx.load_phrase_library(GBK));
         assert_eq!(
             readings(&ctx, gbk),
             original_readings,
@@ -392,7 +401,7 @@ fn a_reload_maps_a_system_row_that_names_no_user_file() {
 
     let chunk = system.join("gbk_char.bin");
     std::fs::remove_file(&chunk).expect("remove the system file");
-    assert_eq!(ctx.load_phrase_library(GBK), Ok(true));
+    assert!(ctx.load_phrase_library(GBK));
     assert!(!visible(&ctx), "the remap mapped nothing, so nothing shows");
     assert_eq!(mapped_total(&ctx), Some(shipped));
 
@@ -405,7 +414,7 @@ fn a_reload_maps_a_system_row_that_names_no_user_file() {
         )],
     };
     std::fs::write(&chunk, build_chunk(&[(1, &item)]).expect("chunk")).expect("repair");
-    assert_eq!(ctx.load_phrase_library(GBK), Ok(true));
+    assert!(ctx.load_phrase_library(GBK));
     assert!(visible(&ctx));
     assert_eq!(mapped_total(&ctx), Some(7), "the repaired chunk was mapped");
 }
@@ -479,8 +488,9 @@ mod library_directory {
 
     use std::path::{Path, PathBuf};
 
+    use crate::editor::context::MaskOutOutcome;
     use crate::editor::test_fixture::fixture_dir;
-    use crate::editor::{MaskOutOutcome, PINYIN_DEFAULT_OPTION_WORD, ZHUYIN_DEFAULT_OPTION_WORD};
+    use crate::editor::{PINYIN_DEFAULT_OPTION_WORD, ZHUYIN_DEFAULT_OPTION_WORD};
 
     use crate::{dictionary::data::user_files::SystemVersions, dictionary::user::DictionaryLaw};
 
@@ -731,7 +741,7 @@ mod library_directory {
             )
             .expect("open");
             make_directory(&system, "merged.bin");
-            let outcome = context.mask_out(0xff00_0000, 0x0400_0000);
+            let outcome = context.mask_out_outcome(0xff00_0000, 0x0400_0000);
             if reaches {
                 assert_eq!(outcome, MaskOutOutcome::ChunkHeaderRead, "{law:?}");
             } else {
@@ -753,8 +763,9 @@ mod library_totals {
 
     use std::path::{Path, PathBuf};
 
+    use crate::editor::context::MaskOutOutcome;
     use crate::editor::test_fixture::fixture_dir;
-    use crate::editor::{Context, MaskOutOutcome, PINYIN_DEFAULT_OPTION_WORD, Pinyin};
+    use crate::editor::{Context, PINYIN_DEFAULT_OPTION_WORD, Pinyin};
 
     const GBK: u8 = 2;
 
@@ -823,7 +834,10 @@ mod library_totals {
     fn an_unload_after_mask_out_takes_out_the_compacted_total() {
         let scratch = tempfile::tempdir().expect("scratch");
         let (mut context, _) = layout_failed_gbk_context(scratch.path());
-        assert_eq!(context.mask_out(0xFFFF_FFFF, 0), MaskOutOutcome::Done(true));
+        assert_eq!(
+            context.mask_out_outcome(0xFFFF_FFFF, 0),
+            MaskOutOutcome::Done(true)
+        );
         assert!(context.unload_phrase_library(GBK));
         assert_eq!(facade_total(&context), 0);
     }
@@ -831,9 +845,10 @@ mod library_totals {
 
 mod native {
 
+    use crate::editor::context::MaskOutOutcome;
     use crate::editor::import::ImportPlan;
     use crate::editor::test_fixture::{native_fixture::*, *};
-    use crate::editor::{Context, MaskOutOutcome, Pinyin, SaveOutcome};
+    use crate::editor::{Context, Pinyin, SaveError};
     use crate::input::OptionBits;
     use std::path::Path;
 
@@ -929,9 +944,9 @@ mod native {
                     .unwrap();
             assert!(context.unload_phrase_library(index));
             CHUNK_OPENS.set(0);
-            assert_eq!(context.load_phrase_library(index), Ok(true));
+            assert!(context.load_phrase_library(index));
             assert_eq!(CHUNK_OPENS.get(), 1, "{law:?}");
-            assert_eq!(context.load_phrase_library(index), Ok(false));
+            assert!(!context.load_phrase_library(index));
             assert_eq!(CHUNK_OPENS.get(), 1, "{law:?}");
         }
         under::<crate::editor::Pinyin>(2);
@@ -950,7 +965,7 @@ mod native {
                 let library = system.join("gbk_char.bin");
                 std::fs::remove_file(&library).unwrap();
                 std::fs::write(&library, b"").unwrap();
-                assert_eq!(context.load_phrase_library(2), Ok(true));
+                assert!(context.load_phrase_library(2));
             },
         ) else {
             return;
@@ -1097,7 +1112,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("nihao"),
-            5
+            Ok(5)
         );
         assert!(!native_window(&context, &mut instance, 0).is_empty());
     }
@@ -1131,7 +1146,7 @@ mod native {
             import_native(&mut context, 2, &[("龘龘", "da2'da2", 9)]),
             [true]
         );
-        assert_eq!(context.save_user(), SaveOutcome::Saved);
+        assert_eq!(context.save_user(), Ok(()));
         assert!(context.unload_phrase_library(2));
         assert_eq!(context.runtime.lm().amplified_total(), total);
         context.finish();
@@ -1160,7 +1175,7 @@ mod native {
                 .add_system_unigram_frequency(token, 7)
         );
         context.runtime.user_store_mut().mark_modified();
-        assert_eq!(context.save_user(), SaveOutcome::Saved);
+        assert_eq!(context.save_user(), Ok(()));
         assert!(
             context
                 .user_store_mut()
@@ -1177,7 +1192,7 @@ mod native {
             .unwrap();
         }
         let before = files_of(&user.path);
-        let result = context.mask_out(0x0100_0001, 0x0100_0000);
+        let result = context.mask_out_outcome(0x0100_0001, 0x0100_0000);
         assert_eq!(
             result,
             if header_stop {
@@ -1202,7 +1217,7 @@ mod native {
         )
         .unwrap();
         assert!(context.unload_phrase_library(2));
-        assert_eq!(context.mask_out(0, 0), MaskOutOutcome::Done(true));
+        assert_eq!(context.mask_out_outcome(0, 0), MaskOutOutcome::Done(true));
     }
 
     // Register row 76 retains the mmap diagnostic and prevents partial masking.
@@ -1218,7 +1233,7 @@ mod native {
                     import_native(&mut context, 1, &[("龘龘", "da2'da2", 1)]),
                     [true]
                 );
-                assert_eq!(context.save_user(), SaveOutcome::Saved);
+                assert_eq!(context.save_user(), Ok(()));
                 assert_eq!(
                     import_native(&mut context, 7, &[("龘龘龘", "da2'da2'da2", 1)]),
                     [true]
@@ -1234,7 +1249,7 @@ mod native {
                 let library = system.join("gb_char.bin");
                 let original = std::fs::read(&library).unwrap();
                 std::fs::remove_file(&library).unwrap();
-                assert_eq!(context.mask_out(0, 0), MaskOutOutcome::Done(true));
+                assert_eq!(context.mask_out_outcome(0, 0), MaskOutOutcome::Done(true));
                 assert_eq!(files_of(user), files);
                 assert_eq!(unigram(&context, 0x0100_1225), count);
                 assert_eq!(
@@ -1242,7 +1257,7 @@ mod native {
                     items
                 );
                 std::fs::write(&library, original).unwrap();
-                assert_eq!(context.save_user(), SaveOutcome::Saved);
+                assert_eq!(context.save_user(), Ok(()));
             },
         ) else {
             return;
@@ -1279,18 +1294,18 @@ mod native {
             import_native(&mut context, 7, &[("达达", "da2'da2", 100)]),
             [true]
         );
-        assert_eq!(context.save_user(), SaveOutcome::Saved);
+        assert_eq!(context.save_user(), Ok(()));
         assert_eq!(
-            context.mask_out(0x0f00_0000, 0x0700_0000),
+            context.mask_out_outcome(0x0f00_0000, 0x0700_0000),
             MaskOutOutcome::Done(true)
         );
-        assert_eq!(context.save_user(), SaveOutcome::NotSaved);
+        assert_eq!(context.save_user(), Err(SaveError::NotModified));
         assert_eq!(stored(), Some(gram));
         assert_eq!(
             import_native(&mut context, 7, &[("你你", "ni3'ni3", 100)]),
             [true]
         );
-        assert_eq!(context.save_user(), SaveOutcome::Saved);
+        assert_eq!(context.save_user(), Ok(()));
         assert_eq!(stored(), None);
     }
 
@@ -1302,7 +1317,7 @@ mod native {
         let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("nih"),
-            2
+            Ok(2)
         );
         assert_eq!(
             native_window(&context, &mut instance, 0)
@@ -1321,12 +1336,12 @@ mod native {
         let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("nih"),
-            2
+            Ok(2)
         );
         context.set_options(OptionBits::empty());
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("nih"),
-            2
+            Ok(2)
         );
         assert_eq!(
             native_window(&context, &mut instance, 0)
@@ -1339,7 +1354,7 @@ mod native {
         context.set_options(OptionBits::PINYIN_INCOMPLETE);
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("nih"),
-            3
+            Ok(3)
         );
     }
 
@@ -1351,13 +1366,13 @@ mod native {
         context.set_options(OptionBits::PINYIN_INCOMPLETE);
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("zai4"),
-            3
+            Ok(3)
         );
         context.set_options(OptionBits::PINYIN_INCOMPLETE | OptionBits::USE_TONE);
         for (input, consumed) in [("zai4", 4), ("zhuang4", 7), ("zai6", 3)] {
             assert_eq!(
                 context.bind_instance(&mut instance).parse_full_more(input),
-                consumed
+                Ok(consumed)
             );
         }
     }
@@ -1366,7 +1381,7 @@ mod native {
         let mut instance = crate::editor::Instance::<F>::default();
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("ni"),
-            2
+            Ok(2)
         );
         native_window(context, &mut instance, 0)
             .iter()
@@ -1387,14 +1402,14 @@ mod native {
         assert!(context.unload_phrase_library(2));
         let library = system.join("gbk_char.bin");
         std::fs::remove_file(&library).unwrap();
-        assert_eq!(context.load_phrase_library(2), Ok(true));
+        assert!(context.load_phrase_library(2));
         assert!(
             !context
                 .user_store_mut()
                 .add_system_unigram_frequency(gbk, 1)
         );
         link_file(&system_dir().join("gbk_char.bin"), &library);
-        assert_eq!(context.load_phrase_library(2), Ok(true));
+        assert!(context.load_phrase_library(2));
         assert!(
             context
                 .user_store_mut()
@@ -1431,7 +1446,7 @@ mod native {
         );
         assert_eq!(context.runtime.lm().amplified_total(), total);
         context.end_import();
-        assert_eq!(context.load_phrase_library(2), Ok(true));
+        assert!(context.load_phrase_library(2));
         assert!(
             context
                 .user_store_mut()
@@ -1450,14 +1465,14 @@ mod native {
         );
         let saved = export_native(&context, 7);
         assert_eq!(saved.len(), 1);
-        assert_eq!(context.save_user(), SaveOutcome::Saved);
+        assert_eq!(context.save_user(), Ok(()));
         context.finish();
         drop(context);
         let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("cece"),
-            4
+            Ok(4)
         );
         let window = native_window(&context, &mut instance, 0);
         let token = window
@@ -1473,7 +1488,7 @@ mod native {
                 .unwrap()
         );
         assert!(export_native(&context, 7).is_empty());
-        assert_eq!(context.save_user(), SaveOutcome::NotSaved);
+        assert_eq!(context.save_user(), Err(SaveError::NotModified));
         context.finish();
         drop(context);
         let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
@@ -1495,7 +1510,7 @@ mod native {
             .unwrap()
             .unwrap();
         let base = unigram(&context, token).unwrap();
-        assert_eq!(context.save_user(), SaveOutcome::Saved);
+        assert_eq!(context.save_user(), Ok(()));
         assert_eq!(
             context
                 .runtime
@@ -1503,9 +1518,9 @@ mod native {
                 .add_unigram_outcome(token, 9),
             crate::dictionary::user::UnigramAdd::Accepted
         );
-        assert_eq!(context.save_user(), SaveOutcome::NotSaved);
+        assert_eq!(context.save_user(), Err(SaveError::NotModified));
         context.end_import();
-        assert_eq!(context.save_user(), SaveOutcome::Saved);
+        assert_eq!(context.save_user(), Ok(()));
         context.finish();
         drop(context);
         let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
@@ -1542,7 +1557,7 @@ mod native {
         assert_eq!(unigram(&context, token), Some(101));
         context.end_import();
         assert!(context.runtime.user_store().is_modified());
-        assert_eq!(context.save_user(), SaveOutcome::NotSaved);
+        assert_eq!(context.save_user(), Err(SaveError::Store));
         assert!(context.runtime.user_store().is_modified());
         assert!(!user.path.join("gb_char.dbin.tmp").exists());
         assert!(!user.path.join("gb_char.dbin").exists());
@@ -1551,7 +1566,6 @@ mod native {
 
 mod native_files {
     use crate::dictionary::user::DictionaryLaw;
-    use crate::editor::SaveOutcome;
     use crate::editor::test_fixture::{native_fixture::*, *};
 
     // Rust contract: unloading a user library hides its tokens.
@@ -1588,7 +1602,7 @@ mod native_files {
             assert_eq!(bytes, [0x2b, 0x30, 0x86, 0x32]);
         };
         shown(&context);
-        assert_eq!(context.save_user(), SaveOutcome::Saved);
+        assert_eq!(context.save_user(), Ok(()));
         assert!(context.unload_phrase_library(7));
         assert_eq!(
             context.runtime.dict().token_pronunciation_count(token),
@@ -1596,7 +1610,7 @@ mod native_files {
         );
         assert_eq!(context.runtime.dict().token_text(token), None);
         assert_eq!(context.runtime.dict().token_nth_keys(token, 0), None);
-        assert_eq!(context.load_phrase_library(7), Ok(true));
+        assert!(context.load_phrase_library(7));
         shown(&context);
     }
 
@@ -1645,7 +1659,7 @@ mod native_files {
             import_native(&mut context, 7, &[("测试词", reading, 1)]),
             [true]
         );
-        assert_eq!(context.save_user(), SaveOutcome::Saved);
+        assert_eq!(context.save_user(), Ok(()));
         context.finish();
         let mut sizes = files_of(user)
             .into_iter()
@@ -1736,7 +1750,7 @@ mod native_files {
                 let mut context = native_context::<crate::editor::Pinyin>(&system, user);
                 train_once(&mut context);
                 replace_with_failed_layout(&system.join("merged.bin"), 123);
-                assert_eq!(context.save_user(), SaveOutcome::Saved);
+                assert_eq!(context.save_user(), Ok(()));
             },
         ) else {
             return;
@@ -1808,7 +1822,7 @@ fn check_item_unigrams<F: crate::editor::flavor::Flavor>(
     for token in tokens {
         match dict.phrase_length_and_item_unigram(token, usize::MAX) {
             Some((_, Some(unigram))) => {
-                let expected = lm.unigram_freq(&token).expect("model read");
+                let expected = lm.unigram_freq(&token);
                 assert_eq!(Some(u64::from(unigram)), expected, "token {token:#010x}");
                 item += 1;
             }
@@ -1844,9 +1858,9 @@ fn the_longer_item_unigram_is_the_models_in_every_session_state() {
 
     // A saved library unloaded and loaded again: the replayed log.
     import(&mut ctx, GBK, gbk, &text, 1);
-    assert_eq!(ctx.save_user(), SaveOutcome::Saved);
+    assert_eq!(ctx.save_user(), Ok(()));
     assert!(ctx.unload_phrase_library(GBK));
-    assert_eq!(ctx.load_phrase_library(GBK), Ok(true));
+    assert!(ctx.load_phrase_library(GBK));
     assert_eq!(check_item_unigrams(&ctx, &[]), before);
 
     // A user-library phrase: its own item, with no shipped chunk.

@@ -76,13 +76,14 @@ impl PreparedLookup {
 ///
 /// # Errors
 ///
-/// Returns the graph input error when the byte positions cannot fit the graph.
+/// Returns [`oxpinyin::editor::ParseError::InputTooLong`] when the byte positions cannot
+/// fit the graph.
 pub fn prepare_lookup(
     input: &[u8],
     options: OptionBits,
-) -> Result<PreparedLookup, oxpinyin::conversion::EngineError> {
+) -> Result<PreparedLookup, oxpinyin::editor::ParseError> {
     let (input, graph) =
-        full_graph(input, options).ok_or(oxpinyin::conversion::EngineError::Failure)?;
+        full_graph(input, options).ok_or(oxpinyin::editor::ParseError::InputTooLong)?;
     let path = graph.fewest_keys(options);
     let parsed = selected_parse(input.as_ref(), &path);
     let scan = oxpinyin::__internal::ScanMatrix::from_columns(
@@ -100,7 +101,7 @@ pub fn lookup<D, L>(
     prepared: &PreparedLookup,
     dictionary: &D,
     model: &L,
-) -> Result<Vec<LookupRow>, oxpinyin::conversion::EngineError>
+) -> Result<Vec<LookupRow>, oxpinyin::__internal::reachable::EngineError>
 where
     D: oxpinyin::__internal::model::Dictionary<Syllable = SyllableKey>,
     L: oxpinyin::__internal::model::LanguageModel,
@@ -138,7 +139,7 @@ pub fn phrase_lookup<D, L>(
     words: &[u32],
     dictionary: &D,
     model: &L,
-) -> Result<Vec<oxpinyin::dictionary::PhraseToken>, oxpinyin::conversion::EngineError>
+) -> Result<Vec<oxpinyin::dictionary::PhraseToken>, oxpinyin::__internal::reachable::EngineError>
 where
     D: oxpinyin::__internal::model::Dictionary<Syllable = SyllableKey>,
     L: oxpinyin::__internal::model::LanguageModel,

@@ -17,7 +17,7 @@ fn punctuation_keeps_its_order_in_a_snapshot_and_the_empty_row_is_readable() {
     let key = token.to_le_bytes();
     // Include the empty-file attach case before appending.
     std::fs::write(&path, []).unwrap();
-    let tree = Tree::create(&path).unwrap();
+    let tree = Tree::create(&path, "punct_table_bdb.cpp:65").unwrap();
     for punctuation in [c"……", c"…", c"？"] {
         append_punctuation(&tree, token, punctuation);
     }
@@ -40,7 +40,7 @@ fn punctuation_keeps_its_order_in_a_snapshot_and_the_empty_row_is_readable() {
     let occupied = dir.path().join("occupied");
     std::fs::create_dir(&occupied).unwrap();
     std::fs::write(occupied.join("keep"), b"kept").unwrap();
-    assert!(Tree::create(&occupied).is_err());
+    assert!(Tree::create(&occupied, "punct_table_bdb.cpp:65").is_err());
     assert!(
         DefaultStore::write_user_index(&occupied, |sink| {
             source.range_raw(Bound::Unbounded, Bound::Unbounded, sink)
@@ -60,7 +60,7 @@ fn punctuation_keeps_its_order_in_a_snapshot_and_the_empty_row_is_readable() {
     drop(table);
     drop(source);
     // A hand-written zero-byte row, not a removal: the reader accepts it.
-    let tree = Tree::create(&path).unwrap();
+    let tree = Tree::create(&path, "punct_table_bdb.cpp:65").unwrap();
     tree.put(&key, &[]).unwrap();
     assert_eq!(tree.get(&key), Some(Vec::new()));
     drop(tree);

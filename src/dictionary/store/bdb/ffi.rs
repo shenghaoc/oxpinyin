@@ -261,10 +261,29 @@ impl Db {
     ///
     /// A linked libdb this backend does not support.
     ///
-    /// A failed `db_create` aborts the process, where the pin asserts
-    /// (`ngram_bdb.cpp:51-52` at 074a2219; [`attach_outcome`]).
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: a failed `db_create` (`ngram_bdb.cpp:52` at
+    /// 074a2219).
     pub(crate) fn open_in_memory_hash_attach() -> Result<Option<Self>, StoreError> {
-        attach_outcome(Self::open_steps(None, DB_HASH, false, true, USER_FILE_MODE))
+        user_bigram_outcome(Self::open_steps(None, DB_HASH, false, true, USER_FILE_MODE))
+    }
+
+    /// The file that `Bigram::load_db` copies from (`ngram_bdb.cpp:60-70` at
+    /// 074a2219): `tmp_db->open(…, dbfile, NULL, DB_HASH, DB_RDONLY, 0600)`. `None`
+    /// is a file that does not open, the pin's `return false`.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: a failed `db_create` (`ngram_bdb.cpp:62`).
+    pub(crate) fn open_user_bigram_file(path: &Path) -> Option<Self> {
+        let path = c_path(path).ok()?;
+        let opened = Self::open_steps(Some(&path), DB_HASH, true, false, USER_FILE_MODE);
+        assert!(
+            !matches!(opened, Err(OpenFailure::Create(_))),
+            "the pin asserts at ngram_bdb.cpp:62"
+        );
+        opened.ok()
     }
 
     /// An in-memory `DB_BTREE` — the same null-file-name form as
@@ -295,11 +314,9 @@ impl Db {
     /// A path that contains NUL, or a linked libdb this backend does not
     /// support: neither is a failed attach.
     ///
-    /// A failed `db_create` aborts the process, where every pin `attach`
-    /// asserts or aborts (`chewing_large_table2_bdb.cpp:87-88`,
-    /// `phrase_large_table3_bdb.cpp:102-103`, `punct_table_bdb.cpp:64-65`,
-    /// `ngram_bdb.cpp:116-117`, `flexible_ngram_bdb.h:106-108` at 074a2219;
-    /// [`attach_outcome`]).
+    /// [`StoreError::HandleNotCreated`] for a failed `db_create`, where every pin
+    /// `attach` asserts or aborts; the caller ends at its own site
+    /// ([`attach_outcome`]).
     pub(crate) fn open_attach(
         path: &Path,
         db_type: DBTYPE,
@@ -581,13 +598,13 @@ impl Db {
 
     /// [`Self::open_in_memory_hash_attach`]'s answer when the open fails at
     /// `step`, for the user bigram's injected-failure tests: the outcome
-    /// goes through [`attach_outcome`], as a real failure does.
+    /// goes through [`user_bigram_outcome`], as a real failure does.
     #[cfg(test)]
     pub(crate) fn failed_in_memory_hash_attach(
         step: FailedStep,
     ) -> Result<Option<Self>, StoreError> {
         let error = StoreError::Backend("injected".into());
-        attach_outcome::<Self>(Err(match step {
+        user_bigram_outcome::<Self>(Err(match step {
             FailedStep::Create => OpenFailure::Create(error),
             FailedStep::Open => OpenFailure::Open(error),
         }))
@@ -661,22 +678,37 @@ impl OpenFailure {
 /// [`Db::open_attach`]'s answer for one open: only a failed native
 /// `DB->open` is a failed attach.
 ///
-/// A failed `db_create` ends the process with `std::process::abort()`, the
-/// register's abort rule. Every pin attach dies there: `assert(0 == ret)`
-/// in the tables' and the bigram's `attach` and the user bigram's `load_db`
-/// (`chewing_large_table2_bdb.cpp:87-88`, `phrase_large_table3_bdb.cpp:
-/// 102-103`, `punct_table_bdb.cpp:64-65`, `ngram_bdb.cpp:51-52`, `:116-117`)
-/// and `abort()` in `FlexibleBigram::attach` (`flexible_ngram_bdb.h:106-108`
-/// at 074a2219). Nothing is written first: an `abort()` writes nothing, and
-/// glibc's `Assertion … failed.` line is the register's policy-accepted
-/// missing line.
+/// A failed `db_create` is [`StoreError::HandleNotCreated`]. The pin's attaches
+/// end there in two ways: `assert(0 == ret)` in the tables' and the bigram's
+/// `attach` (`chewing_large_table2_bdb.cpp:87-88`, `phrase_large_table3_bdb.cpp:
+/// 102-103`, `punct_table_bdb.cpp:64-65`, `ngram_bdb.cpp:116-117`) and `abort()`
+/// in `FlexibleBigram::attach` (`flexible_ngram_bdb.h:106-108` at 074a2219).
+/// The attach is one function for all of them, so its caller ends at its own
+/// site. The user bigram's `load_db` asserts with its own site
+/// ([`user_bigram_outcome`]).
 fn attach_outcome<T>(opened: Result<T, OpenFailure>) -> Result<Option<T>, StoreError> {
     match opened {
         Ok(db) => Ok(Some(db)),
         Err(OpenFailure::Open(_)) => Ok(None),
         Err(OpenFailure::Before(error)) => Err(error),
-        Err(OpenFailure::Create(_)) => std::process::abort(),
+        Err(OpenFailure::Create(_)) => Err(StoreError::HandleNotCreated),
     }
+}
+
+/// The answer of the in-memory open of `Bigram::load_db` (`ngram_bdb.cpp:50-57`
+/// at 074a2219): `Ok(None)` when the native `DB->open` failed, the pin's
+/// `return false`.
+///
+/// # Panics
+///
+/// Panics where the pin asserts: a failed `db_create` (`ngram_bdb.cpp:52`).
+#[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
+fn user_bigram_outcome<T>(opened: Result<T, OpenFailure>) -> Result<Option<T>, StoreError> {
+    assert!(
+        !matches!(opened, Err(OpenFailure::Create(_))),
+        "the pin asserts at ngram_bdb.cpp:52"
+    );
+    attach_outcome(opened)
 }
 
 impl Drop for Db {
@@ -686,6 +718,14 @@ impl Drop for Db {
         // regardless of what `close` returns, so the codes are
         // discarded. Callers who need to know that a flush succeeded
         // call `sync` first, which does report.
+        //
+        // A pin assert writes nothing after it. A caller that unwinds from the
+        // panic of one drops the handle here. `DB->close` writes the cached
+        // pages of a partly copied file, with `DB_NOSYNC` too, so the handle
+        // is left as the pin's `assert` leaves it: not synced and not closed.
+        if std::thread::panicking() {
+            return;
+        }
         if self.opened
             && !self.read_only
             && self.sync_on_drop

@@ -42,19 +42,16 @@ fn mapping_header_size_and_read_failure_follow_pin() {
 #[rstest::rstest]
 #[case::length(1)]
 #[case::checksum(2)]
+#[should_panic(expected = "the pin asserts at memory_chunk.h:493")]
 fn mapped_header_read_aborts(#[case] failed_read: usize) {
-    let thread = std::thread::current();
-    let name = thread.name().expect("libtest case name");
-    crate::dictionary::store::death_test::assert_aborts(name, || {
-        let mut reads = 0;
-        let _ = map_header(Path::new("chunk"), 8, HeaderFault::Abort, || {
-            reads += 1;
-            if reads == failed_read {
-                Err(std::io::ErrorKind::Other.into())
-            } else {
-                Ok([0; 4])
-            }
-        });
+    let mut reads = 0;
+    let _ = map_header(Path::new("chunk"), 8, HeaderFault::Abort, || {
+        reads += 1;
+        if reads == failed_read {
+            Err(std::io::ErrorKind::Other.into())
+        } else {
+            Ok([0; 4])
+        }
     });
 }
 

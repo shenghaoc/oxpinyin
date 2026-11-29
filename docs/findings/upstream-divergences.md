@@ -422,12 +422,12 @@ An entry holds nothing else.
 - **Decision:** accepted, maintainer decision D1 (policy row 149): the check tests file data inside an internal method, so oxpinyin implements its early return without the critical.
 - **Tests:** `oxpinyin::editor::context::tests::native_files::a_save_over_a_failed_layout_journals_against_an_empty_index` (the journal), `oxpinyin_capi::context::tests::saving_against_a_failed_layout_writes_no_glib_critical` (no critical).
 
-### Reproduced library aborts write no assertion line
+### Reproduced asserts write Rust's panic message, not the assertion line
 
 - **Pin:** at an `assert` site glibc's `__assert_fail` writes `<progname>: <file>:<line>: <function>: Assertion '<expr>' failed.` and raises SIGABRT; in the reference build `check_result` is `assert` (`src/include/pinyin_utils.h:27-31`).
-- **oxpinyin:** does the pin's preceding work, then calls `std::process::abort()` with no assertion line; an `abort()` site writes nothing on either side.
+- **oxpinyin:** does the pin's preceding work, then panics with the message `the pin asserts at <pin file>:<line>`, and the process aborts. Rust writes its panic message in place of the assertion line. A tool's own assert site calls `std::process::abort()` and writes nothing; an `abort()` site writes nothing on either side.
 - **Decision:** accepted for the stderr line only, under [the `assert` line](compatibility-policy.md#failure-behaviour) (policy row 150): the line is compiler-generated text; the SIGABRT status, the earlier stderr and the files match.
-- **Tests:** `context::tests::a_user_session_fault_aborts_the_init` (`oxpinyin-capi`) and `candidates::tests::a_store_into_the_failed_user_bigram_aborts_training` (`oxpinyin-capi`) assert an abort with empty stderr.
+- **Tests:** `user_store::mask_out_aborts_on_two_log_headers_and_leaves_the_files` and `sentence::tests::the_character_offset_after_a_separator_aborts` (`oxpinyin-capi`) assert an abort whose stderr ends with the line that names the pin site.
 
 ## Language-artefact records
 
@@ -467,17 +467,24 @@ An entry holds nothing else.
 - **Decision:** accepted under the [no-ported-internals ruling](compatibility-policy.md#no-ported-external-library-internals) and row 85. The unpartitioned search has undefined behaviour. The pin’s own code adds to the facade total only when training reaches the unigram leg and the token’s sub-index is loaded (`phonetic_lookup.h:888-929`, `phrase_index.h:628-635`).
 - **Tests:** `store_libpinyin::tests::training_over_an_unsorted_start_gram_answers_true`, `store_libpinyin::tests::training_preserves_a_partitioned_unsorted_gram_and_its_duplicates`.
 
+### Input longer than the segment graph
+
+- **Pin:** the parsers take the input length as `int` (`src/storage/pinyin_parser2.h:131`), and the parse calls pass `strlen` of the input (`src/pinyin.cpp:1509`, `:1552`, `:1597`). The pin has no check on the length.
+- **oxpinyin:** the segment graph holds `u32` positions and accepts input up to `MAX_GRAPH_POSITION` (`u32::MAX - 1` bytes, `src/input/graph.rs`). For a longer input the parse of the library returns `ParseError::InputTooLong`, and the C function returns the pin's failure result, 0 bytes parsed.
+- **Decision:** accepted by maintainer ruling: the limit is a storage width of oxpinyin, and the library reports it with an error variant of its own.
+- **Tests:** none: a test needs an input of 4 GiB.
+
 ### The full-pinyin parse's 16-bit steps
 
 - **Pin:** all three full-pinyin schemes use the same `gint16` steps (`src/storage/pinyin_parser2.cpp:67-70,276,290,383-396`). The parser returns the last step whose parsed length equals its index, at most 32,767 bytes (`:333,346-380`).
-- **oxpinyin:** the graph uses `u32` positions and spans and accepts input up to `MAX_GRAPH_POSITION`. After `pinyin_set_full_pinyin_scheme` selects Luoma or secondary Zhuyin, `pinyin_parse_more_full_pinyins` uses `usize` steps and can return a parsed prefix longer than 32,767 bytes (`src/input/full_pinyin_index.rs:114-139,196-297`).
+- **oxpinyin:** the graph uses `u32` positions and spans and accepts input up to `MAX_GRAPH_POSITION` ([Input longer than the segment graph](#input-longer-than-the-segment-graph)). After `pinyin_set_full_pinyin_scheme` selects Luoma or secondary Zhuyin, `pinyin_parse_more_full_pinyins` uses `usize` steps and can return a parsed prefix longer than 32,767 bytes (`src/input/full_pinyin_index.rs:114-139,196-297`).
 - **Decision:** accepted, language artefact (policy row 59), by maintainer decision: the stop is a C++ storage width.
 - **Tests:** `session::tests::candidates_come_from_keys_past_the_pins_gint16_bound`, `oxpinyin::input::graph::tests::an_import_reading_parses_past_long_separator_runs`, `oxpinyin_capi::iterators::tests::an_import_reading_parses_past_long_separator_runs`. `keys::a_scheme_parse_keys_render_as_luoma_and_secondary_zhuyin` covers both alternate indexes on `nihao`.
 
 ### Oversized journal record payloads (policy row 123)
 
 - **Pin:** `PhraseIndexLogger::append_record` narrows lengths modulo 65536 and copies the full payload for ADD and REMOVE (`src/storage/phrase_index_logger.h:248-263`). For `LOG_MODIFY_RECORD`, it copies each full item and advances by the narrowed `oldlen` and `newlen` (`:269-278`). The bytes then extend past the boundaries a reader derives from the length fields (`:169-199`).
-- **oxpinyin:** the checked encoder refuses a payload above 65535 bytes (`src/dictionary/data/user_files.rs:886-926`). `PersistenceError::Codec` becomes `UserStoreError::Persistence`, which the facade maps to `SaveOutcome::NotSaved` (`src/dictionary/user/persistence.rs:2276-2281`, `src/dictionary/user/store_libpinyin.rs:148-150`, `src/editor/context.rs:576-595`).
+- **oxpinyin:** the checked encoder refuses a payload above 65535 bytes (`src/dictionary/data/user_files.rs:886-926`). `PersistenceError::Codec` becomes `UserStoreError::Persistence`, which the facade maps to `SaveError::Store` (`src/dictionary/user/persistence.rs:2276-2281`, `src/dictionary/user/store_libpinyin.rs:148-150`, `src/editor/context.rs:576-595`).
 - **Decision:** accepted under the [internal language artefact rule](compatibility-policy.md#internal-language-artefacts). The journal format prescribes a 16-bit length field and leaves oversized payload handling unspecified. oxpinyin keeps that width and writes records whose lengths fit it. A language-neutral journal requirement does not prescribe wrapping a length so that the payload crosses the reader's record boundary. The rule names unsigned wrap-around as a language artefact.
 - **Tests:** `oxpinyin::editor::context::tests::native::oversized_journal_record_payloads_refuse_save_and_keep_modified`, `oxpinyin::dictionary::user::persistence::tests::hard_save_stops_after_the_earlier_library` (case `journal_length`: both save paths, with the oversized item in the second library) and the `POLICY-ACCEPTED` capture case `oversized-journal-record-payloads` in [pin_capture.py](../../tools/oracle/pin_capture.py). The facade test and the capture case use crafted system data because import accepts at most 15 keys (`src/pinyin.cpp:643`, `src/zhuyin.cpp:528`). An item with 128 characters and 255 readings occupies `6 + 128 * 4 + 255 * (128 * 2 + 4) = 66818` bytes (`src/storage/phrase_index.cpp:180-205`). Its stored length wraps to 1282.
 
@@ -536,8 +543,8 @@ These entries are pin defects that oxpinyin collects for the libpinyin report-ba
 
 ## Pin aborts reproduced
 
-Where the pin asserts or aborts, oxpinyin does the pin's preceding work and calls `std::process::abort()` ([failure behaviour](compatibility-policy.md#failure-behaviour)).
-An `abort()` site is MATCH; an `assert` site differs only by the assertion line ([Reproduced library aborts write no assertion line](#reproduced-library-aborts-write-no-assertion-line)).
+Where the pin asserts, oxpinyin does the pin's preceding work and panics at the pin site; where the pin calls `abort()`, it calls `std::process::abort()` ([failure behaviour](compatibility-policy.md#failure-behaviour)).
+An `abort()` site is MATCH; an `assert` site differs only by the assertion line ([Reproduced asserts write Rust's panic message, not the assertion line](#reproduced-asserts-write-rusts-panic-message-not-the-assertion-line)).
 Pin cites are relative to `src/`; `*` in a case name is `pinyin` and `zhuyin`.
 
 | Site | Pin cite | Test |
@@ -581,7 +588,7 @@ Pin cites are relative to `src/`; `*` in a case name is `pinyin` and `zhuyin`.
 | A journal ADD payload under six bytes (row 108) | `include/memory_chunk.h:390`, through `storage/phrase_index.cpp:457`, `:215` and `:778`-`:795` | `a_short_add_before_an_over_read_is_the_fault` |
 | A system or user bigram value under four bytes. With a user gram present, the merge reads the short system total first and the pin's assert fires; oxpinyin aborts in the same way. With a system gram only, the n-best ranged step calls `lower_bound` on a range whose end comes before its start, before `get_total_freq`: the pin's result is undefined, and oxpinyin aborts there. User paths include mask-out, removal, prediction, training, lookup and export (row 85) | `include/memory_chunk.h:390`, through `storage/ngram.cpp:48-51`, `:80`, `:62-70`, `:133-141`, `:155-161`, `:163-165`, `:303-304`; `lookup/phonetic_lookup.h:884` | `import_export::bigram_get_next_writes_its_row_before_the_short_predecessor_aborts`, `import_export::bigram_export_aborts_at_a_short_predecessor_before_a_partial_one`; `user_store::mask_out_aborts_on_a_short_bigram_value` (`oxpinyin-capi`); `sentence::a_short_sentence_start_gram_aborts_the_guess_after_parsing`, `sentence::tests::a_short_system_gram_merged_with_a_user_gram_aborts_the_segment`, `sentence::tests::a_short_system_gram_aborts_the_ranged_step` |
 | A system library that is a directory, from 8 bytes of reported size (row 96) | `include/memory_chunk.h:493`, through `pinyin.cpp:255`, `:289`, `:955`, `:1264`; `zhuyin.cpp:199`, `:588`, `:799` | `{save,mask_out,reload}_aborts_on_a_directory_library`, `addon_load_aborts_on_a_directory_library`; init: `oxpinyin::editor::context::tests::library_directory::init_returns_the_fault_where_its_library_loop_maps_the_directory` |
-| A Kyoto Cabinet system bigram read that fails after its size check (row 110) | `storage/ngram_kyotodb.cpp:138-139` | `sentence::tests::a_read_failure_after_the_size_check_aborts` (`oxpinyin-capi`), `a_checked_read_failure_is_the_predecessors_read_after_check_fault` |
+| A Kyoto Cabinet system bigram read that fails after its size check (row 110) | `storage/ngram_kyotodb.cpp:138-139` | `a_checked_read_failure_is_the_predecessors_read_after_check_fault` |
 | A Kyoto Cabinet pinyin- or phrase-table body read that fails after its size check (row 110); the phrase table takes the pinyin table's checked read (`RawChewingDbm::get_phrase_row`) | `storage/chewing_large_table2_kyotodb.cpp:170-174`, `storage/phrase_large_table3_kyotodb.cpp:174-187` | `oxpinyin::dictionary::data::chewing_table::tests::a_pinyin_table_body_read_failure_after_the_check_aborts` |
 
 ## Open

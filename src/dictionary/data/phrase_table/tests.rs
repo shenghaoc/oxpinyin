@@ -59,6 +59,7 @@ fn native_table() -> PhraseTable {
         DefaultDbm::attach(
             &crate::dictionary::user::native_fixture::system_dir().join("phrase_index.bin"),
             crate::dictionary::store::DbmKind::Tree,
+            "phrase_large_table3_bdb.cpp:103",
         )
         .unwrap(),
     )

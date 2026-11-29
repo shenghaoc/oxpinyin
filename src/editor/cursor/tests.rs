@@ -1,60 +1,28 @@
 //! The fault classification of the cursor and lookup laws, and the
 //! candidate-lookup offset of both facades.
 
-use crate::editor::engine::{EngineError, Law};
+use crate::editor::engine::Law;
 
-use super::{CursorFault, CursorLaw};
 use crate::editor::test_fixture::{open_context, pinyin_instance, zhuyin_instance};
 use crate::input::corrections::ChewingCorrections;
 
-// Rust contract: CursorFault::of classifies the engine fault for the calling law.
-#[rstest::rstest]
-#[case::out_of_range(EngineError::LookupOffsetOutOfRange { offset: 7, len: 5 }, true, true)]
-#[case::zero_key(EngineError::ZeroKeyOffsetCheck, true, true)]
-#[case::matrix_column(EngineError::PinAssert, false, true)]
-fn each_law_aborts_at_its_own_pin_asserts(
-    #[case] error: EngineError,
-    #[case] check_offset_asserts: bool,
-    #[case] character_offset_asserts: bool,
-) {
-    let fault = |asserts| {
-        if asserts {
-            CursorFault::PinAssert
-        } else {
-            CursorFault::Unreadable
-        }
-    };
-    assert_eq!(
-        CursorFault::of(&error, CursorLaw::CheckOffset),
-        fault(check_offset_asserts)
-    );
-    assert_eq!(
-        CursorFault::of(&error, CursorLaw::CharacterOffset),
-        fault(character_offset_asserts)
-    );
-}
-
 // 074a2219 pinyin.cpp:2226 and zhuyin.cpp:1441–1456 differ at the reserved column.
 #[rstest::rstest]
-#[case::pinyin(Law::Pinyin, 2, 6, Ok(5))]
-#[case::zhuyin(Law::Zhuyin, 3, 7, Err(CursorFault::PinAssert))]
+#[case::pinyin(Law::Pinyin, 2, 6)]
+#[case::zhuyin(Law::Zhuyin, 3, 7)]
+#[should_panic(expected = "the pin asserts at phonetic_key_matrix.h:103")]
 fn candidate_offset_at_the_reserved_column(
     #[case] law: Law,
     #[case] interior: usize,
     #[case] columns: usize,
-    #[case] reserved: Result<usize, CursorFault>,
 ) {
     match law {
-        Law::Zhuyin => reserved_column::<crate::editor::Zhuyin>(interior, columns, reserved),
-        Law::Pinyin => reserved_column::<crate::editor::Pinyin>(interior, columns, reserved),
+        Law::Zhuyin => reserved_column::<crate::editor::Zhuyin>(interior, columns),
+        Law::Pinyin => reserved_column::<crate::editor::Pinyin>(interior, columns),
     }
 }
 
-fn reserved_column<F: crate::editor::flavor::Flavor>(
-    interior: usize,
-    columns: usize,
-    reserved: Result<usize, CursorFault>,
-) {
+fn reserved_column<F: crate::editor::flavor::Flavor>(interior: usize, columns: usize) {
     let law = F::LAW;
     let context = crate::editor::test_fixture::open_context::<F>(F::DEFAULT_OPTIONS);
     let mut instance = crate::editor::Instance::<F>::default();
@@ -64,31 +32,24 @@ fn reserved_column<F: crate::editor::flavor::Flavor>(
     } else {
         view.parse_full_more("nihao")
     };
-    assert_eq!(consumed, columns - 1);
+    assert_eq!(consumed, Ok(columns - 1));
     let read = context.read_instance(&instance);
     assert_eq!(read.pin_matrix_columns(), columns);
-    assert_eq!(read.abi_candidate_offset(interior, law), Ok(interior));
-    assert_eq!(read.abi_candidate_offset(columns, law), reserved);
-    assert_eq!(
-        read.abi_candidate_offset(columns + 1, law),
-        Err(CursorFault::PinAssert)
-    );
+    assert_eq!(read.candidate_lookup_column(interior, law), interior);
+    if law == Law::Pinyin {
+        assert_eq!(read.candidate_lookup_column(columns, law), 5);
+    }
+    let _ = read.candidate_lookup_column(columns + 1, law);
 }
 
 // Rust contract: an empty matrix only admits candidate offset zero.
 #[test]
+#[should_panic(expected = "the pin asserts at phonetic_key_matrix.h:103")]
 fn an_empty_matrix_asserts_on_a_candidate_offset_past_column_zero() {
     let (context, mut inst) = pinyin_instance();
     let read = context.bind_instance(&mut inst);
     assert_eq!(read.pin_matrix_columns(), 0);
-    assert_eq!(
-        read.abi_candidate_offset(1, Law::Pinyin),
-        Err(CursorFault::PinAssert)
-    );
-    assert_eq!(
-        read.abi_candidate_offset(1, Law::Zhuyin),
-        Err(CursorFault::PinAssert)
-    );
+    let _ = read.candidate_lookup_column(1, Law::Pinyin);
 }
 
 // From the facade-orchestration laws (see instance/tests.rs).
@@ -99,7 +60,7 @@ fn abi_key_at_a_separator_reads_the_zero_key_only_for_zhuyin() {
     let mut inst = crate::editor::Instance::<crate::editor::Pinyin>::default();
     assert_eq!(
         context.bind_instance(&mut inst).parse_full_more("'ni'hao"),
-        7
+        Ok(7)
     );
     let mut packed = |law| {
         context
@@ -117,7 +78,10 @@ fn abi_key_at_a_separator_reads_the_zero_key_only_for_zhuyin() {
 #[test]
 fn cursor_laws_step_by_key_in_both_modes() {
     let (context, mut inst) = pinyin_instance();
-    assert_eq!(context.bind_instance(&mut inst).parse_full_more("nihao"), 5);
+    assert_eq!(
+        context.bind_instance(&mut inst).parse_full_more("nihao"),
+        Ok(5)
+    );
     assert_eq!(
         context
             .bind_instance(&mut inst)
@@ -128,7 +92,7 @@ fn cursor_laws_step_by_key_in_both_modes() {
     assert_eq!(
         context
             .bind_instance(&mut inst)
-            .left_offset(2)
+            .abi_left_offset(2, Law::Pinyin)
             .expect("left of hao"),
         0
     );
@@ -145,7 +109,7 @@ fn cursor_laws_step_by_key_in_both_modes() {
         zhuyin_context
             .bind_instance(&mut zhuyin)
             .parse_chewing_more("su3cl3", ChewingCorrections::FromOptions),
-        6
+        Ok(6)
     );
     let read = zhuyin_context.bind_instance(&mut zhuyin);
     let source = read.span_source().expect("a zhuyin parse is active");
@@ -159,7 +123,7 @@ fn cursor_laws_step_by_key_in_both_modes() {
     assert_eq!(
         zhuyin_context
             .bind_instance(&mut zhuyin)
-            .left_offset(3)
+            .abi_left_offset(3, Law::Pinyin)
             .expect("left of the second key"),
         0
     );
@@ -192,7 +156,7 @@ mod native {
         let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("sian"),
-            4
+            Ok(4)
         );
         (context, instance)
     }
@@ -269,7 +233,7 @@ mod native {
                 },
             )
         };
-        assert_eq!(consumed, input.len());
+        assert_eq!(consumed, Ok(input.len()));
         assert_eq!(
             context
                 .read_instance(&instance)
@@ -335,7 +299,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("fangan"),
-            6
+            Ok(6)
         );
         assert!(
             native_window(&context, &mut instance, 0)
@@ -360,7 +324,7 @@ mod native {
                 .set_full_scheme(crate::input::parser::FullPinyinScheme::try_from(scheme).unwrap());
             assert_eq!(
                 context.bind_instance(&mut instance).parse_full_more(input),
-                6
+                Ok(6)
             );
             let row = published(&context, &mut instance, offset, "好");
             assert_eq!(row.end, 6);
@@ -386,7 +350,7 @@ mod native {
         let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more(input),
-            4
+            Ok(4)
         );
         native_window(&context, &mut instance, 2)
             .iter()
@@ -412,7 +376,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_double_more("nihk"),
-            4
+            Ok(4)
         );
         assert!(guess(&context, &mut instance));
         for offset in [0, 2] {

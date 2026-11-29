@@ -13,7 +13,7 @@ fn a_step_prices_system_tokens_the_user_table_indexes() {
         .user_store_mut()
         .add_system_phrase_in(1, None, &"龘".into(), &keys, Some(5))
         .unwrap();
-    let listed = runtime.dict().lookup(&[ni]).unwrap();
+    let listed = runtime.dict().lookup(&[ni]);
     for token in [shipped, appended] {
         assert!(listed.iter().any(|entry| entry.token() == token));
         let item = runtime
@@ -26,7 +26,6 @@ fn a_step_prices_system_tokens_the_user_table_indexes() {
         runtime
             .dict()
             .trellis_records(&[ni], &[3])
-            .unwrap()
             .iter()
             .any(|entry| entry.token() == shipped && entry.pronunciation_possibility().is_some())
     );
@@ -45,12 +44,9 @@ fn unigram_freq_reads_increments_from_the_user_item() {
             .unwrap();
         assert_eq!(token >> 24, 5);
         assert_eq!(runtime.user_store().system_unigram(token), None);
-        assert_eq!(runtime.lm().unigram_freq(&token).unwrap(), Some(expected));
+        assert_eq!(runtime.lm().unigram_freq(&token), Some(expected));
         assert!(runtime.add_unigram_delta(token, 7));
-        assert_eq!(
-            runtime.lm().unigram_freq(&token).unwrap(),
-            Some(expected + 7)
-        );
+        assert_eq!(runtime.lm().unigram_freq(&token), Some(expected + 7));
     }
 }
 
@@ -65,7 +61,7 @@ fn unigram_freq_preserves_removed_and_missing_item_fallbacks() {
         .add_system_phrase_in(1, None, &"龘".into(), &keys, Some(0))
         .unwrap();
     assert_eq!(runtime.user_store().system_unigram(token), Some(0));
-    assert_eq!(runtime.lm().unigram_freq(&token).unwrap(), Some(0));
+    assert_eq!(runtime.lm().unigram_freq(&token), Some(0));
     let dir = tempfile::tempdir().unwrap();
     let token = runtime.dict().system().tokens_for_text("你").unwrap()[0];
     assert_eq!(token >> 24, 1);
@@ -106,11 +102,10 @@ fn unigram_freq_preserves_removed_and_missing_item_fallbacks() {
 
     let entries = runtime
         .dict()
-        .lookup(&[SyllableKey::from_text("ni").unwrap()])
-        .unwrap();
+        .lookup(&[SyllableKey::from_text("ni").unwrap()]);
     assert!(entries.iter().all(|entry| entry.token() != token));
-    assert_eq!(runtime.lm().unigram_freq(&token).unwrap(), Some(0));
-    assert_eq!(runtime.lm().unigram_freq(&u32::MAX).unwrap(), Some(0));
+    assert_eq!(runtime.lm().unigram_freq(&token), Some(0));
+    assert_eq!(runtime.lm().unigram_freq(&u32::MAX), Some(0));
 }
 
 // Basis: pinyin.cpp:416-440 and zhuyin.cpp:270-358 at 074a2219.
@@ -461,7 +456,7 @@ mod backend_files {
             .collect();
 
         let phrase = "你鎄";
-        let merged = |runtime: &Runtime| runtime.dict().lookup(&syllables).expect("merged lookup");
+        let merged = |runtime: &Runtime| runtime.dict().lookup(&syllables);
         assert!(
             !merged(&runtime).iter().any(|entry| entry.text() == phrase),
             "fixture already carries the probe phrase"
@@ -488,7 +483,7 @@ mod backend_files {
 
         let store_before = runtime.user_store_mut().unigram_total();
 
-        let lm_before = LanguageModel::unigram_total(&runtime.lm()).expect("total query");
+        let lm_before = LanguageModel::unigram_total(&runtime.lm());
         runtime
             .user_store_mut()
             .observe_selection(SENTENCE_START, FIRST_USER_TOKEN)
@@ -499,12 +494,10 @@ mod backend_files {
             "observing must grow the store's unigram total: {store_before} -> {store_after}"
         );
 
-        let freq = LanguageModel::unigram_freq(&runtime.lm(), &token).expect("overlay query");
+        let freq = LanguageModel::unigram_freq(&runtime.lm(), &token);
         assert!(freq.is_some(), "overlay must answer with real unigrams");
         let lm_before = lm_before.expect("real unigrams before observation");
-        let lm_after = LanguageModel::unigram_total(&runtime.lm())
-            .expect("total query")
-            .expect("real unigrams");
+        let lm_after = LanguageModel::unigram_total(&runtime.lm()).expect("real unigrams");
         assert_eq!(
             lm_after - lm_before,
             store_after - store_before,
@@ -528,7 +521,7 @@ mod backend_files {
     fn addon_unigram_totals_stay_none_until_a_library_loads() {
         let mut runtime = Runtime::open(&system_dir(), None).expect("open");
         assert_eq!(
-            LanguageModel::addon_unigram_total(&runtime.lm()).expect("infallible query"),
+            LanguageModel::addon_unigram_total(&runtime.lm()),
             None,
             "no addon library is loaded"
         );
@@ -543,9 +536,7 @@ mod backend_files {
             Ok(false)
         ));
         assert!(
-            LanguageModel::addon_unigram_total(&runtime.lm())
-                .expect("infallible query")
-                .is_some(),
+            LanguageModel::addon_unigram_total(&runtime.lm()).is_some(),
             "the loaded addon library owns items"
         );
     }
@@ -583,7 +574,7 @@ mod backend_files {
         let token = 0x0400_0000 | addon.items().next().unwrap().0;
         let mut runtime = Runtime::open(system.path(), None).unwrap();
         assert!(matches!(runtime.load_system_addon_reporting(4), Ok(true)));
-        assert!(runtime.lm().addon_unigram_freq(&token).unwrap().unwrap() > 0);
+        assert!(runtime.lm().addon_unigram_freq(&token).unwrap() > 0);
         assert!(!runtime.dict().token_exists(token));
         let before = runtime.lm().amplified_total();
         assert!(!runtime.add_unigram_delta(token, 9));
@@ -759,11 +750,9 @@ mod backend_files {
                 .collect();
             let dict = runtime.dict();
             let mut pair = crate::dictionary::model::PhraseIndexRanges::new();
-            dict.trellis_ranges(&keys, tones, &mut pair).unwrap();
+            dict.trellis_ranges(&keys, tones, &mut pair);
             let mut fused = crate::dictionary::model::PhraseIndexRanges::new();
-            let continued = dict
-                .trellis_ranges_continued(&keys, tones, &mut fused, &mut scratch)
-                .unwrap();
+            let continued = dict.trellis_ranges_continued(&keys, tones, &mut fused, &mut scratch);
             assert!(pair.iter().eq(fused.iter()));
             assert_eq!(
                 fused
@@ -1062,15 +1051,13 @@ mod pin_data {
         let dict = runtime.dict();
         let lm = runtime.lm();
 
-        let total = LanguageModel::unigram_total(&lm)
-            .expect("query")
-            .expect("real unigrams");
+        let total = LanguageModel::unigram_total(&lm).expect("real unigrams");
         assert_eq!(
             total, 51_051_831,
             "Σ item unigram of the pinned model: 50,913,735 \\1-gram counts + one per item"
         );
 
-        let nihao = dict.lookup(&syllables("ni'hao")).expect("lookup");
+        let nihao = dict.lookup(&syllables("ni'hao"));
         assert!(
             nihao.iter().any(|entry| entry.text() == "你好"),
             "{nihao:?}"
@@ -1089,7 +1076,7 @@ mod pin_data {
         assert!(dict.phrase_prefix_exists(&syllables("zhong")));
 
         let lone = SyllableKey::from_text("beng").expect("frozen syllable");
-        let _ = dict.lookup(&[lone]).expect("lookup");
+        let _ = dict.lookup(&[lone]);
 
         let tokens = dict.tokens_for_ucs4(&"中国".chars().map(u32::from).collect::<Vec<_>>());
         assert!(!tokens.is_empty());
@@ -1101,9 +1088,7 @@ mod pin_data {
                 Some("中国")
             );
             assert!(
-                LanguageModel::unigram_freq(&lm, token)
-                    .expect("query")
-                    .is_some(),
+                LanguageModel::unigram_freq(&lm, token).is_some(),
                 "every chunk item carries a count"
             );
         }
@@ -1133,9 +1118,7 @@ mod pin_data {
             "second load is false"
         );
         let dict = runtime.dict();
-        let art = dict
-            .lookup_addon(&syllables("er'huang"))
-            .expect("addon lookup");
+        let art = dict.lookup_addon(&syllables("er'huang"));
         assert!(art.iter().any(|entry| entry.text() == "二簧"), "{art:?}");
 
         let mut session = crate::editor::engine::SessionState::default();
@@ -1912,11 +1895,11 @@ fn unigram_get_and_add_ignore_the_token_tag() {
             .unwrap(),
     ];
     for token in tokens {
-        let base = runtime.lm().unigram_freq(&token).unwrap().unwrap();
+        let base = runtime.lm().unigram_freq(&token).unwrap();
         let tagged = token | 0xf000_0000;
-        assert_eq!(runtime.lm().unigram_freq(&tagged).unwrap(), Some(base));
+        assert_eq!(runtime.lm().unigram_freq(&tagged), Some(base));
         assert!(runtime.add_unigram_delta(tagged, 1));
-        assert_eq!(runtime.lm().unigram_freq(&token).unwrap(), Some(base + 1));
+        assert_eq!(runtime.lm().unigram_freq(&token), Some(base + 1));
     }
 }
 
@@ -1958,7 +1941,7 @@ fn a_user_file_token_without_its_item_is_skipped_and_a_zero_item_is_not() {
             (present, vec![if present { token } else { 0 }])
         );
         if present {
-            assert_eq!(runtime.lm().unigram_freq(&token).unwrap(), Some(0));
+            assert_eq!(runtime.lm().unigram_freq(&token), Some(0));
         }
         state.bind(&runtime).replace_raw("ni").unwrap();
         assert!(state.bind(&runtime).guess_sentence().unwrap());
@@ -2036,7 +2019,7 @@ fn a_candidate_under_high_bits_is_listed_and_trains_its_item() {
     native_fixture::craft_user_index(&path, &rows);
 
     let mut runtime = Runtime::open(&system_dir(), Some(&user.path)).unwrap();
-    let base = runtime.lm().unigram_freq(&token).unwrap().unwrap();
+    let base = runtime.lm().unigram_freq(&token).unwrap();
     let mut state = native_session(OptionBits::USE_TONE);
     state.bind(&runtime).replace_raw("dada").unwrap();
     let candidate = state
@@ -2054,7 +2037,7 @@ fn a_candidate_under_high_bits_is_listed_and_trains_its_item() {
         .unwrap();
     assert!(state.bind(&runtime).guess_sentence().unwrap());
     assert!(runtime.train_session(&state.state, 0).unwrap());
-    assert_eq!(runtime.lm().unigram_freq(&token).unwrap(), Some(base + 483));
+    assert_eq!(runtime.lm().unigram_freq(&token), Some(base + 483));
     assert_eq!(
         runtime.user_store().bigram_successors(1).unwrap(),
         [(token | TAG, 69)]
@@ -2063,18 +2046,14 @@ fn a_candidate_under_high_bits_is_listed_and_trains_its_item() {
 
 // Basis: pinyin.cpp:2684 at 074a2219.
 #[test]
+#[should_panic(expected = "the pin asserts at pinyin.cpp:2684")]
 fn train_session_aborts_past_the_nonempty_results() {
-    crate::dictionary::store::death_test::assert_aborts(
-        "editor::runtime::tests::train_session_aborts_past_the_nonempty_results",
-        || {
-            let user = TempUserDir::new("train-abort-index");
-            let mut runtime = Runtime::open(&system_dir(), Some(&user.path)).unwrap();
-            let mut state = native_session(OptionBits::USE_TONE);
-            state.bind(&runtime).replace_raw("nihao").unwrap();
-            assert!(state.bind(&runtime).guess_sentence().unwrap());
-            let _ = runtime.train_session(&state.state, 9);
-        },
-    );
+    let user = TempUserDir::new("train-abort-index");
+    let mut runtime = Runtime::open(&system_dir(), Some(&user.path)).unwrap();
+    let mut state = native_session(OptionBits::USE_TONE);
+    state.bind(&runtime).replace_raw("nihao").unwrap();
+    assert!(state.bind(&runtime).guess_sentence().unwrap());
+    let _ = runtime.train_session(&state.state, 9);
 }
 
 /// Chooses 你 and then 好 over `nihao` and guesses again, so both phrases are
@@ -2121,10 +2100,7 @@ fn a_partial_tail_at_a_later_step_keeps_the_earlier_steps() {
     assert!(!runtime.user_store().is_modified());
     let result = runtime.train_session(&state.state, 0);
     assert!(
-        matches!(
-            result,
-            Err(crate::editor::engine::EngineError::UnsafeTrainingPredecessor)
-        ),
+        matches!(result, Err(crate::editor::TrainError::PartialBigram)),
         "{result:?}"
     );
     let store = runtime.user_store();
@@ -2592,15 +2568,12 @@ mod step_item {
             new.as_ref()
                 .map(|p| (p.item.chars, p.item.pronunciation, p.text.clone()))
         );
-        let step = runtime
-            .dict()
-            .trellis_step_item(
-                &[SyllableKey::from_text(spelling).unwrap()],
-                &[],
-                token,
-                &crate::dictionary::model::TrellisPathMemo::default(),
-            )
-            .unwrap();
+        let step = runtime.dict().trellis_step_item(
+            &[SyllableKey::from_text(spelling).unwrap()],
+            &[],
+            token,
+            &crate::dictionary::model::TrellisPathMemo::default(),
+        );
         assert_eq!(step, new.as_ref().map(|p| p.item));
         new.and_then(|p| p.item.unigram)
     }

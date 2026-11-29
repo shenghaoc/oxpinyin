@@ -22,7 +22,8 @@ use crate::dictionary::user::{
     DictionaryLaw, ItemOrigin, LibraryLoopRows, LibraryLoopStop, LiveSystemItems, UnigramAdd,
     UserLookup, UserStore, UserStoreError,
 };
-use crate::editor::engine::{EngineError, Session};
+use crate::editor::engine::Session;
+use crate::editor::error::TrainError;
 use crate::{
     dictionary::model::{
         Dictionary, LanguageModel, MergedGram, NbestStepCosts, NbestTokenCosts, PhraseIndexRanges,
@@ -70,12 +71,12 @@ pub(crate) fn merge_suggestion_rows(system: &[u32], user_rows: &[(Vec<u8>, Vec<u
 /// Initialization continues (`pinyin.cpp:357,369,396` at 074a2219).
 #[derive(Debug, thiserror::Error)]
 pub enum OpenError {
-    /// The dictionary tables failed to open or parse.
+    /// The dictionary tables failed to open or parse. The field holds the cause.
     #[error("dictionary error: {0}")]
-    Dict(DictError),
-    /// The language model failed to open or parse.
+    Dict(Box<dyn std::error::Error + Send + Sync>),
+    /// The language model failed to open or parse. The field holds the cause.
     #[error("language model error: {0}")]
-    Lm(LmError),
+    Lm(Box<dyn std::error::Error + Send + Sync>),
     /// The system `table.conf` is one the pin refuses or dies on
     /// (`SystemTableInfo2::load`, `table_info.cpp:194-294`, and the init
     /// loop's asserts, `pinyin.cpp:377-392`): [`TableConfError::Unopenable`]
@@ -98,6 +99,18 @@ pub enum OpenError {
     /// counterparts die, and the C adapters abort.
     #[error("user session: {0}")]
     UserSession(crate::dictionary::user::UserStoreError),
+}
+
+impl OpenError {
+    /// The open's answer for a dictionary table that failed.
+    fn dict(error: DictError) -> Self {
+        Self::Dict(Box::new(error))
+    }
+
+    /// The open's answer for a language model that failed.
+    fn lm(error: LmError) -> Self {
+        Self::Lm(Box::new(error))
+    }
 }
 
 /// A mask loop's remap, advanced one library at a time by
@@ -200,7 +213,7 @@ impl<'a> RuntimeDict<'a> {
         tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         row: &mut Vec<u8>,
-    ) -> Result<(crate::dictionary::model::UnreadableRows, bool), DictError> {
+    ) -> (crate::dictionary::model::UnreadableRows, bool) {
         let (mut unreadable, system_present) = self.system.lookup_with_live(
             syllables,
             tones,
@@ -215,7 +228,7 @@ impl<'a> RuntimeDict<'a> {
                     .found()
                     .flatten()
             },
-        )?;
+        );
         let mut query: Vec<_> = syllables.iter().map(|key| key.chewing_key()).collect();
         self.user.note_pinyin_search_keys(&query);
         for (key, &tone) in query.iter_mut().zip(tones) {
@@ -239,7 +252,7 @@ impl<'a> RuntimeDict<'a> {
         // monolithic tables resident but invisible. A removed item fails
         // its `get_phrase_item` (`:180-206`), as at every pin read.
         out.retain(|entry| self.library_visible_token(entry.token()));
-        Ok((unreadable, system_present))
+        (unreadable, system_present)
     }
 
     /// The user pinyin table's search for `syllables`, as the pin's
@@ -919,32 +932,24 @@ struct PricedToken {
 impl RuntimeDict<'_> {
     /// Looks up the entries matching `syllables`: the system table's, then
     /// the user table's.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DictError`] when the dictionary backend cannot serve the lookup.
     #[cfg(test)]
-    pub(crate) fn lookup(&self, syllables: &[SyllableKey]) -> Result<Vec<PhraseEntry>, DictError> {
+    pub(crate) fn lookup(&self, syllables: &[SyllableKey]) -> Vec<PhraseEntry> {
         let mut entries = Vec::new();
-        self.lookup_into(syllables, &mut entries)?;
-        Ok(entries)
+        self.lookup_into(syllables, &mut entries);
+        entries
     }
 
     /// Every matching pronunciation index record of the sentence trellis,
     /// each priced and resolved to its entry. `tones` supplies the query
     /// tones.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DictError`] when the dictionary backend cannot serve the lookup.
     #[cfg(test)]
     pub(crate) fn trellis_records(
         &self,
         syllables: &[SyllableKey],
         tones: &[u8],
-    ) -> Result<Vec<PhraseEntry>, DictError> {
+    ) -> Vec<PhraseEntry> {
         let mut ranges = PhraseIndexRanges::new();
-        self.trellis_ranges(syllables, tones, &mut ranges)?;
+        self.trellis_ranges(syllables, tones, &mut ranges);
         let mut out = Vec::new();
         for (token, ()) in ranges.walk_tokens() {
             if let Some(priced) = self.priced_token(syllables, tones, token, StepText::Build) {
@@ -960,7 +965,7 @@ impl RuntimeDict<'_> {
                 out.push(entry);
             }
         }
-        Ok(out)
+        out
     }
 
     /// `FacadeChewingTable2::search` (`facade_chewing_table2.h:109-129` at
@@ -973,14 +978,14 @@ impl RuntimeDict<'_> {
         syllables: &[SyllableKey],
         tones: &[u8],
         ranges: &mut PhraseIndexRanges<()>,
-    ) -> Result<(), DictError> {
+    ) {
         let query = Self::trellis_query(syllables, tones);
         // The user table's search of this path (#785); the pin makes one
         // per `FacadeChewingTable2::search`, and a repeat is idempotent.
         self.note_user_search(syllables);
         let visible = |token: u32| self.library_visible(phrase_index_library_index(token));
         self.system
-            .trellis_ranges_with(syllables, tones, ranges, visible)?;
+            .trellis_ranges_with(syllables, tones, ranges, visible);
         let tokens = self.user_lookup().search_toned(&query);
         ranges.convert(
             tokens
@@ -988,7 +993,6 @@ impl RuntimeDict<'_> {
                 .filter(|&token| self.token_ranged(token))
                 .map(|token| (token, Some(()))),
         );
-        Ok(())
     }
 
     /// What one trellis step prices of `token` over `syllables` and
@@ -1007,33 +1011,23 @@ impl RuntimeDict<'_> {
     }
 
     /// [`Self::lookup`] into a caller-owned buffer.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DictError`] when the dictionary backend cannot serve the lookup.
     #[cfg(test)]
-    pub(crate) fn lookup_into(
-        &self,
-        syllables: &[SyllableKey],
-        out: &mut Vec<PhraseEntry>,
-    ) -> Result<(), DictError> {
-        self.lookup_into_flagged(syllables, out).map(|_| ())
+    pub(crate) fn lookup_into(&self, syllables: &[SyllableKey], out: &mut Vec<PhraseEntry>) {
+        self.lookup_into_flagged(syllables, out);
     }
 
     /// [`Self::lookup_into`], also answering whether the lookup met a token
     /// of a loaded library whose item could not be read.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DictError`] when the dictionary backend cannot serve the lookup.
     #[cfg(test)]
     pub(crate) fn lookup_into_flagged(
         &self,
         syllables: &[SyllableKey],
         out: &mut Vec<PhraseEntry>,
-    ) -> Result<bool, DictError> {
+    ) -> bool {
         self.fill_lookup(syllables, &[], out, &mut Vec::new())
-            .map(|(rows, _)| rows.count != 0)
+            .0
+            .count
+            != 0
     }
 
     /// `SEARCH_CONTINUED`: whether a stored phrase's pinyin can extend
@@ -1058,24 +1052,16 @@ impl RuntimeDict<'_> {
     }
 
     /// The addon facade's entries for `syllables`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DictError`] when the dictionary backend cannot serve the lookup.
     #[cfg(all(test, feature = "tkrzw"))]
-    pub(crate) fn lookup_addon(
-        &self,
-        syllables: &[SyllableKey],
-    ) -> Result<Vec<PhraseEntry>, DictError> {
+    pub(crate) fn lookup_addon(&self, syllables: &[SyllableKey]) -> Vec<PhraseEntry> {
         let mut entries = Vec::new();
-        self.search_addon_into(syllables, &mut entries, &mut Vec::new())?;
-        Ok(entries)
+        self.search_addon_into(syllables, &mut entries, &mut Vec::new());
+        entries
     }
 }
 
 impl Dictionary for RuntimeDict<'_> {
     type Syllable = SyllableKey;
-    type Error = DictError;
     type PathMemo = TrellisPathMemo<PathPricing>;
 
     /// `Self::trellis_ranges` and `Self::phrase_prefix_exists` with one
@@ -1089,20 +1075,20 @@ impl Dictionary for RuntimeDict<'_> {
         tones: &[u8],
         ranges: &mut PhraseIndexRanges<()>,
         scratch: &mut Vec<u8>,
-    ) -> Result<bool, Self::Error> {
+    ) -> bool {
         let query: crate::dictionary::data::SearchQuery =
             crate::dictionary::data::toned_query(syllables, tones);
         let ranged = self.ranged_libraries();
         let system_extends = self
             .system
-            .trellis_ranges_continued_with(&query, ranges, ranged, scratch)?;
+            .trellis_ranges_continued_with(&query, ranges, ranged, scratch);
         self.user_trellis_ranges(&query, ranged, ranges);
         let user = self.user_lookup();
         self.note_user_search(syllables);
         if system_extends {
-            return Ok(true);
+            return true;
         }
-        Ok(user.phrase_prefix_exists(syllables))
+        user.phrase_prefix_exists(syllables)
     }
 
     fn trellis_step_item(
@@ -1111,18 +1097,16 @@ impl Dictionary for RuntimeDict<'_> {
         tones: &[u8],
         token: u32,
         memo: &Self::PathMemo,
-    ) -> Result<Option<TrellisItem>, Self::Error> {
+    ) -> Option<TrellisItem> {
         if syllables.is_empty() {
-            return Ok(None);
+            return None;
         }
-        let path =
-            memo.get_or_try_init(|| Ok::<_, DictError>(self.path_pricing(syllables, tones)))?;
-        Ok(self
-            .read_in_place(path, token, |item| Self::step_item(item, &path.keys))
+        let path = memo.get_or_init(|| self.path_pricing(syllables, tones));
+        self.read_in_place(path, token, |item| Self::step_item(item, &path.keys))
             .or_else(|| {
                 self.priced_on_path(path, token, StepText::Skip)
                     .map(|priced| priced.item)
-            }))
+            })
     }
 
     fn trellis_step_text(
@@ -1130,13 +1114,12 @@ impl Dictionary for RuntimeDict<'_> {
         syllables: &[Self::Syllable],
         tones: &[u8],
         token: u32,
-    ) -> Result<Option<TokenPhrase>, Self::Error> {
+    ) -> Option<TokenPhrase> {
         if syllables.is_empty() {
-            return Ok(None);
+            return None;
         }
-        Ok(self
-            .priced(&self.path_pricing(syllables, tones), token, StepText::Build)
-            .and_then(|priced| priced.text))
+        self.priced(&self.path_pricing(syllables, tones), token, StepText::Build)
+            .and_then(|priced| priced.text)
     }
 
     fn candidate_search_into(
@@ -1145,16 +1128,16 @@ impl Dictionary for RuntimeDict<'_> {
         tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         row: &mut Vec<u8>,
-    ) -> Result<(crate::dictionary::model::UnreadableRows, bool), Self::Error> {
+    ) -> (crate::dictionary::model::UnreadableRows, bool) {
         // One system get per path serves the tokens and `SEARCH_CONTINUED`,
         // then the user table's search, with no early return
         // (`facade_chewing_table2.h:109-129` at 074a2219). A failed
         // attachment's get is a miss; its native read stays the only one.
-        let (unreadable, system_present) = self.fill_lookup(syllables, tones, out, row)?;
-        Ok((
+        let (unreadable, system_present) = self.fill_lookup(syllables, tones, out, row);
+        (
             unreadable,
             system_present || self.user_lookup().phrase_prefix_exists(syllables),
-        ))
+        )
     }
 
     /// Exact-text token lookup over raw UCS-4 spans, including
@@ -1186,19 +1169,14 @@ impl Dictionary for RuntimeDict<'_> {
         syllables: &[Self::Syllable],
         out: &mut Vec<PhraseEntry>,
         row: &mut Vec<u8>,
-    ) -> Result<bool, Self::Error> {
+    ) -> bool {
         self.addons.search_into(syllables, out, row)
     }
 
-    fn checked_extension_tokens(
-        &self,
-        syllables: &[Self::Syllable],
-    ) -> Result<Option<Vec<PhraseToken>>, Self::Error> {
-        let Some(mut tokens) = self.system.checked_extension_tokens(syllables)? else {
-            return Ok(None);
-        };
+    fn checked_extension_tokens(&self, syllables: &[Self::Syllable]) -> Option<Vec<PhraseToken>> {
+        let mut tokens = self.system.checked_extension_tokens(syllables)?;
         if self.user.overlong_extension_gate(syllables) {
-            return Ok(None);
+            return None;
         }
         let user = self.user_lookup();
         self.user
@@ -1208,7 +1186,7 @@ impl Dictionary for RuntimeDict<'_> {
             tokens.retain(|token| self.library_visible(phrase_index_library_index(*token)));
         }
         crate::dictionary::model::sort_tokens_by_library(&mut tokens);
-        Ok(Some(tokens))
+        Some(tokens)
     }
 
     /// `_token_get_phrase` over the facade: the system libraries' item
@@ -1294,9 +1272,9 @@ impl Dictionary for RuntimeDict<'_> {
         &self,
         token: PhraseToken,
         read: impl FnOnce(PhraseItemView<'_>) -> R,
-    ) -> Result<Option<R>, Self::Error> {
+    ) -> Option<R> {
         if !self.library_visible_token(token) {
-            return Ok(None);
+            return None;
         }
         let mut read = Some(read);
         if let Some(found) = self
@@ -1304,11 +1282,11 @@ impl Dictionary for RuntimeDict<'_> {
             .with_effective_item(token, |item| read.take().map(|read| read(item)))
             .flatten()
         {
-            return Ok(Some(found));
+            return Some(found);
         }
         match read {
             Some(read) => self.system.read_phrase_item(token, read),
-            None => Ok(None),
+            None => None,
         }
     }
 }
@@ -1321,19 +1299,32 @@ pub struct RuntimeLm<'a> {
     addons: &'a AddonDictionary,
 }
 
-/// The engine error a training step's store refusal stands for: the pin's
+/// The training error a step's store refusal stands for: the pin's
 /// own aborts at the step (a gram shorter than its total, `memory_chunk.h:390`;
 /// `set_freq` missing the item it inserted, `phonetic_lookup.h:903`; the
 /// failed container's `store`, `:904`), the partial item tail the pin reads
 /// past (register row 100), or another user-model failure.
-fn training_error(error: &crate::dictionary::user::UserStoreError) -> EngineError {
+///
+/// # Panics
+///
+/// Panics at the pin's own asserts of the step.
+fn training_error(error: &crate::dictionary::user::UserStoreError) -> TrainError {
     use crate::dictionary::user::UserStoreError;
+    assert!(
+        !matches!(error, UserStoreError::ShortUserBigramValue),
+        "the pin asserts at memory_chunk.h:390"
+    );
+    assert!(
+        !matches!(error, UserStoreError::TrainingSetFreqMiss),
+        "the pin asserts at phonetic_lookup.h:903"
+    );
+    assert!(
+        !matches!(error, UserStoreError::FailedUserBigramStore),
+        "the pin asserts at phonetic_lookup.h:904"
+    );
     match error {
-        UserStoreError::ShortUserBigramValue
-        | UserStoreError::TrainingSetFreqMiss
-        | UserStoreError::FailedUserBigramStore => EngineError::TrainingAbort,
-        UserStoreError::PartialUserBigramTail => EngineError::UnsafeTrainingPredecessor,
-        _ => EngineError::UserModel,
+        UserStoreError::PartialUserBigramTail => TrainError::PartialBigram,
+        _ => TrainError::Store,
     }
 }
 
@@ -1375,10 +1366,7 @@ impl RuntimeLm<'_> {
     /// not be snapshotted — training changes it.
     #[must_use]
     pub fn amplified_total(&self) -> u64 {
-        <Self as LanguageModel>::unigram_total(self)
-            .ok()
-            .flatten()
-            .unwrap_or(0)
+        <Self as LanguageModel>::unigram_total(self).unwrap_or(0)
     }
 }
 
@@ -1400,7 +1388,7 @@ impl LanguageModel for RuntimeLm<'_> {
         error.is_read_after_check()
     }
 
-    fn unigram_freq(&self, token: &PhraseToken) -> Result<Option<u64>, Self::Error> {
+    fn unigram_freq(&self, token: &PhraseToken) -> Option<u64> {
         let live = self.user.system_unigram(*token);
         let extra = if live.is_some() && self.inner.is_visible(phrase_index_library_index(*token)) {
             // The model uses only the live field on this branch.
@@ -1408,27 +1396,25 @@ impl LanguageModel for RuntimeLm<'_> {
         } else {
             self.user.unigram_delta(*token)
         };
-        Ok(Some(
-            self.inner.unigram_freq_with_user_delta(*token, live, extra),
-        ))
+        Some(self.inner.unigram_freq_with_user_delta(*token, live, extra))
     }
 
-    fn unigram_total(&self) -> Result<Option<u64>, Self::Error> {
+    fn unigram_total(&self) -> Option<u64> {
         let user_total = self
             .user
             .unigram_total_over(|nibble| self.inner.is_visible(nibble));
-        Ok(Some(self.inner.facade_total(user_total)))
+        Some(self.inner.facade_total(user_total))
     }
 
-    fn addon_unigram_freq(&self, token: &PhraseToken) -> Result<Option<u64>, Self::Error> {
+    fn addon_unigram_freq(&self, token: &PhraseToken) -> Option<u64> {
         if self.addons.is_empty() {
-            return Ok(None);
+            return None;
         }
-        Ok(Some(self.addons.unigram_freq(*token).unwrap_or(0)))
+        Some(self.addons.unigram_freq(*token).unwrap_or(0))
     }
 
-    fn addon_unigram_total(&self) -> Result<Option<u64>, Self::Error> {
-        Ok(self.addons.unigram_total())
+    fn addon_unigram_total(&self) -> Option<u64> {
+        self.addons.unigram_total()
     }
 
     /// The §5 overlay the n-best step costs take.
@@ -1562,7 +1548,11 @@ impl Runtime {
 
 impl Drop for Runtime {
     fn drop(&mut self) {
-        self.finish();
+        // A pin assert writes nothing after it. A caller that unwinds from the panic
+        // of one drops the context here, and the fini must not write then.
+        if !std::thread::panicking() {
+            self.finish();
+        }
     }
 }
 
@@ -1597,7 +1587,7 @@ fn check_profile_early(
 fn library_loop_error(stop: LibraryLoopStop) -> OpenError {
     match stop {
         LibraryLoopStop::Row(site) => OpenError::TableConf(TableConfError::Abort(site)),
-        LibraryLoopStop::Library(error) => OpenError::Dict(DictError::Library(error)),
+        LibraryLoopStop::Library(error) => OpenError::dict(DictError::Library(error)),
         LibraryLoopStop::Journal(fault) => OpenError::Journal(fault),
     }
 }
@@ -1680,10 +1670,10 @@ impl Runtime {
         let conf = TableConf::load_from_dir(system_dir).map_err(OpenError::TableConf)?;
         let early = check_profile_early(&conf, user_dir, law);
         let user_profile = user_dir.zip(early);
-        let pinyin = SystemTables::attach_pinyin(system_dir).map_err(OpenError::Dict)?;
+        let pinyin = SystemTables::attach_pinyin(system_dir).map_err(OpenError::dict)?;
         let user_pinyin = crate::dictionary::user::LoadedPinyinIndex::open(user_profile);
         let dict =
-            SystemTables::attach_phrase(system_dir, &conf, pinyin).map_err(OpenError::Dict)?;
+            SystemTables::attach_phrase(system_dir, &conf, pinyin).map_err(OpenError::dict)?;
         let mut profile = user_pinyin.load_phrase_table();
         // The library mask is shared with the language model: an unloaded
         // library's items leave both the lookups and the unigram denominator,
@@ -1722,7 +1712,7 @@ impl Runtime {
             std::ffi::OsStr::new(&SystemDbm::Bigram.file_name()),
         );
         let lm = crate::dictionary::data::BigramTables::attach(&bigram, conf.lambda_f32())
-            .map_err(OpenError::Lm)?;
+            .map_err(OpenError::lm)?;
         let user = UserStore::open_session(
             user_dir,
             originals,
@@ -1736,14 +1726,14 @@ impl Runtime {
 
         let addons = match law {
             DictionaryLaw::Pinyin => {
-                AddonDictionary::attach_with(system_dir, &conf).map_err(OpenError::Dict)?
+                AddonDictionary::attach_with(system_dir, &conf).map_err(OpenError::dict)?
             }
             DictionaryLaw::Zhuyin => AddonDictionary::without_indexes(&conf),
         };
         let punct = match law {
             DictionaryLaw::Pinyin => {
                 PunctTable::attach(&system_dir.join(SystemDbm::Punct.file_name()))
-                    .map_err(OpenError::Dict)?
+                    .map_err(OpenError::dict)?
             }
             DictionaryLaw::Zhuyin => PunctTable::empty(),
         };
@@ -1832,11 +1822,12 @@ impl Runtime {
     /// token (`phonetic_lookup.h:868`) or a stale span
     /// (`storage/phonetic_key_matrix.cpp:661`, `:663`, `:664`). The abort
     /// precedes the modified mark, as the pin's abort precedes its save.
+    #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
     pub(crate) fn train_session(
         &mut self,
         state: &crate::editor::engine::SessionState,
         index: u8,
-    ) -> Result<bool, EngineError> {
+    ) -> Result<bool, TrainError> {
         let user = &mut *self.user;
         if !user.has_user_directory() {
             return Ok(false);
@@ -1844,12 +1835,19 @@ impl Runtime {
         // The pin marks the context modified once results exist, before
         // its walk (`pinyin.cpp:2679-2681`); the steps a refusal leaves
         // recorded are saved with it.
-        match state.train(index, user) {
+        let trained = state.train(index, user);
+        assert!(
+            !matches!(trained, Err(crate::editor::engine::TrainingStop::PinAbort)),
+            "the pin asserts at pinyin.cpp:2684, phonetic_lookup.h:868, \
+             phonetic_key_matrix.cpp:661-664"
+        );
+        match trained {
             Ok(false) => Ok(false),
             Ok(true) => {
                 user.mark_modified();
                 Ok(true)
             }
+            // Not reached: the assert above.
             Err(crate::editor::engine::TrainingStop::PinAbort) => std::process::abort(),
             Err(crate::editor::engine::TrainingStop::User(error)) => {
                 user.mark_modified();

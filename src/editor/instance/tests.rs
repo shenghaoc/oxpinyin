@@ -27,7 +27,10 @@ fn a_fresh_instance_is_empty_and_answers_nothing() {
 #[test]
 fn lookup_offset_validation_follows_the_active_mode() {
     let (context, mut inst) = pinyin_instance();
-    assert_eq!(context.bind_instance(&mut inst).parse_full_more("nihao"), 5);
+    assert_eq!(
+        context.bind_instance(&mut inst).parse_full_more("nihao"),
+        Ok(5)
+    );
     assert!(
         context
             .bind_instance(&mut inst)
@@ -53,7 +56,7 @@ fn lookup_offset_validation_follows_the_active_mode() {
         zhuyin_context
             .bind_instance(&mut zhuyin)
             .parse_chewing_more("su3cl3", ChewingCorrections::FromOptions),
-        6
+        Ok(6)
     );
     assert_eq!(
         zhuyin_context
@@ -88,13 +91,13 @@ fn reparse_updates_the_active_composition(
 ) {
     let (context, mut instance) = pinyin_instance();
     let mut view = context.bind_instance(&mut instance);
-    assert_eq!(view.parse_full_more(initial), initial.len());
+    assert_eq!(view.parse_full_more(initial), Ok(initial.len()));
     for &input in edits {
         view.begin_parse();
-        assert_eq!(view.parse_full_more(input), input.len());
+        assert_eq!(view.parse_full_more(input), Ok(input.len()));
         assert_eq!(view.parsed_len, input.len());
         if restarted {
-            assert_eq!(view.session.raw_input(), input);
+            assert_eq!(view.session.raw_text(), input);
             assert_eq!(view.session.composition_offset(), 0);
         }
     }
@@ -104,15 +107,18 @@ fn reparse_updates_the_active_composition(
 #[test]
 fn the_parse_reset_keeps_the_session_and_the_full_reset_clears_it() {
     let (context, mut inst) = pinyin_instance();
-    assert_eq!(context.bind_instance(&mut inst).parse_full_more("nihao"), 5);
+    assert_eq!(
+        context.bind_instance(&mut inst).parse_full_more("nihao"),
+        Ok(5)
+    );
     context.bind_instance(&mut inst).reset_parse_state();
     assert_eq!(context.bind_instance(&mut inst).parsed_len, 0);
     assert!(context.bind_instance(&mut inst).session.is_composing());
+    assert_eq!(context.bind_instance(&mut inst).session.raw_text(), "nihao");
     assert_eq!(
-        context.bind_instance(&mut inst).session.raw_input(),
-        "nihao"
+        context.bind_instance(&mut inst).parse_full_more("nihao"),
+        Ok(5)
     );
-    assert_eq!(context.bind_instance(&mut inst).parse_full_more("nihao"), 5);
     context.bind_instance(&mut inst).full_reset();
     assert_eq!(context.bind_instance(&mut inst).parsed_len, 0);
     assert!(!context.bind_instance(&mut inst).session.is_composing());
@@ -158,7 +164,7 @@ mod native {
                 .bind_instance(&mut instance)
                 .parse_full_more_zhuyin("'ni")
         };
-        assert_eq!(consumed, 3);
+        assert_eq!(consumed, Ok(3));
         assert_eq!(context.read_instance(&instance).parsed_input_length(), 3);
         assert!(guess(&context, &mut instance));
         assert_eq!(sentence(&context, &instance, 0), None);
@@ -175,7 +181,7 @@ mod native {
                 context
                     .bind_instance(&mut instance)
                     .parse_full_more("nihao"),
-                5
+                Ok(5)
             );
             let row = published(&context, &mut instance, 0, "你");
             assert_eq!(row.end, 2);
@@ -229,7 +235,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("zhongguo"),
-            8
+            Ok(8)
         );
         assert!(guess(&context, &mut instance));
         let window = native_window(&context, &mut instance, 0);
@@ -255,7 +261,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("nihao"),
-            5
+            Ok(5)
         );
         let row = published(&context, &mut instance, 0, "你好");
         assert_eq!(row.end, 5);
@@ -264,7 +270,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("nihaoshijie"),
-            11
+            Ok(11)
         );
         assert!(context.bind_instance(&mut instance).clear_abi_constraint(0));
         assert!(!context.bind_instance(&mut instance).clear_abi_constraint(0));
@@ -272,7 +278,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("nihaoshijie"),
-            11
+            Ok(11)
         );
         assert!(
             native_window(&context, &mut instance, 0)
@@ -289,7 +295,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("nihao"),
-            5
+            Ok(5)
         );
         assert!(guess(&context, &mut instance));
         assert_eq!(sentence(&context, &instance, 0).as_deref(), Some("你好"));
@@ -297,7 +303,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("zhongguo"),
-            8
+            Ok(8)
         );
         assert_eq!(sentence(&context, &instance, 0).as_deref(), Some("你好"));
         let window = native_window(&context, &mut instance, 0);
@@ -331,12 +337,12 @@ mod native {
         let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("hao"),
-            3
+            Ok(3)
         );
         native_window(&context, &mut instance, 0);
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("ni"),
-            2
+            Ok(2)
         );
     }
 
@@ -348,7 +354,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("nihaonihao")
-                > 0
+                .is_ok_and(|consumed| consumed > 0)
         );
         assert!(guess(&context, &mut instance));
         let view = context.read_instance(&instance);
@@ -379,7 +385,7 @@ mod native {
         context.set_options(OptionBits::PINYIN_INCOMPLETE);
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("nih"),
-            3
+            Ok(3)
         );
         assert_eq!(lengths(&context, &instance), (3, 4));
         context.set_options(OptionBits::empty());
@@ -387,7 +393,7 @@ mod native {
         assert_eq!(lengths(&context, &instance), (3, 4));
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("nih"),
-            2
+            Ok(2)
         );
         assert_eq!(lengths(&context, &instance), (2, 3));
         context.bind_instance(&mut instance).full_reset();
@@ -402,7 +408,7 @@ mod native {
         context.set_options(OptionBits::PINYIN_INCOMPLETE);
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("nih"),
-            3
+            Ok(3)
         );
         assert!(guess(&context, &mut instance));
         let parsed = sentence(&context, &instance, 0).unwrap();
@@ -422,7 +428,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("nihaov"),
-            5
+            Ok(5)
         );
         assert!(guess(&context, &mut instance));
         let decoded = sentence(&context, &instance, 0);
@@ -490,7 +496,7 @@ mod native {
                 context
                     .bind_instance(instance)
                     .parse_chewing_more("su3cl3", ChewingCorrections::FromOptions),
-                6
+                Ok(6)
             );
             let window = native_window(context, instance, 0);
             let text = window
@@ -557,7 +563,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("nihao"),
-            5
+            Ok(5)
         );
         assert!(guess(&context, &mut instance));
         assert!(context.read_instance(&instance).train_aborts(9));
@@ -565,14 +571,14 @@ mod native {
         choose_a_phrase_and_reguess(&context, &mut instance);
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("ni"),
-            2
+            Ok(2)
         );
         assert!(context.read_instance(&instance).train_aborts(0));
 
         let (fixture, mut no_user) = pinyin_instance();
         assert_eq!(
             fixture.bind_instance(&mut no_user).parse_full_more("nihao"),
-            5
+            Ok(5)
         );
         assert!(guess(&fixture, &mut no_user));
         assert!(!fixture.read_instance(&no_user).train_aborts(9));
@@ -582,6 +588,7 @@ mod native {
     // user bigram reaches it, so the probe, which answers for the faults a
     // C API call can reach, does not.
     #[test]
+    #[should_panic(expected = "the pin asserts at phonetic_lookup.h:903")]
     fn a_planted_store_fault_aborts_production_and_not_the_probe() {
         let user = TempUserDir::new("train-probe-store-abort");
         let gram = |tokens: &[u32]| {
@@ -608,23 +615,12 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("nihao"),
-            5
+            Ok(5)
         );
         assert!(guess(&context, &mut instance));
         choose_a_phrase_and_reguess(&context, &mut instance);
         assert!(!context.read_instance(&instance).train_aborts(0));
-        let result = context.train(&instance, 0);
-        assert!(
-            matches!(
-                &result,
-                Err(crate::editor::engine::EngineError::TrainingAbort)
-            ),
-            "{result:?}"
-        );
-        assert_eq!(
-            crate::editor::instance::training_answer(result),
-            Err(crate::editor::instance::TrainingRefusal::Abort)
-        );
+        let _ = context.train(&instance, 0);
     }
 
     // Rust contract: probing a training fault preserves the user store.
@@ -637,7 +633,7 @@ mod native {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("nihao"),
-            5
+            Ok(5)
         );
         assert!(guess(&context, &mut instance));
         choose_a_phrase_and_reguess(&context, &mut instance);
@@ -748,7 +744,7 @@ mod native_full_data {
                 context
                     .bind_instance(&mut instance)
                     .parse_full_more(case.input),
-                case.input.len()
+                Ok(case.input.len())
             );
             assert!(guess(&context, &mut instance));
             let before = rows(&context, &mut instance, 0);
@@ -785,7 +781,7 @@ mod native_full_data {
             context
                 .bind_instance(&mut instance)
                 .parse_full_more("nihao"),
-            5
+            Ok(5)
         );
         assert_eq!(context.read_instance(&instance).parsed_input_length(), 5);
         assert!(guess(&context, &mut instance));
@@ -867,7 +863,7 @@ mod native_full_data {
             } else {
                 view.parse_full_more(text)
             };
-            assert_eq!(consumed, text.len());
+            assert_eq!(consumed, Ok(text.len()));
             assert_eq!(
                 context.read_instance(instance).parsed_input_length(),
                 text.len()

@@ -5,35 +5,11 @@ use crate::dictionary::user::{INITIAL_SEED, UnigramAdd, UserStoreError, unigram_
 use crate::dictionary::vocab::PhraseToken;
 use crate::editor::candidates::CandidateRewrite;
 use crate::editor::context::Context;
+use crate::editor::error::ChooseError;
 use crate::editor::flavor::Pinyin;
 use crate::editor::instance::Instance;
 use crate::editor::predict::PredictedSource;
 use crate::input::Column;
-
-/// Why a choose did not answer.
-#[derive(Debug)]
-pub enum ChooseError {
-    /// The pin asserts on this call: a row of a kind that the entry point does not
-    /// take, an n-best row whose result the instance does not hold, or a nonzero offset
-    /// on the path that trains only the unigram.
-    PinAssert,
-    /// The constraint walk failed, or the row has no token where the path needs one.
-    Failed,
-    /// The user store refused the change.
-    Store(UserStoreError),
-}
-
-/// What `pinyin_remove_user_candidate` did (`pinyin.cpp:3726-3768`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum UserCandidateRemoval {
-    /// The item, its pronunciations and its frequency data are gone.
-    Removed,
-    /// The row has no token. Nothing was removed.
-    NoToken,
-    /// The item, its phrase-table row or an indexed reading is missing. The pin asserts
-    /// there (`pinyin.cpp:3743`, `:3750`, `:3759`).
-    MissingItem,
-}
 
 /// What `pinyin_choose_candidate` did (`pinyin.cpp:2501-2588`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

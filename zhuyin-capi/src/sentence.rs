@@ -9,8 +9,6 @@
 
 use std::os::raw::c_char;
 
-use oxpinyin::editor::CharacterOffset;
-
 use crate::ffi::{borrow_or_return, write_if_nonnull};
 use crate::state::{instance_mut, instance_ref};
 use crate::types::ZhuyinInstance;
@@ -32,14 +30,24 @@ use crate::types::ZhuyinInstance;
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn zhuyin_guess_sentence(instance: *mut ZhuyinInstance) -> bool {
     let mut inst = borrow_or_return!(instance, instance_mut, false);
-    let result = inst.core.guess_sentence();
-    oxpinyin::abi::guess_result(result, "zhuyin_guess_sentence", crate::ffi::log_warning)
+    match inst.core.guess_sentence() {
+        Ok(found) => found,
+        Err(error) => refuse_lookup(
+            "zhuyin_guess_sentence",
+            error == oxpinyin::editor::GuessError::PartialBigram,
+        ),
+    }
 }
 
-/// Logs one warning for a lookup that would read past a predecessor's system
-/// or user bigram value. Returns `true` when it logs the warning.
-pub(crate) fn refuse_lookup_gram(name: &str, error: &oxpinyin::conversion::EngineError) -> bool {
-    oxpinyin::abi::refuse_lookup_gram(name, error, crate::ffi::log_warning)
+/// Answers a refused lookup with `false`. A lookup that would read past a
+/// predecessor's system or user bigram value (`partial_bigram`) logs one warning first.
+pub(crate) fn refuse_lookup(name: &str, partial_bigram: bool) -> bool {
+    if partial_bigram {
+        crate::ffi::log_warning(&format!(
+            "{name}: a bigram value would be read past its end (upstream reads past it)"
+        ));
+    }
+    false
 }
 
 /// Guess a sentence seeded with prefix tokens.
@@ -79,12 +87,13 @@ pub unsafe extern "C" fn zhuyin_guess_sentence_with_prefix(
     // each tail substring's search with the validating `reduce_tokens`
     // (`zhuyin.cpp:933`, `:953`), which asserts on more than four tokens
     // (`phrase_large_table3.h:95`).
-    let result = inst.core.guess_sentence_with_prefix(prefix.as_ref());
-    oxpinyin::abi::guess_result(
-        result,
-        "zhuyin_guess_sentence_with_prefix",
-        crate::ffi::log_warning,
-    )
+    match inst.core.guess_sentence_with_prefix(prefix.as_ref()) {
+        Ok(found) => found,
+        Err(error) => refuse_lookup(
+            "zhuyin_guess_sentence_with_prefix",
+            error == oxpinyin::editor::GuessError::PartialBigram,
+        ),
+    }
 }
 
 /// Get the decoded text of the top-ranked sentence.
@@ -169,12 +178,6 @@ pub unsafe extern "C" fn zhuyin_get_character_offset(
     length: *mut usize,
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false);
-    // `assert(offset < matrix.size())` follows the empty-matrix `false`,
-    // before the phrase is converted.
-    let columns = inst.core.pin_matrix_columns();
-    if columns > 0 && offset >= columns {
-        std::process::abort();
-    }
     let text = oxpinyin::abi::utf8_to_ucs4(
         // SAFETY: Strings guarantees valid, unchanged storage.
         // The borrow ends in this statement.
@@ -185,22 +188,16 @@ pub unsafe extern "C" fn zhuyin_get_character_offset(
         .core
         .character_offset(&text, oxpinyin::input::Column::from_abi(offset))
     {
-        Ok(CharacterOffset::Found(char_count)) => char_count,
+        Ok(char_count) => char_count,
         // The walk's own `false` still stores the length it reached
         // (`*plength = length`, `zhuyin.cpp:2192`); the earlier returns (no
         // keys, empty phrase, a character without a token) leave it
         // untouched.
-        Ok(CharacterOffset::NoPath) => {
+        Err(oxpinyin::editor::CharacterOffsetError::NoPath) => {
             write_if_nonnull!(length, 0);
             return false;
         }
-        Ok(CharacterOffset::Refused) => return false,
-        // Register row 19: the recursion's `assert(size > 0)`
-        // (`zhuyin.cpp:2110`), the entry's `assert(offset <
-        // matrix.size())` (`:2158`) and `_check_offset` (`:1453` via
-        // `:2159`); and `_pre_compute_tokens`' `reduce_tokens` count
-        // assert (`:2080`, `phrase_large_table3.h:95`).
-        Err(_) => std::process::abort(),
+        Err(oxpinyin::editor::CharacterOffsetError::Refused) => return false,
     };
     write_if_nonnull!(length, char_count);
     true
@@ -264,19 +261,14 @@ pub unsafe extern "C" fn zhuyin_guess_candidates_before_cursor(
     guess_candidates(&mut inst, offset, true)
 }
 
-#[derive(Clone, Copy)]
-enum CandidateGuessRefusal {
-    Lookup(oxpinyin::conversion::EngineError),
-}
-
 /// Emit a refused lookup's diagnostic after its instance view is gone.
-fn candidate_guess_answer(result: Result<bool, CandidateGuessRefusal>) -> bool {
+fn candidate_guess_answer(result: Result<bool, oxpinyin::editor::CandidatesError>) -> bool {
     match result {
         Ok(answer) => answer,
-        Err(CandidateGuessRefusal::Lookup(error)) => {
-            refuse_lookup_gram("zhuyin_guess_candidates", &error);
-            false
-        }
+        Err(error) => refuse_lookup(
+            "zhuyin_guess_candidates",
+            error == oxpinyin::editor::CandidatesError::PartialBigram,
+        ),
     }
 }
 
@@ -287,68 +279,12 @@ fn guess_candidates(
     offset: usize,
     before_cursor: bool,
 ) -> bool {
-    let outcome = guess_candidates_result(inst, offset, before_cursor);
-    candidate_guess_answer(outcome)
-}
-
-/// The candidate window of one guess, searched on this call: the spans
-/// ending at `session_offset` before the cursor, the spans starting at it
-/// after the cursor, each row with its own span. A refused lookup adds no row; an error
-/// the pin asserts on aborts.
-fn lookup_window(
-    inst: &mut crate::state::CapiInstanceMut<'_>,
-    normalized: oxpinyin::input::Column,
-    before_cursor: bool,
-) -> Result<(), CandidateGuessRefusal> {
-    match inst.core.lookup_candidates(normalized, before_cursor) {
-        Ok(()) => Ok(()),
-        // The engine terminates where the pin's toned-initial and
-        // short-total asserts fire during the guess; the Kyoto Cabinet
-        // read that fails after its size check still arrives here.
-        Err(oxpinyin::conversion::EngineError::ReadAfterCheck) => std::process::abort(),
-        Err(
-            error @ (oxpinyin::conversion::EngineError::LookupOffsetOutOfRange { .. }
-            | oxpinyin::conversion::EngineError::Failure
-            | oxpinyin::conversion::EngineError::ZeroKeyOffsetCheck
-            | oxpinyin::conversion::EngineError::PinAssert
-            | oxpinyin::conversion::EngineError::UnsafeTrainingPredecessor
-            | oxpinyin::conversion::EngineError::TrainingAbort
-            | oxpinyin::conversion::EngineError::UnsafeLookupPredecessor
-            | oxpinyin::conversion::EngineError::UserModel),
-        ) => Err(CandidateGuessRefusal::Lookup(error)),
-    }
-}
-
-fn guess_candidates_result(
-    inst: &mut crate::state::CapiInstanceMut<'_>,
-    offset: usize,
-    before_cursor: bool,
-) -> Result<bool, CandidateGuessRefusal> {
-    // Both candidate exports free their rows before any check, leaving
-    // sentence results intact (074a2219, zhuyin.cpp:1468-1471,1548-1551),
-    // so every refusal below leaves an empty list.
-    inst.core.clear_candidates();
-    if !inst.core.matrix_has_keys() {
-        return Ok(false);
-    }
-    if !inst.core.is_composing() {
-        return Ok(false);
-    }
-    // `zhuyin.cpp`'s `_check_offset` asserts `zero_key != key` on the column
-    // before the offset (`:1441-1456`, via `:1495` and `:1558`), and
-    // `get_column_size` asserts past the matrix (`phonetic_key_matrix.h:103`;
-    // register row 66).
-    let normalized = inst
-        .core
-        .abi_candidate_offset(oxpinyin::input::Column::from_abi(offset))
-        .unwrap_or_else(|_| std::process::abort());
     // Every row carries its own span, which a later `zhuyin_choose_candidate`
     // selects.
-    lookup_window(inst, normalized, before_cursor)?;
-    // The pin answers `true` for a valid lookup into a non-empty matrix
-    // even when no candidate spans the offset (074a2219,
-    // zhuyin.cpp:1460-1551). The empty matrix was refused above.
-    Ok(true)
+    candidate_guess_answer(
+        inst.core
+            .guess_candidates(oxpinyin::input::Column::from_abi(offset), before_cursor),
+    )
 }
 
 #[cfg(test)]

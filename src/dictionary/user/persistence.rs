@@ -155,6 +155,7 @@ pub(crate) enum SaveRemapFault {
 ///
 /// # Errors
 /// The system-file path that cannot be mapped again.
+#[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
 pub(crate) fn read_save_baseline(
     originals: &crate::dictionary::user::SystemOriginals,
     unloaded: u32,
@@ -174,8 +175,15 @@ pub(crate) fn read_save_baseline(
     let Some((path, _)) = originals.phrase_libraries().loaded_path_library(nibble) else {
         return Ok(SaveBaseline::Keep);
     };
-    match crate::dictionary::data::phrase_library::PhraseLibrary::open_retaining_layout(path) {
+    let opened =
+        crate::dictionary::data::phrase_library::PhraseLibrary::open_retaining_layout(path);
+    assert!(
+        !matches!(opened, Err(LibraryError::Row(RowFault::ChunkHeaderRead))),
+        "the pin asserts at memory_chunk.h:493"
+    );
+    match opened {
         Ok(current) => Ok(SaveBaseline::Changed(SystemLibrary::from_library(current))),
+        // Not reached: the assert above.
         Err(LibraryError::Row(RowFault::ChunkHeaderRead)) => std::process::abort(),
         Err(
             error @ (LibraryError::Io(_)
@@ -1157,9 +1165,11 @@ fn load_user_pinyin_index(
     // tkrzw and Berkeley DB a failed walk is fatal, as the pin's copy
     // asserts; Kyoto Cabinet's snapshot load keeps what it read.
     match store.copy_raw(|key, value| {
-        index
-            .push_record(key, value)
-            .unwrap_or_else(|_| std::process::abort());
+        let pushed = index.push_record(key, value);
+        assert!(
+            pushed.is_ok(),
+            "the pin asserts at bdb_utils.h:61, tkrzwdb_utils.h:65"
+        );
         if key.len() < CHEWING_KEY_SIZE
             || key.len() / CHEWING_KEY_SIZE > crate::dictionary::vocab::MAX_PHRASE_LENGTH
         {
@@ -1205,9 +1215,11 @@ fn load_user_phrase_index(dir: &Path, loaded: &mut Loaded, arena: &mut UserPhras
     };
     // `PhraseLargeTable3::load_db`'s copy, as for the pinyin index.
     let copied = store.copy_raw(|key, value| {
-        arena
-            .push_record(key, value)
-            .unwrap_or_else(|_| std::process::abort());
+        let pushed = arena.push_record(key, value);
+        assert!(
+            pushed.is_ok(),
+            "the pin asserts at bdb_utils.h:61, tkrzwdb_utils.h:65"
+        );
     });
     match copied {
         Ok(()) => {}

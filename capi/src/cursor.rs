@@ -51,13 +51,6 @@ static KEY_REST_SLOT: KeyRestSlot = KeyRestSlot {
     end: AtomicU16::new(0),
 };
 
-/// Applies the empty-matrix failure at the C key-accessor boundary.
-fn check_key_matrix(inst: &crate::state::CapiInstanceRead<'_>, offset: usize) {
-    if offset != usize::MAX && !inst.core.mode_has_keys() {
-        std::process::abort();
-    }
-}
-
 /// Get the pinyin key rest at an offset.
 ///
 /// # C signature
@@ -96,8 +89,7 @@ pub unsafe extern "C" fn pinyin_get_pinyin_key_rest(
     // `pinyin_alloc_instance`; this call only reads the instance and writes
     // only the process-wide key slot.
     let inst = unsafe { instance_ref(instance) };
-    check_key_matrix(&inst, offset);
-    let Ok(Some(found)) = inst.core.key_at(oxpinyin::input::Column::from_abi(offset)) else {
+    let Some(found) = inst.core.key_at(oxpinyin::input::Column::from_abi(offset)) else {
         return false;
     };
     // `m_raw_begin`/`m_raw_end` are `guint16` (`chewing_key.h:102-103`),
@@ -300,7 +292,7 @@ pub unsafe extern "C" fn pinyin_get_pinyin_strings(
     // The pin never reads `instance` (`pinyin.cpp:2751-2763`).
     let slot = borrow_or_return!(key, backing_ref, false);
     let decoded = slot.to_core();
-    abort_on_elements_outside_dims(decoded);
+    assert_elements_in_dims(decoded);
     if decoded.table_index() == 0 {
         return false;
     }
@@ -313,20 +305,19 @@ pub unsafe extern "C" fn pinyin_get_pinyin_strings(
 /// `_ChewingKey::get_table_index` asserts the initial, middle and final
 /// against the table dimensions (`chewing_key.cpp:28-32`), and the string
 /// renderers assert the tone (`:40`, `:75`, `:92`, `:105`): a key packed from
-/// caller memory with a field outside them aborts the process, as the pin
-/// does.
-fn abort_on_elements_outside_dims(key: oxpinyin::input::ChewingKey) {
-    if !key.elements_in_dims() {
-        std::process::abort();
-    }
+/// caller memory with a field outside them panics at the pin's
+/// assert.
+fn assert_elements_in_dims(key: oxpinyin::input::ChewingKey) {
+    assert!(
+        key.elements_in_dims(),
+        "the pin asserts at chewing_key.cpp:30-32"
+    );
 }
 
-/// The tone half of [`abort_on_elements_outside_dims`], asserted after the
+/// The tone half of [`assert_elements_in_dims`], asserted after the
 /// `get_table_index` guard by every renderer that prints a tone.
-fn abort_on_tone_outside_dims(key: oxpinyin::input::ChewingKey) {
-    if !key.tone_in_dims() {
-        std::process::abort();
-    }
+fn assert_tone_in_dims(key: oxpinyin::input::ChewingKey) {
+    assert!(key.tone_in_dims(), "the pin asserts at chewing_key.cpp:40");
 }
 
 /// The shared body of the single-string renderers: the rendering made with
@@ -351,11 +342,11 @@ unsafe fn render_key(
     // SAFETY: Borrowed objects guarantees a readable key; NULL was checked.
     let slot = unsafe { &*key };
     let decoded = slot.to_core();
-    abort_on_elements_outside_dims(decoded);
+    assert_elements_in_dims(decoded);
     if decoded.table_index() == 0 {
         return false;
     }
-    abort_on_tone_outside_dims(decoded);
+    assert_tone_in_dims(decoded);
     write_if_nonnull!(utf8_str, key_text(render(decoded)));
     true
 }
@@ -394,29 +385,13 @@ pub unsafe extern "C" fn pinyin_get_pinyin_offset(
     // `get_column_size` at each position from there down. A parse that
     // consumed bytes but placed no key (apostrophes only) leaves the matrix
     // empty (`fill_matrix`, `phonetic_key_matrix.cpp:34-38`), and the first
-    // read asserts (`phonetic_key_matrix.h:103`; register row 66).
-    if inst.core.pin_matrix_columns() == 0 && cursor.min(inst.core.pin_parsed_len().get()) >= 1 {
-        std::process::abort();
-    }
-    let Ok(normalized) = inst
+    // read asserts (`phonetic_key_matrix.h:103`; register row 66), in the
+    // library.
+    let normalized = inst
         .core
-        .lookup_offset(oxpinyin::input::InputPos::from_abi(cursor))
-    else {
-        return false;
-    };
+        .lookup_offset(oxpinyin::input::InputPos::from_abi(cursor));
     write_if_nonnull!(offset, normalized.get());
     true
-}
-
-/// The pin reads matrix column `index` with `get_column_size`, which asserts
-/// `index < size` (`phonetic_key_matrix.h:103`). The matrix has
-/// `parsed_len + 1` columns, fewer than the input has bytes when the parse
-/// stopped early, and none while it placed no key; the process aborts for a
-/// column outside it.
-fn abort_past_matrix(inst: &crate::state::CapiInstanceRead<'_>, index: usize) {
-    if index >= inst.core.pin_matrix_columns() {
-        std::process::abort();
-    }
 }
 
 // pinyin.cpp:3029-3059, pinyin.cpp:3035, phonetic_key_matrix.h:103.
@@ -449,20 +424,12 @@ pub unsafe extern "C" fn pinyin_get_left_pinyin_offset(
     left: *mut usize,
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false);
-    // `_check_offset` reads column `offset - 1` first (`pinyin.cpp:3035`).
-    if offset >= 1 {
-        abort_past_matrix(&inst, offset - 1);
-    }
-    let result = match inst
+    // The library asserts where the pin does: `_check_offset`'s read of
+    // column `offset - 1` past the matrix (`phonetic_key_matrix.h:103`) and
+    // its zero-key answer (register rows 14 and 66).
+    let result = inst
         .core
-        .left_offset(oxpinyin::input::Column::from_abi(offset))
-    {
-        Ok(result) => result,
-        // Register row 14: `assert(_check_offset(...))`,
-        // `pinyin.cpp:3035`, `:3057`; an offset past the matrix asserts in
-        // its `get_column_size` (`phonetic_key_matrix.h:103`).
-        Err(_) => std::process::abort(),
-    };
+        .left_offset(oxpinyin::input::Column::from_abi(offset));
     write_if_nonnull!(left, result.get());
     true
 }
@@ -496,22 +463,17 @@ pub unsafe extern "C" fn pinyin_get_right_pinyin_offset(
     right: *mut usize,
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false);
-    // The loop reads column `offset` and `_check_offset` column `offset - 1`
-    // (`pinyin.cpp:3067`, `zhuyin.cpp:1556`).
-    abort_past_matrix(&inst, offset);
-    let result = match inst
+    // The library asserts where the pin does: the loop's read of column
+    // `offset` past the matrix, an empty matrix included
+    // (`phonetic_key_matrix.h:103`), and `_check_offset`'s zero-key answer
+    // (register rows 14 and 66).
+    let Some(result) = inst
         .core
         .right_offset(oxpinyin::input::Column::from_abi(offset))
-    {
-        Ok(Some(result)) => result,
-        // The pin's own graceful `false`, `pinyin.cpp:3087-3088`. An empty
-        // matrix, where the loop's `get_column_size` asserts first, has no
-        // column, so `abort_past_matrix` above has already aborted.
-        Ok(None) => return false,
-        // Register row 14: `assert(_check_offset(...))`,
-        // `pinyin.cpp:3067`, `:3092`, and the matrix's own index assert
-        // past its end.
-        Err(_) => std::process::abort(),
+    else {
+        // The pin's own graceful `false` (`pinyin.cpp:3087-3088`,
+        // `zhuyin.cpp:2050-2051`).
+        return false;
     };
     write_if_nonnull!(right, result.get());
     true
@@ -569,8 +531,7 @@ pub unsafe extern "C" fn pinyin_get_pinyin_key(
     // `pinyin_alloc_instance`; this call only reads the instance and writes
     // only the process-wide key slot.
     let inst = unsafe { instance_ref(instance) };
-    check_key_matrix(&inst, offset);
-    let Ok(Some(found)) = inst.core.key_at(oxpinyin::input::Column::from_abi(offset)) else {
+    let Some(found) = inst.core.key_at(oxpinyin::input::Column::from_abi(offset)) else {
         return false;
     };
     let packed = found.key.to_packed();

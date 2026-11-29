@@ -17,7 +17,7 @@ use crate::{
 };
 
 use crate::conversion::candidate::{Candidate, CandidateKind, CandidateList};
-use crate::conversion::error::EngineError;
+use crate::conversion::error::{EngineError, InputTooLong};
 
 /// What choosing a candidate left behind.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -739,10 +739,12 @@ fn append_split(columns: &mut [Vec<ScanKey>], key: ScanKey, end: usize, left: &s
 ///
 /// # Errors
 ///
-/// Returns [`EngineError::LookupOffsetOutOfRange`] for an offset beyond
+/// Returns [`OffsetFault::OutOfRange`] for an offset beyond
 /// the input's one-past-end position.
-#[cfg(any(test, feature = "unstable-abi"))]
-pub(crate) fn normalize_lookup_offset(input: &[u8], offset: usize) -> Result<usize, EngineError> {
+pub(crate) fn normalize_lookup_offset(
+    input: &[u8],
+    offset: usize,
+) -> Result<usize, crate::conversion::error::OffsetFault> {
     check_lookup_offset_range(input.len(), offset)?;
     let mut normalized = offset;
     let mut index = offset.saturating_sub(1);
@@ -769,15 +771,15 @@ pub(crate) fn normalize_lookup_offset(input: &[u8], offset: usize) -> Result<usi
 ///
 /// # Errors
 ///
-/// [`EngineError::LookupOffsetOutOfRange`] when `offset > len` — upstream
+/// [`OffsetFault::OutOfRange`] when `offset > len` — upstream
 /// reads its matrix out of bounds there, so no pinned behaviour exists
 /// and the offset is refused.
 pub(crate) const fn check_lookup_offset_range(
     len: usize,
     offset: usize,
-) -> Result<usize, EngineError> {
+) -> Result<usize, crate::conversion::error::OffsetFault> {
     if offset > len {
-        return Err(EngineError::LookupOffsetOutOfRange { offset, len });
+        return Err(crate::conversion::error::OffsetFault::OutOfRange { offset, len });
     }
     Ok(offset)
 }

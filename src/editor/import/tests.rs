@@ -89,19 +89,18 @@ fn an_import_finds_the_token_of_its_library_under_high_bits() {
 
 // 074a2219 pinyin.cpp:536–608 asserts on two target-library tokens.
 #[test]
+#[should_panic(expected = "the pin asserts at pinyin.cpp:554")]
 fn import_refuses_two_tokens_of_one_library_under_high_bits() {
     let user = TempUserDir::new("tagged-import-duplicate");
     native_context::<crate::editor::Pinyin>(&system_dir(), &user.path).finish();
     set_phrase_table_row(&user.path, "你好", &[0x0700_0001, 0x8700_0002]);
     let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
-    assert!(matches!(
-        plan(&context, 7, "你好", "ni'hao"),
-        ImportPlan::Abort
-    ));
+    let _ = plan(&context, 7, "你好", "ni'hao");
 }
 
 // 074a2219 pinyin.cpp:536–608 reduces the token list before the library check.
 #[test]
+#[should_panic(expected = "the pin asserts at phrase_large_table3.h:95")]
 fn an_import_refuses_five_tokens_before_the_library_refusal() {
     let user = TempUserDir::new("combined-unused-index");
     let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
@@ -111,14 +110,12 @@ fn an_import_refuses_five_tokens_before_the_library_refusal() {
             [true]
         );
     }
-    assert!(matches!(
-        plan(&context, 8, "你好", "ni3'hao3"),
-        ImportPlan::Abort
-    ));
+    let _ = plan(&context, 8, "你好", "ni3'hao3");
 }
 
 // 074a2219 pinyin.cpp:536–608 checks the item behind the existing token.
 #[test]
+#[should_panic(expected = "the pin asserts at pinyin.cpp:568")]
 fn adding_a_user_phrase_again_after_a_reload_refuses_the_missing_item() {
     let user = TempUserDir::new("reload-reuse");
     let mut context = native_context::<crate::editor::Zhuyin>(&system_dir(), &user.path);
@@ -127,17 +124,15 @@ fn adding_a_user_phrase_again_after_a_reload_refuses_the_missing_item() {
         [true]
     );
     assert!(context.unload_phrase_library(7));
-    assert_eq!(context.load_phrase_library(7), Ok(true));
-    assert!(matches!(
-        plan(&context, 7, "好你", "ㄏㄠˇ ㄋㄧˇ"),
-        ImportPlan::Abort
-    ));
+    assert!(context.load_phrase_library(7));
+    let _ = plan(&context, 7, "好你", "ㄏㄠˇ ㄋㄧˇ");
 }
 
 // 074a2219 pinyin.cpp:536–608 checks both stored length and words.
 #[rstest::rstest]
 #[case::length("你好嗷", "ni'hao'ao", "nihao")]
 #[case::text("你們", "ni'men", "nihao")]
+#[should_panic(expected = "the pin asserts at pinyin.cpp:568")]
 fn an_index_token_with_another_item_refuses_import(
     #[case] other: &str,
     #[case] reading: &str,
@@ -154,15 +149,12 @@ fn an_index_token_with_another_item_refuses_import(
         .token_for_phrase(other)
         .unwrap()
         .unwrap();
-    assert_eq!(context.save_user(), crate::editor::SaveOutcome::Saved);
+    assert_eq!(context.save_user(), Ok(()));
     context.finish();
     drop(context);
     set_phrase_table_row(&user.path, "你好", &[token]);
     let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
-    assert!(matches!(
-        plan(&context, 7, "你好", imported),
-        ImportPlan::Abort
-    ));
+    let _ = plan(&context, 7, "你好", imported);
 }
 
 // 074a2219 pinyin.cpp:588–608 requires a target sub-index.

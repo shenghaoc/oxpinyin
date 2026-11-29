@@ -37,7 +37,7 @@ fn saved_bigram(dir: &std::path::Path) -> std::path::PathBuf {
     path
 }
 
-// 074a2219 ngram_bdb.cpp:51-52 asserts on failed db_create before opening the unnamed hash.
+// 074a2219 ngram_bdb.cpp:52 asserts on failed db_create before opening the unnamed hash.
 #[test]
 fn a_failed_user_bigram_db_create_aborts_where_load_db_asserts() {
     let stderr = crate::dictionary::store::death_test::assert_aborts(
@@ -49,7 +49,11 @@ fn a_failed_user_bigram_db_create_aborts_where_load_db_asserts() {
             );
         },
     );
-    assert!(stderr.is_empty(), "{}", String::from_utf8_lossy(&stderr));
+    let stderr = String::from_utf8_lossy(&stderr);
+    assert!(
+        stderr.contains("the pin asserts at ngram_bdb.cpp:52"),
+        "{stderr}"
+    );
 }
 
 thread_local! {
@@ -67,7 +71,10 @@ fn mask_all_aborts_on_a_failed_cursor_read() {
             store.mask_all();
         },
     );
-    assert!(stderr.is_empty(), "{}", String::from_utf8_lossy(&stderr));
+    assert_eq!(
+        String::from_utf8_lossy(&stderr),
+        "the pin asserts at phrase_large_table3_bdb.cpp:376-414\n"
+    );
 }
 
 // 074a2219 phrase_large_table3_bdb.cpp:400 and chewing_large_table2_bdb.cpp:507 assert on DB_CURRENT write failure.

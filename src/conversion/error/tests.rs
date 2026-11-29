@@ -13,9 +13,7 @@ fn only_a_toned_first_initial_only_key_is_the_table_assert() {
 
 // Basis: pinyin_phrase3.h:148–154 at 074a2219.
 #[test]
+#[should_panic(expected = "the pin asserts at pinyin_phrase3.h:152")]
 fn a_toned_initial_only_key_behind_a_complete_key_aborts() {
-    crate::dictionary::store::death_test::assert_aborts(
-        "conversion::error::tests::a_toned_initial_only_key_behind_a_complete_key_aborts",
-        || abort_toned_incomplete(&[key("ni"), key("n")], &[3, 4]),
-    );
+    abort_toned_incomplete(&[key("ni"), key("n")], &[3, 4]);
 }

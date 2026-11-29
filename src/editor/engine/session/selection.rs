@@ -331,7 +331,7 @@ where
         // `add_constraint(m_begin, m_end, token)` (`pinyin.cpp:2582`,
         // `zhuyin.cpp:1652,1659`); [`Candidate::span_end_at`] says how a
         // window row's span end is placed there.
-        let constraint_end = self.next_boundary(end);
+        let constraint_end = end;
         // A span that starts before the composition offset — a choose from
         // a window the caller looked up behind an earlier selection (ibus's
         // `moveCursorLeft`, `PYPPhoneticEditor.cc:595-604`, sets the lookup
@@ -390,7 +390,7 @@ where
         let Some(chosen) = self.sentence.rows.get(usize::from(rank)) else {
             return Selection::Refused;
         };
-        let constraint_end = self.next_boundary(chosen.span);
+        let constraint_end = chosen.span;
         let SessionState {
             sentence,
             record,

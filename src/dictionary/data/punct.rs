@@ -105,6 +105,7 @@ impl PunctTable {
         Ok(Self::new(DefaultDbm::attach(
             path,
             crate::dictionary::store::DbmKind::Tree,
+            "punct_table_bdb.cpp:65",
         )?))
     }
 }

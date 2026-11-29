@@ -108,16 +108,15 @@ pub unsafe extern "C" fn zhuyin_iterator_add_phrase(
     let (phrase, pinyin) = unsafe { import_pair(phrase, pinyin) };
     // SAFETY: the iterator retains the allocation; this call owns the context mutation.
     let context = unsafe { owner_mut(owner) };
+    // The library asserts where the pin does: the `reduce_tokens` count
+    // (`phrase_large_table3.h:95`) and `_add_phrase`'s asserts
+    // (`zhuyin.cpp:440`, `:454`, `:457`), before either add call.
     match context.core.import_zhuyin(index, phrase, &pinyin, count) {
         Ok(added) => added,
         Err(ImportError::LookupFailed) => {
             crate::ffi::log_warning("zhuyin_iterator_add_phrase: phrase-table lookup failed");
             false
         }
-        // Register rows 74, 89, 90 and 104: the pin's `reduce_tokens` count
-        // assert (`phrase_large_table3.h:95`) and `_add_phrase`'s asserts
-        // (`zhuyin.cpp:440`, `:454`, `:457`), before either add call.
-        Err(ImportError::Abort) => std::process::abort(),
     }
 }
 

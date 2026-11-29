@@ -126,9 +126,8 @@ impl FixtureDictionary {
 
 impl PhraseList for FixtureDictionary {
     type Syllable = ChewingKey;
-    type Error = fixture_doubles::FixtureError;
 
-    fn lookup(&self, keys: &[ChewingKey]) -> Result<Vec<PhraseEntry>, Self::Error> {
+    fn lookup(&self, keys: &[ChewingKey]) -> Vec<PhraseEntry> {
         self.0.lookup(
             &keys
                 .iter()
@@ -138,7 +137,7 @@ impl PhraseList for FixtureDictionary {
         )
     }
 
-    fn phrase_prefix_exists(&self, keys: &[ChewingKey]) -> Result<bool, Self::Error> {
+    fn phrase_prefix_exists(&self, keys: &[ChewingKey]) -> bool {
         self.0.phrase_prefix_exists(
             &keys
                 .iter()

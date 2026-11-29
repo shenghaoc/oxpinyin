@@ -93,8 +93,8 @@ fn generate_binary_files(
 ) {
     // `attach` ignores its answer; a failed open leaves `m_db` NULL, which
     // the first `add_index` asserts against. Modelled as `None`.
-    let pinyin_table = Tree::create(&path_of(pinyin_name)).ok();
-    let phrase_table = Tree::create(&path_of(phrase_name)).ok();
+    let pinyin_table = Tree::create(&path_of(pinyin_name), "chewing_large_table2_bdb.cpp:88").ok();
+    let phrase_table = Tree::create(&path_of(phrase_name), "phrase_large_table3_bdb.cpp:103").ok();
 
     let mut libraries: [Option<ChunkMap>; 16] = Default::default();
     for (index, row) in rows(conf, tables).into_iter().enumerate() {
@@ -187,7 +187,7 @@ fn add_index_space(
             }
         }
         Some(value) => {
-            let mut records = decode_items(&value, phrase_length).unwrap_or_else(|_| tool::abort());
+            let mut records = decode_items(&value, phrase_length);
             let mut insert_at = records.len();
             for (index, record) in records.iter().enumerate() {
                 match exact_compare2(&record.keys, keys) {
@@ -384,7 +384,7 @@ fn save_chunks(
 
 /// `generate_punct_table` (`gen_binary_files.cpp:88-109`).
 fn generate_punct_table(table_name: &CStr, directory: Option<&CStr>) {
-    let Ok(table) = Tree::create(&path_of(table_name)) else {
+    let Ok(table) = Tree::create(&path_of(table_name), "punct_table_bdb.cpp:65") else {
         tool::storage::report_open_failed(table_name);
         tool::exit(tool::ENOENT);
     };

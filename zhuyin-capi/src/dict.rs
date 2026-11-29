@@ -70,9 +70,10 @@ pub unsafe extern "C" fn zhuyin_lookup_tokens(
             // logs a critical and returns before reading the data pointer.
             unsafe { append_vals::<u32>(tokenarray, &[]) };
         }
-        if reduce_asserts {
-            std::process::abort();
-        }
+        assert!(
+            !reduce_asserts,
+            "the pin asserts at phrase_large_table3.h:95"
+        );
         return !tokens.is_empty();
     }
     if tokens.is_empty() {
@@ -80,9 +81,10 @@ pub unsafe extern "C" fn zhuyin_lookup_tokens(
     }
     // SAFETY: Null-checked above.
     unsafe { append_vals(tokenarray, tokens) };
-    if reduce_asserts {
-        std::process::abort();
-    }
+    assert!(
+        !reduce_asserts,
+        "the pin asserts at phrase_large_table3.h:95"
+    );
     true
 }
 
