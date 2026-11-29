@@ -78,14 +78,12 @@ use crate::store::StoreError;
     // safety comments — a lint this crate cannot satisfy in a file it
     // does not write. Scoped to the generated module only.
     clippy::undocumented_unsafe_blocks,
+    // bindgen emits raw access and interpretation of the same db.h layout
+    // together in its generated bitfield accessors. A db.h without a
+    // bitfield, such as Homebrew's berkeley-db@5, generates no accessor, so
+    // an expectation is unfulfilled there.
+    clippy::multiple_unsafe_ops_per_block,
     clippy::all
-)]
-#[cfg_attr(
-    not(test),
-    expect(
-        clippy::multiple_unsafe_ops_per_block,
-        reason = "bindgen emits raw access and interpretation of the same db.h layout together in its generated accessors"
-    )
 )]
 mod sys {
     include!(concat!(env!("OUT_DIR"), "/bdb_bindings.rs"));
