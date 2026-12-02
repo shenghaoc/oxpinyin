@@ -487,6 +487,12 @@ def _tee(command, environ, log, guard=None, grace=GUARD_GRACE_SECONDS):
     except BaseException:
         written.close()
         raise
+    stdout = process.stdout
+    if stdout is None:
+        process.kill()
+        process.wait()
+        written.close()
+        raise RuntimeError('the afl-fuzz process has no output pipe')
     started = time.monotonic()
     stopped = threading.Event()
     abandoned = threading.Event()
@@ -495,8 +501,8 @@ def _tee(command, environ, log, guard=None, grace=GUARD_GRACE_SECONDS):
 
     def copy_output():
         try:
-            with written, process.stdout:
-                for line in iter(process.stdout.readline, b''):
+            with written, stdout:
+                for line in iter(stdout.readline, b''):
                     if abandoned.is_set():
                         break
                     if not startup and not stopped.is_set() and b'All set and ready to roll!' in line:

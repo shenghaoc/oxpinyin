@@ -77,7 +77,7 @@ def _craft_kc(path, rows, keep=False, *, system_index=False):
     kc.kcdbdel(db)
 
 
-FACADE = None  # the facade library being verified; the worker sets it before any case runs
+FACADE: str | None = None  # the facade library being verified; the worker sets it before any case runs
 
 
 def tkrzw_handle(library=None):

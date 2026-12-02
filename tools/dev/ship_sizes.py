@@ -20,7 +20,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from typing import Sequence
+from typing import Sequence, TypedDict
 
 from . import cell
 from .packaging import crate_dir, linux_exports, version_exports
@@ -80,6 +80,8 @@ def extract(revision: str, destination: Path, root: Path = ROOT) -> None:
     shutil.rmtree(destination, ignore_errors=True)
     destination.mkdir(parents=True)
     archive = subprocess.Popen(['git', 'archive', revision], cwd=root, stdout=subprocess.PIPE)
+    if archive.stdout is None:
+        raise Failure(f'could not export {revision}: git archive has no output pipe')
     unpack = subprocess.run(['tar', '-x', '-C', str(destination)], stdin=archive.stdout)
     archive.stdout.close()
     if archive.wait() or unpack.returncode:
@@ -135,6 +137,8 @@ def revision_recipe(revision: str, source: Path, recipe: Sequence[str | Path], e
                       'see docs/runbooks/setup.md#comparing-against-another-revision') from error
     tail: deque[str] = deque(maxlen=20)
     with process:
+        if process.stderr is None:
+            raise Failure(f'{revision}: just has no stderr pipe')
         for line in process.stderr:
             sys.stderr.buffer.write(line)
             sys.stderr.buffer.flush()
@@ -146,7 +150,14 @@ def revision_recipe(revision: str, source: Path, recipe: Sequence[str | Path], e
                                  'see docs/runbooks/setup.md#comparing-against-another-revision']))
 
 
-def build_side(revision: str, work: Path, target: Path) -> dict[str, object]:
+class Side(TypedDict):
+    """One built commit: its revision, backend feature and stripped size of each library."""
+    revision: str
+    backend: str
+    libraries: dict[str, int]
+
+
+def build_side(revision: str, work: Path, target: Path) -> Side:
     """Build both facades of one commit with that commit's own `packaging install`.
 
     Both sides of one run use the same source, stage and target paths. --work and --target can
@@ -184,7 +195,7 @@ def build_side(revision: str, work: Path, target: Path) -> dict[str, object]:
     return {'revision': revision, 'backend': cell.feature, 'libraries': sizes}
 
 
-def table(base: dict[str, object], head: dict[str, object]) -> str:
+def table(base: Side, head: Side) -> str:
     lines = ['## Stripped shipping-library sizes', '',
              f'Backend `{head["backend"]}`, release recipe, `strip --strip-unneeded`. '
              f'Base `{str(base["revision"])[:12]}` and head `{str(head["revision"])[:12]}` were built in this run.', '',

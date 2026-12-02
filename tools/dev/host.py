@@ -78,7 +78,7 @@ def processors() -> int:
     except (OSError, ValueError, AttributeError):
         affinity = 0
     count = affinity or os.cpu_count()
-    limits = [count] if count else []
+    limits: list[float] = [count] if count else []
     for controller in (None, 'cpu'):
         try:
             directories = linux_cgroup_dirs(controller=controller)

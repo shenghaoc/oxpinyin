@@ -359,11 +359,11 @@ def spawn(command, **options):
         job.close()
         raise
     try:
-        job.assign(process._handle)
+        job.assign(process._handle)  # ty: ignore[missing-attribute]  # Popen has _handle only on Windows
         ntdll = ctypes.WinDLL('ntdll', use_last_error=True)
         ntdll.NtResumeProcess.restype = ctypes.c_long
         ntdll.NtResumeProcess.argtypes = [wintypes.HANDLE]
-        if ntdll.NtResumeProcess(wintypes.HANDLE(process._handle)) != 0:
+        if ntdll.NtResumeProcess(wintypes.HANDLE(process._handle)) != 0:  # ty: ignore[missing-attribute]
             raise OSError(ctypes.get_last_error(), 'NtResumeProcess failed')
     except BaseException:
         job.terminate()
@@ -371,7 +371,7 @@ def spawn(command, **options):
         process.wait()
         job.close()
         raise
-    process.job = job
+    process.job = job  # ty: ignore[missing-attribute]  # the Job Object travels with the process
     return process
 
 
@@ -425,7 +425,7 @@ def wait_child(process, timeout=None, *, usage=False):
         while True:
             check_cancelled()
             remaining = None if deadline is None else deadline - time.monotonic()
-            if remaining is not None and remaining <= 0:
+            if timeout is not None and remaining is not None and remaining <= 0:
                 raise subprocess.TimeoutExpired(process.args, timeout)
             if usage:
                 # This is the sole reaper. Do not call poll/wait before wait4.

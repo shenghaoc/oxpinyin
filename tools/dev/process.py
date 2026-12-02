@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import sys
+from typing import NoReturn
 
 from . import pool, slot
 from .native import launch_status, shell_status
@@ -48,7 +49,7 @@ def text(command, **kwargs):
     return capture(command, **kwargs).stdout.decode().rstrip('\n')
 
 
-def fail(message, status=1):
+def fail(message, status=1) -> NoReturn:
     """Print a diagnostic and terminate the current recipe with STATUS."""
     print(message, file=sys.stderr)
     raise Finished(status)

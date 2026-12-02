@@ -245,8 +245,9 @@ def linux_comparison(rows, *, source, creators=()):
         raise ValueError('instruction sources are never mixed in one comparison')
     counter = LINUX_SOURCES[source]
     measures = linux_measures(source)
+    verdicts = {}
     result = {'platform': 'linux', 'instruction_source': source, 'loop': LINUX_LOOP,
-              'units': {name: LINUX_UNITS[name] for name in measures}, 'verdicts': {}}
+              'units': {name: LINUX_UNITS[name] for name in measures}, 'verdicts': verdicts}
     paired = {}
     for kind in ('comparison', 'control'):
         blocks = {}
@@ -260,12 +261,13 @@ def linux_comparison(rows, *, source, creators=()):
     ir = None
     if source == 'callgrind':
         ir = linux_ir_control(rows, control, creators)
-        result['verdicts'][counter] = ir['verdict']
+        verdicts[counter] = ir['verdict']
     for kind, pairs in paired.items():
         if not pairs:
             continue
 
-        result[kind] = {}
+        section = {}
+        result[kind] = section
         for metric in measures:
             samples, entry = paired_summary(pairs, metric)
             if metric in LINUX_RESIDENCY:
@@ -281,8 +283,8 @@ def linux_comparison(rows, *, source, creators=()):
                     entry['gate'] = ir
             elif kind == 'control':
                 entry['gate'] = gate(samples['A'], samples['B'])
-                result['verdicts'][metric] = 'VALID' if entry['gate']['stable'] else 'DIAGNOSTIC'
-            result[kind][metric] = entry
+                verdicts[metric] = 'VALID' if entry['gate']['stable'] else 'DIAGNOSTIC'
+            section[metric] = entry
     return result
 
 
@@ -360,6 +362,13 @@ def capture_rows(xml, *, pid, uuid, allocations):
 BANDWIDTH = ('useful', 'delivery', 'processing', 'discarded')
 
 
+def _cell_text(cell) -> str:
+    """Return the text of an Instruments export cell; an empty cell is a malformed export."""
+    if cell.text is None:
+        raise ValueError(f'MetricAggregationForProcess cell <{cell.tag}> has no value')
+    return cell.text
+
+
 def bandwidth_shares(xml, *, pid, wall_seconds):
     """CPU Counters (CPU Bottlenecks mode) bandwidth shares for the driver over its process lifetime.
 
@@ -387,11 +396,11 @@ def bandwidth_shares(xml, *, pid, wall_seconds):
         name = cell['metric-name'].text
         if name not in BANDWIDTH:
             continue
-        start, duration = int(cell['timestamp'].text), int(cell['duration'].text)
+        start, duration = int(_cell_text(cell['timestamp'])), int(_cell_text(cell['duration']))
         values = buckets.setdefault((start, duration), {})
         if name in values:
             raise ValueError('duplicate bandwidth metric in one bucket')
-        values[name] = float(cell['metric-value-double'].text)
+        values[name] = float(_cell_text(cell['metric-value-double']))
     if not buckets or any(set(values) != set(BANDWIDTH) for values in buckets.values()):
         raise ValueError('CPU Counters export lacks the four bandwidth metrics for the driver')
     totals = {name: sum(values[name] for values in buckets.values()) for name in BANDWIDTH}
@@ -523,7 +532,7 @@ def allocation_statistics(xml):
         if not category or category in categories or any(
                 not re.fullmatch(r'[0-9]+', row.get(field, '')) for field in fields):
             raise ValueError('invalid allocation statistics category/count/bytes')
-        values = {field: int(row.get(field)) for field in fields}
+        values = {field: int(row.get(field, '')) for field in fields}
         if (values['count-total'] != values['count-transient'] + values['count-persistent']
                 or values['total-bytes'] != values['transient-bytes'] + values['persistent-bytes']):
             raise ValueError('inconsistent allocation statistics totals')

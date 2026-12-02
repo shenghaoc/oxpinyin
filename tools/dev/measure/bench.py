@@ -24,7 +24,8 @@ import sys
 import time
 import traceback
 import types
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
+from typing import NoReturn
 
 from .. import pool, process, slot
 from ..runners import Finished, emit, status as shell_status
@@ -39,7 +40,7 @@ HARNESS_SOURCE = DRIVER_PACKAGE / 'src/workload.rs'
 MACH_O_MAGIC = (b'\xcf\xfa\xed\xfe', b'\xce\xfa\xed\xfe', b'\xfe\xed\xfa\xcf', b'\xfe\xed\xfa\xce')
 
 
-def fail(message: str = '', code: int = 1):
+def fail(message: str = '', code: int = 1) -> NoReturn:
     """Stop the run: MESSAGE on stderr when there is one, CODE as the exit status."""
     if message:
         emit(message, error=True)
@@ -57,6 +58,8 @@ class Count(int):
     Loops see the number; the banners the runners print show the text they were
     given, so a leading zero (`08`) is printed as given.
     """
+
+    text: str
 
     def __new__(cls, text: str):
         count = super().__new__(cls, int(text, 10))
@@ -100,6 +103,8 @@ def script(relative: str):
     """
     path = ROOT / relative
     spec = importlib.util.spec_from_file_location(re.sub(r'\W', '_', path.stem), path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f'cannot load {path} as a module')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -373,7 +378,7 @@ def round_robin(rounds: int, order: Sequence[tuple[Arm, str]], step: Callable[[A
 
 
 @contextlib.contextmanager
-def as_script(path) -> Iterator[None]:
+def as_script(path) -> Generator[None]:
     """Run the body as the process the interpreter would have started for the script at PATH.
 
     argparse names its program from sys.argv[0], and from `python -m` when __main__

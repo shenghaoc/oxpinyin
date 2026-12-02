@@ -213,7 +213,10 @@ def header_slots(text: str) -> list[tuple[str, str, str]]:
         if not re.match(r'^[A-Za-z_][A-Za-z0-9_ ]*\*? *[a-z_]+ *\(', declaration):
             continue
         signature, parameters = declaration.split('(', 1)
-        symbol = re.search(r'([A-Za-z_][A-Za-z0-9_]*) *$', signature).group(1)
+        matched = re.search(r'([A-Za-z_][A-Za-z0-9_]*) *$', signature)
+        if matched is None:
+            raise ValueError(f'no function name in declaration {signature!r}')
+        symbol = matched.group(1)
         if '*' in signature:
             slots.append((symbol, 'return', 'ptr-return'))
         for parameter in parameters.removesuffix(')').split(','):

@@ -372,6 +372,8 @@ def render(source=SOURCE):
         # The header template carries this literal table outside a marker.
         header = (source / 'upstream/src/storage/zhuyin_table.h').read_text()
         literal = re.search(r'chewing_tone_table\[[^]]+\] = \{(.*?)\};', header, re.S)
+        if literal is None:
+            raise ValueError('no tone table in the committed header')
         if rows(literal[1], enums) != tones:
             raise ValueError('tone symbols differ from committed header')
         tone_function = ("const fn tone_symbol(tone: u8) -> &'static str {\n    match tone {\n"
@@ -473,7 +475,10 @@ def verify_input_candidates(model_archive, tsi_table):
                 matches = [m for m in archive.getmembers() if Path(m.name).name == name and m.isfile()]
                 if len(matches) != 1:
                     raise ValueError(f'model20 member missing or ambiguous: {name}')
-                with archive.extractfile(matches[0]) as stream:
+                member = archive.extractfile(matches[0])
+                if member is None:
+                    raise ValueError(f'model20 member is not a regular file: {name}')
+                with member as stream:
                     (work / 'data' / name).write_bytes(stream.read())
         python = [sys.executable, '-B', '-X', 'utf8']
         subprocess.run([*python, 'tools/distill.py'], cwd=scripts, check=True)

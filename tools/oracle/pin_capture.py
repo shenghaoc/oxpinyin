@@ -37,6 +37,7 @@ docs/runbooks/pin-captures.md is the procedure. Standard library only.
 """
 import argparse
 import ctypes as C
+from collections.abc import Callable
 from dataclasses import dataclass
 import hashlib
 import json
@@ -84,10 +85,10 @@ class CaptureError(Exception):
 @dataclass(frozen=True)
 class Api:
     """C API calls: FUNCTION(facade, INPUT) on a fresh context of FACADE."""
-    function: object
+    function: Callable[..., object]
     input: object
     facade: str = 'pinyin'
-    prepare_system: object = None
+    prepare_system: Callable[..., object] | None = None
     disposition: str | None = None
 
 
@@ -1078,8 +1079,16 @@ class Pin:
         raise CaptureError(f'no call {name}')
 
 
-def worker(name, prefix, data):
+def observation_spec[Spec](name: str, kind: type[Spec]) -> Spec:
+    """Return the registered observation NAME, which must be a KIND."""
     spec = OBSERVATIONS[name]
+    if not isinstance(spec, kind):
+        raise CaptureError(f'{name} is not a {kind.__name__} observation')
+    return spec
+
+
+def worker(name, prefix, data):
+    spec = observation_spec(name, Api)
     os.umask(0o022)
     with tempfile.TemporaryDirectory(prefix='pin-observation-') as scratch:
         user = Path(scratch)
@@ -1115,7 +1124,7 @@ def observe(name, prefix, data):
         raise CaptureError(f'{name}: the worker failed ({result.returncode}): '
                            + result.stderr.decode(errors='replace')[-600:])
     end = {'exit': 0} if result.returncode == 0 else {'signal': -result.returncode}
-    spec = OBSERVATIONS[name]
+    spec = observation_spec(name, Api)
     observation = {'facade': spec.facade, 'input': spec.input, 'calls': calls, 'results': results, 'end': end}
     if spec.disposition is not None:
         observation['disposition'] = spec.disposition
@@ -1244,7 +1253,7 @@ def tree(work, before, cell):
 
 def run_utility(name, program):
     """Run utility observation NAME's PROGRAM in a private copy of the cell's W3 directory."""
-    spec = OBSERVATIONS[name]
+    spec = observation_spec(name, Utility)
     with tempfile.TemporaryDirectory(prefix='pin-utility-') as scratch:
         work, temporary = Path(scratch) / 'w3', Path(scratch) / 'tmp'
         shutil.copytree(ROOT / 'fixtures/w3' / W3_DIRECTORIES[spec.cell], work)
@@ -1278,7 +1287,7 @@ def run_sequence(name, programs, model):
 
     The subset's temporary directory is staged as `<table-dir>` in the arguments and streams, so two
     runs compare equal. A program that fails ends the sequence, as the Makefile would."""
-    spec = OBSERVATIONS[name]
+    spec = observation_spec(name, DataSequence)
     with tempfile.TemporaryDirectory(prefix='pin-sequence-') as scratch:
         work, out, temporary = Path(scratch) / 'text', Path(scratch) / 'out', Path(scratch) / 'tmp'
         w3_fixtures.subset(model, work)

@@ -40,7 +40,8 @@ class Failure(Exception):
     """A collection failed. Its lines print, then its stderr bytes, then the message."""
     def __init__(self, message, stderr=b'', lines=()):
         super().__init__(message)
-        self.message, self.stderr, self.lines = message, stderr, list(lines)
+        self.message, self.stderr = message, stderr
+        self.lines: list[str] = list(lines)
 
 
 def suspend_offset():

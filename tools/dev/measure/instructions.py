@@ -114,4 +114,7 @@ def total_profile(raw, executable, pid):
     totals = re.findall(r'^totals:\s*(\d+)\s*$', text, re.M)
     if len(summary) != 1 or len(totals) != 1 or int(summary[0]) != int(totals[0]):
         raise ValueError('Callgrind summary/totals missing or inconsistent')
-    return dict(total=int(summary[0]), creator=re.search(r'^creator:[ \t]+([^\s]+)', text, re.M)[1], pid=pid, raw=text)
+    creator = re.search(r'^creator:[ \t]+([^\s]+)', text, re.M)
+    if creator is None:
+        raise ValueError('Callgrind identity/events unavailable or ambiguous')
+    return dict(total=int(summary[0]), creator=creator[1], pid=pid, raw=text)
