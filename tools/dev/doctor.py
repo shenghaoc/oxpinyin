@@ -186,7 +186,7 @@ class Tool(NamedTuple):
     name: str
     executable: str
     arguments: tuple
-    format: Format      # how this tool writes its version
+    format: Format | None  # how this tool writes its version
     minimum: str        # for a tool with a verdict, the requirement that the verdict applies
     install: str
     platform: str = ''  # sys.platform prefix this check is for; empty means every platform
@@ -382,6 +382,8 @@ def check_tool(tool, environ=None):
                 f'install: {tool.install})')
     if tool.verdict:
         return tool.verdict(tool, executable, environ)
+    if tool.format is None:
+        raise DoctorError(f'{tool.name} has neither a version format nor a verdict')
     result = _run([executable, *tool.arguments], environ)
     text = _first_line(result)
     output = ((result.stdout or result.stderr) if result else '').strip()

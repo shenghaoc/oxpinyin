@@ -94,7 +94,10 @@ def extract(payload, member_dir, destination):
         for member in archive:
             name = member.name.removeprefix('./')
             if member.isfile() and os.path.dirname(name) == member_dir:
-                (destination / os.path.basename(name)).write_bytes(archive.extractfile(member).read())
+                stream = archive.extractfile(member)
+                if stream is None:
+                    raise ValueError(f'the archive member {name} has no data')
+                (destination / os.path.basename(name)).write_bytes(stream.read())
 
 
 def fetch(cache, architecture=None, pin=None):

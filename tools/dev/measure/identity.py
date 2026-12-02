@@ -175,13 +175,15 @@ def expected_cow_commit(data):
         index = 'GB_DICTIONARY' if fields[1] == 'TSI_DICTIONARY' else fields[1]
         rows[index] = fields
     files = []
+    total = 0
     for fields in rows.values():
         if fields[5] != 'SYSTEM_FILE':
             continue
         path = Path(data) / fields[3]
         if path.is_file():
             size = path.stat().st_size
-            files.append(dict(name=fields[3], file_bytes=size,
-                              page_rounded_bytes=((size + page_size - 1) // page_size) * page_size))
+            rounded = ((size + page_size - 1) // page_size) * page_size
+            total += rounded
+            files.append(dict(name=fields[3], file_bytes=size, page_rounded_bytes=rounded))
     return dict(label='expected commit from copy-on-write views', page_size_bytes=page_size,
-                bytes=sum(item['page_rounded_bytes'] for item in files), files=files)
+                bytes=total, files=files)

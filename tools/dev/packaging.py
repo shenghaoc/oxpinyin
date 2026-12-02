@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from typing import NoReturn
 
 from . import cell, pool, slot
 from .runners import Finished, emit, guarded, status, write
@@ -130,7 +131,7 @@ def entry_exists(path):
     return True
 
 
-def fail(message='', code=1):
+def fail(message='', code=1) -> NoReturn:
     if message:
         emit(message, error=True)
     raise Finished(code)

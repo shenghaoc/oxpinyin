@@ -514,7 +514,10 @@ def saved_oracle(engine, image, platform, scratch):
         def read(name):
             if name not in files:
                 fail(f'FAIL: {image}: the saved image has no {name}')
-            return layout.extractfile(files[name]).read()
+            stream = layout.extractfile(files[name])
+            if stream is None:
+                fail(f'FAIL: {image}: {name} in the saved image is not a regular file')
+            return stream.read()
 
         def blob(descriptor):
             algorithm, _, digest = str(descriptor.get('digest', '')).partition(':')
@@ -644,7 +647,10 @@ def capture_image_command(runtime, out, command, *, root, data, image, selected,
     mounts = [*(['-v', f'{Path(provision)}:/provision:ro'] if provision else []),
               *(['-v', f'{Path(model)}:/model20:ro'] if model else [])]
     user = [] if Path(runtime).name.startswith('podman') else run_user()
-    python = 'python' + re.match(r'[0-9]+\.[0-9]+', (Path(root) / '.python-version').read_text()).group()
+    version = re.match(r'[0-9]+\.[0-9]+', (Path(root) / '.python-version').read_text())
+    if version is None:
+        raise ValueError('.python-version does not start with MAJOR.MINOR')
+    python = 'python' + version.group()
     return runtime_command([
         runtime, 'run', '--rm', '--platform', selected, '--network', 'none', *user,
         '-e', 'HOME=/tmp', '-e', 'TMPDIR=/tmp', '-e', 'PYTHONPYCACHEPREFIX=/tmp/pyc',

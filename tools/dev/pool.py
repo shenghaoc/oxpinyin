@@ -43,7 +43,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, Protocol
 
 from . import host, slot
 
@@ -125,6 +125,15 @@ class ProcessLauncher:
         return Handle(process, getattr(process, 'job', None))
 
 
+class Started(Protocol):
+    """What the pool needs of a started task: a process Handle or a UnitHandle."""
+
+    def poll(self) -> int | None: ...
+    def terminate(self) -> None: ...
+    def kill(self) -> None: ...
+    def wait(self, timeout: float | None = None) -> int | None: ...
+
+
 class Handle:
     """The pool's view of a started process."""
 
@@ -198,7 +207,7 @@ def run_pool(tasks: Sequence[Task], workers: int, launcher, *, cancelled: Callab
     the running tasks are stopped and joined.
     """
     pending = collections.deque(tasks)
-    running: dict[str, tuple[Task, object]] = {}
+    running: dict[str, tuple[Task, Started]] = {}
     result = Result()
 
     def reap() -> None:
@@ -243,9 +252,10 @@ def run_pool(tasks: Sequence[Task], workers: int, launcher, *, cancelled: Callab
         if stopped_early:
             by_name = {task.name: task for task in tasks}
             for name in result.started:
-                if by_name[name].cleanup is not None:
+                cleanup = by_name[name].cleanup
+                if cleanup is not None:
                     with contextlib.suppress(Exception):
-                        by_name[name].cleanup()
+                        cleanup()
     return result
 
 
@@ -322,7 +332,10 @@ class UnitHandle:
     def work(self) -> None:
         """Run the unit; keep its value or error, return the CPU lease, wake the pool's loop."""
         try:
-            self.value = self.task.run(self.context)
+            run = self.task.run
+            if run is None:
+                raise ValueError(f'{self.task.name} is not a unit')
+            self.value = run(self.context)
         except BaseException as error:
             self.error = error
         finally:

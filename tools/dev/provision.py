@@ -27,6 +27,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from typing import NoReturn
 
 from . import doctor, model, slot
 from .process import ROOT, capture, fail, run, text
@@ -225,7 +226,7 @@ class Provision:
     def log(self, message):
         print(f'[{int(time.monotonic() - self.started):4d}s] {message}', file=sys.stderr, flush=True)
 
-    def die(self, message):
+    def die(self, message) -> NoReturn:
         fail('FAIL: ' + message)
 
     def field(self, key):
@@ -315,9 +316,13 @@ class Provision:
         tool = next(tool for tool in doctor.TOOLS if tool.name == 'valgrind')
         def found():
             return text(['valgrind', '--version'], env=self.env, check=False, stderr=False) if self.which('valgrind') else ''
+        if tool.format is None:
+            raise ValueError('the valgrind check has no version format')
+        version_format = tool.format
+
         def acceptable(value):
-            parsed = tool.format.parse(value)
-            return parsed is not None and parsed.key >= tool.format.key(tool.minimum)
+            parsed = version_format.parse(value)
+            return parsed is not None and parsed.key >= version_format.key(tool.minimum)
         value = found()
         if not acceptable(value):
             state = f'{value} is older than {tool.minimum}' if value else 'valgrind is missing'

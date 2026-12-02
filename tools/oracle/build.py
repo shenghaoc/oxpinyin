@@ -230,7 +230,10 @@ def download_model(work_dir, digest, destination):
                 for member in tar:
                     name = member.name.removeprefix('./')
                     if member.isreg() and name in MODEL_FILES:
-                        with tar.extractfile(member) as stream, (Path(scratch) / name).open('wb') as target:
+                        stream = tar.extractfile(member)
+                        if stream is None:
+                            raise BuildError(f'failed to extract {archive}')
+                        with stream, (Path(scratch) / name).open('wb') as target:
                             shutil.copyfileobj(stream, target)
         except (tarfile.TarError, OSError, EOFError):
             raise BuildError(f'failed to extract {archive}') from None

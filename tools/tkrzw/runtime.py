@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from typing import NoReturn
 
 
 if not __package__:
@@ -77,7 +78,7 @@ def check(cell, runner, side, obj, *, env=None, cwd=None):
     side = str(side).rsplit('/', 1)[-1]
     side = 'pin' if re.match(r'^(?:L$|A$|pin|oracle|reference|libpinyin)', side) else 'subject'
 
-    def refuse(found, expected):
+    def refuse(found, expected) -> NoReturn:
         hint = (' On Linux, set OXPINYIN_TKRZW_LIBRARY to the host libtkrzw that the object loads,'
                 ' or select kc or bdb: PINYIN_ORACLE_DBM=kc, --cell kc or --cells kc'
                 ' (bdb in place of kc)' if platform.system() == 'Linux' else '')
@@ -116,7 +117,7 @@ def check(cell, runner, side, obj, *, env=None, cwd=None):
     if not expected or not path.is_file():
         refuse(description, expected or '<unconfigured verified runtime>')
     expected = str(path.resolve())
-    if done.returncode or invalid or ambiguous or resolved != expected:
+    if done.returncode or invalid or ambiguous or resolved is None or resolved != expected:
         refuse(description, expected)
     return Path(resolved)
 
