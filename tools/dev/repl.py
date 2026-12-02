@@ -16,8 +16,18 @@ from . import cell, slot
 from .runners import guarded, status
 
 ROOT = Path(__file__).resolve().parents[2]
-MODES = ('pinyin', 'phrase', 'chewing', 'zhuyin', 'parser2', 'phrase_table',
-         'chewing_table', 'matrix', 'pinyin_lookup', 'phrase_lookup')
+MODES = (
+    'pinyin',
+    'phrase',
+    'chewing',
+    'zhuyin',
+    'parser2',
+    'phrase_table',
+    'chewing_table',
+    'matrix',
+    'pinyin_lookup',
+    'phrase_lookup',
+)
 BACKENDS = cell.BACKEND_EXTENSIONS
 
 
@@ -35,11 +45,11 @@ def run(argv):
     args, mode_args = parser.parse_known_args(argv)
     if args.backend is None:
         from .cell import CELL_TO_BACKEND, host_cell
+
         args.backend = CELL_TO_BACKEND[host_cell()]
     if mode_args[:1] == ['--']:
         mode_args = mode_args[1:]
-    build = ['cargo', 'build', '--locked', '-p', 'oxpinyin-repl',
-             '--no-default-features', '--features', args.backend]
+    build = ['cargo', 'build', '--locked', '-p', 'oxpinyin-repl', '--no-default-features', '--features', args.backend]
     build.append('--message-format=json-render-diagnostics')
     with tempfile.TemporaryFile(mode='w+', encoding='utf-8') as artifacts:
         result = slot.run_command(build, cwd=ROOT, stdout=artifacts)
@@ -49,9 +59,11 @@ def run(argv):
         executable = None
         for line in artifacts:
             message = json.loads(line)
-            if (message.get('reason') == 'compiler-artifact'
-                    and message.get('target', {}).get('name') == 'oxpinyin-repl'
-                    and message.get('executable')):
+            if (
+                message.get('reason') == 'compiler-artifact'
+                and message.get('target', {}).get('name') == 'oxpinyin-repl'
+                and message.get('executable')
+            ):
                 executable = message['executable']
         if executable is None:
             print('REPL build produced no executable', file=sys.stderr)

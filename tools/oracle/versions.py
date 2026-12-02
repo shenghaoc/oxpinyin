@@ -6,6 +6,7 @@ package; --print records capture dependencies and marks a missing one instead.
 The images use Debian's libtkrzw, which is sound; Ubuntu's packaged libtkrzw
 is not (docs/findings/tkrzw-distro-compat.md).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -34,8 +35,8 @@ def package_version(package):
     """Return the installed Debian package version, or raise LookupError."""
     try:
         result = subprocess.run(
-            ['dpkg-query', '-W', '-f=${Version}', package],
-            check=False, capture_output=True, text=True)
+            ['dpkg-query', '-W', '-f=${Version}', package], check=False, capture_output=True, text=True
+        )
     except FileNotFoundError as error:
         raise LookupError('dpkg-query is unavailable outside a Debian image') from error
     version = result.stdout.strip()
@@ -120,12 +121,16 @@ def check(manifest, resolve=package_version, record=None):
 def main(argv=None):
     """Parse arguments, run the print or check mode, and return the status."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--manifest', type=Path, default=DEFAULT_MANIFEST,
-                        help='version manifest (default: beside this file)')
-    parser.add_argument('--record', type=Path,
-                        help='also write the printed version lines to this file')
-    parser.add_argument('--print', dest='print_only', action='store_true',
-                        help='record installed versions, marking a missing package instead of failing')
+    parser.add_argument(
+        '--manifest', type=Path, default=DEFAULT_MANIFEST, help='version manifest (default: beside this file)'
+    )
+    parser.add_argument('--record', type=Path, help='also write the printed version lines to this file')
+    parser.add_argument(
+        '--print',
+        dest='print_only',
+        action='store_true',
+        help='record installed versions, marking a missing package instead of failing',
+    )
     args = parser.parse_args(argv)
     try:
         manifest = load_manifest(args.manifest)

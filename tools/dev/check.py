@@ -14,8 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # The request-literal gate permits .python-version, docs/findings/ and one
 # `requires-python = ">=X.Y"` line in each of pyproject.toml and uv.lock.
-REQUEST = re.compile(r'cpython@\d|uv python (?:install|find|pin)[^\n]*? ["\']?\d\.\d|--python[ =]["\']?\d\.\d'
-                     r'|requires-python\s*=\s*["\'][^"\'\n]*\d')
+REQUEST = re.compile(
+    r'cpython@\d|uv python (?:install|find|pin)[^\n]*? ["\']?\d\.\d|--python[ =]["\']?\d\.\d'
+    r'|requires-python\s*=\s*["\'][^"\'\n]*\d'
+)
 DECLARATION = re.compile(r'requires-python = ">=\d+\.\d+"')
 DECLARED_IN = ('pyproject.toml', 'uv.lock')
 
@@ -64,34 +66,50 @@ def msvc_environment(env):
         return env
     root = lookup(env, 'ProgramFiles(x86)') or r'C:\Program Files (x86)'
     vswhere = Path(root) / 'Microsoft Visual Studio' / 'Installer' / 'vswhere.exe'
-    found = subprocess.run([str(vswhere), '-latest', '-products', '*', '-requires',
-                            'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'],
-                           env=env, capture_output=True, text=True, check=False)
+    found = subprocess.run(
+        [
+            str(vswhere),
+            '-latest',
+            '-products',
+            '*',
+            '-requires',
+            'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+            '-property',
+            'installationPath',
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     installation = found.stdout.strip().splitlines()[0] if found.returncode == 0 and found.stdout.strip() else ''
     if not installation:
         raise ValueError('no Visual Studio with the C++ tools found; run from a Developer PowerShell for VS')
     script = 'vcvarsarm64.bat' if platform.machine().upper() == 'ARM64' else 'vcvars64.bat'
     vcvars = Path(installation) / 'VC' / 'Auxiliary' / 'Build' / script
-    done = subprocess.run(f'cmd /d /s /c ""{vcvars}" >nul && set"', env=env, capture_output=True, text=True, check=False)
+    done = subprocess.run(
+        f'cmd /d /s /c ""{vcvars}" >nul && set"', env=env, capture_output=True, text=True, check=False
+    )
     if done.returncode:
         raise ValueError(f'{vcvars} failed with status {done.returncode}')
-    loaded = dict(line.split('=', 1) for line in done.stdout.splitlines()
-                  if '=' in line and not line.startswith('='))
+    loaded = dict(line.split('=', 1) for line in done.stdout.splitlines() if '=' in line and not line.startswith('='))
     if not lookup(loaded, 'VCToolsInstallDir'):
         raise ValueError(f'{vcvars} did not set VCToolsInstallDir')
     return loaded
 
 
-LINT_USAGE = ('usage: python -c "from tools.dev.check import lint_crate_cfg_placement; import sys; '
-              'sys.exit(lint_crate_cfg_placement(sys.argv[1:]))" [file...]\n'
-              '       with no arguments, lints every tracked *.rs file\n')
-LINT_VIOLATION_HEADER = ('crate-cfg-placement: a crate-level `#![cfg(...)]` must sit BELOW '
-                         'its `//!` docs.\n\n')
+LINT_USAGE = (
+    'usage: python -c "from tools.dev.check import lint_crate_cfg_placement; import sys; '
+    'sys.exit(lint_crate_cfg_placement(sys.argv[1:]))" [file...]\n'
+    '       with no arguments, lints every tracked *.rs file\n'
+)
+LINT_VIOLATION_HEADER = 'crate-cfg-placement: a crate-level `#![cfg(...)]` must sit BELOW its `//!` docs.\n\n'
 LINT_VIOLATION_FOOTER = (
     'A false crate-level `#![cfg(...)]` discards the crate attributes that follow\n'
     'it, so these docs vanish on the excluded platform and `missing_docs` fires\n'
     'there. Move the `#![cfg(...)]` below the `//!` block; the gate keeps its\n'
-    'predicate and its whole-crate scope.\n')
+    'predicate and its whole-crate scope.\n'
+)
 
 
 def _placement_hit(path):
@@ -121,8 +139,7 @@ def lint_crate_cfg_placement(argv):
         files = args
     else:
         try:
-            result = subprocess.run(['git', 'ls-files', '--', '*.rs'], cwd=ROOT,
-                                    capture_output=True, check=False)
+            result = subprocess.run(['git', 'ls-files', '--', '*.rs'], cwd=ROOT, capture_output=True, check=False)
         except OSError:
             result = None
         if result is None or result.returncode:
@@ -140,8 +157,9 @@ def lint_crate_cfg_placement(argv):
         hit = _placement_hit(path)
         if hit:
             gate, doc = hit
-            violations.append(f'  {name}:{doc}: `//!` doc comment below the crate-level '
-                              f'`#![cfg(...)]` on line {gate}\n')
+            violations.append(
+                f'  {name}:{doc}: `//!` doc comment below the crate-level `#![cfg(...)]` on line {gate}\n'
+            )
     if violations:
         err.write(LINT_VIOLATION_HEADER)
         err.write(''.join(violations))

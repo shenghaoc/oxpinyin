@@ -15,6 +15,7 @@ host suspend is discarded and the next attempt, in a fresh user store, decides.
 Nothing here is timed, resident-set or teardown measurement; those stay serial.
 Standard library only, plus tools.dev.
 """
+
 import argparse
 import os
 from pathlib import Path
@@ -38,6 +39,7 @@ RUNNER = 'system-import-profile'
 
 class Failure(Exception):
     """A collection failed. Its lines print, then its stderr bytes, then the message."""
+
     def __init__(self, message, stderr=b'', lines=()):
         super().__init__(message)
         self.message, self.stderr = message, stderr
@@ -46,8 +48,7 @@ class Failure(Exception):
 
 def suspend_offset():
     """Return CLOCK_BOOTTIME minus CLOCK_MONOTONIC in ns; it grows while the host sleeps."""
-    return (time.clock_gettime_ns(time.CLOCK_BOOTTIME)
-            - time.clock_gettime_ns(time.CLOCK_MONOTONIC))
+    return time.clock_gettime_ns(time.CLOCK_BOOTTIME) - time.clock_gettime_ns(time.CLOCK_MONOTONIC)
 
 
 def load_average():
@@ -60,10 +61,14 @@ def valgrind_options(mode):
     if mode == 'callgrind':
         # Combining dumps keeps import-mode client requests on the same
         # supported device, without creating .1/.2/.3 files.
-        return ['--tool=callgrind', '--cache-sim=no', '--branch-sim=no',
-                '--combine-dumps=yes', '--callgrind-out-file=/dev/stderr']
-    options = ['--tool=massif', '--time-unit=i', '--heap=yes',
-               '--stacks=no', '--massif-out-file=/dev/stderr']
+        return [
+            '--tool=callgrind',
+            '--cache-sim=no',
+            '--branch-sim=no',
+            '--combine-dumps=yes',
+            '--callgrind-out-file=/dev/stderr',
+        ]
+    options = ['--tool=massif', '--time-unit=i', '--heap=yes', '--stacks=no', '--massif-out-file=/dev/stderr']
     if mode == 'pages':
         options += ['--pages-as-heap=yes']
     return options
@@ -88,8 +93,10 @@ def report(side, mode, workload, stderr):
         phases = ('cold-open',) if workload == '--cold-open' else ('open', 'import', 'save', 'close')
         if len(counts) != len(phases):
             raise Failure(f'{side}: expected {len(phases)} Callgrind dumps, got {len(counts)}')
-        return [*(f'{side} {phase}: {count} instructions' for phase, count in zip(phases, counts, strict=True)),
-                f'{side} total: {sum(counts)} instructions']
+        return [
+            *(f'{side} {phase}: {count} instructions' for phase, count in zip(phases, counts, strict=True)),
+            f'{side} total: {sum(counts)} instructions',
+        ]
     values = [int(value) for value in re.findall(rb'^mem_heap_B=(\d+)\s*$', stderr, re.M)]
     if not values:
         raise Failure(f'{side}: missing Massif heap snapshots')
@@ -114,16 +121,19 @@ def collect(side, mode, plan, environment, context):
         profiler = [] if mode == 'hardware' else ['valgrind', '--vgdb=no', '--log-fd=2', *valgrind_options(mode)]
         status, stdout, stderr = context.launch(
             [*profiler, str(plan['work'] / 'driver'), str(plan[side]), str(plan['data']), str(user), plan['workload']],
-            env=dict(environment, PERF_HW='1') if mode == 'hardware' else environment)
+            env=dict(environment, PERF_HW='1') if mode == 'hardware' else environment,
+        )
         suspended = suspend_offset() - before
         if suspended > SUSPEND_LIMIT_NS:
             lines.append(f'DISCARD {side} {mode}: suspend_delta_ns={suspended}')
             continue
         if status or stdout or b'no-user-state' in stderr or not (user / 'user.conf').is_file():
             raise Failure(f'{side} {mode}: failed workload or user-store open', stderr, lines)
-        lines.append(f'{side} {mode}: utc={utc} load1={load} '
-                     f'suspend_delta_ns={suspended} exit=0 stdout_bytes=0 '
-                     'user.conf=present no-user-state=absent')
+        lines.append(
+            f'{side} {mode}: utc={utc} load1={load} '
+            f'suspend_delta_ns={suspended} exit=0 stdout_bytes=0 '
+            'user.conf=present no-user-state=absent'
+        )
         break
     else:
         raise Failure('repeated suspend-overlapping runs', lines=lines)
@@ -145,12 +155,20 @@ def run_collections(plan, jobs, emit):
     """
     environment = dict(os.environ)
     modes = MODES if plan['workload'] == '--cold-open' else MODES[:3]
-    units = [(f'{side}-{mode}', lambda context, side=side, mode=mode:
-              collect(side, mode, plan, environment, context)) for side in SIDES for mode in modes]
+    units = [
+        (f'{side}-{mode}', lambda context, side=side, mode=mode: collect(side, mode, plan, environment, context))
+        for side in SIDES
+        for mode in modes
+    ]
     keys = {f'{side}-{mode}': (side, mode) for side in SIDES for mode in modes}
-    return pool.run_leased(units, cancelled=slot.CANCELLED.is_set,
-                           serial=jobs == 1, max_workers=jobs, emit=lambda name, lines: emit(*keys[name], lines),
-                           cancel_error=slot.Cancelled)
+    return pool.run_leased(
+        units,
+        cancelled=slot.CANCELLED.is_set,
+        serial=jobs == 1,
+        max_workers=jobs,
+        emit=lambda name, lines: emit(*keys[name], lines),
+        cancel_error=slot.Cancelled,
+    )
 
 
 def positive(text):
@@ -168,9 +186,11 @@ def main(argv=None):
     parser.add_argument('data', type=Path)
     parser.add_argument('work', type=Path, help='directory holding the compiled driver; user stores go here')
     parser.add_argument('workload', help='iteration count, or --cold-open')
-    parser.add_argument('--jobs', type=positive,
-                        help='maximum concurrent collections '
-                             '(default: one per allowed CPU; 1 runs them in order)')
+    parser.add_argument(
+        '--jobs',
+        type=positive,
+        help='maximum concurrent collections (default: one per allowed CPU; 1 runs them in order)',
+    )
     args = parser.parse_args(argv)
     check_tkrzw = runpy.run_path(str(ROOT / 'tools/tkrzw/runtime.py'))['check']
     plan = dict(pin=args.pin, ox=args.ox, data=args.data, work=args.work, workload=args.workload)
@@ -181,6 +201,7 @@ def main(argv=None):
     def emit(side, mode, lines):
         for line in lines:
             print(line, flush=True)
+
     try:
         with slot.cancellation_handlers():
             run_collections(plan, args.jobs, emit)

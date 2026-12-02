@@ -11,6 +11,7 @@ interleaves the arms, spreading host drift over all of them. The measurement
 rules in docs/runbooks/benches.md define the host conditions. Standard
 library only.
 """
+
 from collections.abc import Callable, Generator, Mapping, Sequence
 import contextlib
 import dataclasses
@@ -112,8 +113,7 @@ def script(relative: str):
     return module
 
 
-def runtime_check(label: str, cell: str, side: str, obj, *, env: Mapping[str, str],
-                  cwd: Path | None = None) -> None:
+def runtime_check(label: str, cell: str, side: str, obj, *, env: Mapping[str, str], cwd: Path | None = None) -> None:
     """Refuse OBJ unless every libtkrzw it resolves is the runtime setup verified.
 
     The check is tools/tkrzw/runtime.py's, run in the
@@ -136,8 +136,9 @@ def native(path: Path) -> bool:
     return magic == b'\x7fELF' or magic in MACH_O_MAGIC
 
 
-def guard(label: str, cell: str, side: str, obj, command: Sequence, *, env: Mapping[str, str],
-          cwd: Path | None = None) -> None:
+def guard(
+    label: str, cell: str, side: str, obj, command: Sequence, *, env: Mapping[str, str], cwd: Path | None = None
+) -> None:
     """Check OBJ and, when it is native, the executable that will open it.
 
     A dlopen subject and a directly linked worker can each bring libtkrzw. A
@@ -200,8 +201,9 @@ def tee(path, text: str) -> None:
     Path(path).write_text(text)
 
 
-def capture(command: Sequence, *, env: Mapping[str, str] | None = None, cwd=None,
-            merge_stderr: bool = False) -> pool.Completed:
+def capture(
+    command: Sequence, *, env: Mapping[str, str] | None = None, cwd=None, merge_stderr: bool = False
+) -> pool.Completed:
     """Run COMMAND with its output captured; return Completed(status, stdout, stderr).
 
     The status is the shell's (128 plus the signal). The command runs in its own
@@ -210,12 +212,20 @@ def capture(command: Sequence, *, env: Mapping[str, str] | None = None, cwd=None
     does not exist raises FileNotFoundError, which the shared failure ladder
     (runners.guarded) reports with status 127.
     """
-    return process.capture(command, env=env, cwd=cwd, check=False, stderr=False,
-                           merge_stderr=merge_stderr)
+    return process.capture(command, env=env, cwd=cwd, check=False, stderr=False, merge_stderr=merge_stderr)
 
 
-def run(command: Sequence, *, env: Mapping[str, str] | None = None, cwd=None, stdout=None,
-        stdin=None, stderr=None, check_status: bool = True, timeout=None) -> int:
+def run(
+    command: Sequence,
+    *,
+    env: Mapping[str, str] | None = None,
+    cwd=None,
+    stdout=None,
+    stdin=None,
+    stderr=None,
+    check_status: bool = True,
+    timeout=None,
+) -> int:
     """Run COMMAND on the console (STDOUT may redirect it) and return the shell status.
 
     A nonzero status ends the run with that status unless CHECK_STATUS is false.
@@ -224,8 +234,9 @@ def run(command: Sequence, *, env: Mapping[str, str] | None = None, cwd=None, st
     command = [str(part) for part in command]
     sys.stdout.flush()
     sys.stderr.flush()
-    code = shell_status(slot.run_command(command, env=env, cwd=cwd, stdout=stdout,
-                                         stdin=stdin, stderr=stderr, timeout=timeout))
+    code = shell_status(
+        slot.run_command(command, env=env, cwd=cwd, stdout=stdout, stdin=stdin, stderr=stderr, timeout=timeout)
+    )
     if check_status and code:
         raise Finished(code)
     return code
@@ -233,8 +244,17 @@ def run(command: Sequence, *, env: Mapping[str, str] | None = None, cwd=None, st
 
 def harness_build(*, binary='bisect') -> list[str]:
     """Build the nonshipping Rust driver; build_harness reads its path from the JSON messages."""
-    return ['cargo', 'build', '--locked', '--release', '-p', 'oxpinyin-measurement', '--bin', binary,
-            '--message-format=json-render-diagnostics']
+    return [
+        'cargo',
+        'build',
+        '--locked',
+        '--release',
+        '-p',
+        'oxpinyin-measurement',
+        '--bin',
+        binary,
+        '--message-format=json-render-diagnostics',
+    ]
 
 
 def built_executable(messages: str, binary: str) -> Path:
@@ -244,6 +264,7 @@ def built_executable(messages: str, binary: str) -> Path:
     `target/release`, so the path is read, not assumed. No report, or two different paths, fails.
     """
     import json
+
     found = set()
     for line in messages.splitlines():
         try:
@@ -251,8 +272,12 @@ def built_executable(messages: str, binary: str) -> Path:
         except ValueError:
             continue
         target = message.get('target') or {}
-        if (message.get('reason') == 'compiler-artifact' and target.get('name') == binary
-                and 'bin' in target.get('kind', ()) and message.get('executable')):
+        if (
+            message.get('reason') == 'compiler-artifact'
+            and target.get('name') == binary
+            and 'bin' in target.get('kind', ())
+            and message.get('executable')
+        ):
             found.add(message['executable'])
     if not found:
         fail(f'cargo reported no executable for the {binary} binary')
@@ -265,6 +290,7 @@ def build_harness(output, *, binary='bisect', env=None):
     """Build once and copy the executable that Cargo reports to OUTPUT."""
     import shutil
     import tempfile
+
     with tempfile.TemporaryFile() as messages:
         # Cargo's JSON messages go to the file; its rendered diagnostics stay on the console.
         run(harness_build(binary=binary), env=env, stdout=messages)
@@ -281,6 +307,7 @@ class Arm:
 
     LIBDIR None leaves LD_LIBRARY_PATH as the caller had it.
     """
+
     label: str
     so: Path
     data: Path
@@ -295,6 +322,7 @@ class Bench:
     CELL is the runtime check's advisory backend. Every launch is checked in the
     environment and directory it will have, and runs alone.
     """
+
     label: str
     env: Mapping[str, str]
     harness: Path
@@ -319,8 +347,19 @@ class Bench:
             env['LD_LIBRARY_PATH'] = loader_path(arm.libdir, self.env.get('LD_LIBRARY_PATH'))
         runtime_check(self.label, cell or self.cell, side, arm.so, env=env)
 
-    def launch(self, arm: Arm, mode: str, cycles, *, repeats=None, extra: Mapping[str, str] | None = None,
-               prefix: Sequence = (), diagnostics=None, timeout=None, deadline=None) -> pool.Completed:
+    def launch(
+        self,
+        arm: Arm,
+        mode: str,
+        cycles,
+        *,
+        repeats=None,
+        extra: Mapping[str, str] | None = None,
+        prefix: Sequence = (),
+        diagnostics=None,
+        timeout=None,
+        deadline=None,
+    ) -> pool.Completed:
         """Check ARM, then run the harness on it pinned to the CPU and return what it printed.
 
         PREFIX is a profiler in front of the harness (valgrind and its options).
@@ -346,6 +385,7 @@ class Bench:
         command = pinned(command, self.cpu)
         if deadline is not None:
             import subprocess
+
             # The check above took time: the worker gets what the campaign has left, not more.
             timeout = deadline - time.monotonic()
             if timeout <= 0:
@@ -354,7 +394,9 @@ class Bench:
             return capture(command, env=env)
         return pool.Completed(0, measured_process(command, env=env, timeout=timeout, usage=False)[0], b'')
 
-    def sample(self, arm: Arm, mode: str, out, err, cycles, *, repeats=None, extra: Mapping[str, str] | None = None) -> None:
+    def sample(
+        self, arm: Arm, mode: str, out, err, cycles, *, repeats=None, extra: Mapping[str, str] | None = None
+    ) -> None:
         """Launch one worker, appending its stdout to OUT and its stderr to ERR; its failure ends the run.
 
         Both files exist before the check runs, as the redirections created them.
@@ -424,7 +466,7 @@ def report(relative: str, argv: Sequence[str]) -> tuple[int, str]:
                 emit(code, error=True)
                 code = 1
             code = code or 0
-        except (Finished, slot.Cancelled, pool.UnitStopped, pool.UnitsCancelled):
+        except Finished, slot.Cancelled, pool.UnitStopped, pool.UnitsCancelled:
             raise
         except Exception:
             traceback.print_exc()
@@ -435,6 +477,7 @@ def report(relative: str, argv: Sequence[str]) -> tuple[int, str]:
 def measured_process(command, *, env, timeout, usage=True):
     """Capture a serial native child; optionally collect its POSIX wait4 rusage."""
     import tempfile
+
     with (
         tempfile.TemporaryFile() as output,
         tempfile.TemporaryFile() as errors,

@@ -1,4 +1,5 @@
 """Compile each public header as C++ and verify the library its executable loads."""
+
 from functools import partial
 import os
 from pathlib import Path
@@ -14,7 +15,8 @@ from .packaging import cargo_metadata, crate_dir
 
 def check_headers(settings: Settings, work: Path, libraries: dict[str, Path]) -> None:
     flags = settings.environment.get('GLIB_CFLAGS') or subprocess.check_output(
-        ['pkg-config', '--cflags', 'glib-2.0'], env=settings.environment, text=True)
+        ['pkg-config', '--cflags', 'glib-2.0'], env=settings.environment, text=True
+    )
     metadata = cargo_metadata(settings.root, settings.environment)
     compiler = shlex.split(settings.environment.get('CXX') or 'c++')
 
@@ -32,9 +34,23 @@ def check_headers(settings: Settings, work: Path, libraries: dict[str, Path]) ->
         (directory / soname).symlink_to(library)
         executable = directory / 'header'
         include = crate_dir(settings.root, name, metadata=metadata)
-        run([*compiler, '-std=c++17', '-Wall', '-Wextra', '-Werror', *shlex.split(flags),
-             '-I', include, settings.root / 'tools/abi' / f'{name}.cc', library,
-             f'-Wl,-rpath,{directory}', '-o', executable])
+        run(
+            [
+                *compiler,
+                '-std=c++17',
+                '-Wall',
+                '-Wextra',
+                '-Werror',
+                *shlex.split(flags),
+                '-I',
+                include,
+                settings.root / 'tools/abi' / f'{name}.cc',
+                library,
+                f'-Wl,-rpath,{directory}',
+                '-o',
+                executable,
+            ]
+        )
         dynamic = run(['readelf', '-d', executable])
         needed = re.findall(r'\(NEEDED\).*?\[(lib(?:ox)?(?:pinyin|zhuyin)[^]]*)\]', dynamic)
         if needed != [soname]:
@@ -47,10 +63,16 @@ def check_headers(settings: Settings, work: Path, libraries: dict[str, Path]) ->
         # for the facade's own native dependencies.
         loader_path = os.pathsep.join(filter(None, [str(directory), settings.environment.get('LD_LIBRARY_PATH')]))
         DriverServices(settings, context).run(
-            [str(executable)], executable, runner=f'{name}.h', side='subject', cwd=settings.root,
-            environment=dict(settings.environment, LD_LIBRARY_PATH=loader_path), capture=False,
+            [str(executable)],
+            executable,
+            runner=f'{name}.h',
+            side='subject',
+            cwd=settings.root,
+            environment=dict(settings.environment, LD_LIBRARY_PATH=loader_path),
+            capture=False,
         ).check_returncode()
 
     units = [(name, partial(check, name, library)) for name, library in libraries.items()]
-    pool.run_units(units, min(len(units), len(host.allowed_cpus())), cancelled=slot.CANCELLED.is_set,
-                   cancel_error=slot.Cancelled)
+    pool.run_units(
+        units, min(len(units), len(host.allowed_cpus())), cancelled=slot.CANCELLED.is_set, cancel_error=slot.Cancelled
+    )

@@ -4,6 +4,7 @@ A shared cancellation event set by SIGTERM, SIGINT and SIGHUP, process-group
 termination, and a supervised child runner. On Windows every supervised child
 runs in a Job Object that ends the child tree when it closes or is terminated.
 """
+
 import contextlib
 import os
 import signal
@@ -41,10 +42,12 @@ class WindowsJob:
 
         class LARGE_INTEGER(ctypes.Structure):
             """Represent a signed 64-bit value in the Windows job-limit layout."""
+
             _fields_ = [('QuadPart', ctypes.c_longlong)]
 
         class BASIC(ctypes.Structure):
             """Represent basic Job Object limits, including flags and working-set bounds."""
+
             _fields_ = [
                 ('PerProcessUserTimeLimit', LARGE_INTEGER),
                 ('PerJobUserTimeLimit', LARGE_INTEGER),
@@ -59,6 +62,7 @@ class WindowsJob:
 
         class IO_COUNTERS(ctypes.Structure):
             """Represent Job Object operation counts and transferred-byte counters."""
+
             _fields_ = [
                 ('ReadOperationCount', ctypes.c_ulonglong),
                 ('WriteOperationCount', ctypes.c_ulonglong),
@@ -70,6 +74,7 @@ class WindowsJob:
 
         class EXTENDED(ctypes.Structure):
             """Represent extended Job Object limits and memory-use counters in bytes."""
+
             _fields_ = [
                 ('BasicLimitInformation', BASIC),
                 ('IoInfo', IO_COUNTERS),
@@ -81,6 +86,7 @@ class WindowsJob:
 
         class ACCOUNTING(ctypes.Structure):
             """Represent Job Object accounting; ActiveProcesses counts the members still running."""
+
             _fields_ = [
                 ('TotalUserTime', LARGE_INTEGER),
                 ('TotalKernelTime', LARGE_INTEGER),
@@ -99,12 +105,21 @@ class WindowsJob:
         self._kernel32.CreateJobObjectW.restype = wintypes.HANDLE
         self._kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
         self._kernel32.SetHandleInformation.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD]
-        self._kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int,
-                                                           ctypes.c_void_p, wintypes.DWORD]
+        self._kernel32.SetInformationJobObject.argtypes = [
+            wintypes.HANDLE,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+        ]
         self._kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
         self._kernel32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
-        self._kernel32.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
-                                                             wintypes.DWORD, ctypes.c_void_p]
+        self._kernel32.QueryInformationJobObject.argtypes = [
+            wintypes.HANDLE,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+            ctypes.c_void_p,
+        ]
         self._kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
         self._kernel32.OpenProcess.restype = wintypes.HANDLE
         self._kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
@@ -120,8 +135,11 @@ class WindowsJob:
         info = EXTENDED()
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         if not self._kernel32.SetInformationJobObject(
-                wintypes.HANDLE(self.handle), JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
-                self._ctypes.byref(info), self._ctypes.sizeof(info)):
+            wintypes.HANDLE(self.handle),
+            JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+            self._ctypes.byref(info),
+            self._ctypes.sizeof(info),
+        ):
             code = ctypes.get_last_error()
             self._kernel32.CloseHandle(wintypes.HANDLE(self.handle))
             raise OSError(code, 'SetInformationJobObject failed')
@@ -129,7 +147,8 @@ class WindowsJob:
     def assign(self, process_handle):
         """Add a process handle to this job; raise OSError if Windows refuses it."""
         if not self._kernel32.AssignProcessToJobObject(
-                self._wintypes.HANDLE(self.handle), self._wintypes.HANDLE(process_handle)):
+            self._wintypes.HANDLE(self.handle), self._wintypes.HANDLE(process_handle)
+        ):
             raise OSError(self._ctypes.get_last_error(), 'AssignProcessToJobObject failed')
 
     def _remember_members(self):
@@ -140,22 +159,31 @@ class WindowsJob:
         ctypes, wintypes = self._ctypes, self._wintypes
         count = 64
         while True:
+
             class ID_LIST(ctypes.Structure):
                 """Represent the ids of the processes in a job."""
-                _fields_ = [('NumberOfAssignedProcesses', wintypes.DWORD),
-                            ('NumberOfProcessIdsInList', wintypes.DWORD),
-                            ('ProcessIdList', ctypes.c_size_t * count)]
+
+                _fields_ = [
+                    ('NumberOfAssignedProcesses', wintypes.DWORD),
+                    ('NumberOfProcessIdsInList', wintypes.DWORD),
+                    ('ProcessIdList', ctypes.c_size_t * count),
+                ]
+
             info = ID_LIST()
             if self._kernel32.QueryInformationJobObject(
-                    wintypes.HANDLE(self.handle), JOB_OBJECT_BASIC_PROCESS_ID_LIST,
-                    ctypes.byref(info), ctypes.sizeof(info), None):
+                wintypes.HANDLE(self.handle),
+                JOB_OBJECT_BASIC_PROCESS_ID_LIST,
+                ctypes.byref(info),
+                ctypes.sizeof(info),
+                None,
+            ):
                 break
             if ctypes.get_last_error() != ERROR_MORE_DATA or info.NumberOfAssignedProcesses <= count:
                 return
             count = info.NumberOfAssignedProcesses + 16
         for index in range(info.NumberOfProcessIdsInList):
             handle = self._kernel32.OpenProcess(SYNCHRONIZE, False, info.ProcessIdList[index])
-            if handle:    # none: the process has ended already
+            if handle:  # none: the process has ended already
                 self._members.append(handle)
 
     def terminate(self, code=1):
@@ -176,21 +204,25 @@ class WindowsJob:
         noted is signalled: until then a member can still hold its working directory.
         """
         if self.handle is None:
-            return True    # closed: the kill-on-close policy has already run
+            return True  # closed: the kill-on-close policy has already run
         deadline = time.monotonic() + timeout
         while True:
             info = self._accounting()
             if not self._kernel32.QueryInformationJobObject(
-                    self._wintypes.HANDLE(self.handle), JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION,
-                    self._ctypes.byref(info), self._ctypes.sizeof(info), None):
+                self._wintypes.HANDLE(self.handle),
+                JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION,
+                self._ctypes.byref(info),
+                self._ctypes.sizeof(info),
+                None,
+            ):
                 raise OSError(self._ctypes.get_last_error(), 'QueryInformationJobObject failed')
             if not info.ActiveProcesses and all(
-                    self._kernel32.WaitForSingleObject(self._wintypes.HANDLE(member), 0) == 0
-                    for member in self._members):
+                self._kernel32.WaitForSingleObject(self._wintypes.HANDLE(member), 0) == 0 for member in self._members
+            ):
                 return True
             if time.monotonic() >= deadline:
                 return False
-            time.sleep(.005)
+            time.sleep(0.005)
 
     def close(self):
         """Close this job handle once, triggering its kill-on-close policy, and the member handles."""
@@ -214,6 +246,7 @@ def cancellation_status():
 
 class Cancelled(ValueError):
     """Signal that a cooperative cancellation check observed a pending request."""
+
     pass
 
 
@@ -239,10 +272,12 @@ def cancellation_handlers():
     if not _HANDLER_DEPTH:
         CANCELLED.clear()
         CANCELLED_SIGNAL = None
+
     def cancel(signum, frame):
         global CANCELLED_SIGNAL
         CANCELLED_SIGNAL = signum
         CANCELLED.set()
+
     previous = {}
     for name in ('SIGTERM', 'SIGINT', 'SIGHUP'):
         signum = getattr(signal, name, None)
@@ -324,7 +359,7 @@ def terminate_group(process):
             # until the group disappears. Retry without hiding a lasting denial.
             if sys.platform != 'darwin' or time.monotonic() >= deadline:
                 raise
-            time.sleep(.01)
+            time.sleep(0.01)
     process.wait()
     # killpg returning only means the signal was queued. Wait for executing
     # descendants to disappear before admission can be released. A container's
@@ -334,7 +369,7 @@ def terminate_group(process):
         while host.process_group_live(process.pid) is not False:
             if time.monotonic() >= deadline:
                 raise RuntimeError(f'process group {process.pid} termination could not be proved')
-            time.sleep(.01)
+            time.sleep(0.01)
 
 
 def spawn(command, **options):
@@ -350,6 +385,7 @@ def spawn(command, **options):
         return subprocess.Popen(command, start_new_session=True, **options)
     import ctypes
     from ctypes import wintypes
+
     job = WindowsJob()
     try:
         process = subprocess.Popen(command, creationflags=CREATE_SUSPENDED, **options)
@@ -416,8 +452,8 @@ def wait_child(process, timeout=None, *, usage=False):
     Timeout is in seconds. On any exception, terminate the process group and
     reap the leader before propagating the error.
     """
-    if usage and not hasattr(os, "wait4"):
-        raise ValueError("per-child rusage requires wait4")
+    if usage and not hasattr(os, 'wait4'):
+        raise ValueError('per-child rusage requires wait4')
     deadline = None if timeout is None else time.monotonic() + timeout
     try:
         while True:

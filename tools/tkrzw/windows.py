@@ -21,6 +21,7 @@ tkrzw-<revision> entry (docs/runbooks/setup.md#cache-directory).
 Standard library only, on the managed CPython: `just tkrzw`, the Windows
 recipe over `python -m tools.tkrzw.windows`.
 """
+
 import argparse
 import json
 import os
@@ -80,8 +81,14 @@ def run(command, *, cwd, env, capture=False):
     # Windows searches the parent's PATH, not ENV's, for the program; nmake
     # and git are on the developer environment's PATH.
     program = shutil.which(str(command[0]), path=lookup(env, 'PATH')) or str(command[0])
-    done = subprocess.run([program, *map(str, command[1:])], cwd=cwd, env=env,
-                          stdout=subprocess.PIPE if capture else None, text=True, check=False)
+    done = subprocess.run(
+        [program, *map(str, command[1:])],
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE if capture else None,
+        text=True,
+        check=False,
+    )
     if done.returncode:
         raise RecipeError(f'{command[0]} exited with status {done.returncode}')
     return done.stdout
@@ -140,11 +147,13 @@ def pc_text(prefix, version):
     Quoting the expansion of a variable that holds the bare flag escapes once
     on 1.8.1, 2.5.1 and 3.0.3.
     """
-    return (f'prefix={Path(prefix).as_posix()}\n'
-            'libdir=${prefix}/lib\nincludedir=${prefix}/include\n'
-            'tkrzw_libdir=-L${libdir}\ntkrzw_includedir=-I${includedir}\n\n'
-            f'Name: Tkrzw\nDescription: Thread-safe DBM library\nVersion: {version}\n'
-            'Libs: "${tkrzw_libdir}" -ltkrzw\nCflags: "${tkrzw_includedir}"\n')
+    return (
+        f'prefix={Path(prefix).as_posix()}\n'
+        'libdir=${prefix}/lib\nincludedir=${prefix}/include\n'
+        'tkrzw_libdir=-L${libdir}\ntkrzw_includedir=-I${includedir}\n\n'
+        f'Name: Tkrzw\nDescription: Thread-safe DBM library\nVersion: {version}\n'
+        'Libs: "${tkrzw_libdir}" -ltkrzw\nCflags: "${tkrzw_includedir}"\n'
+    )
 
 
 def install(source, prefix, makefile, version):
@@ -182,7 +191,9 @@ def build(prefix, env):
             fetch(tree, pinned['revision'], env)
             makefile = (tree / 'VCMakefile').read_text(encoding='utf-8')
             if macro(makefile, 'PKG_VERSION') != pinned['version']:
-                raise RecipeError(f'VCMakefile names version {macro(makefile, "PKG_VERSION")}, not the pinned {pinned["version"]}')
+                raise RecipeError(
+                    f'VCMakefile names version {macro(makefile, "PKG_VERSION")}, not the pinned {pinned["version"]}'
+                )
             # The library target alone: no utilities, no tests, no DLL.
             run(['nmake', '/nologo', '-f', 'VCMakefile', *overrides(makefile, env), 'tkrzw.lib'], cwd=tree, env=env)
             install(tree, prefix, makefile, pinned['version'])

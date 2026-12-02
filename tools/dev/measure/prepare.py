@@ -8,6 +8,7 @@ and shipping arms over the pin's data. Every input is working data under the
 crates' Cargo default backend (host_cell in tools/dev/cell.py); --cells selects any of
 kc, bdb and tkrzw (docs/runbooks/setup.md#linux).
 """
+
 import argparse
 import contextlib
 import hashlib
@@ -31,6 +32,7 @@ DATA_SUBDIRECTORY = 'lib/libpinyin/data'
 def measure_root(env):
     """The `measure` entry of the cache root, which holds every prepared measurement input."""
     from tools import cachedir
+
     return cachedir.root(env) / 'measure'
 
 
@@ -65,6 +67,7 @@ def results(env, recipe):
 def running_inventory():
     """This host's installed versions, from the versions.py code that records them."""
     from tools.oracle import versions
+
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
         versions.main(['--print'])
@@ -76,19 +79,24 @@ def prepared_pin_refusal(prefix, backend):
     model, this host's installed versions, so pin and subject share one base, and both
     data manifests."""
     from tools.oracle.image import fields, model_ok, prefix_ok
+
     try:
         if not prefix_ok(prefix, backend):
-            return 'prefix_ok refused its pin commits, recipe, backend, architecture or recorded library or versions bytes'
+            return (
+                'prefix_ok refused its pin commits, recipe, backend, architecture or recorded library or versions bytes'
+            )
         recorded = fields(prefix / 'oracle-pin.txt')
         if not model_ok(prefix):
-            return f"model_sha256 is {recorded.get('model_sha256')}, not the pinned model_archive_sha256"
+            return f'model_sha256 is {recorded.get("model_sha256")}, not the pinned model_archive_sha256'
         versions = (prefix / 'versions.txt').read_text()
         inventory = running_inventory()
         if versions != inventory:
             differ = sorted(set(versions.splitlines()) ^ set(inventory.splitlines()))
             return "versions.txt differs from this host's inventory: " + '; '.join(differ)
-        for manifest, key in (('oracle-data.sha256', 'data_manifest_sha256'),
-                              ('oracle-data-unstable.sha256', 'data_unstable_manifest_sha256')):
+        for manifest, key in (
+            ('oracle-data.sha256', 'data_manifest_sha256'),
+            ('oracle-data-unstable.sha256', 'data_unstable_manifest_sha256'),
+        ):
             content = (prefix / manifest).read_bytes()
             if hashlib.sha256(content).hexdigest() != recorded.get(key):
                 return f'{manifest} differs from its recorded {key}'
@@ -122,8 +130,15 @@ def build_pin(prefix, backend, extracted, work, env):
     shutil.rmtree(prefix, ignore_errors=True)
     shutil.rmtree(work, ignore_errors=True)
     prefix.parent.mkdir(parents=True, exist_ok=True)
-    common = [sys.executable, bench.ROOT / 'tools/oracle/build.py', '--dbm', backend, '--enable-libzhuyin',
-              '--prefix', prefix]
+    common = [
+        sys.executable,
+        bench.ROOT / 'tools/oracle/build.py',
+        '--dbm',
+        backend,
+        '--enable-libzhuyin',
+        '--prefix',
+        prefix,
+    ]
     bench.run([*common, '--libs-only', '--work-dir', work / 'libs', '--jobs', str(os.cpu_count() or 1)], env=env)
     bench.run([*common, '--regen-data', '--model-dir', extracted, '--work-dir', work / 'data'], env=env)
 
@@ -132,6 +147,7 @@ def prepare(argv, env):
     """Prepare the local inputs on this host, under the cache root."""
     from .. import model
     from .recipes import require_local_measurement
+
     require_local_measurement(env)
     parser = argparse.ArgumentParser(prog='python -m tools.dev.measure.prepare')
     parser.add_argument('mode', choices=('oracle', 'callgrind'))
@@ -155,6 +171,7 @@ def prepare(argv, env):
     harness.parent.mkdir(parents=True, exist_ok=True)
     bench.build_harness(harness, env=env)
     from . import valgrind
+
     for cell_name in cells:
         stages = {}
         for debug in (True, False):
@@ -166,9 +183,22 @@ def prepare(argv, env):
                 build_env['RUSTFLAGS'] = '-Cdebuginfo=1 -Cstrip=none'
             else:
                 build_env.pop('RUSTFLAGS', None)
-            bench.run(['cargo', 'cinstall', '--locked', '--release', '-p', 'oxpinyin-capi',
-                       '--no-default-features', '--features', cell.CELL_TO_BACKEND[cell_name],
-                       f'--destdir={stage}', '--prefix=/usr'], env=build_env)
+            bench.run(
+                [
+                    'cargo',
+                    'cinstall',
+                    '--locked',
+                    '--release',
+                    '-p',
+                    'oxpinyin-capi',
+                    '--no-default-features',
+                    '--features',
+                    cell.CELL_TO_BACKEND[cell_name],
+                    f'--destdir={stage}',
+                    '--prefix=/usr',
+                ],
+                env=build_env,
+            )
             stages[debug] = stage
         emit(f'{cell_name}: subject arms {stages[True]} and {stages[False]}')
         status = valgrind.callgrind_control([str(stages[True]), str(stages[False])], env)
@@ -183,6 +213,7 @@ def prepare(argv, env):
 
 if __name__ == '__main__':
     from ..runners import guarded
+
     raise SystemExit(guarded(lambda: prepare(sys.argv[1:], dict(os.environ))))
 
 
@@ -199,17 +230,20 @@ def native_build(revision, destination, env, *, symbols=True, windows=False, lin
 
     from .. import packaging
     from . import identity
+
     features = []
     if linux:
         backend = cell.CELL_TO_BACKEND[host_cell()]
         features = ['--no-default-features', '--features', backend]
         if backend != 'bdb' and bench.capture(['pkg-config', '--exists', backend], env=env).status:
-            raise ValueError(f'install the {backend} development package before measuring: '
-                             f'pkg-config finds no {backend}')
+            raise ValueError(
+                f'install the {backend} development package before measuring: pkg-config finds no {backend}'
+            )
     elif windows:
         env = windows_environment(env, bench.VCPKG_INSTALLED)
     else:
         from ..provision import homebrew_tkrzw_prefix
+
         pkgconfig = homebrew_tkrzw_prefix(env) / 'lib/pkgconfig'
         if not (pkgconfig / 'tkrzw.pc').is_file():
             raise ValueError(f'missing tkrzw.pc in {pkgconfig}')
@@ -218,9 +252,11 @@ def native_build(revision, destination, env, *, symbols=True, windows=False, lin
     target = destination / 'target'
     destination.mkdir(parents=True)
     bench.run(['git', 'worktree', 'add', '--detach', source, revision])
-    build_env = {key: value for key, value in env.items()
-                 if key not in ('RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS')
-                 and not key.startswith('CARGO_PROFILE_')}
+    build_env = {
+        key: value
+        for key, value in env.items()
+        if key not in ('RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS') and not key.startswith('CARGO_PROFILE_')
+    }
     build_env.update(CARGO_TARGET_DIR=str(target))
     build_env.pop('OXPINYIN_DSYM', None)
     if symbols and not windows:
@@ -231,19 +267,18 @@ def native_build(revision, destination, env, *, symbols=True, windows=False, lin
     try:
         # The product revision's own metadata names its C crate and that crate's library target.
         package = packaging.capi_package(source, 'pinyin', build_env)
-        library = next(item['name'] for item in package['targets']
-                       if 'cdylib' in item['crate_types']).replace('-', '_')
+        library = next(item['name'] for item in package['targets'] if 'cdylib' in item['crate_types']).replace('-', '_')
         if windows:
-            bench.run(['cargo', 'build', '--locked', '--release', '-p', package['name']],
-                      cwd=source, env=build_env)
+            bench.run(['cargo', 'build', '--locked', '--release', '-p', package['name']], cwd=source, env=build_env)
             dylib = target / f'release/{library}.dll'
             uuid = identity.sha256(dylib)
         else:
             # Use this tooling revision with each product source revision. Linux selects the host
             # cell; macOS builds the revision's default.
-            packaging.install_library(['libpinyin', '--prefix=' + str(prefix), '--',
-                                       '--locked', '--release', *features],
-                                      packaging.Tools(build_env, root=source))
+            packaging.install_library(
+                ['libpinyin', '--prefix=' + str(prefix), '--', '--locked', '--release', *features],
+                packaging.Tools(build_env, root=source),
+            )
             if linux:
                 dylib = prefix / 'lib/libpinyin.so.15.0.0'
                 uuid = identity.sha256(dylib)
@@ -256,16 +291,24 @@ def native_build(revision, destination, env, *, symbols=True, windows=False, lin
                 uuid = identity.macho_uuid(dylib)
                 if symbols and identity.macho_uuid(str(dylib) + '.dSYM') != uuid:
                     fail('packaged dylib and dSYM UUID differ')
-        return dict(revision=revision, prefix=prefix, dylib=dylib, uuid=uuid,
-                    **(dict(linux=True, backend=backend) if linux else {}),
-                    windows=windows,
-                    default_features=package['features']['default'],
-                    cold_build_seconds=time.monotonic() - started,
-                    build_options={'profile': 'release', 'features': features[2:],
-                                   'RUSTFLAGS': build_env.get('RUSTFLAGS', ''),
-                                   'OXPINYIN_DSYM': build_env.get('OXPINYIN_DSYM', ''),
-                                   'toolchain': build_env.get('RUSTUP_TOOLCHAIN', ''),
-                                   'PKG_CONFIG_PATH': build_env.get('PKG_CONFIG_PATH', '')})
+        return dict(
+            revision=revision,
+            prefix=prefix,
+            dylib=dylib,
+            uuid=uuid,
+            **(dict(linux=True, backend=backend) if linux else {}),
+            windows=windows,
+            default_features=package['features']['default'],
+            cold_build_seconds=time.monotonic() - started,
+            build_options={
+                'profile': 'release',
+                'features': features[2:],
+                'RUSTFLAGS': build_env.get('RUSTFLAGS', ''),
+                'OXPINYIN_DSYM': build_env.get('OXPINYIN_DSYM', ''),
+                'toolchain': build_env.get('RUSTUP_TOOLCHAIN', ''),
+                'PKG_CONFIG_PATH': build_env.get('PKG_CONFIG_PATH', ''),
+            },
+        )
     finally:
         bench.run(['git', 'worktree', 'remove', '--force', source])
 
@@ -278,23 +321,28 @@ def windows_environment(env, installed):
     """
     from tools.dev.check import msvc_environment
     from tools.tkrzw import windows as tkrzw
+
     pkgconfig = installed / 'lib/pkgconfig'
     if not (pkgconfig / 'glib-2.0.pc').is_file():
-        raise ValueError(f'run vcpkg install --triplet x64-windows in the repository root before measuring: no glib-2.0.pc in {pkgconfig}')
+        raise ValueError(
+            f'run vcpkg install --triplet x64-windows in the repository root before measuring: no glib-2.0.pc in {pkgconfig}'
+        )
     revision = tkrzw.pin()['revision']
     prefix = tkrzw.default_prefix(env, revision)
     if not tkrzw.built(prefix, revision):
         raise ValueError(f'run just tkrzw before measuring: no complete tkrzw build in {prefix}')
     search = tkrzw.environment(prefix, {'PKG_CONFIG_PATH': str(pkgconfig)})['PKG_CONFIG_PATH']
     env = msvc_environment(env)
-    env.update(PKG_CONFIG=str(installed / 'tools/pkgconf/pkgconf.exe'),
-               PKG_CONFIG_PATH=search, PKG_CONFIG_LIBDIR=search)
+    env.update(
+        PKG_CONFIG=str(installed / 'tools/pkgconf/pkgconf.exe'), PKG_CONFIG_PATH=search, PKG_CONFIG_LIBDIR=search
+    )
     return env
 
 
 def native_driver(arm, output, env):
     """Build the dynamically loaded driver; Darwin signs it for Instruments."""
     from . import identity
+
     output.parent.mkdir(parents=True, exist_ok=True)
     bench.build_harness(output, env=env)
     if arm.get('linux') or arm.get('windows'):
@@ -303,17 +351,21 @@ def native_driver(arm, output, env):
     import plistlib
     import re
     import tempfile
+
     # Instruments needs task_control_t for Allocations. This entitlement belongs
     # only to the local driver; never re-sign the measured product dylib.
     with tempfile.TemporaryDirectory(prefix='driver-sign-') as directory:
         entitlements = Path(directory) / 'entitlements.plist'
         entitlements.write_bytes(plistlib.dumps({'com.apple.security.get-task-allow': True}))
-        bench.run(['codesign', '--force', '--sign', '-', '--options', '0',
-                   '--entitlements', entitlements, output])
+        bench.run(['codesign', '--force', '--sign', '-', '--options', '0', '--entitlements', entitlements, output])
     bench.run(['codesign', '--verify', '--strict', output])
     signature = bench.capture(['codesign', '-d', '--entitlements', '-', '--xml', '--verbose=4', output])
     flags = re.search(r'\bflags=0x([0-9a-fA-F]+)\b', signature.stderr.decode())
-    if (signature.status or not flags or int(flags[1], 16) & 0x10000
-            or plistlib.loads(signature.stdout).get('com.apple.security.get-task-allow') is not True):
+    if (
+        signature.status
+        or not flags
+        or int(flags[1], 16) & 0x10000
+        or plistlib.loads(signature.stdout).get('com.apple.security.get-task-allow') is not True
+    ):
         fail('driver must allow debugging without hardened runtime')
     return identity.sha256(output)

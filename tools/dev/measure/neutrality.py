@@ -2,6 +2,7 @@
 
 To investigate a difference, disassemble both libraries with `objdump -d` and compare the output by hand.
 """
+
 import hashlib
 from pathlib import Path
 import re
@@ -30,19 +31,23 @@ def compare(first, second) -> tuple[int, str]:
             texts.append(text)
 
     profiled, shipping = texts
-    report = (f'with debug info:    .text sha256 {hashlib.sha256(profiled).hexdigest()} ({len(profiled)} bytes)\n'
-              f'without debug info: .text sha256 {hashlib.sha256(shipping).hexdigest()} ({len(shipping)} bytes)\n')
+    report = (
+        f'with debug info:    .text sha256 {hashlib.sha256(profiled).hexdigest()} ({len(profiled)} bytes)\n'
+        f'without debug info: .text sha256 {hashlib.sha256(shipping).hexdigest()} ({len(shipping)} bytes)\n'
+    )
     if profiled == shipping:
         return 0, report + 'PASS: identical .text bytes\n'
-    return 1, report + ('FAIL: .text bytes differ — neutrality unproven. '
-                        'Diff the objdump -d output of the two libraries by hand.\n')
+    return 1, report + (
+        'FAIL: .text bytes differ — neutrality unproven. Diff the objdump -d output of the two libraries by hand.\n'
+    )
 
 
 def macho_code(path):
     """Executable section addresses and bytes from a thin little-endian arm64 Mach-O."""
     import struct
+
     data = Path(path).read_bytes()
-    if len(data) < 32 or struct.unpack_from('<II', data) != (0xfeedfacf, 0x100000c):
+    if len(data) < 32 or struct.unpack_from('<II', data) != (0xFEEDFACF, 0x100000C):
         raise ValueError('neutrality requires a thin arm64 Mach-O')
     count, size = struct.unpack_from('<II', data, 16)
     cursor, limit, sections = 32, 32 + size, {}
@@ -70,7 +75,7 @@ def macho_code(path):
                     key = (segment.rstrip(b'\0'), name.rstrip(b'\0'))
                     if key in sections:
                         raise ValueError('duplicate executable section')
-                    sections[key] = (address, data[fileoff:fileoff+size])
+                    sections[key] = (address, data[fileoff : fileoff + size])
         cursor += length
     if not sections:
         raise ValueError('no executable sections')
@@ -80,6 +85,7 @@ def macho_code(path):
 def compare_macho(symbols, plain):
     """Native timing requires identical code AND layout; no multiset allowance."""
     from . import bench
+
     if macho_code(symbols) != macho_code(plain):
         raise ValueError('Mach-O executable sections or addresses differ')
     listings = []
@@ -88,8 +94,7 @@ def compare_macho(symbols, plain):
         if done.status:
             raise ValueError('arm64 disassembly failed')
         # Keep addresses, bytes and operands. Ignore filenames and symbol labels only.
-        rows = [line.strip() for line in done.stdout.decode().splitlines()
-                if re.match(r'^\s*[0-9a-fA-F]+:', line)]
+        rows = [line.strip() for line in done.stdout.decode().splitlines() if re.match(r'^\s*[0-9a-fA-F]+:', line)]
         if not rows:
             raise ValueError('empty arm64 disassembly')
         listings.append(rows)

@@ -1,4 +1,5 @@
 """Host command execution through the shared cancellation and supervision services."""
+
 import os
 from pathlib import Path
 import sys
@@ -18,8 +19,9 @@ def run(command, *, env=None, cwd=None, stdout=None, stdin=None, stderr=None, ch
     sys.stdout.flush()
     sys.stderr.flush()
     try:
-        code = shell_status(slot.run_command(command, env=environment, cwd=cwd, stdout=stdout,
-                                             stdin=stdin, stderr=stderr))
+        code = shell_status(
+            slot.run_command(command, env=environment, cwd=cwd, stdout=stdout, stdin=stdin, stderr=stderr)
+        )
     except OSError as error:
         print(f'{command[0]}: {error.strerror}', file=sys.stderr)
         code = launch_status(error)
@@ -33,8 +35,7 @@ def capture(command, *, env=None, cwd=None, check=True, stderr=True, merge_stder
     command = [str(part) for part in command]
     sys.stdout.flush()
     sys.stderr.flush()
-    context = pool.UnitContext('measure', slot.CANCELLED,
-                               environment=dict(os.environ if env is None else env))
+    context = pool.UnitContext('measure', slot.CANCELLED, environment=dict(os.environ if env is None else env))
     done = context.launch(command, cwd=cwd, merge_stderr=merge_stderr)
     done = done._replace(status=shell_status(done.status))
     if stderr and done.stderr:

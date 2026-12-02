@@ -21,6 +21,9 @@ select = ["F", "B", "I", "UP", "SIM", "PLW1510"]
 [tool.ruff.lint.isort]
 force-sort-within-sections = true
 
+[tool.ruff.format]
+quote-style = "single"
+
 [tool.ty.src]
 include = ["tools"]
 # These files are unmodified copies from the pin.

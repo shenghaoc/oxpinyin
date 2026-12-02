@@ -5,6 +5,7 @@ what the numbers depend on before taking any: the kernel, the CPU, the tool
 versions and a digest of each artifact. These are the readers behind those
 tables. Standard library only.
 """
+
 from collections.abc import Sequence
 from pathlib import Path
 import platform
@@ -23,11 +24,12 @@ def library_backend(library):
     if result.status:
         raise ValueError('cannot read library backend: ' + result.stderr.decode(errors='replace'))
     needed = re.findall(r'\(NEEDED\).*\[([^]]+)\]', result.stdout.decode())
-    patterns = {'bdb': r'libdb(?:-[0-9.]+)?\.so(?:\.[0-9.]+)?',
-                'kc': r'libkyotocabinet\.so(?:\.[0-9.]+)?',
-                'tkrzw': r'libtkrzw\.so(?:\.[0-9.]+)?'}
-    backends = [backend for name in needed for backend, pattern in patterns.items()
-                if re.fullmatch(pattern, name)]
+    patterns = {
+        'bdb': r'libdb(?:-[0-9.]+)?\.so(?:\.[0-9.]+)?',
+        'kc': r'libkyotocabinet\.so(?:\.[0-9.]+)?',
+        'tkrzw': r'libtkrzw\.so(?:\.[0-9.]+)?',
+    }
+    backends = [backend for name in needed for backend, pattern in patterns.items() if re.fullmatch(pattern, name)]
     if len(backends) != 1:
         raise ValueError('expected exactly one backend in DT_NEEDED: ' + ', '.join(needed))
     return backends[0]
@@ -90,8 +92,7 @@ def package_version(package: str, *, env) -> str:
 def pc_version(path) -> str:
     """The `Version:` lines of a .pc file as `grep -h` prints them, or `unknown` when there are none."""
     try:
-        lines = [line for line in Path(path).read_text(errors='replace').split('\n')
-                 if line.startswith('Version:')]
+        lines = [line for line in Path(path).read_text(errors='replace').split('\n') if line.startswith('Version:')]
     except OSError:
         return 'unknown'
     return '\n'.join(lines) if lines else 'unknown'
@@ -114,8 +115,10 @@ def module_inventory(paths):
     """Name actual loaded files, not import names or a guessed loader search."""
     if not paths or not all(isinstance(path, str) for path in paths):
         raise ValueError('missing runtime module inventory')
-    inventory = sorted((dict(path=str(Path(path).resolve(strict=True)), sha256=sha256(path))
-                        for path in paths), key=lambda item: item['path'].casefold())
+    inventory = sorted(
+        (dict(path=str(Path(path).resolve(strict=True)), sha256=sha256(path)) for path in paths),
+        key=lambda item: item['path'].casefold(),
+    )
     if len({item['path'].casefold() for item in inventory}) != len(inventory):
         raise ValueError('duplicate runtime module')
     return inventory
@@ -124,8 +127,9 @@ def module_inventory(paths):
 def verify_modules(paths, expected):
     observed = module_inventory(paths)
     if len(observed) != len(expected) or any(
-            not same_file(a['path'], b['path']) or a['sha256'] != b['sha256']
-            for a, b in zip(observed, expected, strict=True)):
+        not same_file(a['path'], b['path']) or a['sha256'] != b['sha256']
+        for a, b in zip(observed, expected, strict=True)
+    ):
         raise ValueError('runtime module files differ')
     return observed
 
@@ -133,10 +137,12 @@ def verify_modules(paths, expected):
 def windows_preflight(arms, data, env, installed):
     """Load each selected arm before the measured schedule."""
     import json
+
     expected = None
     for arm in arms.values():
-        done = bench.capture([arm['driver'], '--measure', arm['dylib'], arm['uuid'], data],
-                             env={**env, 'MEASURE_PREFLIGHT': '1'})
+        done = bench.capture(
+            [arm['driver'], '--measure', arm['dylib'], arm['uuid'], data], env={**env, 'MEASURE_PREFLIGHT': '1'}
+        )
         if done.status:
             raise ValueError('Windows dependency preflight failed: ' + done.stderr.decode(errors='replace'))
         row = json.loads(done.stdout)
@@ -165,6 +171,7 @@ def expected_cow_commit(data):
     DBM files belong to tkrzw and are not memmap2 copy-on-write views.
     """
     import mmap
+
     page_size = mmap.PAGESIZE
     rows = {}
     for line in (Path(data) / 'table.conf').read_text().splitlines():
@@ -186,5 +193,4 @@ def expected_cow_commit(data):
             rounded = ((size + page_size - 1) // page_size) * page_size
             total += rounded
             files.append(dict(name=fields[3], file_bytes=size, page_rounded_bytes=rounded))
-    return dict(label='expected commit from copy-on-write views', page_size_bytes=page_size,
-                bytes=total, files=files)
+    return dict(label='expected commit from copy-on-write views', page_size_bytes=page_size, bytes=total, files=files)

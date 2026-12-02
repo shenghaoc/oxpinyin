@@ -45,8 +45,7 @@ def read_pin(path=PIN):
 
 def content_digest(directory):
     """Hash the sorted names and SHA-256 digests of the regular files directly under DIRECTORY."""
-    rows = sorted((file.name, file_sha256(file))
-                  for file in Path(directory).iterdir() if file.is_file())
+    rows = sorted((file.name, file_sha256(file)) for file in Path(directory).iterdir() if file.is_file())
     text = json.dumps(rows, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
     return hashlib.sha256(text.encode('ascii')).hexdigest()
 
@@ -77,10 +76,10 @@ def deb_members(payload):
         raise ValueError('not an ar archive')
     offset = 8
     while offset < len(payload):
-        header = payload[offset:offset + 60]
+        header = payload[offset : offset + 60]
         name, size = header[:16].decode().strip().rstrip('/'), int(header[48:58])
         offset += 60
-        yield name, payload[offset:offset + size]
+        yield name, payload[offset : offset + size]
         offset += size + size % 2
 
 
@@ -125,14 +124,18 @@ def _fetch_locked(final, pin, entry):
                 payload = response.read()
             break
         except (TimeoutError, ConnectionResetError, urllib.error.URLError) as error:
-            transient = (500 <= error.code < 600 if isinstance(error, urllib.error.HTTPError)
-                         else isinstance(error.reason, (TimeoutError, ConnectionResetError))
-                         if isinstance(error, urllib.error.URLError) else True)
+            transient = (
+                500 <= error.code < 600
+                if isinstance(error, urllib.error.HTTPError)
+                else isinstance(error.reason, (TimeoutError, ConnectionResetError))
+                if isinstance(error, urllib.error.URLError)
+                else True
+            )
             if isinstance(error, urllib.error.HTTPError):
                 error.close()  # it owns the open response; neither a retry nor the caller reads its body
             if not transient or attempt == 2:
                 raise
-            time.sleep(2 ** attempt)
+            time.sleep(2**attempt)
     if hashlib.sha256(payload).hexdigest() != entry['sha256']:
         raise SystemExit('fetch-contract-data: package SHA-256 differs from tools/oracle/libpinyin-data.json')
     with tempfile.TemporaryDirectory(prefix=f'.{final.name}.', dir=final.parent) as directory:
@@ -158,8 +161,9 @@ def default_cache(env=None):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(prog='just fetch-contract-data', description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        prog='just fetch-contract-data', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument('--architecture', choices=sorted(set(ARCHITECTURES.values())))
     args = parser.parse_args(argv)
     try:

@@ -3,6 +3,7 @@
 It never spawns a shell tool when a system call or a standard-library read can
 answer.
 """
+
 import math
 import os
 from pathlib import Path, PurePosixPath
@@ -47,13 +48,18 @@ def linux_cgroup_dirs(controller):
             if filesystem[0] != 'cgroup' or controller not in filesystem[2].split(','):
                 continue
             # mountinfo escapes whitespace and backslashes with octal codes.
-            mount_root, mount_point = (re.sub(r'\\([0-7]{3})', lambda match: chr(int(match[1], 8)), field)
-                                       for field in fields[3:5])
+            mount_root, mount_point = (
+                re.sub(r'\\([0-7]{3})', lambda match: chr(int(match[1], 8)), field) for field in fields[3:5]
+            )
             # The root is a path inside the cgroup tree (POSIX form on every host);
             # the mount point is a path on this host.
             mount_root, mount_point = PurePosixPath(mount_root), Path(mount_point)
-            if (not mount_root.is_absolute() or not mount_point.is_absolute()
-                    or '..' in mount_root.parts or '..' in mount_point.parts):
+            if (
+                not mount_root.is_absolute()
+                or not mount_point.is_absolute()
+                or '..' in mount_root.parts
+                or '..' in mount_point.parts
+            ):
                 raise ValueError('invalid cgroup mount path')
             if relative.is_relative_to(mount_root):
                 mounts.append((mount_root, mount_point))
@@ -65,7 +71,7 @@ def linux_cgroup_dirs(controller):
     else:
         relative = relative.relative_to('/')
     current = root / relative
-    return [current, *list(current.parents)[:len(current.relative_to(root).parts)]]
+    return [current, *list(current.parents)[: len(current.relative_to(root).parts)]]
 
 
 def processors() -> int:
@@ -74,14 +80,14 @@ def processors() -> int:
         return os.cpu_count() or 1
     try:
         affinity = len(allowed_cpus())
-    except (OSError, ValueError, AttributeError):
+    except OSError, ValueError, AttributeError:
         affinity = 0
     count = affinity or os.cpu_count()
     limits: list[float] = [count] if count else []
     for controller in (None, 'cpu'):
         try:
             directories = linux_cgroup_dirs(controller=controller)
-        except (OSError, ValueError, IndexError, StopIteration):
+        except OSError, ValueError, IndexError, StopIteration:
             continue
         for directory in directories:
             try:
@@ -93,7 +99,7 @@ def processors() -> int:
                 quota, period = int(quota), int(period)
                 if quota > 0 and period > 0:
                     limits.append(quota / period)
-            except (OSError, ValueError):
+            except OSError, ValueError:
                 continue
     return max(1, math.ceil(min(limits, default=1)))
 
@@ -113,13 +119,14 @@ def process_group_live(group: int) -> bool | None:
                     return True
             return False
         if sys.platform == 'darwin':
-            ps_output = subprocess.run(['ps', '-axo', 'pgid=,stat='], capture_output=True,
-                                       text=True, check=True, timeout=5).stdout
+            ps_output = subprocess.run(
+                ['ps', '-axo', 'pgid=,stat='], capture_output=True, text=True, check=True, timeout=5
+            ).stdout
             for line in ps_output.splitlines():
                 fields = line.split()
                 if fields and int(fields[0]) == group and not fields[1].startswith(('Z', 'X')):
                     return True
             return False
-    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+    except OSError, ValueError, IndexError, subprocess.SubprocessError:
         return None
     return None

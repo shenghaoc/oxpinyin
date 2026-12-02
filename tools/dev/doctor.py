@@ -61,11 +61,13 @@ CARGO_DENY_VERSION = (ROOT / '.github/actions/bootstrap/cargo-deny-version.txt')
 
 class DoctorError(RuntimeError):
     """Indicate an unsupported interpreter or an unacceptable tool version."""
+
     pass
 
 
 class Version(NamedTuple):
     """A version as one tool prints it: KEY orders it, TEXT is what a report shows."""
+
     key: tuple
     text: str
 
@@ -73,13 +75,16 @@ class Version(NamedTuple):
 class Format(NamedTuple):
     """How one tool writes its version. PARSE reads its output and returns a Version, or None
     when the output is not in this format; KEY turns a minimum into the same ordering."""
+
     parse: Callable
     key: Callable
 
 
-_SEMVER = re.compile(r'(\d+)\.(\d+)\.(\d+)'
-                     r'(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?'
-                     r'(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?')
+_SEMVER = re.compile(
+    r'(\d+)\.(\d+)\.(\d+)'
+    r'(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?'
+    r'(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?'
+)
 
 
 def semver_key(text):
@@ -97,8 +102,7 @@ def semver_key(text):
     prerelease = match.group(4)
     if prerelease is None:
         return core, 1, ()
-    return core, 0, tuple((0, int(part), '') if part.isdigit() else (1, 0, part)
-                          for part in prerelease.split('.'))
+    return core, 0, tuple((0, int(part), '') if part.isdigit() else (1, 0, part) for part in prerelease.split('.'))
 
 
 def _semver_format(program):
@@ -183,11 +187,12 @@ def _parse_valgrind(text):
 
 class Tool(NamedTuple):
     """An external tool and the oldest version the repository accepts."""
+
     name: str
     executable: str
     arguments: tuple
     format: Format | None  # how this tool writes its version
-    minimum: str        # for a tool with a verdict, the requirement that the verdict applies
+    minimum: str  # for a tool with a verdict, the requirement that the verdict applies
     install: str
     platform: str = ''  # sys.platform prefix this check is for; empty means every platform
     identity: str = ''  # when set, any other program under this name is reported as absent
@@ -236,26 +241,81 @@ def _cargo_afl_verdict(tool, executable, environ):
 # or documents. cargo-nextest enforces the nextest-version in .config/nextest.toml itself,
 # so its row asks it. uv enforces the required-version in uv.toml itself and has no row.
 TOOLS = (
-    Tool('pwsh', 'pwsh', ('--version',), _semver_format('PowerShell'), PWSH_MINIMUM,
-         'install PowerShell from docs/runbooks/setup.md#native-windows', platform='win32', required=True),
-    Tool('cargo-nextest', 'cargo-nextest', ('nextest', 'show-config', 'version'), _semver_format('cargo-nextest'),
-         'the nextest-version in .config/nextest.toml', 'cargo install cargo-nextest --locked',
-         verdict=_nextest_verdict),
-    Tool('cargo-c', 'cargo-cinstall', ('--version',), _semver_format('cargo-c'), CARGO_C_VERSION,
-         'cargo install cargo-c --locked, or your distribution package'),
-    Tool('cargo-deny', 'cargo-deny', ('--version',), _semver_format('cargo-deny'), CARGO_DENY_VERSION,
-         f'cargo install cargo-deny --version {CARGO_DENY_VERSION} --locked'),
-    Tool('cargo-afl', 'cargo-afl', ('afl', '--version'), _semver_format('cargo-afl'),
-         'the tools rule of `just fuzz`', fuzz.SETUP,
-         platform='linux', verdict=_cargo_afl_verdict),
-    Tool('cargo-llvm-cov', 'cargo-llvm-cov', ('llvm-cov', '--version'), _semver_format('cargo-llvm-cov'),
-         '0.9.0', 'cargo install cargo-llvm-cov --locked'),
-    Tool('GNU ld', 'ld', ('--version',), Format(_parse_gnu_ld, _dotted_key), '2.42',
-         'apt-get install binutils', platform='linux', identity=r'^GNU ld\b'),
-    Tool('gcov', 'gcov', ('--version',), Format(_parse_gcov, _dotted_key), '13',
-         'apt-get install gcc', platform='linux'),
-    Tool('valgrind', 'valgrind', ('--version',), Format(_parse_valgrind, _dotted_key), '3.22.0',
-         'apt-get install valgrind', platform='linux'),
+    Tool(
+        'pwsh',
+        'pwsh',
+        ('--version',),
+        _semver_format('PowerShell'),
+        PWSH_MINIMUM,
+        'install PowerShell from docs/runbooks/setup.md#native-windows',
+        platform='win32',
+        required=True,
+    ),
+    Tool(
+        'cargo-nextest',
+        'cargo-nextest',
+        ('nextest', 'show-config', 'version'),
+        _semver_format('cargo-nextest'),
+        'the nextest-version in .config/nextest.toml',
+        'cargo install cargo-nextest --locked',
+        verdict=_nextest_verdict,
+    ),
+    Tool(
+        'cargo-c',
+        'cargo-cinstall',
+        ('--version',),
+        _semver_format('cargo-c'),
+        CARGO_C_VERSION,
+        'cargo install cargo-c --locked, or your distribution package',
+    ),
+    Tool(
+        'cargo-deny',
+        'cargo-deny',
+        ('--version',),
+        _semver_format('cargo-deny'),
+        CARGO_DENY_VERSION,
+        f'cargo install cargo-deny --version {CARGO_DENY_VERSION} --locked',
+    ),
+    Tool(
+        'cargo-afl',
+        'cargo-afl',
+        ('afl', '--version'),
+        _semver_format('cargo-afl'),
+        'the tools rule of `just fuzz`',
+        fuzz.SETUP,
+        platform='linux',
+        verdict=_cargo_afl_verdict,
+    ),
+    Tool(
+        'cargo-llvm-cov',
+        'cargo-llvm-cov',
+        ('llvm-cov', '--version'),
+        _semver_format('cargo-llvm-cov'),
+        '0.9.0',
+        'cargo install cargo-llvm-cov --locked',
+    ),
+    Tool(
+        'GNU ld',
+        'ld',
+        ('--version',),
+        Format(_parse_gnu_ld, _dotted_key),
+        '2.42',
+        'apt-get install binutils',
+        platform='linux',
+        identity=r'^GNU ld\b',
+    ),
+    Tool(
+        'gcov', 'gcov', ('--version',), Format(_parse_gcov, _dotted_key), '13', 'apt-get install gcc', platform='linux'
+    ),
+    Tool(
+        'valgrind',
+        'valgrind',
+        ('--version',),
+        Format(_parse_valgrind, _dotted_key),
+        '3.22.0',
+        'apt-get install valgrind',
+        platform='linux',
+    ),
 )
 
 
@@ -312,11 +372,13 @@ def check_python(numbers=None, releaselevel=None):
     """
     numbers = tuple(sys.version_info[:3]) if numbers is None else tuple(numbers)
     releaselevel = sys.version_info.releaselevel if releaselevel is None else releaselevel
-    if (releaselevel != 'final' or not _at_least(numbers, _numbers(PYTHON_MINIMUM))
-            or _at_least(numbers, _numbers(PYTHON_BELOW))):
+    if (
+        releaselevel != 'final'
+        or not _at_least(numbers, _numbers(PYTHON_MINIMUM))
+        or _at_least(numbers, _numbers(PYTHON_BELOW))
+    ):
         found = '.'.join(map(str, numbers)) + ('' if releaselevel == 'final' else f' ({releaselevel})')
-        raise DoctorError(f'CPython {PYTHON_MINIMUM} or newer, below {PYTHON_BELOW}, required; '
-                          f'found {found}')
+        raise DoctorError(f'CPython {PYTHON_MINIMUM} or newer, below {PYTHON_BELOW}, required; found {found}')
 
 
 def identity(environ=None):
@@ -348,11 +410,11 @@ def identity(environ=None):
     executable = Path(sys.executable).resolve()
     base = Path(sys.base_prefix).resolve()
     if base != managed_prefix:
-        raise DoctorError(f'the running interpreter is not the managed one: {executable}, '
-                          f'installed in {base} (managed: {managed_prefix})')
-    return dict(implementation=implementation, version=version,
-                executable=str(executable), managed=True,
-                uv=uv)
+        raise DoctorError(
+            f'the running interpreter is not the managed one: {executable}, '
+            f'installed in {base} (managed: {managed_prefix})'
+        )
+    return dict(implementation=implementation, version=version, executable=str(executable), managed=True, uv=uv)
 
 
 def _first_line(result):
@@ -378,8 +440,7 @@ def check_tool(tool, environ=None):
     if executable is None:
         if tool.required:
             raise DoctorError(f'{tool.name}: missing (requires {requirement(tool)}; install: {tool.install})')
-        return (f'{tool.name}: missing (requires {requirement(tool)}; '
-                f'install: {tool.install})')
+        return f'{tool.name}: missing (requires {requirement(tool)}; install: {tool.install})'
     if tool.verdict:
         return tool.verdict(tool, executable, environ)
     if tool.format is None:
@@ -388,11 +449,12 @@ def check_tool(tool, environ=None):
     text = _first_line(result)
     output = ((result.stdout or result.stderr) if result else '').strip()
     if tool.identity and not re.search(tool.identity, text or ''):
-        return (f'{tool.name}: not found, {tool.executable} is {text or "unidentified"} at {executable} '
-                f'(requires {tool.minimum} or later; install: {tool.install})')
+        return (
+            f'{tool.name}: not found, {tool.executable} is {text or "unidentified"} at {executable} '
+            f'(requires {tool.minimum} or later; install: {tool.install})'
+        )
     version = tool.format.parse(output)
-    if (result is None or result.returncode != 0 or version is None
-            or version.key < tool.format.key(tool.minimum)):
+    if result is None or result.returncode != 0 or version is None or version.key < tool.format.key(tool.minimum):
         found = version.text if version is not None else (text or 'unreadable version')
         raise DoctorError(f'{tool.name} {tool.minimum} or later required; found {found} at {executable}')
     return f'{tool.name}: {version.text} at {executable} (minimum {tool.minimum})'
@@ -419,9 +481,19 @@ def windows_compiler(environ):
     """Find MSVC through the fixed Visual Studio Installer location, without PATH."""
     root = environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')
     vswhere = Path(root) / 'Microsoft Visual Studio/Installer/vswhere.exe'
-    result = _run([str(vswhere), '-latest', '-products', '*', '-requires',
-                   'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
-                   '-property', 'installationPath'], environ)
+    result = _run(
+        [
+            str(vswhere),
+            '-latest',
+            '-products',
+            '*',
+            '-requires',
+            'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+            '-property',
+            'installationPath',
+        ],
+        environ,
+    )
     if result is None or result.returncode or not result.stdout.strip():
         return 'missing (Visual Studio Installer found no MSVC C++ tools)'
     installation = Path(result.stdout.strip().splitlines()[0])
@@ -443,8 +515,7 @@ def host_lines(environ=None):
     process PATH. Return lines without printing or provisioning.
     """
     environ = os.environ if environ is None else environ
-    lines = [f'os: {platform.system()} {platform.release()}',
-             f'architecture: {platform.machine()}']
+    lines = [f'os: {platform.system()} {platform.release()}', f'architecture: {platform.machine()}']
     rustup = shutil.which('rustup')
     rustc = shutil.which('rustc')
     if rustup:
@@ -480,8 +551,13 @@ def oracle_dependency_lines(environ=None):
         return unavailable
     packages = list(dict.fromkeys(package for group in groups.values() for package in group))
     try:
-        result = subprocess.run([executable, '-W', '-f=${Package}\t${Architecture}\t${db:Status-Status}\n', *packages],
-                                capture_output=True, text=True, env=environ, check=False)
+        result = subprocess.run(
+            [executable, '-W', '-f=${Package}\t${Architecture}\t${db:Status-Status}\n', *packages],
+            capture_output=True,
+            text=True,
+            env=environ,
+            check=False,
+        )
     except OSError as exc:
         return [f'{unavailable[0]} ({exc})']
     if result.returncode == 2:
@@ -512,13 +588,15 @@ def collect(environ=None):
     status = 0
     try:
         info = identity(environ)
-        lines.extend([
-            f'uv: {info["uv"].removeprefix("uv ")}',
-            f'interpreter: {info["implementation"]} {info["version"]} '
-            f'(minimum {PYTHON_MINIMUM}, below {PYTHON_BELOW})',
-            f'managed: {"yes" if info["managed"] else "no"}',
-            f'executable: {info["executable"]}',
-        ])
+        lines.extend(
+            [
+                f'uv: {info["uv"].removeprefix("uv ")}',
+                f'interpreter: {info["implementation"]} {info["version"]} '
+                f'(minimum {PYTHON_MINIMUM}, below {PYTHON_BELOW})',
+                f'managed: {"yes" if info["managed"] else "no"}',
+                f'executable: {info["executable"]}',
+            ]
+        )
     except DoctorError as exc:
         lines.append(f'FAIL: {exc}')
         status = 1
@@ -534,21 +612,30 @@ def cargo_tool_pins(root=ROOT):
     match = re.search(r'^set minimum-version := "([^"]+)"$', (root / 'justfile').read_text(), re.MULTILINE)
     if match is None:
         raise DoctorError(f'{root / "justfile"} has no minimum-version declaration')
-    return {'just': match.group(1), 'cargo-nextest': None, 'cargo-c': CARGO_C_VERSION,
-            'cargo-deny': CARGO_DENY_VERSION}
+    return {'just': match.group(1), 'cargo-nextest': None, 'cargo-c': CARGO_C_VERSION, 'cargo-deny': CARGO_DENY_VERSION}
 
 
 def cargo_tool(name, root=ROOT):
     """Return the installed-tool check that provisioning uses to keep or replace NAME."""
     if name == 'just':
+
         def verdict(tool, executable, environ):
             result = _run([executable, '--justfile', str(root / 'justfile'), '--summary'], environ)
             if result is None or result.returncode:
                 raise DoctorError(f'{tool.name} at {executable} does not meet {tool.minimum}')
             version = _first_line(_run([executable, '--version'], environ))
             return f'{tool.name}: {version} at {executable} ({tool.minimum}: met)'
-        return Tool('just', 'just', (), None, "the justfile's minimum-version",
-                    'cargo install just --locked', required=True, verdict=verdict)
+
+        return Tool(
+            'just',
+            'just',
+            (),
+            None,
+            "the justfile's minimum-version",
+            'cargo install just --locked',
+            required=True,
+            verdict=verdict,
+        )
     return next(tool for tool in TOOLS if tool.name == name)._replace(required=True)
 
 

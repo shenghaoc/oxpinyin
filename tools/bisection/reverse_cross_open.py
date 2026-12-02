@@ -12,6 +12,7 @@ pin reads the profile oxpinyin wrote and re-saves it. The case asserts the rows.
 The issue1114 cases also assert the saved bytes. Run it with the local just reverse-cross-open recipe.
 No workflow runs it.
 """
+
 import argparse
 import ctypes as C
 import hashlib
@@ -97,10 +98,10 @@ def tkrzw_saved_bigram_bytes(raw):
 def issue1114_collision_saves(k):
     """Load or save three keys in TinyDBM bucket 74121 and compare saved bytes."""
     rows = []
-    for token, degree in ((0x01000d46, 1), (0x01004404, 6), (0x01004dd8, 100)):
+    for token, degree in ((0x01000D46, 1), (0x01004404, 6), (0x01004DD8, 100)):
         value = (69 * degree).to_bytes(4, 'little') + b''.join(
-            item.to_bytes(4, 'little') + (69).to_bytes(4, 'little')
-            for item in range(0x01000001, 0x01000001 + degree))
+            item.to_bytes(4, 'little') + (69).to_bytes(4, 'little') for item in range(0x01000001, 0x01000001 + degree)
+        )
         rows.append((token.to_bytes(4, 'little'), value))
     handoff = os.environ.get('CONTRACT_1114_PROFILE')
     if handoff:
@@ -112,24 +113,23 @@ def issue1114_collision_saves(k):
     original = path.read_bytes() if reloading else None
     expected_rows = sorted([[key.hex(), value.hex()] for key, value in rows])
     saved = []
-    for text, pinyin, zhuyin in (('达达', "da2'da2", 'ㄉㄚˊ ㄉㄚˊ'),
-                                ('你你', "ni3'ni3", 'ㄋㄧˇ ㄋㄧˇ')):
+    for text, pinyin, zhuyin in (('达达', "da2'da2", 'ㄉㄚˊ ㄉㄚˊ'), ('你你', "ni3'ni3", 'ㄋㄧˇ ㄋㄧˇ')):
         iterator = k.fn('begin_add_phrases', P, P, U)(ctx, 7)
         assert iterator
         reading = pinyin if k.mode == 'pinyin' else zhuyin
-        assert k.fn('iterator_add_phrase', B, P, S, S, I)(
-            iterator, text.encode(), reading.encode(), 100)
+        assert k.fn('iterator_add_phrase', B, P, S, S, I)(iterator, text.encode(), reading.encode(), 100)
         k.fn('end_add_phrases', None, P)(iterator)
         assert k.fn('save', B, P)(ctx)
         raw = path.read_bytes()
         if original is not None:
             assert tkrzw_saved_bigram_bytes(raw) == tkrzw_saved_bigram_bytes(original), (
-                'cross-reload changed saved bytes')
+                'cross-reload changed saved bytes'
+            )
         actual_rows = index_file_rows(path, kind='hash')
         assert actual_rows == expected_rows, 'cross-reload changed a key or value'
-        saved.append(dict(bytes=len(raw),
-                          sha256=hashlib.sha256(tkrzw_saved_bigram_bytes(raw)).hexdigest(),
-                          rows=actual_rows))
+        saved.append(
+            dict(bytes=len(raw), sha256=hashlib.sha256(tkrzw_saved_bigram_bytes(raw)).hexdigest(), rows=actual_rows)
+        )
         k.fn('fini', None, P)(ctx)
         ctx = k.init()
         assert ctx
@@ -142,7 +142,8 @@ def _save929_import(k, ctx, number, count=100):
     iterator = k.fn('begin_add_phrases', P, P, U)(ctx, 7)
     assert iterator
     assert k.fn('iterator_add_phrase', B, P, S, S, I)(
-        iterator, entry[0].encode(), entry[1 if k.mode == 'pinyin' else 2].encode(), count)
+        iterator, entry[0].encode(), entry[1 if k.mode == 'pinyin' else 2].encode(), count
+    )
     k.fn('end_add_phrases', None, P)(iterator)
 
 
@@ -158,7 +159,7 @@ def _save929_tokens(k, ctx):
             try:
                 k.fn('lookup_tokens', B, P, S, P)(inst, text.encode(), arr)
                 view = C.cast(arr, C.POINTER(Arr)).contents
-                result.append(list(C.cast(view.data, C.POINTER(U))[:view.len]))
+                result.append(list(C.cast(view.data, C.POINTER(U))[: view.len]))
             finally:
                 k.glib.g_array_free(arr, 1)
     finally:
@@ -184,10 +185,12 @@ def save_929_logical_roundtrip(k):
         k._ctx = None
 
     def rows():
-        return {name: index_file_rows(Path(k.user, name),
-                                      kind='hash' if name == 'user_bigram.db' else 'tree',
-                                      allow_empty=True)
-                for name in ('user_pinyin_index.bin', 'user_phrase_index.bin', 'user_bigram.db')}
+        return {
+            name: index_file_rows(
+                Path(k.user, name), kind='hash' if name == 'user_bigram.db' else 'tree', allow_empty=True
+            )
+            for name in ('user_pinyin_index.bin', 'user_phrase_index.bin', 'user_bigram.db')
+        }
 
     before = rows()
     assert before['user_bigram.db'] == [[bigram_key.hex(), bigram_value.hex()]]
@@ -217,14 +220,26 @@ def run_worker(name, mode, library, data, scratch, extra_env=None):
     environment = dict(os.environ)
     environment.update(extra_env or {})
     environment.update(CONTRACT_CELL=CELL, TMPDIR=str(scratch))
-    command = [sys.executable, '-X', 'utf8', str(Path(__file__).resolve()),
-               '--worker', name, '--mode', mode, '--library', str(library),
-               '--data', str(data), '--scratch', str(scratch)]
+    command = [
+        sys.executable,
+        '-X',
+        'utf8',
+        str(Path(__file__).resolve()),
+        '--worker',
+        name,
+        '--mode',
+        mode,
+        '--library',
+        str(library),
+        '--data',
+        str(data),
+        '--scratch',
+        str(scratch),
+    ]
     result = subprocess.run(command, capture_output=True, timeout=TIMEOUT, env=environment, check=False)
     if result.returncode != 0:
         raise RuntimeError(result.stderr.decode('utf-8', 'replace'))
-    observations = [json.loads(line) for line in result.stdout.decode().splitlines()
-                    if line.startswith('{')]
+    observations = [json.loads(line) for line in result.stdout.decode().splitlines() if line.startswith('{')]
     if not observations:
         raise RuntimeError('the worker printed no observation')
     return observations[-1]
@@ -236,8 +251,7 @@ def cross_open(case, subject, pin, data, root, *, environment_case):
     donor = root / 'donor'
     shutil.copytree(subject_out['profile'], donor)
     profile_key, reload_key = environment_case
-    pin_out = run_worker(case, CASES[case][0], pin, data, root / 'pin',
-                         {profile_key: str(donor), reload_key: '1'})
+    pin_out = run_worker(case, CASES[case][0], pin, data, root / 'pin', {profile_key: str(donor), reload_key: '1'})
     return subject_out, pin_out
 
 
@@ -247,8 +261,7 @@ def handoff_cases(cell):
     The issue1114 cases compare tkrzw HashDBM saved bytes, so they run only on
     the tkrzw cell. The save-929 cases run on every supported cell.
     """
-    return [case for case in CASES
-            if cell == 'tkrzw' or not case.startswith('issue1114-')]
+    return [case for case in CASES if cell == 'tkrzw' or not case.startswith('issue1114-')]
 
 
 def require_pin(prefix, mode):
@@ -259,8 +272,9 @@ def require_pin(prefix, mode):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(prog='reverse_cross_open.py', description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        prog='reverse_cross_open.py', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument('--cell', choices=['bdb', 'kc', 'tkrzw'], default='tkrzw')
     parser.add_argument('--pin-prefix', type=Path)
     parser.add_argument('--data', type=Path)
@@ -276,8 +290,7 @@ def main(argv):
     if args.worker:
         CELL = os.environ.get('CONTRACT_CELL', 'tkrzw')
         contract_fixtures.FACADE = str(args.library)
-        kit = Kit(args.mode, str(args.library), args.data, str(args.scratch),
-                  cell=CELL)
+        kit = Kit(args.mode, str(args.library), args.data, str(args.scratch), cell=CELL)
         result = CASES[args.worker][1](kit)
         result['logs'] = kit.logs
         result['profile'] = kit.user
@@ -313,8 +326,17 @@ def main(argv):
             except (AssertionError, RuntimeError, subprocess.TimeoutExpired) as error:
                 print(json.dumps(dict(case=case, cell=CELL, ok=False, reason=str(error)[:300])))
                 return 1
-            print(json.dumps(dict(case=case, cell=CELL, ok=ok, direction='oxpinyin-to-pin',
-                                  saved=subject_out.get('saved_bigram') or subject_out.get('rows'))))
+            print(
+                json.dumps(
+                    dict(
+                        case=case,
+                        cell=CELL,
+                        ok=ok,
+                        direction='oxpinyin-to-pin',
+                        saved=subject_out.get('saved_bigram') or subject_out.get('rows'),
+                    )
+                )
+            )
     return 0
 
 

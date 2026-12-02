@@ -5,6 +5,7 @@ find the tools a host provides, run a child with an explicit directory and
 environment, and certify the libtkrzw a binary actually loads.  This module is
 the one implementation of those operations; the gates stay data and policy.
 """
+
 from dataclasses import dataclass, field
 import os
 from pathlib import Path
@@ -48,17 +49,25 @@ class Tools:
         """Return the executable NAME resolves to through this environment's PATH."""
         return shutil.which(name, path=self.environment.get('PATH'))
 
-    def run(self, argv, *, cwd=None, environment=None, input=None, text=True,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE):
+    def run(
+        self, argv, *, cwd=None, environment=None, input=None, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    ):
         """Launch ARGV and return its completed process.
 
         The caller chooses the streams: the defaults capture both as text, while
         None inherits the parent's stream and DEVNULL discards one.
         """
         settings = self.environment if environment is None else environment
-        return subprocess.run([str(part) for part in argv], cwd=cwd or self.root,
-                              env=dict(settings), input=input, text=text,
-                              stdout=stdout, stderr=stderr, check=False)
+        return subprocess.run(
+            [str(part) for part in argv],
+            cwd=cwd or self.root,
+            env=dict(settings),
+            input=input,
+            text=text,
+            stdout=stdout,
+            stderr=stderr,
+            check=False,
+        )
 
     def supervised(self, argv, *, environment=None):
         """Run ARGV under the shared cancellation handlers."""
@@ -84,6 +93,7 @@ class Tools:
         utility loads.
         """
         from .provision import probe_host
+
         settings = self.environment if environment is None else environment
         library = probe_host(env=dict(settings), root=self.root, out=sys.stderr)
         if not library:

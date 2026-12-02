@@ -12,6 +12,7 @@ system-import-profile prepares what system_import_profile.py needs (the arms'
 a fresh work directory and the compiled driver) and hands
 it the collections, which already run as units of one pool.
 """
+
 from collections.abc import Mapping, Sequence
 import contextlib
 import io
@@ -32,8 +33,14 @@ SYSTEM_IMPORT = 'system-import-profile'
 ANCHOR = 'bisect_perf_steady_unit'
 # The tool options of every callgrind run; the output file is added per run.
 # The steady anchor switches collection on and off itself (the Rust collection guard).
-CALLGRIND_OPTIONS = ('valgrind', '--tool=callgrind', '--collect-atstart=no',
-                     '--cache-sim=yes', '--branch-sim=yes', '--separate-threads=no')
+CALLGRIND_OPTIONS = (
+    'valgrind',
+    '--tool=callgrind',
+    '--collect-atstart=no',
+    '--cache-sim=yes',
+    '--branch-sim=yes',
+    '--separate-threads=no',
+)
 
 
 def lines_of(path: Path, pattern: str, *, ignore_case: bool = False) -> list[str]:
@@ -53,9 +60,11 @@ def lines_of(path: Path, pattern: str, *, ignore_case: bool = False) -> list[str
 def roots(env: Mapping[str, str], cell_name: str | None = None) -> dict:
     """Where `prepare callgrind` stages the three libraries the differential of CELL_NAME uses."""
     cell_name = cell_name or host_cell()
-    return dict(lp=prepare.pin_prefix(env, cell_name),
-                ox=prepare.subject_stage(env, prepare.stage_name(cell_name, debug=True)),
-                nodebug=prepare.subject_stage(env, prepare.stage_name(cell_name, debug=False)))
+    return dict(
+        lp=prepare.pin_prefix(env, cell_name),
+        ox=prepare.subject_stage(env, prepare.stage_name(cell_name, debug=True)),
+        nodebug=prepare.subject_stage(env, prepare.stage_name(cell_name, debug=False)),
+    )
 
 
 def data_dir(env: Mapping[str, str], cell_name: str | None = None) -> Path:
@@ -63,8 +72,13 @@ def data_dir(env: Mapping[str, str], cell_name: str | None = None) -> Path:
     return prepare.pin_prefix(env, cell_name or host_cell()) / prepare.DATA_SUBDIRECTORY
 
 
-def libraries(env: Mapping[str, str], cell_name: str | None = None, *,
-              keys: frozenset[str] = frozenset(('lp', 'ox', 'nodebug')), data: bool = True) -> dict:
+def libraries(
+    env: Mapping[str, str],
+    cell_name: str | None = None,
+    *,
+    keys: frozenset[str] = frozenset(('lp', 'ox', 'nodebug')),
+    data: bool = True,
+) -> dict:
     """The prepared libraries named by KEYS, and with DATA the prepared data directory, checked
     to exist before anything runs."""
     found = {}
@@ -88,16 +102,22 @@ def environment_table(artifacts: Sequence[Path], pin: Path, data: Path, env: Map
 
     PIN is the pin's prefix and DATA the data directory every arm reads.
     """
-    lines = ['=== environment ===', f'captured_utc: {bench.utc_now()}', f'arch: {platform.machine()}',
-             f'kernel: {identity.kernel()}', f'nproc: {host.processors()}', f'cpu: {identity.cpu_model()}',
-             f'memtotal: {identity.memory_total()}',
-             f'gcc: {identity.first_output_line(["gcc", "--version"], env=env)}',
-             f'rustc: {identity.first_output_line(["rustc", "--version"], env=env)}',
-             f'cargo: {identity.first_output_line(["cargo", "--version"], env=env)}',
-             f'valgrind: {identity.first_output_line(["valgrind", "--version"], env=env)}',
-             f'perf_event_paranoid: {identity.perf_event_paranoid()}',
-             f'libpinyin_pkgversion: {identity.pc_version(pin / "lib/pkgconfig/libpinyin.pc")}',
-             f'libkyotocabinet: {identity.package_version("kyotocabinet", env=env)}']
+    lines = [
+        '=== environment ===',
+        f'captured_utc: {bench.utc_now()}',
+        f'arch: {platform.machine()}',
+        f'kernel: {identity.kernel()}',
+        f'nproc: {host.processors()}',
+        f'cpu: {identity.cpu_model()}',
+        f'memtotal: {identity.memory_total()}',
+        f'gcc: {identity.first_output_line(["gcc", "--version"], env=env)}',
+        f'rustc: {identity.first_output_line(["rustc", "--version"], env=env)}',
+        f'cargo: {identity.first_output_line(["cargo", "--version"], env=env)}',
+        f'valgrind: {identity.first_output_line(["valgrind", "--version"], env=env)}',
+        f'perf_event_paranoid: {identity.perf_event_paranoid()}',
+        f'libpinyin_pkgversion: {identity.pc_version(pin / "lib/pkgconfig/libpinyin.pc")}',
+        f'libkyotocabinet: {identity.package_version("kyotocabinet", env=env)}',
+    ]
     # `stat -c%s` on the path as found: for a symlink, the size of the link and not of its target.
     lines += [f'artifact: {identity.sha256(path)}  {path} {os.lstat(path).st_size} bytes' for path in artifacts]
     lines.append(f'data_dir: {data}')
@@ -141,8 +161,10 @@ def anchors_table(harness: Path) -> tuple[int, str]:
     if addresses[0] == addresses[1]:
         lines.append('FAIL: anchors folded to one address; the cold cycle would be collected')
         return 1, '\n'.join(lines) + '\n'
-    lines += [f'PASS: distinct addresses, so the client requests in {ANCHOR}',
-              '      exclude process init and the cold cycle']
+    lines += [
+        f'PASS: distinct addresses, so the client requests in {ANCHOR}',
+        '      exclude process init and the cold cycle',
+    ]
     return 0, '\n'.join(lines) + '\n'
 
 
@@ -155,30 +177,36 @@ def malloc_interception(worker: Bench, arm: Arm, out: Path, cycles: str = '2') -
     The probe's own failure does not stop the capture; its diagnostics land in its files.
     """
     profile = out / 'callgrind.redir-probe.out'
-    prefix = ['valgrind', '--tool=callgrind', '--collect-atstart=no',
-              '--trace-redir=yes', f'--callgrind-out-file={profile}']
+    prefix = [
+        'valgrind',
+        '--tool=callgrind',
+        '--collect-atstart=no',
+        '--trace-redir=yes',
+        f'--callgrind-out-file={profile}',
+    ]
     diagnostics = io.StringIO()
     done = None
     # A refusal inside the probe, or a missing taskset (reported as "command not found"), goes to
     # the probe's stderr file, and the capture continues.
     with contextlib.redirect_stderr(diagnostics), contextlib.suppress(Finished):
         try:
-            done = worker.launch(Arm('probe', arm.so, arm.data, arm.libdir), 'speed', cycles, repeats=1,
-                                 prefix=prefix)
+            done = worker.launch(Arm('probe', arm.so, arm.data, arm.libdir), 'speed', cycles, repeats=1, prefix=prefix)
         except FileNotFoundError as error:
             emit(f'{error.filename}: command not found', error=True)
     (out / 'redir-probe.stdout').write_bytes(b'' if done is None else done.stdout)
     stderr = out / 'redir-probe.stderr'
     stderr.write_bytes(diagnostics.getvalue().encode() if done is None else done.stderr)
-    lines = ['=== valgrind malloc interception ===',
-             '--- redirections naming malloc/free (from --trace-redir) ---']
+    lines = ['=== valgrind malloc interception ===', '--- redirections naming malloc/free (from --trace-redir) ---']
     lines += lines_of(stderr, 'REDIR|vgpreload|malloc|free')[:40]
     lines.append('--- objects credited in the profile ---')
     credited = lines_of(profile, '^(ob|fl|fn)=')
     lines += sorted({line for line in credited if re.search('vgpreload|malloc', line, re.IGNORECASE)})[:20]
-    lines += ['', 'Reading: a malloc entry credited to a vgpreload object is proof the',
-              'replacement is active, so Ir attributed to allocation understates the',
-              'real glibc cost. Call counts are unaffected.']
+    lines += [
+        '',
+        'Reading: a malloc entry credited to a vgpreload object is proof the',
+        'replacement is active, so Ir attributed to allocation understates the',
+        'real glibc cost. Call counts are unaffected.',
+    ]
     return '\n'.join(lines) + '\n'
 
 
@@ -189,6 +217,7 @@ def annotate(out: Path) -> None:
     measurements, so they run as units of a pool (pool.run_leased) and not
     one after another, at most one per allowed CPU.
     """
+
     def unit(profile: Path, suffix: str, extra: list):
         def annotate_one(context):
             command = ['callgrind_annotate', '--threshold=99.5', *extra, str(profile)]
@@ -197,14 +226,21 @@ def annotate(out: Path) -> None:
             except OSError as error:
                 body = f'callgrind_annotate: {error.strerror}\n'.encode()
             Path(f'{profile}.{suffix}.txt').write_bytes(body)
+
         return f'{profile.name}.{suffix}', annotate_one
-    profiles = [profile for profile in sorted(out.glob('callgrind*.out'), key=lambda path: os.fsencode(path.name))
-                if 'redir-probe' not in str(profile)]
-    units = [unit(profile, suffix, extra) for profile in profiles
-             for suffix, extra in (('annotated', []), ('inclusive', ['--inclusive=yes']))]
+
+    profiles = [
+        profile
+        for profile in sorted(out.glob('callgrind*.out'), key=lambda path: os.fsencode(path.name))
+        if 'redir-probe' not in str(profile)
+    ]
+    units = [
+        unit(profile, suffix, extra)
+        for profile in profiles
+        for suffix, extra in (('annotated', []), ('inclusive', ['--inclusive=yes']))
+    ]
     if units:
-        pool.run_leased(units, cancelled=slot.CANCELLED.is_set,
-                        cancel_error=slot.Cancelled, out=sys.stderr)
+        pool.run_leased(units, cancelled=slot.CANCELLED.is_set, cancel_error=slot.Cancelled, out=sys.stderr)
 
 
 def callgrind_control(argv: Sequence[str], env: Mapping[str, str]) -> int:
@@ -230,6 +266,7 @@ def callgrind_control(argv: Sequence[str], env: Mapping[str, str]) -> int:
         fail('callgrind-control: profiled library has no DWARF compilation units')
     emit(f'profiled DWARF compilation units: {units}')
     from . import neutrality
+
     status, report = neutrality.compare(*libraries)
     write(report.encode('utf-8'))
     return status
@@ -248,6 +285,7 @@ def callgrind_differential(argv: Sequence[str], env: Mapping[str, str]) -> int:
             fail(f'--cell must be one of: {" ".join(CELLS)}', 2)
     if argv:
         from . import sentence
+
         return sentence.run(argv, env)
     label = CALLGRIND
     env = dict(env)
@@ -269,8 +307,7 @@ def callgrind_differential(argv: Sequence[str], env: Mapping[str, str]) -> int:
 
     # A CG_* setting replaces its prepared input, which then need not exist.
     pin_so, ox_so, data_setting = (env.get(name) for name in ('CG_PIN_SO', 'CG_OX_SO', 'CG_DATA'))
-    needed = frozenset(key for key, setting in (('lp', pin_so), ('ox', ox_so), ('nodebug', ox_so))
-                       if not setting)
+    needed = frozenset(key for key, setting in (('lp', pin_so), ('ox', ox_so), ('nodebug', ox_so)) if not setting)
     found = libraries(env, cell_name, keys=needed, data=not data_setting)
     lp = Path(pin_so) if pin_so else found['lp']
     if ox_so:
@@ -281,16 +318,17 @@ def callgrind_differential(argv: Sequence[str], env: Mapping[str, str]) -> int:
     pin_prefix = lp.parent.parent if pin_so else prepare.pin_prefix(env, cell_name)
     harness = prepare.harness_path(env)
     worker = Bench(label, env, harness, cpu, cell=cell_name)
-    arms = {'lp': Arm(f'libpinyin-{cell_name}', lp, data, lp.parent),
-            'ox': Arm(f'oxpinyin-{cell_name}', ox, data, ox.parent),
-            'nodebug': Arm('oxpinyin-nodebug', nodebug, data, nodebug.parent)}
+    arms = {
+        'lp': Arm(f'libpinyin-{cell_name}', lp, data, lp.parent),
+        'ox': Arm(f'oxpinyin-{cell_name}', ox, data, ox.parent),
+        'nodebug': Arm('oxpinyin-nodebug', nodebug, data, nodebug.parent),
+    }
     for key, arm in arms.items():
         worker.standalone('pin' if key == 'lp' else 'subject', arm)
     pair = [(arms['lp'], 'speed'), (arms['ox'], 'speed')]
 
     # 0. environment
-    bench.tee(out / 'environment.txt',
-              environment_table([lp, ox, nodebug], pin_prefix, data, env))
+    bench.tee(out / 'environment.txt', environment_table([lp, ox, nodebug], pin_prefix, data, env))
 
     # 1. collection anchors
     code, text = anchors_table(harness)
@@ -300,6 +338,7 @@ def callgrind_differential(argv: Sequence[str], env: Mapping[str, str]) -> int:
 
     # 2. Debug-info neutrality requires identical .text bytes in the profiled and timed libraries.
     from . import neutrality
+
     code, report = neutrality.compare(ox, nodebug)
     bench.tee(out / 'debuginfo-neutrality.txt', '=== debug-info neutrality ===\n' + report)
     if code:
@@ -319,8 +358,14 @@ def callgrind_differential(argv: Sequence[str], env: Mapping[str, str]) -> int:
             stem = out / f'cg.{arm.label}.r{number}'
             Path(f'{stem}.stdout').write_bytes(b'')
             Path(f'{stem}.stderr').write_bytes(b'')
-            done = worker.launch(arm, mode, cg_cycles, repeats=cg_repeats, diagnostics=Path(f'{stem}.stderr'),
-                                 prefix=[*CALLGRIND_OPTIONS, f'--callgrind-out-file={profile}'])
+            done = worker.launch(
+                arm,
+                mode,
+                cg_cycles,
+                repeats=cg_repeats,
+                diagnostics=Path(f'{stem}.stderr'),
+                prefix=[*CALLGRIND_OPTIONS, f'--callgrind-out-file={profile}'],
+            )
             Path(f'{stem}.stdout').write_bytes(done.stdout)
             Path(f'{stem}.stderr').write_bytes(done.stderr)
             if done.status:
@@ -329,7 +374,7 @@ def callgrind_differential(argv: Sequence[str], env: Mapping[str, str]) -> int:
             # never switches collection on.
             try:
                 counted = instructions.callgrind_costs(profile.read_text(errors='replace'), arm.so)['totals']['Ir']
-            except (OSError, ValueError):
+            except OSError, ValueError:
                 counted = 0
             if counted <= 0:
                 fail(f'fatal: {profile.name} counts no instructions; the anchor client requests did not run')
@@ -343,8 +388,13 @@ def callgrind_differential(argv: Sequence[str], env: Mapping[str, str]) -> int:
     # distortion. Needs a host whose perf_event_paranoid, SELinux and seccomp settings permit perf_event_open.
     hardware = out / 'hw-instructions.jsonl'
     hardware.write_bytes(b'')
-    bench.round_robin(hw_runs, pair, lambda arm, mode: worker.sample(
-        arm, mode, hardware, out / 'hw.err', t_cycles, repeats=t_repeats, extra={'PERF_HW': 'instructions'}))
+    bench.round_robin(
+        hw_runs,
+        pair,
+        lambda arm, mode: worker.sample(
+            arm, mode, hardware, out / 'hw.err', t_cycles, repeats=t_repeats, extra={'PERF_HW': 'instructions'}
+        ),
+    )
     bench.tee(out / 'hw-instructions.md', reports.hardware_instructions(hardware))
 
     # 6. wall-clock timing, same host, same session. The record's protocol, so this ratio is comparable
@@ -353,10 +403,14 @@ def callgrind_differential(argv: Sequence[str], env: Mapping[str, str]) -> int:
     speed = out / 'speed.jsonl'
     speed.write_bytes(b'')
     emit(f'--- timing: {t_runs} alternating runs x {t_cycles} cycles x {t_repeats} passes ---')
-    bench.round_robin(t_runs, [(arms['lp'], 'speed'), (arms['nodebug'], 'speed')], lambda arm, mode: worker.sample(
-        arm, mode, speed, out / 'speed.err', t_cycles, repeats=t_repeats))
-    code, text = bench.report('tools/bisection/perf-ci.py',
-                              [str(speed), '--metric', 'steady', '--metric', 'cold', '--format', 'md'])
+    bench.round_robin(
+        t_runs,
+        [(arms['lp'], 'speed'), (arms['nodebug'], 'speed')],
+        lambda arm, mode: worker.sample(arm, mode, speed, out / 'speed.err', t_cycles, repeats=t_repeats),
+    )
+    code, text = bench.report(
+        'tools/bisection/perf-ci.py', [str(speed), '--metric', 'steady', '--metric', 'cold', '--format', 'md']
+    )
     bench.tee(out / 'timing.md', text)
     if code:
         raise Finished(code)

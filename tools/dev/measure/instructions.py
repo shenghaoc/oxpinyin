@@ -1,4 +1,5 @@
 """Exclusive Callgrind attribution."""
+
 from pathlib import Path
 import re
 
@@ -68,29 +69,41 @@ def callgrind_costs(text, library, *, preserve_objects=False):
     sums = [sum(costs[index] for costs in exclusive.values()) for index in range(len(names))]
     if pending is not None or sums != total or 'Ir' not in names or not total[names.index('Ir')]:
         raise ValueError('Callgrind exclusive costs do not reconcile with totals')
+
     def label(path):
         """Name the subject specially and preserve other paths or reduce them to basenames."""
         return 'SUBJECT' if Path(path) == Path(library) else (path if preserve_objects else Path(path).name)
+
     objects = {}
     for (path, _), costs in exclusive.items():
         target = objects.setdefault(label(path), [0] * len(names))
         for index, value in enumerate(costs):
             target[index] += value
     ir = names.index('Ir')
-    functions = sorted(((label(path), name, costs[ir]) for (path, name), costs in exclusive.items() if costs[ir]),
-                       key=lambda item: (-item[2], item[0], item[1]))
+    functions = sorted(
+        ((label(path), name, costs[ir]) for (path, name), costs in exclusive.items() if costs[ir]),
+        key=lambda item: (-item[2], item[0], item[1]),
+    )
     inclusive = {key: list(value) for key, value in exclusive.items()}
     for (caller_object, caller, _, _), value in edges.items():
         target = inclusive.setdefault((caller_object, caller), [0] * len(names))
         for index, count in enumerate(value):
             target[index] += count
-    return dict(totals=dict(zip(names, total, strict=True)),
-                objects={key: dict(zip(names, value, strict=True)) for key, value in sorted(objects.items())},
-                functions=[dict(object=obj, function=name, Ir=value) for obj, name, value in functions],
-                inclusive_functions=[dict(object=label(obj), function=fn, Ir=value[ir])
-                    for (obj, fn), value in sorted(inclusive.items(), key=lambda item: -item[1][ir]) if value[ir]],
-                edges=[dict(caller_object=label(obj), caller=fn, callee_object=label(cob), callee=cfn, Ir=value[ir])
-                    for (obj, fn, cob, cfn), value in sorted(edges.items(), key=lambda item: -item[1][ir]) if value[ir]])
+    return dict(
+        totals=dict(zip(names, total, strict=True)),
+        objects={key: dict(zip(names, value, strict=True)) for key, value in sorted(objects.items())},
+        functions=[dict(object=obj, function=name, Ir=value) for obj, name, value in functions],
+        inclusive_functions=[
+            dict(object=label(obj), function=fn, Ir=value[ir])
+            for (obj, fn), value in sorted(inclusive.items(), key=lambda item: -item[1][ir])
+            if value[ir]
+        ],
+        edges=[
+            dict(caller_object=label(obj), caller=fn, callee_object=label(cob), callee=cfn, Ir=value[ir])
+            for (obj, fn, cob, cfn), value in sorted(edges.items(), key=lambda item: -item[1][ir])
+            if value[ir]
+        ],
+    )
 
 
 def total_profile(raw, executable, pid):
@@ -104,10 +117,12 @@ def total_profile(raw, executable, pid):
     for field in ('creator', 'pid', 'cmd', 'events'):
         if len(re.findall(r'^' + field + r':.*$', text, re.M)) != 1:
             raise ValueError('Callgrind identity/events unavailable or ambiguous')
-    for pattern in (r'^creator:[ \t]+callgrind-[^\s]+[ \t]*$',
-                    r'^pid:[ \t]+' + str(pid) + r'[ \t]*$',
-                    r'^cmd:[ \t]+' + re.escape(str(executable)) + r'[ \t]+.+$',
-                    r'^events:[ \t]+Ir[ \t]*$'):
+    for pattern in (
+        r'^creator:[ \t]+callgrind-[^\s]+[ \t]*$',
+        r'^pid:[ \t]+' + str(pid) + r'[ \t]*$',
+        r'^cmd:[ \t]+' + re.escape(str(executable)) + r'[ \t]+.+$',
+        r'^events:[ \t]+Ir[ \t]*$',
+    ):
         if len(re.findall(pattern, text, re.M)) != 1:
             raise ValueError('Callgrind identity/events unavailable or ambiguous')
     summary = re.findall(r'^summary:\s*(\d+)\s*$', text, re.M)
