@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 import re
 import subprocess
 import sys
-from pathlib import Path
 
 DEFAULT_MANIFEST = Path(__file__).with_name('version-manifest.json')
 SCHEMA = 'oracle-version-manifest-v1'

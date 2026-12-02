@@ -12,8 +12,9 @@ import shutil
 import subprocess
 import sys
 
-from . import slot
 from tools.tkrzw import runtime
+
+from . import slot
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -57,7 +58,7 @@ class Tools:
         settings = self.environment if environment is None else environment
         return subprocess.run([str(part) for part in argv], cwd=cwd or self.root,
                               env=dict(settings), input=input, text=text,
-                              stdout=stdout, stderr=stderr)
+                              stdout=stdout, stderr=stderr, check=False)
 
     def supervised(self, argv, *, environment=None):
         """Run ARGV under the shared cancellation handlers."""

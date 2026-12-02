@@ -77,6 +77,7 @@ TRAINER_TOOLS = {
 def trainer_layout(argv, tools):
     """Copy built tools and the configuration template into a new trainer tree."""
     import argparse
+
     from .packaging_templates import TRAINER_MAKEFILE
 
     parser = argparse.ArgumentParser(prog='just trainer-layout')
@@ -228,7 +229,7 @@ def cargo_metadata(root, env=None):
     """
     command = ['cargo', 'metadata', '--locked', '--no-deps', '--format-version', '1']
     try:
-        done = subprocess.run(command, cwd=root, env=env, capture_output=True)
+        done = subprocess.run(command, cwd=root, env=env, capture_output=True, check=False)
     except FileNotFoundError as error:
         fail(f'error: {root}: cannot run cargo metadata: {error.strerror}', 127)
     except PermissionError as error:
@@ -987,6 +988,7 @@ def source_archive(archive, topdir, vendor, tools):
     """The committed tree, the vendored crates and their source replacement, under TOPDIR/."""
     import io
     import tarfile
+
     from . import packaging_templates as templates
     changed = tools.text(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=tools.root)
     if changed:
@@ -1039,6 +1041,7 @@ def release_recipe(argv, tools):
     driver then builds it: dpkg-buildpackage, rpmbuild or makepkg.
     """
     import time
+
     from . import packaging_templates as templates
     usage = ('usage: release-recipe {debian,fedora,arch} BACKEND VERSION OUTDIR '
              '[--data=PACKAGE --data-version=VER]  (--data: Arch only)')

@@ -6,9 +6,10 @@ import shutil
 import subprocess
 import sys
 
+from tools.tkrzw.runtime import RuntimeRefused, check, launched
+
 from .cell import CellError, Settings
 from .pool import UnitContext
-from tools.tkrzw.runtime import RuntimeRefused, check, launched
 
 
 @dataclass(frozen=True)
@@ -39,7 +40,7 @@ class DriverServices:
                               env=self.settings.environment if environment is None else environment,
                               umask=umask,
                               stdout=subprocess.PIPE if capture else None,
-                              stderr=subprocess.STDOUT if merged else (subprocess.PIPE if capture else None))
+                              stderr=subprocess.STDOUT if merged else (subprocess.PIPE if capture else None), check=False)
 
     def run(self, argv: Sequence[str], obj: Path, *, runner: str, side: str,
             cwd: Path, environment: Mapping[str, str] | None = None,

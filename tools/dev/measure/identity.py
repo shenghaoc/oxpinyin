@@ -5,13 +5,14 @@ what the numbers depend on before taking any: the kernel, the CPU, the tool
 versions and a digest of each artifact. These are the readers behind those
 tables. Standard library only.
 """
+from collections.abc import Sequence
 from pathlib import Path
 import platform
 import re
-from collections.abc import Sequence
+
+from tools.oracle.build import file_sha256 as sha256
 
 from . import bench
-from tools.oracle.build import file_sha256 as sha256
 
 PROC = Path('/proc')
 

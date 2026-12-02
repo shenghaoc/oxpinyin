@@ -7,8 +7,8 @@ if __name__ == '__main__':
 
 from collections.abc import Sequence
 from dataclasses import replace
-from pathlib import Path
 import os
+from pathlib import Path
 import platform
 import re
 import shlex
@@ -16,9 +16,9 @@ import subprocess
 import sys
 import tempfile
 
+from . import native, pool, slot
 from .cell import CellError, Settings
 from .drivers import DriverServices
-from . import native, pool, slot
 from .packaging import Finished, Tools, crate_dir, install, linux_exports, version_exports
 
 
@@ -90,7 +90,7 @@ def check_export_sets(settings: Settings, system: str, scratch: Path) -> int:
         print(f'--- {name}: {library} against {version.relative_to(settings.root)} ---')
         flags = ['-D', '--defined-only'] if system == 'Linux' else ['-gU']
         result = subprocess.run(['nm', *flags, str(library)], env=settings.environment,
-                                capture_output=True, text=True)
+                                capture_output=True, text=True, check=False)
         if result.returncode:
             sys.stderr.write(result.stderr)
             return result.returncode
@@ -101,7 +101,7 @@ def check_export_sets(settings: Settings, system: str, scratch: Path) -> int:
         else:
             symbols = darwin_exported_symbols(result.stdout)
             result = subprocess.run(['dyld_info', '-exports', str(library)], env=settings.environment,
-                                    capture_output=True, text=True)
+                                    capture_output=True, text=True, check=False)
             if result.returncode:
                 sys.stderr.write(result.stderr)
                 return result.returncode

@@ -13,9 +13,13 @@ lint = ["ruff>=0.17.6", "ty>=1.0.0"]
 [tool.ruff]
 # These files are unmodified copies from the pin.
 extend-exclude = ["tools/scripts2/upstream"]
+line-length = 120
 
 [tool.ruff.lint]
-select = ["F", "B"]
+select = ["F", "B", "I", "UP", "SIM", "PLW1510"]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
 
 [tool.ty.src]
 include = ["tools"]

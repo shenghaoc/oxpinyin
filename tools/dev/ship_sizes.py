@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import argparse
 from collections import deque
+from collections.abc import Sequence
 import os
-import platform
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
-from typing import Sequence, TypedDict
+from typing import TypedDict
 
 from . import cell
 from .packaging import crate_dir, linux_exports, version_exports
@@ -36,7 +37,7 @@ def run(argv: Sequence[str | Path], *, cwd: Path | None = None, env: dict[str, s
         capture: bool = True) -> str:
     done = subprocess.run([str(word) for word in argv], cwd=cwd, env=env, text=True,
                           stdout=subprocess.PIPE if capture else None,
-                          stderr=subprocess.PIPE if capture else None)
+                          stderr=subprocess.PIPE if capture else None, check=False)
     if done.returncode:
         raise Failure(f"{' '.join(map(str, argv))} exited {done.returncode}\n{done.stderr or ''}".rstrip())
     return done.stdout or ''
@@ -82,7 +83,7 @@ def extract(revision: str, destination: Path, root: Path = ROOT) -> None:
     archive = subprocess.Popen(['git', 'archive', revision], cwd=root, stdout=subprocess.PIPE)
     if archive.stdout is None:
         raise Failure(f'could not export {revision}: git archive has no output pipe')
-    unpack = subprocess.run(['tar', '-x', '-C', str(destination)], stdin=archive.stdout)
+    unpack = subprocess.run(['tar', '-x', '-C', str(destination)], stdin=archive.stdout, check=False)
     archive.stdout.close()
     if archive.wait() or unpack.returncode:
         raise Failure(f'could not export {revision}')

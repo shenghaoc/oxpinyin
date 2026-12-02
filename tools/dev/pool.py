@@ -28,10 +28,12 @@ if __name__ == '__main__':
 
 import argparse
 import collections
+from collections.abc import Callable, Mapping, Sequence
 import contextlib
 import dataclasses
 import functools
 import os
+from pathlib import Path
 import queue
 import secrets
 import shlex
@@ -41,8 +43,6 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
-from pathlib import Path
 from typing import NamedTuple, Protocol
 
 from . import host, slot
@@ -58,7 +58,7 @@ class Task:
     argv: list[str]
     log: Path | None = None
     cleanup: Callable[[], object] | None = None    # run once if the task was started and the pool stopped early
-    run: Callable[['UnitContext'], object] | None = None    # a unit: run in a worker thread instead of launching ARGV
+    run: Callable[[UnitContext], object] | None = None    # a unit: run in a worker thread instead of launching ARGV
 
 
 @dataclasses.dataclass
@@ -94,7 +94,7 @@ class ProcessLauncher:
         for cpu in cpus:
             self.leases.put(cpu)
         self.wake = threading.Event()
-        self.units: dict[str, 'UnitHandle'] = {}    # the handles of the units launched, by name
+        self.units: dict[str, UnitHandle] = {}    # the handles of the units launched, by name
 
     def launch(self, task: Task):
         """Start TASK and return its handle: a worker thread for a unit, else a process.

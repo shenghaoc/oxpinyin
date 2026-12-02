@@ -456,6 +456,7 @@ def allocation_rows(xml, *, uuid, dylib):
     from pathlib import Path
     import re
     import xml.etree.ElementTree as ET
+
     from . import bench, identity
     dsym = Path(str(dylib) + '.dSYM')
     if identity.macho_uuid(dylib) != uuid or identity.macho_uuid(dsym) != uuid:

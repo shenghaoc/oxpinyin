@@ -35,10 +35,11 @@ import sys
 import tarfile
 import tempfile
 
-from .process import ROOT, fail, run
-from .runners import guarded
 from tools import cachedir
 from tools.oracle.build import MODEL_FILES, fields, file_sha256
+
+from .process import ROOT, fail, run
+from .runners import guarded
 
 MODEL_URL = 'https://downloads.sourceforge.net/libpinyin/models/model20.text.tar.gz'
 PIN_FILE = ROOT / 'tools/oracle/oracle-pin.txt'

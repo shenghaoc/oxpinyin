@@ -4,6 +4,7 @@ import os
 import tempfile
 
 from contract_abi import P, S, U
+
 from tools.tkrzw.runtime import check
 
 

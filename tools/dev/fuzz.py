@@ -25,6 +25,7 @@ if __name__ == '__main__':
 
     require_utf8_mode()
 
+import contextlib
 import hashlib
 import json
 import math
@@ -36,9 +37,9 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
-import tarfile
 import time
 import tomllib
 from typing import NamedTuple
@@ -453,10 +454,8 @@ def backend_flags():
 
 
 def _signal_group(process, sig):
-    try:
+    with contextlib.suppress(ProcessLookupError):
         os.killpg(process.pid, sig)
-    except ProcessLookupError:
-        pass
 
 
 def _wait_for_output(process, reader, deadline):
@@ -480,7 +479,7 @@ def _tee(command, environ, log, guard=None, grace=GUARD_GRACE_SECONDS):
     Return its exit status, whether the guard fired, and the elapsed
     time when afl-fuzz reported that its startup run was complete."""
     sys.stdout.flush()
-    written = open(log, 'wb')
+    written = open(log, 'wb')  # noqa: SIM115  # the copy thread closes it, or the failure paths below
     try:
         process = subprocess.Popen(command, env=environ, cwd=FUZZ, stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT, start_new_session=True)

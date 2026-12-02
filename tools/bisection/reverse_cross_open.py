@@ -31,11 +31,13 @@ from contract_abi import Arr, B, I, P, S, U  # noqa: E402
 from contract_case_helpers import TOKEN_REUSE_PHRASES, d18_gram  # noqa: E402
 import contract_fixtures  # noqa: E402
 from contract_fixtures import (  # noqa: E402
-    _craft_bdb, _craft_kc, _craft_tkrzw, _write_user_conf,
+    _craft_bdb,
+    _craft_kc,
+    _craft_tkrzw,
+    _write_user_conf,
 )
 from contract_fixtures import index_file_rows as _index_file_rows  # noqa: E402
 from contract_kit import Kit  # noqa: E402
-
 
 CELL = 'tkrzw'
 PIN_LIBRARIES = {'pinyin': 'libpinyin.so', 'zhuyin': 'libzhuyin.so'}
@@ -218,7 +220,7 @@ def run_worker(name, mode, library, data, scratch, extra_env=None):
     command = [sys.executable, '-X', 'utf8', str(Path(__file__).resolve()),
                '--worker', name, '--mode', mode, '--library', str(library),
                '--data', str(data), '--scratch', str(scratch)]
-    result = subprocess.run(command, capture_output=True, timeout=TIMEOUT, env=environment)
+    result = subprocess.run(command, capture_output=True, timeout=TIMEOUT, env=environment, check=False)
     if result.returncode != 0:
         raise RuntimeError(result.stderr.decode('utf-8', 'replace'))
     observations = [json.loads(line) for line in result.stdout.decode().splitlines()

@@ -3,10 +3,10 @@
 To investigate a difference, disassemble both libraries with `objdump -d` and compare the output by hand.
 """
 import hashlib
+from pathlib import Path
 import re
 import subprocess
 import tempfile
-from pathlib import Path
 
 from ..runners import status
 
@@ -19,7 +19,7 @@ def compare(first, second) -> tuple[int, str]:
             destination = Path(scratch) / f'{name}.text'
             command = ['objcopy', '-O', 'binary', '--only-section=.text', str(library), str(destination)]
             try:
-                done = subprocess.run(command, capture_output=True)
+                done = subprocess.run(command, capture_output=True, check=False)
             except FileNotFoundError:
                 return 127, ''
             if done.returncode:

@@ -66,13 +66,13 @@ def msvc_environment(env):
     vswhere = Path(root) / 'Microsoft Visual Studio' / 'Installer' / 'vswhere.exe'
     found = subprocess.run([str(vswhere), '-latest', '-products', '*', '-requires',
                             'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'],
-                           env=env, capture_output=True, text=True)
+                           env=env, capture_output=True, text=True, check=False)
     installation = found.stdout.strip().splitlines()[0] if found.returncode == 0 and found.stdout.strip() else ''
     if not installation:
         raise ValueError('no Visual Studio with the C++ tools found; run from a Developer PowerShell for VS')
     script = 'vcvarsarm64.bat' if platform.machine().upper() == 'ARM64' else 'vcvars64.bat'
     vcvars = Path(installation) / 'VC' / 'Auxiliary' / 'Build' / script
-    done = subprocess.run(f'cmd /d /s /c ""{vcvars}" >nul && set"', env=env, capture_output=True, text=True)
+    done = subprocess.run(f'cmd /d /s /c ""{vcvars}" >nul && set"', env=env, capture_output=True, text=True, check=False)
     if done.returncode:
         raise ValueError(f'{vcvars} failed with status {done.returncode}')
     loaded = dict(line.split('=', 1) for line in done.stdout.splitlines()

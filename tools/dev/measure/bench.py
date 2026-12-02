@@ -11,6 +11,7 @@ interleaves the arms, spreading host drift over all of them. The measurement
 rules in docs/runbooks/benches.md define the host conditions. Standard
 library only.
 """
+from collections.abc import Callable, Generator, Mapping, Sequence
 import contextlib
 import dataclasses
 import functools
@@ -24,12 +25,13 @@ import sys
 import time
 import traceback
 import types
-from collections.abc import Callable, Generator, Mapping, Sequence
 from typing import NoReturn
 
-from .. import pool, process, slot
-from ..runners import Finished, emit, status as shell_status
 from tools.tkrzw.runtime import RuntimeRefused, check
+
+from .. import pool, process, slot
+from ..runners import Finished, emit
+from ..runners import status as shell_status
 
 ROOT = Path(__file__).resolve().parents[3]
 # vcpkg manifest mode (vcpkg.json at the repository root) installs GLib and pkgconf here.
@@ -433,11 +435,14 @@ def report(relative: str, argv: Sequence[str]) -> tuple[int, str]:
 def measured_process(command, *, env, timeout, usage=True):
     """Capture a serial native child; optionally collect its POSIX wait4 rusage."""
     import tempfile
-    with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
-        with slot.supervised(list(map(str, command)), env=dict(env), stdout=output, stderr=errors) as child:
-            code = slot.wait_child(child, timeout=timeout, usage=usage)
-            output.seek(0)
-            errors.seek(0)
-            if code:
-                fail('measurement child failed: ' + errors.read().decode(errors='replace'))
-            return output.read(), getattr(child, 'rusage', None)
+    with (
+        tempfile.TemporaryFile() as output,
+        tempfile.TemporaryFile() as errors,
+        slot.supervised(list(map(str, command)), env=dict(env), stdout=output, stderr=errors) as child,
+    ):
+        code = slot.wait_child(child, timeout=timeout, usage=usage)
+        output.seek(0)
+        errors.seek(0)
+        if code:
+            fail('measurement child failed: ' + errors.read().decode(errors='replace'))
+        return output.read(), getattr(child, 'rusage', None)

@@ -12,14 +12,14 @@ system-import-profile prepares what system_import_profile.py needs (the arms'
 a fresh work directory and the compiled driver) and hands
 it the collections, which already run as units of one pool.
 """
+from collections.abc import Mapping, Sequence
 import contextlib
 import io
 import os
-import platform
 from pathlib import Path
+import platform
 import re
 import sys
-from collections.abc import Mapping, Sequence
 
 from .. import host, pool, slot
 from ..cell import CELLS, host_cell
@@ -161,13 +161,12 @@ def malloc_interception(worker: Bench, arm: Arm, out: Path, cycles: str = '2') -
     done = None
     # A refusal inside the probe, or a missing taskset (reported as "command not found"), goes to
     # the probe's stderr file, and the capture continues.
-    with contextlib.redirect_stderr(diagnostics):
-        with contextlib.suppress(Finished):
-            try:
-                done = worker.launch(Arm('probe', arm.so, arm.data, arm.libdir), 'speed', cycles, repeats=1,
-                                     prefix=prefix)
-            except FileNotFoundError as error:
-                emit(f'{error.filename}: command not found', error=True)
+    with contextlib.redirect_stderr(diagnostics), contextlib.suppress(Finished):
+        try:
+            done = worker.launch(Arm('probe', arm.so, arm.data, arm.libdir), 'speed', cycles, repeats=1,
+                                 prefix=prefix)
+        except FileNotFoundError as error:
+            emit(f'{error.filename}: command not found', error=True)
     (out / 'redir-probe.stdout').write_bytes(b'' if done is None else done.stdout)
     stderr = out / 'redir-probe.stderr'
     stderr.write_bytes(diagnostics.getvalue().encode() if done is None else done.stderr)

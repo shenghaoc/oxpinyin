@@ -21,15 +21,15 @@ if __name__ == '__main__':
 
     require_utf8_mode()
 
+from collections.abc import Callable
 import json
 import os
+from pathlib import Path
 import platform
 import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable
-from pathlib import Path
 from typing import NamedTuple
 
 from tools.dev import fuzz

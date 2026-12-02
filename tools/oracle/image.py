@@ -19,14 +19,14 @@ groups pull and tag under image, names rm delete and info `system status`, and p
 JSON. Neither takes the z mount option. wslc_command, apple_command and the JSON branches
 below translate those calls (docs/runbooks/setup.md).
 """
-import json
 import argparse
 import hashlib
 import io
+import json
 import os
+from pathlib import Path
 import platform
 import platform as platform_module
-from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -223,7 +223,7 @@ def container_owner(engine, container, label, *, run):
     its own (configuration.id, configuration.labels). RUN takes the argv and answers a
     CompletedProcess with text output."""
     if not (is_wslc(engine[0]) or is_apple(engine[0])):
-        template = '{{.Id}} {{index .Config.Labels "%s"}}' % label
+        template = f'{{{{.Id}}}} {{{{index .Config.Labels "{label}"}}}}'
         found = run([*engine, 'container', 'inspect', '--format', template, container])
         return None if found.returncode else found.stdout.strip()
     found = run(runtime_command([*engine, 'container', 'inspect', container]))
@@ -699,10 +699,10 @@ def run_in_capture_image(out, command, *, root=ROOT, env=None):
     tag = image_tag(root)
     reference = f'{REGISTRY}:{tag}{suffix}'
     capture_image = f'oxpinyin-capture:{tag}{suffix}-{capture_recipe(root)}'
-    if quiet([runtime, 'image', 'inspect', reference], environment):
-        if run(runtime_command([runtime, 'pull', '--platform', selected, reference]), env=environment, check=False):
-            fail(f'FAIL: {reference} is unavailable; build it with: '
-                 'uv run --managed-python python -X utf8 -m tools.oracle.image build-image')
+    if quiet([runtime, 'image', 'inspect', reference], environment) and run(
+            runtime_command([runtime, 'pull', '--platform', selected, reference]), env=environment, check=False):
+        fail(f'FAIL: {reference} is unavailable; build it with: '
+             'uv run --managed-python python -X utf8 -m tools.oracle.image build-image')
     actual = image_field(runtime, 'Architecture', reference, env=environment, platform=selected)
     if actual != architecture:
         fail(f'FAIL: {reference} is {actual}, expected native {architecture}')

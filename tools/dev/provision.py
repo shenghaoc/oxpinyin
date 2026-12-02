@@ -15,7 +15,6 @@ if __name__ == '__main__':
 
     require_utf8_mode()
 
-from . import cell as backend_cell
 from contextlib import ExitStack
 import os
 from pathlib import Path
@@ -29,13 +28,15 @@ import tempfile
 import time
 from typing import NoReturn
 
-from . import doctor, model, slot
-from .process import ROOT, capture, fail, run, text
-from .runners import Finished
 from tools import cachedir
 from tools.oracle import image as images
 from tools.oracle.image import digest_file, runtime_command
 from tools.tkrzw import runtime
+
+from . import cell as backend_cell
+from . import doctor, model, slot
+from .process import ROOT, capture, fail, run, text
+from .runners import Finished
 
 CELLS = backend_cell.CELLS
 ENV_HEADER = '# Written by tools.dev.provision; source it from sh; do not edit it.'
