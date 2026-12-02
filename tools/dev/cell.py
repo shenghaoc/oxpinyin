@@ -87,7 +87,7 @@ class Settings:
         return feature_flags(self.feature)
 
     @classmethod
-    def read(cls, environment: Mapping[str, str], root: Path = ROOT) -> 'Settings':
+    def read(cls, environment: Mapping[str, str], root: Path = ROOT) -> Settings:
         root = root.resolve()
         cell = environment.get('PINYIN_ORACLE_DBM') or host_cell(root)
         if cell not in CELL_TO_BACKEND:

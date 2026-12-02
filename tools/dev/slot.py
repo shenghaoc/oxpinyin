@@ -307,10 +307,8 @@ def terminate_group(process):
     except PermissionError:
         if sys.platform != 'darwin':
             raise
-    try:
+    with contextlib.suppress(subprocess.TimeoutExpired):
         process.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        pass
     # The leader can exit while a descendant still runs.
     deadline = time.monotonic() + 5
     group_gone = False

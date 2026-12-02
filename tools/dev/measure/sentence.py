@@ -15,8 +15,8 @@ import shutil
 
 from .. import cell, slot
 from ..runners import emit
-from .instructions import callgrind_costs
 from . import bench, identity, instructions, neutrality, stats
+from .instructions import callgrind_costs
 
 ANCHORS = {'sentence': 'bisect_sentence_unit', 'typing-sequence': 'bisect_typing_unit'}
 ARMS = ('main', 'pr__', 'pin_', 'mctl', 'pctl')
@@ -87,9 +87,9 @@ def observation(raw, args):
                     step.get('guess_sentence') is not True or step.get('get_sentence') is not True or
                     not isinstance(step.get('sentence'), str)):
                 raise ValueError('sentence operation failed')
-            if args.workload == 'typing-sequence':
-                if step.get('guess_candidates') is not True or not isinstance(step.get('candidates'), list):
-                    raise ValueError('candidate operation failed')
+            if args.workload == 'typing-sequence' and (
+                    step.get('guess_candidates') is not True or not isinstance(step.get('candidates'), list)):
+                raise ValueError('candidate operation failed')
     return row
 
 

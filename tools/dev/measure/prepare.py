@@ -17,12 +17,13 @@ from pathlib import Path
 import shutil
 import sys
 
+from tools.oracle.build import file_sha256
+
 from .. import cell
 from ..cell import CI_LINUX_CELL, host_cell
 from ..runners import Finished, emit
 from . import bench
 from .bench import fail
-from tools.oracle.build import file_sha256
 
 DATA_SUBDIRECTORY = 'lib/libpinyin/data'
 
@@ -129,8 +130,8 @@ def build_pin(prefix, backend, extracted, work, env):
 
 def prepare(argv, env):
     """Prepare the local inputs on this host, under the cache root."""
-    from .recipes import require_local_measurement
     from .. import model
+    from .recipes import require_local_measurement
     require_local_measurement(env)
     parser = argparse.ArgumentParser(prog='python -m tools.dev.measure.prepare')
     parser.add_argument('mode', choices=('oracle', 'callgrind'))
@@ -195,8 +196,9 @@ def native_build(revision, destination, env, *, symbols=True, windows=False, lin
     without it.
     """
     import time
-    from . import identity
+
     from .. import packaging
+    from . import identity
     features = []
     if linux:
         backend = cell.CELL_TO_BACKEND[host_cell()]
@@ -299,8 +301,8 @@ def native_driver(arm, output, env):
         return identity.sha256(output)
 
     import plistlib
-    import tempfile
     import re
+    import tempfile
     # Instruments needs task_control_t for Allocations. This entitlement belongs
     # only to the local driver; never re-sign the measured product dylib.
     with tempfile.TemporaryDirectory(prefix='driver-sign-') as directory:

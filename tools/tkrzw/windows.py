@@ -32,7 +32,6 @@ import sys
 import tempfile
 import time
 
-
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -82,7 +81,7 @@ def run(command, *, cwd, env, capture=False):
     # and git are on the developer environment's PATH.
     program = shutil.which(str(command[0]), path=lookup(env, 'PATH')) or str(command[0])
     done = subprocess.run([program, *map(str, command[1:])], cwd=cwd, env=env,
-                          stdout=subprocess.PIPE if capture else None, text=True)
+                          stdout=subprocess.PIPE if capture else None, text=True, check=False)
     if done.returncode:
         raise RecipeError(f'{command[0]} exited with status {done.returncode}')
     return done.stdout

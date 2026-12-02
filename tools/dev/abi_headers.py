@@ -1,7 +1,7 @@
 """Compile each public header as C++ and verify the library its executable loads."""
 from functools import partial
-from pathlib import Path
 import os
+from pathlib import Path
 import re
 import shlex
 import subprocess

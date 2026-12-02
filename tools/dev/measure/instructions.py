@@ -1,6 +1,6 @@
 """Exclusive Callgrind attribution."""
-import re
 from pathlib import Path
+import re
 
 
 def callgrind_costs(text, library, *, preserve_objects=False):

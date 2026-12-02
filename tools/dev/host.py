@@ -11,7 +11,6 @@ import subprocess
 import sys
 
 
-
 def allowed_cpus() -> set[int]:
     """Read process affinity, or all reported CPUs where affinity is unavailable.
 

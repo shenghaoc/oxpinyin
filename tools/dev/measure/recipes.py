@@ -88,6 +88,7 @@ def stage_arm(prefix, built_arm, driver, digest, *, windows=False):
     Linux has no dSYM either: its driver opens the staged library by path.
     """
     import shutil
+
     from . import identity
     (prefix / 'bin').mkdir(parents=True)
     (prefix / 'lib').mkdir()
@@ -106,6 +107,7 @@ def stage_arm(prefix, built_arm, driver, digest, *, windows=False):
 
 def native_sample(arm, data, cycles, env, timeout):
     import json
+
     from . import bench
     command = [arm['driver'], '--measure', arm['dylib'], arm['uuid'], data]
     if arm.get('windows'):
@@ -126,6 +128,7 @@ def native_sample(arm, data, cycles, env, timeout):
 def workload_operations():
     """Read the existing frozen corpus, rather than maintaining another work-count constant."""
     import re
+
     from . import bench
     source = bench.HARNESS_SOURCE.read_text()
     corpus = source.split('const CYCLE_INPUTS: &[&str] = &[', 1)[1].split('];', 1)[0]
@@ -135,6 +138,7 @@ def workload_operations():
 def native_compare(args, arms, data, env, output):
     import json
     import time
+
     from . import reports
     rows, fingerprint = [], None
     windows = getattr(args, 'windows', False)
@@ -185,6 +189,7 @@ def native_profile(args, arm, data, env, output):
 def finish_profile(args, arm, output):
     """Validate an existing recording without launching another measured process."""
     import json
+
     from . import bench, reports
     trace = output / 'capture.trace'
     row = reports.driver_result((output / 'driver.json').read_text())
@@ -279,6 +284,7 @@ def linux_compare(args, arms, env, output):
     """
     import json
     import time
+
     from ..runners import emit
     from . import reports
     source = linux_source(arms['A'], env, args.budget)
@@ -318,6 +324,7 @@ def linux_compare(args, arms, env, output):
 def linux_profile(args, arm, env, output):
     """Attribution with the existing Callgrind and Massif recipes; no scoped-loop estimate."""
     import json
+
     from . import bench, instructions, reports, valgrind
     worker, cell = linux_worker(arm, env)
     if args.template == 'Callgrind':
@@ -357,7 +364,9 @@ def native(argv, env):
     from pathlib import Path
     import platform
     import tempfile
+
     from tools import cachedir
+
     from .. import contract_data
     from . import bench, identity, neutrality, prepare, reports
     args = native_arguments(argv)

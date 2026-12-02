@@ -36,8 +36,8 @@ back into a test: a person reviews two runs and writes the values into the Rust 
 docs/runbooks/pin-captures.md is the procedure. Standard library only.
 """
 import argparse
-import ctypes as C
 from collections.abc import Callable
+import ctypes as C
 from dataclasses import dataclass
 import hashlib
 import json
@@ -55,8 +55,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/bisection'))
 sys.path.insert(0, str(ROOT))
 import contract_fixtures  # noqa: E402
-from tools.dev import contract_data  # noqa: E402
-from tools.dev import w3_fixtures  # noqa: E402
+
+from tools.dev import contract_data, w3_fixtures  # noqa: E402
 from tools.oracle import image  # noqa: E402
 
 SCHEMA = 'pin-observations-v2'
@@ -1110,7 +1110,7 @@ def observe(name, prefix, data):
         try:
             result = subprocess.run([sys.executable, '-X', 'utf8', __file__, 'worker', name, str(prefix), str(data)],
                                     capture_output=True, env=dict(os.environ, TMPDIR=scratch),
-                                    timeout=WORKER_TIMEOUT)
+                                    timeout=WORKER_TIMEOUT, check=False)
         except subprocess.TimeoutExpired as error:
             raise CaptureError(f'{name}: the worker did not end within {WORKER_TIMEOUT} s') from error
     calls, results = [], []
@@ -1263,7 +1263,7 @@ def run_utility(name, program):
         try:
             result = subprocess.run([str(program), *spec.arguments], cwd=work, input=spec.stdin,
                                     capture_output=True, env=dict(os.environ, TMPDIR=str(temporary)),
-                                    timeout=WORKER_TIMEOUT)
+                                    timeout=WORKER_TIMEOUT, check=False)
         except subprocess.TimeoutExpired as error:
             raise CaptureError(f'{name}: the utility did not end within {WORKER_TIMEOUT} s') from error
         files = tree(work, before, spec.cell)
@@ -1305,7 +1305,7 @@ def run_sequence(name, programs, model):
         for program, arguments, stdin in w3_fixtures.sequence(work):
             try:
                 result = subprocess.run([str(programs[program]), *arguments], cwd=out, input=stdin, capture_output=True,
-                                        env=dict(os.environ, TMPDIR=str(temporary)), timeout=WORKER_TIMEOUT)
+                                        env=dict(os.environ, TMPDIR=str(temporary)), timeout=WORKER_TIMEOUT, check=False)
             except subprocess.TimeoutExpired as error:
                 raise CaptureError(f'{name}: {program} did not end within {WORKER_TIMEOUT} s') from error
             steps.append({'program': program, 'arguments': [argument.replace(directory, '<table-dir>')

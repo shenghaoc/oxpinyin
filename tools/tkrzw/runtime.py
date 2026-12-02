@@ -4,13 +4,12 @@ Backend labels are advisory: certify the complete set the actual loader resolves
 against the explicitly configured healthy library. No caller infers loader trust.
 """
 import os
-import platform
 from pathlib import Path
+import platform
 import re
 import subprocess
 import sys
 from typing import NoReturn
-
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -39,17 +38,17 @@ def resolve(obj, *, env=None, cwd=None):
     obj = str(obj)
     try:
         host = subprocess.run(['uname', '-s'], env=environment, cwd=directory,
-                              capture_output=True, text=True, timeout=30).stdout.strip()
+                              capture_output=True, text=True, timeout=30, check=True).stdout.strip()
         if host == 'Darwin' and any(environment.get(name) for name in
                                     ('DYLD_LIBRARY_PATH', 'DYLD_FALLBACK_LIBRARY_PATH')):
             raise LoaderOverride()
         done = subprocess.run(['otool', '-L', obj] if host == 'Darwin' else ['ldd', obj],
                               env=environment, cwd=directory, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, text=True, timeout=30)
+                              stderr=subprocess.STDOUT, text=True, timeout=30, check=False)
     except OSError as error:
         from tools.dev.native import launch_status
         raise LoaderFailure(str(error), launch_status(error)) from error
-    except subprocess.TimeoutExpired as error:
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
         raise LoaderFailure(str(error)) from error
     matches = []
     for line in done.stdout.splitlines():
