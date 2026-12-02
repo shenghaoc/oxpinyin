@@ -82,9 +82,11 @@ def check_manifest(manifest, cwd):
             failed += 1
     if not proper:
         return 1, f'sha256sum: {manifest}: no properly formatted checksum lines found\n'
-    for count, one, many in ((improper, 'line is improperly formatted', 'lines are improperly formatted'),
-                             (unread, 'listed file could not be read', 'listed files could not be read'),
-                             (failed, 'computed checksum did NOT match', 'computed checksums did NOT match')):
+    for count, one, many in (
+        (improper, 'line is improperly formatted', 'lines are improperly formatted'),
+        (unread, 'listed file could not be read', 'listed files could not be read'),
+        (failed, 'computed checksum did NOT match', 'computed checksums did NOT match'),
+    ):
         if count:
             lines.append(f'sha256sum: WARNING: {count} {one if count == 1 else many}')
     return int(bool(failed or unread)), ''.join(line + '\n' for line in lines)
@@ -97,6 +99,7 @@ PREFIX_INVALID = 10
 
 def homebrew_tkrzw_prefix(environment):
     """Return the Homebrew tkrzw selected by pkg-config, refusing another .pc file."""
+
     def selected(command):
         done = capture(command, env=environment, check=False, stderr=False)
         if done.status or not done.stdout.strip():
@@ -112,15 +115,16 @@ def homebrew_tkrzw_prefix(environment):
 def linux_tkrzw_library(environment):
     """Return the real path of the first libtkrzw.so.1 entry in the `ldconfig -p` cache whose
     target file exists."""
-    done = subprocess.run(['ldconfig', '-p'], env=environment, stdin=subprocess.DEVNULL,
-                          capture_output=True, check=False)
+    done = subprocess.run(
+        ['ldconfig', '-p'], env=environment, stdin=subprocess.DEVNULL, capture_output=True, check=False
+    )
     if done.returncode:
         raise ValueError(f'ldconfig -p failed: {done.stderr.decode(errors="replace").strip()}')
     for line in done.stdout.decode(errors='replace').splitlines():
         name, _, path = line.strip().partition(' => ')
         if name.split(' ', 1)[0] == 'libtkrzw.so.1' and Path(path).is_file():
             return Path(path).resolve()
-    raise ValueError('no libtkrzw.so.1 in the ldconfig cache; install the distribution\'s libtkrzw')
+    raise ValueError("no libtkrzw.so.1 in the ldconfig cache; install the distribution's libtkrzw")
 
 
 def probe_host(*, env=None, root=ROOT, out=None):
@@ -136,8 +140,7 @@ def probe_host(*, env=None, root=ROOT, out=None):
             print(f'host check: the ldconfig cache names libtkrzw {library}', file=out or sys.stdout)
             return str(library)
         if host != 'Darwin':
-            raise ValueError(f'no host tkrzw on {host}: macOS certifies Homebrew tkrzw, '
-                             'Linux names the distribution\'s')
+            raise ValueError(f"no host tkrzw on {host}: macOS certifies Homebrew tkrzw, Linux names the distribution's")
         installed = homebrew_tkrzw_prefix(environment)
         child = dict(environment, OXPINYIN_TKRZW_PREFIX=str(installed))
         child.pop('OXPINYIN_TKRZW_LIBRARY', None)
@@ -265,10 +268,18 @@ class Provision:
         if not str(self.jobs).isdecimal() or int(self.jobs) < 1:
             fail(f'--jobs needs a positive number, not {self.jobs}', 2)
         arch = platform.machine()
-        self.platform = {'x86_64': 'linux/amd64', 'AMD64': 'linux/amd64', 'aarch64': 'linux/arm64',
-                         'arm64': 'linux/arm64', 'ARM64': 'linux/arm64'}.get(arch, '')
+        self.platform = {
+            'x86_64': 'linux/amd64',
+            'AMD64': 'linux/amd64',
+            'aarch64': 'linux/arm64',
+            'arm64': 'linux/arm64',
+            'ARM64': 'linux/arm64',
+        }.get(arch, '')
         if not self.platform:
-            fail(f'Unsupported oracle architecture {arch}; supported platforms are linux/amd64 and linux/arm64. See docs/runbooks/setup.md.', 2)
+            fail(
+                f'Unsupported oracle architecture {arch}; supported platforms are linux/amd64 and linux/arm64. See docs/runbooks/setup.md.',
+                2,
+            )
         if self.host_cell not in CELLS:
             fail(f'PINYIN_ORACLE_DBM={self.host_cell} is not one of: bdb kc tkrzw', 2)
         if not self.cells:
@@ -287,19 +298,25 @@ class Provision:
         The output is discarded, except the stderr of the second install.
         """
         with open(os.devnull, 'wb') as null:
-            if not run([*sudo, 'apt-get', 'install', '-y', *packages], env=self.env,
-                       stdout=null, stderr=null, check=False):
+            if not run(
+                [*sudo, 'apt-get', 'install', '-y', *packages], env=self.env, stdout=null, stderr=null, check=False
+            ):
                 return True
-            return (not run([*sudo, 'apt-get', 'update'], env=self.env, stdout=null, stderr=null, check=False)
-                    and not run([*sudo, 'apt-get', 'install', '-y', *packages], env=self.env, stdout=null, check=False))
+            return not run(
+                [*sudo, 'apt-get', 'update'], env=self.env, stdout=null, stderr=null, check=False
+            ) and not run([*sudo, 'apt-get', 'install', '-y', *packages], env=self.env, stdout=null, check=False)
 
     def prerequisites(self):
         """Require native tools only for full setup; share doctor's version formats."""
         if self.minimal:
             return
         for name, diagnostic in (
-                ('cargo', 'cargo is missing; install the rustup-managed toolchain from rust-toolchain.toml (docs/runbooks/setup.md)'),
-                ('rustup', 'rustup is missing; install the repository toolchain via docs/runbooks/setup.md')):
+            (
+                'cargo',
+                'cargo is missing; install the rustup-managed toolchain from rust-toolchain.toml (docs/runbooks/setup.md)',
+            ),
+            ('rustup', 'rustup is missing; install the repository toolchain via docs/runbooks/setup.md'),
+        ):
             if not self.which(name):
                 self.die(diagnostic)
         match = re.search(r'^channel = "([^"]*)"', (self.root / 'rust-toolchain.toml').read_text(), re.M)
@@ -308,15 +325,25 @@ class Provision:
         channel = match[1]
         with open(os.devnull, 'wb') as null:
             for name in ('rustc', 'cargo', 'rustfmt', 'clippy-driver'):
-                if run(['rustup', 'run', channel, name, '--version'], env=self.env, stdout=null, stderr=null, check=False):
-                    self.die(f'Rust toolchain {channel} is not installed; run: rustup toolchain install {channel} --component clippy --component rustfmt')
+                if run(
+                    ['rustup', 'run', channel, name, '--version'], env=self.env, stdout=null, stderr=null, check=False
+                ):
+                    self.die(
+                        f'Rust toolchain {channel} is not installed; run: rustup toolchain install {channel} --component clippy --component rustfmt'
+                    )
         if not self.linux:
             # Valgrind, its apt install and the root check are Linux only; no container step needs it.
             self.valgrind_version = 'not checked (Linux only)'
             return
         tool = next(tool for tool in doctor.TOOLS if tool.name == 'valgrind')
+
         def found():
-            return text(['valgrind', '--version'], env=self.env, check=False, stderr=False) if self.which('valgrind') else ''
+            return (
+                text(['valgrind', '--version'], env=self.env, check=False, stderr=False)
+                if self.which('valgrind')
+                else ''
+            )
+
         if tool.format is None:
             raise ValueError('the valgrind check has no version format')
         version_format = tool.format
@@ -324,6 +351,7 @@ class Provision:
         def acceptable(value):
             parsed = version_format.parse(value)
             return parsed is not None and parsed.key >= version_format.key(tool.minimum)
+
         value = found()
         if not acceptable(value):
             state = f'{value} is older than {tool.minimum}' if value else 'valgrind is missing'
@@ -335,13 +363,17 @@ class Provision:
                     self.die(f'{state} and neither root nor sudo is available')
                 sudo = ['sudo']
             if not self.which('apt-get'):
-                self.die(f'{state} and apt-get is unavailable; ask the environment owner to install Valgrind {tool.minimum} or newer')
+                self.die(
+                    f'{state} and apt-get is unavailable; ask the environment owner to install Valgrind {tool.minimum} or newer'
+                )
             self.log('installing valgrind from the distribution archive')
             if not self.apt(['valgrind'], sudo):
                 self.die('could not install valgrind with apt-get')
             value = found()
             if not acceptable(value):
-                self.die(f'valgrind {tool.minimum} or newer required; the distribution archive provides: {value or "none"}')
+                self.die(
+                    f'valgrind {tool.minimum} or newer required; the distribution archive provides: {value or "none"}'
+                )
         self.valgrind_version = value
 
     def accepted(self, tool):
@@ -362,20 +394,28 @@ class Provision:
                 self.die(f'installing {crate} needs cargo; follow docs/runbooks/setup.md')
             version = ['--version', pin] if pin else []
             self.log(f'installing {" ".join([crate, *version[1:]])} with cargo (requires {doctor.requirement(tool)})')
-            if run([cargo, 'install', crate, *version, '--locked', '--quiet'], env=self.env, cwd=self.root, check=False):
-                self.die(f'cargo install {crate} failed; allow index.crates.io and static.crates.io '
-                         '(docs/runbooks/cloud.md)')
+            if run(
+                [cargo, 'install', crate, *version, '--locked', '--quiet'], env=self.env, cwd=self.root, check=False
+            ):
+                self.die(
+                    f'cargo install {crate} failed; allow index.crates.io and static.crates.io (docs/runbooks/cloud.md)'
+                )
             report = self.accepted(tool)
             if report is None:
-                self.die(f'{crate} does not meet {doctor.requirement(tool)} after cargo install; '
-                         'put $CARGO_HOME/bin on PATH')
+                self.die(
+                    f'{crate} does not meet {doctor.requirement(tool)} after cargo install; put $CARGO_HOME/bin on PATH'
+                )
             self.log('installed ' + report)
         # The setup entry does not start from a just recipe, so it asks just for the cache root
         # that the recipes export (docs/runbooks/setup.md#cache-directory). Without an answer the
         # variable stays unset: a run that needs the cache refuses, and --python-only needs none.
         if 'OXPINYIN_CACHE' not in self.env:
-            done = capture([self.which('just') or 'just', '--justfile', str(self.root / 'justfile'), 'cache-root'],
-                           env=self.env, check=False, stderr=False)
+            done = capture(
+                [self.which('just') or 'just', '--justfile', str(self.root / 'justfile'), 'cache-root'],
+                env=self.env,
+                check=False,
+                stderr=False,
+            )
             if not done.status:
                 # The Windows recipe ends its line with CRLF.
                 self.env['OXPINYIN_CACHE'] = done.stdout.decode().rstrip('\r\n')
@@ -392,21 +432,27 @@ class Provision:
             if not rustup:
                 # Without rustup no proxy answers for a missing component: a rust-analyzer
                 # that runs is a real one, and it is kept.
-                if analyzer and not run([analyzer, '--version'], env=self.env, cwd=self.root,
-                                        stdout=null, stderr=null, check=False):
+                if analyzer and not run(
+                    [analyzer, '--version'], env=self.env, cwd=self.root, stdout=null, stderr=null, check=False
+                ):
                     return
                 self.die('adding rust-analyzer needs rustup; follow docs/runbooks/setup.md')
-            if not run([rustup, 'which', 'rust-analyzer'], env=self.env, cwd=self.root,
-                       stdout=null, stderr=null, check=False):
+            if not run(
+                [rustup, 'which', 'rust-analyzer'], env=self.env, cwd=self.root, stdout=null, stderr=null, check=False
+            ):
                 return
             self.log('adding the rust-analyzer component with rustup')
-            if run([rustup, 'component', 'add', 'rust-analyzer'], env=self.env, cwd=self.root,
-                   stdout=null, check=False):
+            if run(
+                [rustup, 'component', 'add', 'rust-analyzer'], env=self.env, cwd=self.root, stdout=null, check=False
+            ):
                 self.die('rustup component add rust-analyzer failed')
-            if run([rustup, 'which', 'rust-analyzer'], env=self.env, cwd=self.root,
-                   stdout=null, stderr=null, check=False):
+            if run(
+                [rustup, 'which', 'rust-analyzer'], env=self.env, cwd=self.root, stdout=null, stderr=null, check=False
+            ):
                 self.die('rust-analyzer is missing after rustup component add')
-        self.log('added ' + text([self.which('rust-analyzer') or 'rust-analyzer', '--version'], env=self.env, cwd=self.root))
+        self.log(
+            'added ' + text([self.which('rust-analyzer') or 'rust-analyzer', '--version'], env=self.env, cwd=self.root)
+        )
 
     def report_ext4(self):
         """Report writable candidates without claiming measurement readiness."""
@@ -416,10 +462,16 @@ class Provision:
         if not self.which('findmnt'):
             print('ext4 paths: unknown (findmnt unavailable); measurement gates require a verified ext4 path.')
             return
-        done = capture(['findmnt', '--raw', '--noheadings', '--output', 'TARGET,FSTYPE'], env=self.env, check=False, stderr=False)
+        done = capture(
+            ['findmnt', '--raw', '--noheadings', '--output', 'TARGET,FSTYPE'], env=self.env, check=False, stderr=False
+        )
         unknown, found = bool(done.status), False
-        candidates = [str(self.root), self.env.get('HOME', str(Path.home())), self.env.get('TMPDIR') or '/tmp',
-                      *([str(self.cache)] if self._cache or self.env.get('OXPINYIN_CACHE') else [])]
+        candidates = [
+            str(self.root),
+            self.env.get('HOME', str(Path.home())),
+            self.env.get('TMPDIR') or '/tmp',
+            *([str(self.cache)] if self._cache or self.env.get('OXPINYIN_CACHE') else []),
+        ]
         for line in done.stdout.decode().splitlines():
             parts = line.split()
             if len(parts) == 2 and parts[1] == 'ext4':
@@ -427,17 +479,26 @@ class Provision:
         for path in dict.fromkeys(candidates):
             if not Path(path).is_dir() or not os.access(path, os.R_OK | os.W_OK | os.X_OK):
                 continue
-            done = capture(['findmnt', '--noheadings', '--output', 'FSTYPE', '--target', path], env=self.env, check=False, stderr=False)
+            done = capture(
+                ['findmnt', '--noheadings', '--output', 'FSTYPE', '--target', path],
+                env=self.env,
+                check=False,
+                stderr=False,
+            )
             unknown |= bool(done.status)
             if not done.status and done.stdout.decode().strip() == 'ext4':
                 print(f'ext4 path (readable, writable, searchable): {path}')
                 found = True
         if found:
-            print('Measurement paths still need individual checks with findmnt -T <path>: libraries, data, profiles, work directory and TMPDIR.')
+            print(
+                'Measurement paths still need individual checks with findmnt -T <path>: libraries, data, profiles, work directory and TMPDIR.'
+            )
         elif unknown:
             print('ext4 paths: unknown (mount detection failed); measurement gates require a verified ext4 path.')
         else:
-            print('ext4 paths: none accessible among mount targets, checkout, HOME, TMPDIR and cache; measurement gates cannot run without an ext4 path.')
+            print(
+                'ext4 paths: none accessible among mount targets, checkout, HOME, TMPDIR and cache; measurement gates cannot run without an ext4 path.'
+            )
         print('This report does not verify all measured files are on ext4; non-measurement setup may continue.')
 
     def libs_ok(self, cell, prefix=None):
@@ -450,15 +511,48 @@ class Provision:
         """Run one `prefix-check CHECK` of PREFIX in the deps image; answer its status."""
         self.contained_ready()
         prefix = Path(prefix)
-        return run(runtime_command([
-            self.ctr, 'run', '--rm', '--platform', self.platform, '--network', 'none',
-            '-e', 'PYTHONDONTWRITEBYTECODE=1', '-e', f'UV_PROJECT_ENVIRONMENT={images.CONTAINER_VENV}',
-            '-v', f'{self.root}:/repo:ro',
-            '-v', f'{prefix.parent}:/opt/pinyin-oracle:ro', '-v', f'{self.pin}:/run/oracle-pin.txt:ro',
-            '-w', '/repo', self.deps_image, 'uv', 'run', '--managed-python', 'python',
-            '-X', 'utf8', '-m', 'tools.dev.provision', 'prefix-check', check, cell,
-            f'/opt/pinyin-oracle/{prefix.name}', '/run/oracle-pin.txt', *([str(prefix)] if check == 'summary' else [])]),
-            env=self.env, check=False)
+        return run(
+            runtime_command(
+                [
+                    self.ctr,
+                    'run',
+                    '--rm',
+                    '--platform',
+                    self.platform,
+                    '--network',
+                    'none',
+                    '-e',
+                    'PYTHONDONTWRITEBYTECODE=1',
+                    '-e',
+                    f'UV_PROJECT_ENVIRONMENT={images.CONTAINER_VENV}',
+                    '-v',
+                    f'{self.root}:/repo:ro',
+                    '-v',
+                    f'{prefix.parent}:/opt/pinyin-oracle:ro',
+                    '-v',
+                    f'{self.pin}:/run/oracle-pin.txt:ro',
+                    '-w',
+                    '/repo',
+                    self.deps_image,
+                    'uv',
+                    'run',
+                    '--managed-python',
+                    'python',
+                    '-X',
+                    'utf8',
+                    '-m',
+                    'tools.dev.provision',
+                    'prefix-check',
+                    check,
+                    cell,
+                    f'/opt/pinyin-oracle/{prefix.name}',
+                    '/run/oracle-pin.txt',
+                    *([str(prefix)] if check == 'summary' else []),
+                ]
+            ),
+            env=self.env,
+            check=False,
+        )
 
     def contained_ok(self, check, cell, prefix):
         """Whether the contained CHECK found PREFIX valid; a check that did not run stops provisioning.
@@ -467,7 +561,9 @@ class Provision:
         here, naming it, and the prefix is kept."""
         status = self.contained(check, cell, prefix)
         if status not in (0, PREFIX_INVALID):
-            self.die(f'{cell}: the {check} check of {prefix} did not run ({self.ctr} exited {status}); the prefix is kept')
+            self.die(
+                f'{cell}: the {check} check of {prefix} did not run ({self.ctr} exited {status}); the prefix is kept'
+            )
         return not status
 
     def contained_ready(self):
@@ -480,9 +576,29 @@ class Provision:
     def in_deps_image(self, script, *args):
         """Run a sh SCRIPT in the deps image with the cache at /cache (Windows prefix changes)."""
         self.contained_ready()
-        run(runtime_command([self.ctr, 'run', '--rm', '--platform', self.platform, '--network', 'none',
-                             '-v', f'{self.cache}:/cache', self.deps_image, 'sh', '-c', script, 'sh', *args]),
-            env=self.env, stdout=subprocess.DEVNULL)
+        run(
+            runtime_command(
+                [
+                    self.ctr,
+                    'run',
+                    '--rm',
+                    '--platform',
+                    self.platform,
+                    '--network',
+                    'none',
+                    '-v',
+                    f'{self.cache}:/cache',
+                    self.deps_image,
+                    'sh',
+                    '-c',
+                    script,
+                    'sh',
+                    *args,
+                ]
+            ),
+            env=self.env,
+            stdout=subprocess.DEVNULL,
+        )
 
     def remove_prefix(self, cell):
         if self.windows:
@@ -491,8 +607,10 @@ class Provision:
             shutil.rmtree(self.oracle_root / cell, ignore_errors=True)
 
     def summary(self, cell, prefix, shown=None):
-        return (f'{cell} prefix={shown or prefix} libpinyin={digest_file(prefix / "lib/libpinyin.so")} '
-                f'libzhuyin={digest_file(prefix / "lib/libzhuyin.so")} data manifest OK')
+        return (
+            f'{cell} prefix={shown or prefix} libpinyin={digest_file(prefix / "lib/libpinyin.so")} '
+            f'libzhuyin={digest_file(prefix / "lib/libzhuyin.so")} data manifest OK'
+        )
 
     def data_ok(self, cell, prefix=None):
         """Check stable pin identity and prefix-local generated manifest provenance."""
@@ -530,17 +648,19 @@ class Provision:
         path = self.env_file
         data = quote(prefix / 'lib/libpinyin/data')
         prefix = quote(prefix)
-        lines = [ENV_HEADER,
-                 'export PINYIN_MODEL_DIR=' + quote(self.model_cache / 'extracted'),
-                 'export PATH=' + quote(self.uv_dir) + ':"$PATH"',
-                 f'export OXPINYIN_ORACLE_PREFIX_{cell.upper()}={prefix}',
-                 f'export OXPINYIN_ORACLE_DATA_{cell.upper()}={data}',
-                 *(['export OXPINYIN_TKRZW_LIBRARY=' + quote(self.linux_tkrzw())] if cell == 'tkrzw' else []),
-                 'export PINYIN_ORACLE_DBM="${PINYIN_ORACLE_DBM:-' + cell + '}"',
-                 'case "$PINYIN_ORACLE_DBM" in',
-                 f'{cell}) export PINYIN_ORACLE_PREFIX={prefix} OXPINYIN_LIBPINYIN_DATA_DIR={data} ;;',
-                 "*) printf '%s\\n' \"cell $PINYIN_ORACLE_DBM was not provisioned by this environment file\" >&2; return 1 ;;",
-                 'esac']
+        lines = [
+            ENV_HEADER,
+            'export PINYIN_MODEL_DIR=' + quote(self.model_cache / 'extracted'),
+            'export PATH=' + quote(self.uv_dir) + ':"$PATH"',
+            f'export OXPINYIN_ORACLE_PREFIX_{cell.upper()}={prefix}',
+            f'export OXPINYIN_ORACLE_DATA_{cell.upper()}={data}',
+            *(['export OXPINYIN_TKRZW_LIBRARY=' + quote(self.linux_tkrzw())] if cell == 'tkrzw' else []),
+            'export PINYIN_ORACLE_DBM="${PINYIN_ORACLE_DBM:-' + cell + '}"',
+            'case "$PINYIN_ORACLE_DBM" in',
+            f'{cell}) export PINYIN_ORACLE_PREFIX={prefix} OXPINYIN_LIBPINYIN_DATA_DIR={data} ;;',
+            '*) printf \'%s\\n\' "cell $PINYIN_ORACLE_DBM was not provisioned by this environment file" >&2; return 1 ;;',
+            'esac',
+        ]
         staging = Path(str(path) + '.new')
         try:
             staging.write_text('\n'.join(lines) + '\n')
@@ -556,8 +676,10 @@ class Provision:
         self.proxy = self.env.get('HTTPS_PROXY') or self.env.get('https_proxy', '')
         self.ca = Path(self.env.get('OXPINYIN_PROXY_CA') or str(ccr / 'ca-bundle.crt'))
         self.custom_ca = False
+
         def present(path):
             return path.is_file() and path.stat().st_size > 0
+
         if self.env.get('OXPINYIN_PROXY_CA'):
             if not present(self.ca):
                 self.die(f'OXPINYIN_PROXY_CA bundle is missing: {self.ca}')
@@ -567,16 +689,31 @@ class Provision:
             self.custom_ca = True
             self.log(f'proxy CA: {self.ca} (session bundle)')
         elif self.proxy:
-            candidates = [('SSL_CERT_FILE', self.env.get('SSL_CERT_FILE', '')), ('CURL_CA_BUNDLE', self.env.get('CURL_CA_BUNDLE', ''))]
-            candidates += [('system bundle', p) for p in self.env.get('OXPINYIN_SYSTEM_CA_BUNDLES', '/etc/ssl/certs/ca-certificates.crt:/etc/pki/tls/certs/ca-bundle.crt:/etc/ssl/cert.pem').split(':')]
+            candidates = [
+                ('SSL_CERT_FILE', self.env.get('SSL_CERT_FILE', '')),
+                ('CURL_CA_BUNDLE', self.env.get('CURL_CA_BUNDLE', '')),
+            ]
+            candidates += [
+                ('system bundle', p)
+                for p in self.env.get(
+                    'OXPINYIN_SYSTEM_CA_BUNDLES',
+                    '/etc/ssl/certs/ca-certificates.crt:/etc/pki/tls/certs/ca-bundle.crt:/etc/ssl/cert.pem',
+                ).split(':')
+            ]
             for label, path in candidates:
                 if path and present(Path(path)):
                     self.ca, self.custom_ca = Path(path), True
-                    self.log(f'proxy CA: HTTPS_PROXY is set and {ccr}/ca-bundle.crt is absent; using the host-trusted {label}: {self.ca}')
-                    self.log("proxy CA: a present, non-empty bundle does not show that the proxy's interception certificate is trusted; if TLS then fails, set OXPINYIN_PROXY_CA to the proxy's CA bundle")
+                    self.log(
+                        f'proxy CA: HTTPS_PROXY is set and {ccr}/ca-bundle.crt is absent; using the host-trusted {label}: {self.ca}'
+                    )
+                    self.log(
+                        "proxy CA: a present, non-empty bundle does not show that the proxy's interception certificate is trusted; if TLS then fails, set OXPINYIN_PROXY_CA to the proxy's CA bundle"
+                    )
                     break
             if not self.custom_ca:
-                self.die(f"HTTPS_PROXY is set but there is no proxy CA bundle: {ccr}/ca-bundle.crt is absent and the host trusts none (SSL_CERT_FILE, CURL_CA_BUNDLE, system bundle); set OXPINYIN_PROXY_CA to the proxy's CA bundle")
+                self.die(
+                    f"HTTPS_PROXY is set but there is no proxy CA bundle: {ccr}/ca-bundle.crt is absent and the host trusts none (SSL_CERT_FILE, CURL_CA_BUNDLE, system bundle); set OXPINYIN_PROXY_CA to the proxy's CA bundle"
+                )
         self.ca_mount = self.ca
         if self.custom_ca:
             temporary = Path(stack.enter_context(tempfile.TemporaryDirectory()))
@@ -591,11 +728,27 @@ class Provision:
             self.log(f'proxy CA: containers mount a private copy at {self.ca_mount} (mode 0600, removed on exit)')
         if self.proxy:
             no_proxy = self.env.get('NO_PROXY') or self.env.get('no_proxy', '')
-            self.env_flags = ['-e', f'https_proxy={self.proxy}', '-e', f'HTTPS_PROXY={self.proxy}',
-                              '-e', f'no_proxy={no_proxy}', '-e', f'NO_PROXY={no_proxy}']
+            self.env_flags = [
+                '-e',
+                f'https_proxy={self.proxy}',
+                '-e',
+                f'HTTPS_PROXY={self.proxy}',
+                '-e',
+                f'no_proxy={no_proxy}',
+                '-e',
+                f'NO_PROXY={no_proxy}',
+            ]
             if self.custom_ca:
-                self.env_flags += ['-e', 'GIT_SSL_CAINFO=/run/ca.crt', '-e', 'SSL_CERT_FILE=/run/ca.crt',
-                                   '-e', 'CURL_CA_BUNDLE=/run/ca.crt', '-v', f'{self.ca_mount}:/run/ca.crt:ro,z']
+                self.env_flags += [
+                    '-e',
+                    'GIT_SSL_CAINFO=/run/ca.crt',
+                    '-e',
+                    'SSL_CERT_FILE=/run/ca.crt',
+                    '-e',
+                    'CURL_CA_BUNDLE=/run/ca.crt',
+                    '-v',
+                    f'{self.ca_mount}:/run/ca.crt:ro,z',
+                ]
 
     def retry(self, command):
         for delay in (2, 4, 8, 16):
@@ -609,13 +762,17 @@ class Provision:
         run(command, env=self.env)
 
     def backend_tools(self):
-        missing = [(tool, package) for cell, tool, package in
-                   (('bdb', 'db5.3_dump', 'db5.3-util'), ('kc', 'kchashmgr', 'kyotocabinet-utils'))
-                   if cell in self.cells and not self.which(tool)]
+        missing = [
+            (tool, package)
+            for cell, tool, package in (('bdb', 'db5.3_dump', 'db5.3-util'), ('kc', 'kchashmgr', 'kyotocabinet-utils'))
+            if cell in self.cells and not self.which(tool)
+        ]
         if missing and not self.linux:
             # Provisioning runs neither tool. Off Linux, no prefix check needs them.
-            self.log(f'{" ".join(tool for tool, _ in missing)}: not required on {self.host}; '
-                     'no provisioning check uses them there')
+            self.log(
+                f'{" ".join(tool for tool, _ in missing)}: not required on {self.host}; '
+                'no provisioning check uses them there'
+            )
             return
         if missing:
             tools, packages = map(list, zip(*missing, strict=True))
@@ -630,9 +787,11 @@ class Provision:
         if self.ready:
             return
         self.ready = True
+
         def ready():
             with open(os.devnull, 'wb') as null:
                 return not run(runtime_command([self.ctr, 'info']), env=self.env, stdout=null, stderr=null, check=False)
+
         if ready():
             self.log(f'{self.ctr} ready')
         elif Path(self.ctr).name == 'docker' and not self.linux:
@@ -642,7 +801,12 @@ class Provision:
                 self.die('dockerd is not installed')
             single = Path(self.env.get('OXPINYIN_CCR_DIR') or '/root/.ccr') / 'agent-proxy-ca.crt'
             destination = Path('/usr/local/share/ca-certificates/ccr-agent-proxy.crt')
-            if self.proxy and single.is_file() and single.stat().st_size and (not destination.is_file() or single.read_bytes() != destination.read_bytes()):
+            if (
+                self.proxy
+                and single.is_file()
+                and single.stat().st_size
+                and (not destination.is_file() or single.read_bytes() != destination.read_bytes())
+            ):
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(single, destination)
                 with open(os.devnull, 'wb') as null:
@@ -650,7 +814,14 @@ class Provision:
                         self.log('update-ca-certificates failed; the daemon may not trust the proxy')
             self.log('starting dockerd')
             with open('/var/log/dockerd.log', 'wb') as output, open(os.devnull, 'rb') as input_file:
-                subprocess.Popen(['dockerd'], env=self.env, stdin=input_file, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+                subprocess.Popen(
+                    ['dockerd'],
+                    env=self.env,
+                    stdin=input_file,
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
             for _ in range(60):
                 if ready():
                     break
@@ -668,17 +839,37 @@ class Provision:
 
     def build_deps_image(self):
         with open(os.devnull, 'wb') as null:
-            if not run(runtime_command([self.ctr, 'image', 'inspect', self.deps_image]), env=self.env, stdout=null, stderr=null, check=False):
+            if not run(
+                runtime_command([self.ctr, 'image', 'inspect', self.deps_image]),
+                env=self.env,
+                stdout=null,
+                stderr=null,
+                check=False,
+            ):
                 return
             if self.pull:
                 with (self.cache / 'pull-deps.err').open('wb') as error:
-                    status = run(runtime_command([self.ctr, 'pull', '--quiet', '--platform', self.platform, self.published_deps]), env=self.env, stdout=null, stderr=error, check=False)
+                    status = run(
+                        runtime_command(
+                            [self.ctr, 'pull', '--quiet', '--platform', self.platform, self.published_deps]
+                        ),
+                        env=self.env,
+                        stdout=null,
+                        stderr=error,
+                        check=False,
+                    )
                 if not status:
                     run(runtime_command([self.ctr, 'tag', self.published_deps, self.deps_image]), env=self.env)
                     return
                 self.log(f'recorded deps image unavailable; building locally (details: {self.cache}/pull-deps.err)')
                 self.tail(self.cache / 'pull-deps.err')
-            if run(runtime_command([self.ctr, 'image', 'inspect', self.base_image]), env=self.env, stdout=null, stderr=null, check=False):
+            if run(
+                runtime_command([self.ctr, 'image', 'inspect', self.base_image]),
+                env=self.env,
+                stdout=null,
+                stderr=null,
+                check=False,
+            ):
                 self.log(f'pulling {self.base_image} for the local fallback build')
                 self.retry(runtime_command([self.ctr, 'pull', '--quiet', '--platform', self.platform, self.base_image]))
         self.log(f'building {self.deps_image} (the testing pin-reference toolchain)')
@@ -689,9 +880,27 @@ class Provision:
             flags += ['--build-arg', 'https_proxy', '--build-arg', 'HTTPS_PROXY']
             if self.custom_ca:
                 flags += ['--secret', f'id=cacert,src={self.ca}']
-        run(runtime_command([self.ctr, 'build', *images.container_resources(self.ctr), '--platform', self.platform, *flags, '--target', 'deps',
-                             '-f', self.root / 'tools/oracle/Dockerfile.oracle', '-t', self.deps_image, self.root]),
-            env=dict(self.env, DOCKER_BUILDKIT='1', https_proxy=self.proxy, HTTPS_PROXY=self.proxy), stdout=2)
+        run(
+            runtime_command(
+                [
+                    self.ctr,
+                    'build',
+                    *images.container_resources(self.ctr),
+                    '--platform',
+                    self.platform,
+                    *flags,
+                    '--target',
+                    'deps',
+                    '-f',
+                    self.root / 'tools/oracle/Dockerfile.oracle',
+                    '-t',
+                    self.deps_image,
+                    self.root,
+                ]
+            ),
+            env=dict(self.env, DOCKER_BUILDKIT='1', https_proxy=self.proxy, HTTPS_PROXY=self.proxy),
+            stdout=2,
+        )
 
     def in_image_command(self, args, flags=()):
         """The container command that runs the checkout's tools/oracle/build.py with ARGS.
@@ -703,21 +912,49 @@ class Provision:
         # theirs; podman maps the user already and Apple's container keeps its verified run.
         user = [] if Path(self.ctr).name.startswith('podman') or apple else images.run_user()
         home = ['-e', 'HOME=/tmp'] if user else []
-        return runtime_command([
-            self.ctr, 'run', '--rm', '--platform', self.platform, *(['--memory', '6G'] if apple else []),
-            *user, *home, *self.net_flags, *self.env_flags, *flags,
-            '-v', f'{self.root}:/opt/oracle-recipe:ro,z',
-            '-v', f'{self.oracle_root}:/opt/pinyin-oracle:z', '-v', f'{self.model_cache}:/model-cache:ro,z',
-            '-v', f'{self.cache}:/build:z',
-            self.deps_image, 'python3', '/opt/oracle-recipe/tools/oracle/build.py', *args])
+        return runtime_command(
+            [
+                self.ctr,
+                'run',
+                '--rm',
+                '--platform',
+                self.platform,
+                *(['--memory', '6G'] if apple else []),
+                *user,
+                *home,
+                *self.net_flags,
+                *self.env_flags,
+                *flags,
+                '-v',
+                f'{self.root}:/opt/oracle-recipe:ro,z',
+                '-v',
+                f'{self.oracle_root}:/opt/pinyin-oracle:z',
+                '-v',
+                f'{self.model_cache}:/model-cache:ro,z',
+                '-v',
+                f'{self.cache}:/build:z',
+                self.deps_image,
+                'python3',
+                '/opt/oracle-recipe/tools/oracle/build.py',
+                *args,
+            ]
+        )
 
     def pool_phase(self, label, cells, log, args):
         """Run one phase per cell through tools.dev.pool.
 
         Each container has a name and a label, so cancellation removes it.
         """
-        flags = ['--name', f'oxpinyin-setup-{{token}}-{label}-{{item}}', '--label', 'oxpinyin.setup={token}',
-                 '--cidfile', '{cidfile}', '--cpus', '{jobs}']
+        flags = [
+            '--name',
+            f'oxpinyin-setup-{{token}}-{label}-{{item}}',
+            '--label',
+            'oxpinyin.setup={token}',
+            '--cidfile',
+            '{cidfile}',
+            '--cpus',
+            '{jobs}',
+        ]
         owner = ['--container-runtime', shlex.quote(self.ctr), '--container-label', 'oxpinyin.setup']
         # wslc 3.0.5.0 fails a run ("Catastrophic failure", E_UNEXPECTED) when containers that
         # bind the same host directories start at the same moment, and every cell binds the
@@ -725,10 +962,31 @@ class Provision:
         serial = ['--workers', '1'] if images.is_wslc(self.ctr) else []
         # A subprocess preserves the invocation's environment without mutating
         # Python's process-global environ during pool scheduling.
-        return run([sys.executable, '-X', 'utf8', '-m', 'tools.dev.pool', 'run',
-                    '--label', label, '--items', ','.join(cells), '--cpus', str(self.jobs),
-                    '--log', str(log), *serial, *owner, '--', *self.in_image_command(args, flags)],
-                   cwd=self.root, env=self.env, check=False)
+        return run(
+            [
+                sys.executable,
+                '-X',
+                'utf8',
+                '-m',
+                'tools.dev.pool',
+                'run',
+                '--label',
+                label,
+                '--items',
+                ','.join(cells),
+                '--cpus',
+                str(self.jobs),
+                '--log',
+                str(log),
+                *serial,
+                *owner,
+                '--',
+                *self.in_image_command(args, flags),
+            ],
+            cwd=self.root,
+            env=self.env,
+            check=False,
+        )
 
     def libraries(self):
         need = []
@@ -746,10 +1004,18 @@ class Provision:
             self.log(f'trying {self.published}')
             error_path = self.cache / 'pull-published.err'
             with error_path.open('wb') as error, open(os.devnull, 'wb') as null:
-                status = run(runtime_command([self.ctr, 'pull', '--quiet', '--platform', self.platform, self.published]), env=self.env, stdout=null, stderr=error, check=False)
+                status = run(
+                    runtime_command([self.ctr, 'pull', '--quiet', '--platform', self.platform, self.published]),
+                    env=self.env,
+                    stdout=null,
+                    stderr=error,
+                    check=False,
+                )
             if not status:
-                cid = text(runtime_command([self.ctr, 'create', '--platform', self.platform, self.published, '/none']),
-                           env=self.env).rstrip('\r')  # wslc ends its lines with CRLF
+                cid = text(
+                    runtime_command([self.ctr, 'create', '--platform', self.platform, self.published, '/none']),
+                    env=self.env,
+                ).rstrip('\r')  # wslc ends its lines with CRLF
                 try:
                     self.copy_published(cid, need)
                 finally:
@@ -764,19 +1030,39 @@ class Provision:
                         still.append(cell)
                 need = still
             else:
-                if re.search(r'manifest unknown|manifest .*not found|name unknown|404 not found|: not found$', error_path.read_text(), re.I | re.M):
+                if re.search(
+                    r'manifest unknown|manifest .*not found|name unknown|404 not found|: not found$',
+                    error_path.read_text(),
+                    re.I | re.M,
+                ):
                     self.log('published oracle image: manifest unknown / not found; building the libraries')
                 else:
-                    self.log('published oracle image: pull FAILED (network, auth or proxy, not "not found"); building the libraries')
+                    self.log(
+                        'published oracle image: pull FAILED (network, auth or proxy, not "not found"); building the libraries'
+                    )
                 self.log(f'pull error (last lines, full text in {error_path}):')
                 self.tail(error_path, logged=True)
         if need:
             self.build_deps_image()
             for cell in need:
                 self.remove_prefix(cell)
-            if self.pool_phase('libraries', need, self.cache / 'build-{item}.log',
-                               ['--libs-only', '--enable-libzhuyin', '--dbm', '{item}', '--work-dir', '/build/build/{item}',
-                                '--prefix', '/opt/pinyin-oracle/{item}', '--jobs', '{jobs}']):
+            if self.pool_phase(
+                'libraries',
+                need,
+                self.cache / 'build-{item}.log',
+                [
+                    '--libs-only',
+                    '--enable-libzhuyin',
+                    '--dbm',
+                    '{item}',
+                    '--work-dir',
+                    '/build/build/{item}',
+                    '--prefix',
+                    '/opt/pinyin-oracle/{item}',
+                    '--jobs',
+                    '{jobs}',
+                ],
+            ):
                 self.die(f'the library build failed or was cancelled (logs: {self.cache}/build-<cell>.log)')
         for cell in self.cells:
             if not self.libs_ok(cell):
@@ -790,15 +1076,21 @@ class Provision:
         if not self.windows:
             for cell in cells:
                 shutil.rmtree(self.oracle_root / cell, ignore_errors=True)
-                run(runtime_command([self.ctr, 'cp', f'{cid}:/opt/pinyin-oracle/{cell}', self.oracle_root / cell]),
-                    env=self.env, stdout=subprocess.DEVNULL)
+                run(
+                    runtime_command([self.ctr, 'cp', f'{cid}:/opt/pinyin-oracle/{cell}', self.oracle_root / cell]),
+                    env=self.env,
+                    stdout=subprocess.DEVNULL,
+                )
             return
         archive = self.cache / 'published.tar'
         try:
             run(runtime_command([self.ctr, 'export', '-o', archive, cid]), env=self.env, stdout=subprocess.DEVNULL)
-            self.in_deps_image('set -eu; scratch=$(mktemp -d); tar -xf /cache/published.tar -C "$scratch"; '
-                               'for cell; do rm -rf "/cache/oracle/$cell"; '
-                               'cp -a "$scratch/opt/pinyin-oracle/$cell" "/cache/oracle/$cell"; done', *cells)
+            self.in_deps_image(
+                'set -eu; scratch=$(mktemp -d); tar -xf /cache/published.tar -C "$scratch"; '
+                'for cell; do rm -rf "/cache/oracle/$cell"; '
+                'cp -a "$scratch/opt/pinyin-oracle/$cell" "/cache/oracle/$cell"; done',
+                *cells,
+            )
         finally:
             archive.unlink(missing_ok=True)
 
@@ -815,6 +1107,7 @@ class Provision:
         if not self.native(cell):
             return True
         from .measure.prepare import running_inventory
+
         try:
             recorded = (self.oracle_root / cell / 'versions.txt').read_text()
         except OSError:
@@ -829,7 +1122,9 @@ class Provision:
         if not self.tkrzw_library:
             self.tkrzw_library = probe_host(env=self.env, root=self.root)
         if not self.tkrzw_library:
-            self.die('tkrzw: no host libtkrzw; install the distribution\'s libtkrzw development package, or set PINYIN_ORACLE_DBM=kc (or bdb) to provision Kyoto Cabinet (or Berkeley DB) instead, or name the cells with just provision-oracle --cells')
+            self.die(
+                "tkrzw: no host libtkrzw; install the distribution's libtkrzw development package, or set PINYIN_ORACLE_DBM=kc (or bdb) to provision Kyoto Cabinet (or Berkeley DB) instead, or name the cells with just provision-oracle --cells"
+            )
         return self.tkrzw_library
 
     def native_backend(self):
@@ -847,11 +1142,23 @@ class Provision:
         The prefix links the distribution's backend library on the default loader path, as
         `measure-prepare oracle` builds it."""
         env = dict(self.env, OXPINYIN_TKRZW_LIBRARY=self.linux_tkrzw())
-        common = [sys.executable, str(self.root / 'tools/oracle/build.py'), '--dbm', cell,
-                  '--enable-libzhuyin', '--prefix', str(self.oracle_root / cell)]
+        common = [
+            sys.executable,
+            str(self.root / 'tools/oracle/build.py'),
+            '--dbm',
+            cell,
+            '--enable-libzhuyin',
+            '--prefix',
+            str(self.oracle_root / cell),
+        ]
         if data:
-            args = ['--regen-data', '--model-dir', str(self.model_cache / 'extracted'),
-                    '--work-dir', str(self.cache / f'data-{cell}')]
+            args = [
+                '--regen-data',
+                '--model-dir',
+                str(self.model_cache / 'extracted'),
+                '--work-dir',
+                str(self.cache / f'data-{cell}'),
+            ]
             log = self.cache / f'data-{cell}.log'
         else:
             args = ['--libs-only', '--work-dir', str(self.cache / 'build' / cell), '--jobs', str(self.jobs)]
@@ -864,14 +1171,18 @@ class Provision:
 
     def kyotocabinet_ready(self):
         """Require Kyoto Cabinet's development package, for the kc cell (docs/runbooks/setup.md#linux)."""
+
         def found():
             return text(['pkg-config', '--modversion', 'kyotocabinet'], env=self.env, check=False, stderr=False)
+
         version = found()
         if not version:
             package = 'libkyotocabinet-dev'
             if os.geteuid() != 0 or not self.which('apt-get'):
-                self.die(f'Kyoto Cabinet development files are missing (pkg-config kyotocabinet); '
-                         f'run as root: apt-get install -y {package}')
+                self.die(
+                    f'Kyoto Cabinet development files are missing (pkg-config kyotocabinet); '
+                    f'run as root: apt-get install -y {package}'
+                )
             self.log(f'installing {package} from the distribution archive')
             if not self.apt([package]) or not found():
                 self.die(f'could not install {package} with apt-get')
@@ -918,8 +1229,11 @@ class Provision:
                 self.log(f'{self.host}: no native backend step; the oracle runs only in containers here')
         self.report_ext4()
         if self.minimal:
-            self.log('stopping after the development tools (--dev-tools)' if self.dev_tools
-                     else 'stopping after Python provisioning (--python-only)')
+            self.log(
+                'stopping after the development tools (--dev-tools)'
+                if self.dev_tools
+                else 'stopping after Python provisioning (--python-only)'
+            )
         else:
             print(f'Valgrind: {self.valgrind_version}')
             self.log('native provisioning done; just provision-oracle provisions the pin oracle')
@@ -954,7 +1268,9 @@ class Provision:
                     try:
                         model.fetch(self.model_cache, root=self.root, env=self.env)
                     except Finished:
-                        self.die('model20 is unavailable; allow downloads.sourceforge.net and its *.dl.sourceforge.net redirect target, or supply a verified local model cache (docs/runbooks/cloud.md)')
+                        self.die(
+                            'model20 is unavailable; allow downloads.sourceforge.net and its *.dl.sourceforge.net redirect target, or supply a verified local model cache (docs/runbooks/cloud.md)'
+                        )
                     break
             if any(not self.native(cell) for cell in self.cells):
                 self.runtime_ready()
@@ -974,9 +1290,24 @@ class Provision:
                 self.log(f'fetching model20 for {" ".join(need)}')
                 model.fetch(self.model_cache, root=self.root, env=self.env)
                 self.build_deps_image()
-                if self.pool_phase('data', need, self.cache / 'data-{item}.log',
-                                   ['--regen-data', '--dbm', '{item}', '--prefix', '/opt/pinyin-oracle/{item}',
-                                    '--model-dir', '/model-cache/extracted', '--work-dir', '/build/data-{item}', '--jobs', '{jobs}']):
+                if self.pool_phase(
+                    'data',
+                    need,
+                    self.cache / 'data-{item}.log',
+                    [
+                        '--regen-data',
+                        '--dbm',
+                        '{item}',
+                        '--prefix',
+                        '/opt/pinyin-oracle/{item}',
+                        '--model-dir',
+                        '/model-cache/extracted',
+                        '--work-dir',
+                        '/build/data-{item}',
+                        '--jobs',
+                        '{jobs}',
+                    ],
+                ):
                     self.die(f'--regen-data failed or was cancelled (logs: {self.cache}/data-<cell>.log)')
                 for cell in need:
                     if not self.data_ok(cell):

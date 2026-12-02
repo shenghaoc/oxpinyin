@@ -1,4 +1,5 @@
 """Execution checks shared by the Valgrind recipes."""
+
 import os
 import subprocess
 import sys
@@ -9,6 +10,7 @@ from .. import runners
 def require_local_measurement(env):
     """Pin comparisons are local work: the oracle is never built or run on GitHub Actions."""
     from ..runners import Finished
+
     if env.get('GITHUB_ACTIONS') == 'true':
         runners.emit('pin comparisons are local-only; never run them on GitHub Actions', error=True)
         raise Finished(2)
@@ -40,13 +42,14 @@ def schedule(pairs, controls):
     for block in range(max(pairs, controls)):
         for kind, count in (('comparison', pairs), ('control', controls)):
             if block < count:
-                for arm in ('AB' if block % 2 == 0 else 'BA'):
+                for arm in 'AB' if block % 2 == 0 else 'BA':
                     yield kind, block, arm
 
 
 def native_arguments(argv):
     import argparse
     from pathlib import Path
+
     parser = argparse.ArgumentParser(prog='just measure')
     parser.add_argument('mode', choices=('compare', 'profile', 'neutrality'))
     parser.add_argument('--base')
@@ -90,6 +93,7 @@ def stage_arm(prefix, built_arm, driver, digest, *, windows=False):
     import shutil
 
     from . import identity
+
     (prefix / 'bin').mkdir(parents=True)
     (prefix / 'lib').mkdir()
     dylib = prefix / ('bin' if windows else 'lib') / built_arm['dylib'].name
@@ -109,16 +113,21 @@ def native_sample(arm, data, cycles, env, timeout):
     import json
 
     from . import bench
+
     command = [arm['driver'], '--measure', arm['dylib'], arm['uuid'], data]
     if arm.get('windows'):
         from . import identity
+
         identity.verify_modules([item['path'] for item in arm['modules']], arm['modules'])
-    raw, usage = bench.measured_process(command, env={**env, 'PERF_CYCLES': str(cycles)}, timeout=timeout, usage=not arm.get('windows'))
+    raw, usage = bench.measured_process(
+        command, env={**env, 'PERF_CYCLES': str(cycles)}, timeout=timeout, usage=not arm.get('windows')
+    )
     row = json.loads(raw)
     if not arm.get('windows'):
         row['peak_rss_bytes'] = usage.ru_maxrss  # Darwin wait4 reports bytes, not Linux KiB.
     if arm.get('windows'):
         from . import identity
+
         identity.verify_modules(row['modules'], arm['modules'])
         if not identity.same_file(row['library'], arm['dylib']):
             raise ValueError('wrong loaded library')
@@ -130,6 +139,7 @@ def workload_operations():
     import re
 
     from . import bench
+
     source = bench.HARNESS_SOURCE.read_text()
     corpus = source.split('const CYCLE_INPUTS: &[&str] = &[', 1)[1].split('];', 1)[0]
     return sum(len(value) for value in re.findall(r'"([a-z\']+)"', corpus))
@@ -140,6 +150,7 @@ def native_compare(args, arms, data, env, output):
     import time
 
     from . import reports
+
     rows, fingerprint = [], None
     windows = getattr(args, 'windows', False)
     deadline = time.monotonic() + args.budget
@@ -156,8 +167,9 @@ def native_compare(args, arms, data, env, output):
                 row = native_sample(arm, data, args.cycles, env, remaining)
             except subprocess.TimeoutExpired:
                 raise ValueError('measurement budget exhausted; campaign incomplete') from None
-            row = reports.observation(row, cycles=args.cycles, operations=operations,
-                                      fingerprint=fingerprint, windows=windows)
+            row = reports.observation(
+                row, cycles=args.cycles, operations=operations, fingerprint=fingerprint, windows=windows
+            )
             fingerprint = row['fingerprint']
             row.update(kind=kind, block=block, arm=label)
             rows.append(row)
@@ -170,11 +182,24 @@ def native_compare(args, arms, data, env, output):
 
 def native_profile(args, arm, data, env, output):
     from . import bench
+
     trace = output / 'capture.trace'
     stdout = output / 'driver.json'
-    command = ['xcrun', 'xctrace', 'record', '--template', args.template,
-               '--output', trace, '--time-limit', str(args.budget) + 's',
-               '--target-stdout', stdout, '--env', 'PERF_CYCLES=' + str(args.cycles)]
+    command = [
+        'xcrun',
+        'xctrace',
+        'record',
+        '--template',
+        args.template,
+        '--output',
+        trace,
+        '--time-limit',
+        str(args.budget) + 's',
+        '--target-stdout',
+        stdout,
+        '--env',
+        'PERF_CYCLES=' + str(args.cycles),
+    ]
     if args.instrument:
         command += ['--instrument', args.instrument]
     command += ['--launch', '--', arm['driver'], '--measure', arm['dylib'], arm['uuid'], data]
@@ -191,13 +216,12 @@ def finish_profile(args, arm, output):
     import json
 
     from . import bench, reports
+
     trace = output / 'capture.trace'
     row = reports.driver_result((output / 'driver.json').read_text())
     # Validate operation data independently; profile has no wait4 observation of its grandchild.
-    reports.observation(row, cycles=args.cycles,
-                        operations=args.cycles * workload_operations(), child_rss=False)
-    bench.run(['xcrun', 'xctrace', 'symbolicate', '--input', trace,
-               '--dsym', str(arm['dylib']) + '.dSYM'])
+    reports.observation(row, cycles=args.cycles, operations=args.cycles * workload_operations(), child_rss=False)
+    bench.run(['xcrun', 'xctrace', 'symbolicate', '--input', trace, '--dsym', str(arm['dylib']) + '.dSYM'])
     path = '/trace-toc/run[@number="1"]/data/table'
     if args.template == 'Allocations':
         toc = bench.capture(['xcrun', 'xctrace', 'export', '--input', trace, '--toc'])
@@ -206,15 +230,15 @@ def finish_profile(args, arm, output):
         path = reports.allocation_path(toc.stdout, pid=row['pid'], driver=arm['driver'])
     elif args.template == 'CPU Counters':
         path += '[@schema="MetricAggregationForProcess"]'
-    export =bench.capture(['xcrun', 'xctrace', 'export', '--input', trace, '--xpath', path])
+    export = bench.capture(['xcrun', 'xctrace', 'export', '--input', trace, '--xpath', path])
     if export.status:
         raise ValueError('required trace export failed')
     if args.template == 'Allocations':
         validation = reports.allocation_rows(export.stdout, uuid=arm['uuid'], dylib=arm['dylib'])
-        statistics_path = reports.allocation_path(toc.stdout, pid=row['pid'], driver=arm['driver'],
-                                                  detail_name='Statistics')
-        statistics = bench.capture(['xcrun', 'xctrace', 'export', '--input', trace,
-                                    '--xpath', statistics_path])
+        statistics_path = reports.allocation_path(
+            toc.stdout, pid=row['pid'], driver=arm['driver'], detail_name='Statistics'
+        )
+        statistics = bench.capture(['xcrun', 'xctrace', 'export', '--input', trace, '--xpath', statistics_path])
         if statistics.status:
             raise ValueError('required allocation statistics export failed')
         validation['statistics'] = reports.allocation_statistics(statistics.stdout)
@@ -230,14 +254,15 @@ def finish_profile(args, arm, output):
 def linux_worker(arm, env):
     """The existing bisect --perf launcher for one staged arm: libtkrzw check, loader path, CPU pin."""
     from . import bench
-    worker = bench.Bench('just measure', env, arm['driver'], str(min(os.sched_getaffinity(0))),
-                         cell=arm['backend'])
+
+    worker = bench.Bench('just measure', env, arm['driver'], str(min(os.sched_getaffinity(0))), cell=arm['backend'])
     return worker, bench.Arm(arm['label'], arm['dylib'], arm['data'], arm['dylib'].parent)
 
 
 def linux_source(arm, env, timeout):
     """Choose the instruction source once, from one unmeasured launch of the driver's PERF_HW mode."""
     import json
+
     worker, cell = linux_worker(arm, env)
     done = worker.launch(cell, 'speed', 2, extra={'PERF_HW': 'instructions'}, timeout=timeout)
     row = json.loads(done.stdout)
@@ -254,6 +279,7 @@ def linux_sample(arm, cycles, env, deadline, *, source, fingerprint=None, profil
     PROFILE selects the Callgrind worker for the same loop.
     """
     from . import reports, sentence
+
     worker, cell = linux_worker(arm, env)
     extra = {'PERF_WORKLOAD_CHECKSUM': '1'}
     if profile is None:
@@ -261,12 +287,20 @@ def linux_sample(arm, cycles, env, deadline, *, source, fingerprint=None, profil
             extra['PERF_HW'] = 'instructions'
         # rss-diag times the same loop as speed and adds the smaps_rollup readings around it.
         done = worker.launch(cell, 'rss-diag', cycles, extra=extra, deadline=deadline)
-        return reports.linux_observation(done.stdout, cycles=cycles, library=arm['dylib'],
-                                         source=source, fingerprint=fingerprint), None
+        return reports.linux_observation(
+            done.stdout, cycles=cycles, library=arm['dylib'], source=source, fingerprint=fingerprint
+        ), None
     # The sentence campaign's Ir-only collection, on the keystroke cycle's steady anchor.
     # The anchor switches collection on and off itself (the Rust collection guard).
-    prefix = ['valgrind', '--tool=callgrind', '--collect-atstart=no',
-              '--cache-sim=no', '--branch-sim=no', '--separate-threads=no', '--callgrind-out-file=' + str(profile)]
+    prefix = [
+        'valgrind',
+        '--tool=callgrind',
+        '--collect-atstart=no',
+        '--cache-sim=no',
+        '--branch-sim=no',
+        '--separate-threads=no',
+        '--callgrind-out-file=' + str(profile),
+    ]
     done = worker.launch(cell, 'speed', cycles, extra=extra, prefix=prefix, deadline=deadline)
     row = reports.linux_observation(done.stdout, cycles=cycles, library=arm['dylib'], fingerprint=fingerprint)
     parsed = sentence.checked_profile(profile.read_bytes(), arm['driver'], row['pid'], arm['dylib'])
@@ -287,6 +321,7 @@ def linux_compare(args, arms, env, output):
 
     from ..runners import emit
     from . import reports
+
     source = linux_source(arms['A'], env, args.budget)
     counter = reports.LINUX_SOURCES[source]
     emit('instruction source: ' + source + ' (' + counter + ')')
@@ -301,8 +336,9 @@ def linux_compare(args, arms, env, output):
                 profile = output / f'callgrind.{kind}.{block}.{label}.out' if phase == 'callgrind' else None
                 try:
                     # The launcher takes the worker's bound after its libtkrzw check, from the same deadline.
-                    row, parsed = linux_sample(arm, args.cycles, env, deadline, source=source,
-                                               fingerprint=fingerprint, profile=profile)
+                    row, parsed = linux_sample(
+                        arm, args.cycles, env, deadline, source=source, fingerprint=fingerprint, profile=profile
+                    )
                 except subprocess.TimeoutExpired:
                     raise ValueError('measurement budget exhausted; campaign incomplete') from None
                 fingerprint = row['fingerprint']
@@ -326,6 +362,7 @@ def linux_profile(args, arm, env, output):
     import json
 
     from . import bench, instructions, reports, valgrind
+
     worker, cell = linux_worker(arm, env)
     if args.template == 'Callgrind':
         profile = output / 'callgrind.out'
@@ -333,11 +370,15 @@ def linux_profile(args, arm, env, output):
     else:
         profile = output / 'massif.out'
         collector = bench.script('tools/bisection/system_import_profile.py')
-        prefix = ['valgrind', *(option for option in collector.valgrind_options('heap')
-                                if not option.startswith('--massif-out-file=')), '--massif-out-file=' + str(profile)]
+        prefix = [
+            'valgrind',
+            *(option for option in collector.valgrind_options('heap') if not option.startswith('--massif-out-file=')),
+            '--massif-out-file=' + str(profile),
+        ]
     try:
-        done = worker.launch(cell, 'speed', args.cycles, extra={'PERF_WORKLOAD_CHECKSUM': '1'},
-                             prefix=prefix, timeout=args.budget)
+        done = worker.launch(
+            cell, 'speed', args.cycles, extra={'PERF_WORKLOAD_CHECKSUM': '1'}, prefix=prefix, timeout=args.budget
+        )
     except subprocess.TimeoutExpired:
         raise ValueError('profile budget exhausted before Valgrind finished') from None
     row = reports.linux_observation(done.stdout, cycles=args.cycles, library=arm['dylib'])
@@ -347,8 +388,12 @@ def linux_profile(args, arm, env, output):
         if not subject:
             raise ValueError('Callgrind profile credits no instructions to the measured library')
         valgrind.annotate(output)
-        capture = dict(scope='steady cycles (' + valgrind.ANCHOR + ')', totals=costs['totals'],
-                       subject_Ir=subject, functions=costs['functions'][:20])
+        capture = dict(
+            scope='steady cycles (' + valgrind.ANCHOR + ')',
+            totals=costs['totals'],
+            subject_Ir=subject,
+            functions=costs['functions'][:20],
+        )
     else:
         try:
             capture = dict(scope='process lifetime', heap=collector.report('A', 'heap', None, profile.read_bytes()))
@@ -369,6 +414,7 @@ def native(argv, env):
 
     from .. import contract_data
     from . import bench, identity, neutrality, prepare, reports
+
     args = native_arguments(argv)
     windows = sys.platform == 'win32'
     linux = sys.platform == 'linux'
@@ -393,6 +439,7 @@ def native(argv, env):
             bench.fail('Windows comparison requires the x64 MSVC host and x64-windows triplet', 2)
         # vcpkg provides GLib and pkgconf; tkrzw is the repository's static build (prepare.native_build).
         from tools.dev.check import msvc_environment
+
         env = {key.upper(): value for key, value in msvc_environment(env).items()}
         env['PATH'] = str(bench.VCPKG_INSTALLED / 'bin') + os.pathsep + env['PATH']
         env.pop('MEASURE_PREFLIGHT', None)
@@ -401,13 +448,17 @@ def native(argv, env):
     if toolchain.status or not toolchain.stdout.strip():
         raise ValueError('cannot identify the selected Rust toolchain')
     env = {**env, 'RUSTUP_TOOLCHAIN': toolchain.stdout.decode().split()[0]}
+
     def resolve(revision):
         done = bench.capture(['git', 'rev-parse', '--verify', revision + '^{commit}'])
         if done.status:
             raise ValueError('unknown source revision: ' + revision)
         return done.stdout.decode().strip()
-    revisions = {label: resolve(rev) for label, rev in
-                 ({'A': args.base, 'B': args.head} if args.mode == 'compare' else {'A': args.revision}).items()}
+
+    revisions = {
+        label: resolve(rev)
+        for label, rev in ({'A': args.base, 'B': args.head} if args.mode == 'compare' else {'A': args.revision}).items()
+    }
     if args.data:
         data = Path(args.data)
     elif linux:
@@ -416,10 +467,12 @@ def native(argv, env):
         # libpinyin-data package, the macOS and Windows default, is tkrzw data. Checked before
         # any revision or driver build.
         from ..cell import host_cell
+
         data = prepare.pin_prefix(env, host_cell()) / prepare.DATA_SUBDIRECTORY
         if not (data / 'table.conf').is_file():
-            raise ValueError(f'no prepared {host_cell()} pin data at {data}; run '
-                             '`python -m tools.dev.measure.prepare oracle` first')
+            raise ValueError(
+                f'no prepared {host_cell()} pin data at {data}; run `python -m tools.dev.measure.prepare oracle` first'
+            )
     else:
         data = contract_data.fetch(contract_data.default_cache(env))
     runs = cachedir.root(env) / 'measure/runs'
@@ -427,14 +480,15 @@ def native(argv, env):
     output = Path(tempfile.mkdtemp(prefix=args.mode + '-', dir=runs))
     with tempfile.TemporaryDirectory(prefix='builds-', dir=output) as build_directory:
         # Linux compares plain shipping builds; only a profile adds debug information.
-        options = ({'windows': True} if windows else
-                   {'linux': True, 'symbols': args.mode == 'profile'} if linux else {})
-        built = {sha: prepare.native_build(sha, Path(build_directory) / sha, env, **options)
-                 for sha in dict.fromkeys(revisions.values())}
+        options = {'windows': True} if windows else {'linux': True, 'symbols': args.mode == 'profile'} if linux else {}
+        built = {
+            sha: prepare.native_build(sha, Path(build_directory) / sha, env, **options)
+            for sha in dict.fromkeys(revisions.values())
+        }
         arms = {label: built[sha] for label, sha in revisions.items()}
         if args.mode == 'neutrality':
             # The directory name reaches LC_ID_DYLIB; equal lengths keep the two layouts equal.
-            name = 'plain-' + revisions['A'][len('plain-'):]
+            name = 'plain-' + revisions['A'][len('plain-') :]
             plain = prepare.native_build(revisions['A'], Path(build_directory) / name, env, symbols=False)
             print(neutrality.compare_macho(arms['A']['dylib'], plain['dylib']))
             return 0
@@ -443,8 +497,10 @@ def native(argv, env):
         driver = artifacts / ('bisect.exe' if windows else 'bisect')
         digest = prepare.native_driver(arms['A'], driver, env)
         # Private prefixes for A and B even when they share one built product.
-        staged = {label: stage_arm(artifacts / PREFIXES[label], built_arm, driver, digest, windows=windows)
-                  for label, built_arm in arms.items()}
+        staged = {
+            label: stage_arm(artifacts / PREFIXES[label], built_arm, driver, digest, windows=windows)
+            for label, built_arm in arms.items()
+        }
         if args.mode == 'compare':
             # The control's second label: A's bytes again, staged as B is.
             staged[CONTROL] = stage_arm(artifacts / PREFIXES[CONTROL], arms['A'], driver, digest, windows=windows)
@@ -458,40 +514,74 @@ def native(argv, env):
             manifest = artifacts / 'modules.txt'
             manifest.write_text(''.join(item['path'] + '\n' for item in modules), encoding='utf-8')
             env['MEASURE_MODULES'] = str(manifest)
-        metadata = dict(revisions=revisions, builds=[{key: value for key, value in arm.items()
-                        if key in ('revision', 'default_features', 'cold_build_seconds', 'build_options')}
-                        for arm in built.values()], cycles=args.cycles, pairs=args.pairs,
-                        control_pairs=args.control_pairs, budget_seconds=args.budget,
-                        staged={label: str(arm['dylib'].parents[1]) for label, arm in arms.items()},
-                        staged_kept=not (windows or linux),
-                        artifacts={label: dict(name=arm['dylib'].name, sha256=identity.sha256(arm['dylib']),
-                                              driver_sha256=digest) for label, arm in arms.items()},
-                        operation_boundary=(reports.LINUX_LOOP if linux else
-                                            'all typing cycles; initialization and teardown excluded'),
-                        footprint_boundary=('after the measured loop, before teardown' if linux else
-                                            'process lifetime through teardown'),
-                        data_identity=contract_data.data_identity(data),
-                        versions={name: identity.first_output_line(command) for name, command in
-                                  (('Linux', ['uname', '-srm']), ('Rust', ['rustc', '-V']),
-                                   ('Valgrind', ['valgrind', '--version']))} if linux else
-                                 {name: bench.capture(command).stdout.decode().strip() for name, command in
-                                  ([('Windows', ['cmd', '/c', 'ver']), ('Rust', ['rustc', '-vV'])] if windows else
-                                   [('macOS', ['sw_vers', '-productVersion']),
-                                   ('Xcode', ['xcodebuild', '-version']), ('Rust', ['rustc', '-vV'])])})
+        metadata = dict(
+            revisions=revisions,
+            builds=[
+                {
+                    key: value
+                    for key, value in arm.items()
+                    if key in ('revision', 'default_features', 'cold_build_seconds', 'build_options')
+                }
+                for arm in built.values()
+            ],
+            cycles=args.cycles,
+            pairs=args.pairs,
+            control_pairs=args.control_pairs,
+            budget_seconds=args.budget,
+            staged={label: str(arm['dylib'].parents[1]) for label, arm in arms.items()},
+            staged_kept=not (windows or linux),
+            artifacts={
+                label: dict(name=arm['dylib'].name, sha256=identity.sha256(arm['dylib']), driver_sha256=digest)
+                for label, arm in arms.items()
+            },
+            operation_boundary=(
+                reports.LINUX_LOOP if linux else 'all typing cycles; initialization and teardown excluded'
+            ),
+            footprint_boundary=(
+                'after the measured loop, before teardown' if linux else 'process lifetime through teardown'
+            ),
+            data_identity=contract_data.data_identity(data),
+            versions={
+                name: identity.first_output_line(command)
+                for name, command in (
+                    ('Linux', ['uname', '-srm']),
+                    ('Rust', ['rustc', '-V']),
+                    ('Valgrind', ['valgrind', '--version']),
+                )
+            }
+            if linux
+            else {
+                name: bench.capture(command).stdout.decode().strip()
+                for name, command in (
+                    [('Windows', ['cmd', '/c', 'ver']), ('Rust', ['rustc', '-vV'])]
+                    if windows
+                    else [
+                        ('macOS', ['sw_vers', '-productVersion']),
+                        ('Xcode', ['xcodebuild', '-version']),
+                        ('Rust', ['rustc', '-vV']),
+                    ]
+                )
+            },
+        )
         if windows:
-            metadata.update(runtime_modules=modules,
-                            expected_cow_commit=identity.expected_cow_commit(data),
-                            cpu_boundary='all-thread process CPU during the typing loop',
-                            cpu_headline='loop_cpu_cycles (QueryProcessCycleTime delta); paired B over A, never seconds',
-                            cpu_secondary='cpu_seconds (GetProcessTimes); 1/64-second resolution',
-                            memory_headline='peak_private_commit_bytes; paired B minus A in bytes',
-                            memory_diagnostic='peak_working_set_bytes; process lifetime through teardown')
+            metadata.update(
+                runtime_modules=modules,
+                expected_cow_commit=identity.expected_cow_commit(data),
+                cpu_boundary='all-thread process CPU during the typing loop',
+                cpu_headline='loop_cpu_cycles (QueryProcessCycleTime delta); paired B over A, never seconds',
+                cpu_secondary='cpu_seconds (GetProcessTimes); 1/64-second resolution',
+                memory_headline='peak_private_commit_bytes; paired B minus A in bytes',
+                memory_diagnostic='peak_working_set_bytes; process lifetime through teardown',
+            )
         (output / 'session.json').write_text(json.dumps(metadata, indent=2))
         print(json.dumps(metadata, indent=2), flush=True)
         print('Local output: ' + str(output), flush=True)
         if linux:
-            return (linux_compare(args, arms, run_env, output) if args.mode == 'compare'
-                    else linux_profile(args, arms['A'], run_env, output))
+            return (
+                linux_compare(args, arms, run_env, output)
+                if args.mode == 'compare'
+                else linux_profile(args, arms['A'], run_env, output)
+            )
         if args.mode == 'compare':
             native_compare(args, arms, data, env, output)
         else:

@@ -35,6 +35,7 @@ These are proposed observations. Nothing here writes outside the staging directo
 back into a test: a person reviews two runs and writes the values into the Rust tests.
 docs/runbooks/pin-captures.md is the procedure. Standard library only.
 """
+
 import argparse
 from collections.abc import Callable
 import ctypes as C
@@ -64,18 +65,20 @@ BACKEND = 'tkrzw'
 DEFAULT_STAGING = ROOT / 'target/pin-observations'
 PLATFORMS = {'x86_64': 'linux/amd64', 'aarch64': 'linux/arm64'}
 # facade -> (library under the prefix, the prefix record's key for its SHA-256)
-LIBRARIES = {'pinyin': ('lib/libpinyin.so', 'shared_object_sha256'),
-             'zhuyin': ('lib/libzhuyin.so', 'zhuyin_shared_object_sha256')}
+LIBRARIES = {
+    'pinyin': ('lib/libpinyin.so', 'shared_object_sha256'),
+    'zhuyin': ('lib/libzhuyin.so', 'zhuyin_shared_object_sha256'),
+}
 W3_DIRECTORIES = {'bdb': 'db', 'kc': 'kct', 'tkrzw': 'tkt'}
 UNTOUCHED = 0xABCDEF  # out-parameter sentinel
 UNTOUCHED_U16 = 0xCDEF  # UNTOUCHED & 0xffff
 UNTOUCHED_U8 = 0xEF
 WORKER_TIMEOUT = 120  # seconds for one observation's worker, as the Rust death tests allow a child
 LC_NUMERIC = 1  # glibc's <locale.h>; the capture image is Linux
-DEFAULT_SORT = 0x1e  # SORT_WITHOUT_LONGER_CANDIDATE|BY_PHRASE_LENGTH|BY_PINYIN_LENGTH|BY_FREQUENCY, pinyin.h:54-65
-PARITY_OPTIONS = 0x18a  # IS_PINYIN|PINYIN_INCOMPLETE|USE_DIVIDED_TABLE|USE_RESPLIT_TABLE, pinyin_custom2.h:32-40
+DEFAULT_SORT = 0x1E  # SORT_WITHOUT_LONGER_CANDIDATE|BY_PHRASE_LENGTH|BY_PINYIN_LENGTH|BY_FREQUENCY, pinyin.h:54-65
+PARITY_OPTIONS = 0x18A  # IS_PINYIN|PINYIN_INCOMPLETE|USE_DIVIDED_TABLE|USE_RESPLIT_TABLE, pinyin_custom2.h:32-40
 NBEST_MATCH, NORMAL = 1, 2  # lookup_candidate_type_t, pinyin.h:44-45
-INT_MIN, INT_MAX = -2 ** 31, 2 ** 31 - 1
+INT_MIN, INT_MAX = -(2**31), 2**31 - 1
 
 
 class CaptureError(Exception):
@@ -85,6 +88,7 @@ class CaptureError(Exception):
 @dataclass(frozen=True)
 class Api:
     """C API calls: FUNCTION(facade, INPUT) on a fresh context of FACADE."""
+
     function: Callable[..., object]
     input: object
     facade: str = 'pinyin'
@@ -97,6 +101,7 @@ class Utility:
     """PROGRAM (under utils/SUBDIR of the cell's build tree) run with ARGUMENTS and STDIN in a
     private copy of fixtures/w3/<CELL>/. GRAMS names a DBM file and the tokens whose SingleGram
     rows are decoded beside its raw rows; an absent row is recorded as absent."""
+
     cell: str
     subdir: str
     program: str
@@ -119,6 +124,7 @@ class DataSequence:
     each program's end, stdout and stderr, and the rows of each of OUTPUTS, never their bytes.
     tools/dev/w3_fixtures.py builds the subset (subset), the build table.conf (table_conf) and the
     program arguments (sequence); nothing here copies them."""
+
     cell: str
     outputs: tuple
 
@@ -131,6 +137,7 @@ def family(name):
 
 
 # ── the C API observations ───────────────────────────────────────────────
+
 
 def parse(facade, text):
     """Parse TEXT as full pinyin; answer the parsed length."""
@@ -234,6 +241,7 @@ def choose_text(facade, offset, text, normal_only=False):
 
 # S1: exporting libraries 0 and 15, the guint8 truncation (pinyin.cpp:126, :666) and an unloaded slot.
 
+
 def export_alias(facade, index):
     import_rows(facade, 7, [('你好世界', "ni'hao'shi'jie", 5)])
     export_rows(facade, 7)
@@ -247,6 +255,7 @@ def export_unloaded(facade, index):
 
 # S2: an other-library add on its own, then an accumulation across the compaction at pinyin.cpp:657.
 
+
 def rebatch(facade, rows_):
     import_rows(facade, 7, rows_[:1])
     export_rows(facade, 7)
@@ -258,6 +267,7 @@ def rebatch(facade, rows_):
 
 
 # S3 and D1: import counts and an import into a slot with no sub-index.
+
 
 def import_count(facade, rows_):
     import_rows(facade, 7, rows_)
@@ -273,6 +283,7 @@ def import_library(facade, library):
 
 
 # S4: deep paging, the tenth row, the last row and one past the end.
+
 
 def candidate_window(facade, text):
     """Options 0x18a, parse TEXT, decode, list at offset 0; answer the row count."""
@@ -312,6 +323,7 @@ def row_past_end(facade, text):
 
 # S5: one option bit on or off for its parser-table row.
 
+
 def option_walk(facade, case):
     """Set WORD (after alloc; `pinyin_set_options` stores it, `pinyin.cpp:1299-1307` at 074a2219), walk
     TEXT's keys and read the full-pinyin auxiliary text at the parsed length (`:3381-3438`)."""
@@ -322,6 +334,7 @@ def option_walk(facade, case):
 
 
 # S6: zhuyin's noguess protocol, at the zhuyin defaults (USE_TONE|FORCE_TONE, STANDARD).
+
 
 def zhuyin_before(facade, case):
     """Parse TEXT; with GUESS, guess the sentence first; then list before OFFSET."""
@@ -336,6 +349,7 @@ def zhuyin_before(facade, case):
 
 # S7: luoma and secondary zhuyin keys after a scheme parse, and the word moves.
 
+
 def scheme_key(scheme):
     def observe(facade, text):
         facade.call('pinyin_set_options', PARITY_OPTIONS)
@@ -345,6 +359,7 @@ def scheme_key(scheme):
         if facade.call('pinyin_get_pinyin_key', 0)[1] is not None:
             facade.call('pinyin_get_luoma_pinyin_string')
             facade.call('pinyin_get_secondary_zhuyin_string')
+
     observe.__name__ = f'scheme_key_{scheme}'
     return observe
 
@@ -362,12 +377,14 @@ def word_moves(facade, text):
 
 # D3: the pronunciation possibility of an item with an unindexed second reading.
 
+
 def dilution(facade, text):
     def sentence():
         parse(facade, text)
         facade.call('pinyin_guess_sentence')
         facade.call('pinyin_get_sentence', 0)
         facade.call('pinyin_reset')
+
     import_rows(facade, 1, [('测侧', "ce'ce", 1000000), ('侧测', "ce'ce", 600000)])
     sentence()
     import_rows(facade, 1, [('测侧', "xi'xi", 9000000)])
@@ -375,6 +392,7 @@ def dilution(facade, text):
 
 
 # D4: n-best results that survive a keyed reparse.
+
 
 def stale_nbest(facade, case):
     first, second = case
@@ -392,6 +410,7 @@ def stale_nbest(facade, case):
 
 
 # D5: the previous token at an offset past 0 under DYNAMIC_ADJUST.
+
 
 def dynamic(facade, case):
     """With WORD: parse TEXT and decode; CHOOSE a NORMAL row of that text at 0 first when given,
@@ -412,6 +431,7 @@ def dynamic(facade, case):
 
 # D8: the n-best training sequence over `pinyin.cpp:1372-1387`, `:2184-2308`, `:2501-2589` and
 # `:2670-2691` at 074a2219.
+
 
 def nbest_surface(facade):
     """Decode nihao (`pinyin.cpp:1372-1387`, `:2184-2308` at 074a2219), read every row's type and
@@ -475,6 +495,7 @@ def nbest_train(facade, rounds):
 
 # D9 and D10: choosing an n-best row past 0, and the train index boundaries.
 
+
 def nbest_choose(facade, case):
     """Under 0x18a, choose the NORMAL row FIRST at offset 0, then the first NBEST row whose index is
     past 0 in the window at the cursor; decode, train result 0, and read each word token's unigram.
@@ -520,6 +541,7 @@ def train_index(facade, case):
 
 
 # D11-D14: two contexts, file modes, the numeric locale and an empty segment.
+
 
 def both_learn(facade, rows_):
     first, second = rows_
@@ -567,8 +589,18 @@ def segment(facade, text):
 
 # One-character phrases whose readings differ only in the stored key; the candidate order they
 # probe is `pinyin.cpp:2184-2308` at 074a2219.
-TIE_USER_PHRASES = (('𦰡', 'na'), ('𫐐', 'ni'), ('𫠜', 'ni'), ('𨺙', 'ni'), ('𫔶', 'nie'),
-                    ('𬪩', 'nong'), ('𦰡', 'nuo'), ('𫟅', 'nen'), ('𫵷', 'nao'), ('𬇕', 'nu'))
+TIE_USER_PHRASES = (
+    ('𦰡', 'na'),
+    ('𫐐', 'ni'),
+    ('𫠜', 'ni'),
+    ('𨺙', 'ni'),
+    ('𫔶', 'nie'),
+    ('𬪩', 'nong'),
+    ('𦰡', 'nuo'),
+    ('𫟅', 'nen'),
+    ('𫵷', 'nao'),
+    ('𬇕', 'nu'),
+)
 
 
 def tie_user(facade, text):
@@ -592,10 +624,21 @@ def zhuyin_import(facade, case):
                 facade.call('zhuyin_get_zhuyin_string', index)
 
 
-_GATED = (('agn', 1 << 21), ('amg', 1 << 22), ('diou', 1 << 23), ('duei', 1 << 24), ('duen', 1 << 25),
-          ('lue', 1 << 26), ('jv', 1 << 27), ('zon', 1 << 28), ('sua', 1 << 11), ('zua', 1 << 12))
+_GATED = (
+    ('agn', 1 << 21),
+    ('amg', 1 << 22),
+    ('diou', 1 << 23),
+    ('duei', 1 << 24),
+    ('duen', 1 << 25),
+    ('lue', 1 << 26),
+    ('jv', 1 << 27),
+    ('zon', 1 << 28),
+    ('sua', 1 << 11),
+    ('zua', 1 << 12),
+)
 OPTION_BASE = 0x188  # PINYIN_INCOMPLETE|USE_DIVIDED_TABLE|USE_RESPLIT_TABLE, the base word of the option cases (`pinyin.cpp:1299-1307` at 074a2219)
 OPTION_GATES = 0x1FE01800  # PINYIN_CORRECT_ALL|PINYIN_AMB_S_SH|PINYIN_AMB_Z_ZH, pinyin_custom2.h:51-52,79
+
 
 # Observation ID -> Api(function, input[, facade]) or Utility.
 def zhuyin_separator_constraint(facade, case):
@@ -621,6 +664,7 @@ def zhuyin_separator_constraint(facade, case):
 
 
 # Constraint revalidation: a phrase forced over its abbreviation, one initial-only key per syllable.
+
 
 def forced_abbreviation(facade, case):
     """Under OPTIONS, force PHRASE over TEXT and revalidate it (lookup/phonetic_lookup.cpp:120-167
@@ -684,18 +728,19 @@ def oversized_journal_system(source, system, shape):
 
     characters, readings = shape
     unigram = 100
-    ni = 0x2b  # CHEWING_N | CHEWING_I << 5
-    item = (struct.pack('<BBI', characters, readings, unigram)
-            + struct.pack('<I', ord('你')) * characters
-            + (struct.pack('<H', ni) * characters + struct.pack('<I', 1)) * readings)
+    ni = 0x2B  # CHEWING_N | CHEWING_I << 5
+    item = (
+        struct.pack('<BBI', characters, readings, unigram)
+        + struct.pack('<I', ord('你')) * characters
+        + (struct.pack('<H', ni) * characters + struct.pack('<I', 1)) * readings
+    )
     # Slot 1 points past the eight reserved bytes in the entry area.
     offsets = struct.pack('<II', 0, 8)
     entries = bytes(8) + item
     index_one = 17
     index_two = index_one + len(offsets) + 1
     index_three = index_two + len(entries) + 1
-    payload = (struct.pack('<IIII', unigram, index_one, index_two, index_three)
-               + b'#' + offsets + b'#' + entries + b'#')
+    payload = struct.pack('<IIII', unigram, index_one, index_two, index_three) + b'#' + offsets + b'#' + entries + b'#'
     # MemoryChunk::get_check_sum (memory_chunk.h:136-160).
     aligned = len(payload) & ~3
     checksum = int.from_bytes(payload[aligned:], 'little')
@@ -718,11 +763,16 @@ def oversized_journal_record_payloads(facade, _shape):
 
 OBSERVATIONS = {
     'zhuyin-separator/guess-3': Api(zhuyin_separator_constraint, [3, 2], 'zhuyin'),
-    **{f'zhuyin-separator/guess-2-clear-{probe}': Api(zhuyin_separator_constraint, [2, probe], 'zhuyin')
-       for probe in (2, 3)},
+    **{
+        f'zhuyin-separator/guess-2-clear-{probe}': Api(zhuyin_separator_constraint, [2, probe], 'zhuyin')
+        for probe in (2, 3)
+    },
     'oversized-journal-record-payloads': Api(
-        oversized_journal_record_payloads, [128, 255],
-        prepare_system=oversized_journal_system, disposition='POLICY-ACCEPTED'),
+        oversized_journal_record_payloads,
+        [128, 255],
+        prepare_system=oversized_journal_system,
+        disposition='POLICY-ACCEPTED',
+    ),
     "key-abort/'": Api(key_abort, "'"),
     "key-abort/''": Api(key_abort, "''"),
     "key-abort/'''": Api(key_abort, "'''"),
@@ -757,11 +807,15 @@ OBSERVATIONS = {
     'option-row/on/egn': Api(option_walk, [OPTION_BASE | 1 << 21, 'egn']),
     'option-distance/chonga': Api(option_walk, [OPTION_BASE | 1 << 28, 'chonga']),
     # S6
-    **{f'zhuyin-noguess-before/su3cl3@{offset}': Api(zhuyin_before, ['su3cl3', offset, False], 'zhuyin')
-       for offset in range(7)},
+    **{
+        f'zhuyin-noguess-before/su3cl3@{offset}': Api(zhuyin_before, ['su3cl3', offset, False], 'zhuyin')
+        for offset in range(7)
+    },
     'zhuyin-noguess-before/su@0': Api(zhuyin_before, ['su', 0, False], 'zhuyin'),
-    **{f'zhuyin-guess-before/su3cl3@{offset}': Api(zhuyin_before, ['su3cl3', offset, True], 'zhuyin')
-       for offset in (0, 3, 6)},
+    **{
+        f'zhuyin-guess-before/su3cl3@{offset}': Api(zhuyin_before, ['su3cl3', offset, True], 'zhuyin')
+        for offset in (0, 3, 6)
+    },
     # S7
     'scheme-key/luoma/nihao': Api(scheme_key(2), 'nihao'),
     'scheme-key/secondary-zhuyin/nihao': Api(scheme_key(3), 'nihao'),
@@ -776,7 +830,7 @@ OBSERVATIONS = {
     # D5
     # deyi, choosing 的: the pinned bigram's 的 row reorders the window at the cursor under
     # DYNAMIC_ADJUST (checked on oxpinyin over the pinned data before the capture).
-    **{f'dynamic/deyi-chosen-de/{word:#x}': Api(dynamic, [word, 'deyi', None, '的']) for word in (0x38a, 0x18a)},
+    **{f'dynamic/deyi-chosen-de/{word:#x}': Api(dynamic, [word, 'deyi', None, '的']) for word in (0x38A, 0x18A)},
     # D8
     'nbest-train/ordinary': Api(nbest_train, [3, 3]),
     # D9, D10
@@ -799,27 +853,36 @@ OBSERVATIONS = {
 }
 
 # docs/runbooks/pin-captures.md, the `utility` family: the utility runs of the frozen utility cases.
-KMM_UNIGRAM_ONLY = (b'\\data model "k mixture model" count 3 N 1 total_freq 3\n\\1-gram\n'
-                    b'\\item 1 <start> count 2 freq 0\n\\item 16817937 \xe4\xb8\xad\xe5\x9b\xbd count 1 freq 1\n'
-                    b'\\item 16802309 \xe4\xbd\xa0\xe5\xa5\xbd count 0 freq 2\n\\end\n')
+KMM_UNIGRAM_ONLY = (
+    b'\\data model "k mixture model" count 3 N 1 total_freq 3\n\\1-gram\n'
+    b'\\item 1 <start> count 2 freq 0\n\\item 16817937 \xe4\xb8\xad\xe5\x9b\xbd count 1 freq 1\n'
+    b'\\item 16802309 \xe4\xbd\xa0\xe5\xa5\xbd count 0 freq 2\n\\end\n'
+)
 SEGMENTED = '16777219 阿\n16777220 啊\n\n16777219 阿\n'.encode()
 TRAINING_TOKENS = (1, 16777219, 16777220)  # START, 阿, 啊
 for _cell in W3_DIRECTORIES:
     OBSERVATIONS[f'utility/{_cell}/kmm-import-unigram'] = Utility(
-        _cell, 'training', 'import_k_mixture_model', (), KMM_UNIGRAM_ONLY)
+        _cell, 'training', 'import_k_mixture_model', (), KMM_UNIGRAM_ONLY
+    )
     OBSERVATIONS[f'utility/{_cell}/gen-ngram'] = Utility(
-        _cell, 'training', 'gen_ngram', (), SEGMENTED, ('bigram.db', TRAINING_TOKENS))
+        _cell, 'training', 'gen_ngram', (), SEGMENTED, ('bigram.db', TRAINING_TOKENS)
+    )
     OBSERVATIONS[f'utility/{_cell}/gen-deleted-ngram'] = Utility(
-        _cell, 'training', 'gen_deleted_ngram', ('--deleted-bigram-file', 'deleted.db'), SEGMENTED,
-        ('deleted.db', TRAINING_TOKENS))
+        _cell,
+        'training',
+        'gen_deleted_ngram',
+        ('--deleted-bigram-file', 'deleted.db'),
+        SEGMENTED,
+        ('deleted.db', TRAINING_TOKENS),
+    )
 # Policy row 127's defined range: a phrase index from 128 to 255 shifted into the token
 # (src/include/novel_types.h:45-46), frozen as pinyin-phrase-index-131 and zhuyin-phrase-index-131.
 OBSERVATIONS['utility/tkrzw/pinyin-phrase-index-131'] = Utility(
-    'tkrzw', 'storage', 'gen_pinyin_table', ('-t', '131', '-o', 'temp.out', '/dev/stdin'),
-    '你 ni 5\n'.encode())
+    'tkrzw', 'storage', 'gen_pinyin_table', ('-t', '131', '-o', 'temp.out', '/dev/stdin'), '你 ni 5\n'.encode()
+)
 OBSERVATIONS['utility/tkrzw/zhuyin-phrase-index-131'] = Utility(
-    'tkrzw', 'storage', 'gen_zhuyin_table', ('-t', '131', '-o', 'temp.out', '/dev/stdin'),
-    '你 5 ㄋㄧ\n'.encode())
+    'tkrzw', 'storage', 'gen_zhuyin_table', ('-t', '131', '-o', 'temp.out', '/dev/stdin'), '你 5 ㄋㄧ\n'.encode()
+)
 # C1, the ignored-tests audit: the pin's data sequence on the bdb cell, for the pin-written Berkeley DB
 # evidence of fixtures/w3/db/'s bigram.db and index trees (oxpinyin-utils wrote the committed files).
 OBSERVATIONS['utility/bdb/data-sequence'] = DataSequence('bdb', ('bigram.db', 'phrase_index.bin', 'pinyin_index.bin'))
@@ -920,8 +983,11 @@ class Pin:
             conf = user / 'user.conf'
             return conf.read_text(errors='surrogateescape') if conf.is_file() else None
         if name == 'user_files':
-            return [[path.name, oct(path.stat().st_mode & 0o7777), path.stat().st_size]
-                    for path in sorted(user.iterdir()) if path.is_file()]
+            return [
+                [path.name, oct(path.stat().st_mode & 0o7777), path.stat().st_size]
+                for path in sorted(user.iterdir())
+                if path.is_file()
+            ]
         if name == 'chmod_user_files':
             for path in user.iterdir():
                 if path.is_file():
@@ -952,8 +1018,11 @@ class Pin:
             self.fn(name, None, P)(self.context)
             self.contexts[self.current] = [None, None]
             return True
-        base = {'get_zhuyin_key': 'get_pinyin_key', 'get_zhuyin_key_rest': 'get_pinyin_key_rest',
-                'get_zhuyin_key_rest_positions': 'get_pinyin_key_rest_positions'}.get(base, base)
+        base = {
+            'get_zhuyin_key': 'get_pinyin_key',
+            'get_zhuyin_key_rest': 'get_pinyin_key_rest',
+            'get_zhuyin_key_rest_positions': 'get_pinyin_key_rest_positions',
+        }.get(base, base)
         if base in ('parse_more_full_pinyins', 'parse_more_chewings'):
             return int(self.fn(name, Z, P, S)(inst, args[0].encode()))
         if base == 'get_parsed_input_length':
@@ -972,11 +1041,11 @@ class Pin:
             return [ok, bool(self.rest)]
         if base == 'get_pinyin_key_rest_positions':
             begin, end = U16(UNTOUCHED_U16), U16(UNTOUCHED_U16)
-            ok = bool(self.fn(name, B, P, P, C.POINTER(U16), C.POINTER(U16))(
-                inst, self.rest, C.byref(begin), C.byref(end)))
+            ok = bool(
+                self.fn(name, B, P, P, C.POINTER(U16), C.POINTER(U16))(inst, self.rest, C.byref(begin), C.byref(end))
+            )
             return [ok, begin.value, end.value]
-        if base in ('get_pinyin_string', 'get_zhuyin_string', 'get_luoma_pinyin_string',
-                    'get_secondary_zhuyin_string'):
+        if base in ('get_pinyin_string', 'get_zhuyin_string', 'get_luoma_pinyin_string', 'get_secondary_zhuyin_string'):
             # The key of the last get_pinyin_key, or with an argument that pronunciation key.
             key = P(C.addressof(self.keys) + 2 * args[0]) if args else self.key
             text = P()
@@ -1046,8 +1115,11 @@ class Pin:
             return bool(self.fn(name, B, P)(self.exporter))
         if base == 'iterator_get_next_phrase':
             phrase, reading, count = P(), P(), I(UNTOUCHED)
-            ok = bool(self.fn(name, B, P, C.POINTER(P), C.POINTER(P), C.POINTER(I))(
-                self.exporter, C.byref(phrase), C.byref(reading), C.byref(count)))
+            ok = bool(
+                self.fn(name, B, P, C.POINTER(P), C.POINTER(P), C.POINTER(I))(
+                    self.exporter, C.byref(phrase), C.byref(reading), C.byref(count)
+                )
+            )
             return [ok, self.text(phrase.value), self.text(reading.value), count.value]
         if base == 'end_get_phrases':
             self.fn(name, None, P)(self.exporter)
@@ -1065,8 +1137,11 @@ class Pin:
             try:
                 ok = bool(self.fn(name, B, P, U32, U32, C.POINTER(GArray))(inst, args[0], args[1], array))
                 length = array.contents.len
-                self.keys = (U16 * length).from_buffer_copy(C.string_at(array.contents.data, 2 * length)) \
-                    if length else (U16 * 0)()
+                self.keys = (
+                    (U16 * length).from_buffer_copy(C.string_at(array.contents.data, 2 * length))
+                    if length
+                    else (U16 * 0)()
+                )
                 return [ok, list(self.keys)]
             finally:
                 self.lib.g_array_free(array, 1)
@@ -1108,9 +1183,13 @@ def observe(name, prefix, data):
     """Run C API observation NAME in a fresh worker process; answer its calls, results and end."""
     with tempfile.TemporaryDirectory(prefix='pin-capture-') as scratch:
         try:
-            result = subprocess.run([sys.executable, '-X', 'utf8', __file__, 'worker', name, str(prefix), str(data)],
-                                    capture_output=True, env=dict(os.environ, TMPDIR=scratch),
-                                    timeout=WORKER_TIMEOUT, check=False)
+            result = subprocess.run(
+                [sys.executable, '-X', 'utf8', __file__, 'worker', name, str(prefix), str(data)],
+                capture_output=True,
+                env=dict(os.environ, TMPDIR=scratch),
+                timeout=WORKER_TIMEOUT,
+                check=False,
+            )
         except subprocess.TimeoutExpired as error:
             raise CaptureError(f'{name}: the worker did not end within {WORKER_TIMEOUT} s') from error
     calls, results = [], []
@@ -1121,8 +1200,9 @@ def observe(name, prefix, data):
         else:
             results.append(record['result'])
     if result.returncode > 0:
-        raise CaptureError(f'{name}: the worker failed ({result.returncode}): '
-                           + result.stderr.decode(errors='replace')[-600:])
+        raise CaptureError(
+            f'{name}: the worker failed ({result.returncode}): ' + result.stderr.decode(errors='replace')[-600:]
+        )
     end = {'exit': 0} if result.returncode == 0 else {'signal': -result.returncode}
     spec = observation_spec(name, Api)
     observation = {'facade': spec.facade, 'input': spec.input, 'calls': calls, 'results': results, 'end': end}
@@ -1132,6 +1212,7 @@ def observe(name, prefix, data):
 
 
 # ── the utility runs ─────────────────────────────────────────────────────
+
 
 def stream(data):
     """Bytes as text when they are UTF-8, otherwise as hex."""
@@ -1149,11 +1230,9 @@ def dbm_rows(path, cell):
     if cell == 'tkrzw':
         library = os.environ.get('OXPINYIN_TKRZW_LIBRARY', 'libtkrzw.so.1')
         try:
-            return contract_fixtures.index_file_rows(path, cell='tkrzw', kind='tree', allow_empty=True,
-                                                     library=library)
+            return contract_fixtures.index_file_rows(path, cell='tkrzw', kind='tree', allow_empty=True, library=library)
         except ValueError:
-            return contract_fixtures.index_file_rows(path, cell='tkrzw', kind='hash', allow_empty=True,
-                                                     library=library)
+            return contract_fixtures.index_file_rows(path, cell='tkrzw', kind='hash', allow_empty=True, library=library)
     kc = C.CDLL('libkyotocabinet.so.16')
     kc.kcdbnew.restype = P
     kc.kcdbopen.argtypes, kc.kcdbopen.restype = [P, S, U32], I
@@ -1207,9 +1286,11 @@ def grams(rows_, tokens):
         if value is None:
             decoded[str(token)] = None
             continue
-        words = [int.from_bytes(value[index:index + 4], 'little') for index in range(0, len(value) - 3, 4)]
-        decoded[str(token)] = {'total': words[0],
-                               'items': [words[index:index + 2] for index in range(1, len(words) - 1, 2)]}
+        words = [int.from_bytes(value[index : index + 4], 'little') for index in range(0, len(value) - 3, 4)]
+        decoded[str(token)] = {
+            'total': words[0],
+            'items': [words[index : index + 2] for index in range(1, len(words) - 1, 2)],
+        }
     return decoded
 
 
@@ -1229,8 +1310,13 @@ def tree(work, before, cell):
             entries.append({'path': name, 'kind': 'directory', 'mode': mode})
         else:
             data = path.read_bytes()
-            entry = {'path': name, 'kind': 'file', 'mode': mode, 'size': len(data),
-                     'unchanged': before.get(name) == data}
+            entry = {
+                'path': name,
+                'kind': 'file',
+                'mode': mode,
+                'size': len(data),
+                'unchanged': before.get(name) == data,
+            }
             if entry['unchanged'] or not is_dbm(name):
                 entry['sha256'] = hashlib.sha256(data).hexdigest()
             else:
@@ -1258,12 +1344,17 @@ def run_utility(name, program):
         work, temporary = Path(scratch) / 'w3', Path(scratch) / 'tmp'
         shutil.copytree(ROOT / 'fixtures/w3' / W3_DIRECTORIES[spec.cell], work)
         temporary.mkdir()
-        before = {path.relative_to(work).as_posix(): path.read_bytes()
-                  for path in work.rglob('*') if path.is_file()}
+        before = {path.relative_to(work).as_posix(): path.read_bytes() for path in work.rglob('*') if path.is_file()}
         try:
-            result = subprocess.run([str(program), *spec.arguments], cwd=work, input=spec.stdin,
-                                    capture_output=True, env=dict(os.environ, TMPDIR=str(temporary)),
-                                    timeout=WORKER_TIMEOUT, check=False)
+            result = subprocess.run(
+                [str(program), *spec.arguments],
+                cwd=work,
+                input=spec.stdin,
+                capture_output=True,
+                env=dict(os.environ, TMPDIR=str(temporary)),
+                timeout=WORKER_TIMEOUT,
+                check=False,
+            )
         except subprocess.TimeoutExpired as error:
             raise CaptureError(f'{name}: the utility did not end within {WORKER_TIMEOUT} s') from error
         files = tree(work, before, spec.cell)
@@ -1273,10 +1364,16 @@ def run_utility(name, program):
             entry = next((entry for entry in files if entry['path'] == dbm and entry['kind'] == 'file'), None)
             if entry is not None:
                 decoded = grams(entry['rows'] if 'rows' in entry else dbm_rows(work / dbm, spec.cell), tokens)
-    observation = {'cell': spec.cell, 'program': spec.program, 'arguments': list(spec.arguments),
-                   'stdin': stream(spec.stdin), 'stdout': stream(result.stdout), 'stderr': stream(result.stderr),
-                   'end': {'exit': result.returncode} if result.returncode >= 0 else {'signal': -result.returncode},
-                   'files': files}
+    observation = {
+        'cell': spec.cell,
+        'program': spec.program,
+        'arguments': list(spec.arguments),
+        'stdin': stream(spec.stdin),
+        'stdout': stream(result.stdout),
+        'stderr': stream(result.stderr),
+        'end': {'exit': result.returncode} if result.returncode >= 0 else {'signal': -result.returncode},
+        'files': files,
+    }
     if spec.grams:
         observation['grams'] = decoded  # None: the run left no such file
     return observation
@@ -1295,7 +1392,8 @@ def run_sequence(name, programs, model):
         temporary.mkdir()
         (out / 'table.conf').write_text(
             w3_fixtures.table_conf(image.cell.BACKEND_FORMATS[image.cell.CELL_TO_BACKEND[spec.cell]], build=True),
-            encoding='utf-8')
+            encoding='utf-8',
+        )
         directory = str(work.resolve())
 
         def hidden(data):
@@ -1304,14 +1402,26 @@ def run_sequence(name, programs, model):
         steps = []
         for program, arguments, stdin in w3_fixtures.sequence(work):
             try:
-                result = subprocess.run([str(programs[program]), *arguments], cwd=out, input=stdin, capture_output=True,
-                                        env=dict(os.environ, TMPDIR=str(temporary)), timeout=WORKER_TIMEOUT, check=False)
+                result = subprocess.run(
+                    [str(programs[program]), *arguments],
+                    cwd=out,
+                    input=stdin,
+                    capture_output=True,
+                    env=dict(os.environ, TMPDIR=str(temporary)),
+                    timeout=WORKER_TIMEOUT,
+                    check=False,
+                )
             except subprocess.TimeoutExpired as error:
                 raise CaptureError(f'{name}: {program} did not end within {WORKER_TIMEOUT} s') from error
-            steps.append({'program': program, 'arguments': [argument.replace(directory, '<table-dir>')
-                                                            for argument in arguments],
-                          'end': {'exit': result.returncode} if result.returncode >= 0 else {'signal': -result.returncode},
-                          'stdout': stream(hidden(result.stdout)), 'stderr': stream(hidden(result.stderr))})
+            steps.append(
+                {
+                    'program': program,
+                    'arguments': [argument.replace(directory, '<table-dir>') for argument in arguments],
+                    'end': {'exit': result.returncode} if result.returncode >= 0 else {'signal': -result.returncode},
+                    'stdout': stream(hidden(result.stdout)),
+                    'stderr': stream(hidden(result.stderr)),
+                }
+            )
             if result.returncode:
                 break
         files = {}
@@ -1326,6 +1436,7 @@ def run_sequence(name, programs, model):
 
 
 # ── capture.json and its checks ──────────────────────────────────────────
+
 
 def build_tree(cache, cell, commit):
     return Path(cache) / f'data-{cell}' / 'src' / f'libpinyin-{commit}'
@@ -1362,8 +1473,10 @@ def checked_utilities(cache):
             raise CaptureError(f'{tree_}: the build tree is not the pin commit {commit}')
         library = built_library(tree_)
         if image.digest_file(library) != record['shared_object_sha256']:
-            raise CaptureError(f'{library}: the build tree built {image.digest_file(library)}, '
-                               f"the prefix records {record['shared_object_sha256']}")
+            raise CaptureError(
+                f'{library}: the build tree built {image.digest_file(library)}, '
+                f'the prefix records {record["shared_object_sha256"]}'
+            )
         built = {}
         for subdir, program in sorted(programs):
             path = tree_ / 'utils' / subdir / program
@@ -1374,8 +1487,13 @@ def checked_utilities(cache):
             if magic != b'\x7fELF':
                 raise CaptureError(f'{path}: not a built utility executable')
             built[program] = {'path': str(path), 'sha256': image.digest_file(path)}
-        cells[cell] = {'prefix': str(prefix), 'recipe_sha256': record['recipe_sha256'],
-                       'library_sha256': record['shared_object_sha256'], 'tree': str(tree_), 'utilities': built}
+        cells[cell] = {
+            'prefix': str(prefix),
+            'recipe_sha256': record['recipe_sha256'],
+            'library_sha256': record['shared_object_sha256'],
+            'tree': str(tree_),
+            'utilities': built,
+        }
     return cells
 
 
@@ -1408,17 +1526,21 @@ def checked_identity(prefix, data, cache, model):
     pinned = json.loads((ROOT / 'tools/oracle/libpinyin-data.json').read_text())['content_sha256']
     if digest != pinned:
         raise CaptureError(f'{data}: the data digest is {digest}, the repository pins {pinned}')
-    return {'schema': SCHEMA, 'families': sorted({family(name) for name in OBSERVATIONS}), 'backend': BACKEND,
-            'platform': PLATFORMS.get(platform.machine(), platform.machine()),
-            'image': os.environ.get('OXPINYIN_CAPTURE_IMAGE'),
-            'pin_commit': record['libpinyin_commit'],
-            'recipe_sha256': record['recipe_sha256'],
-            'library_sha256': facades['pinyin']['library_sha256'],
-            'facades': facades,
-            'versions_sha256': record['versions_sha256'],
-            'data': {'kind': 'package', 'digest': digest},
-            'utility_cells': checked_utilities(cache),
-            'model_dir': None if (path := checked_model(model)) is None else str(path)}
+    return {
+        'schema': SCHEMA,
+        'families': sorted({family(name) for name in OBSERVATIONS}),
+        'backend': BACKEND,
+        'platform': PLATFORMS.get(platform.machine(), platform.machine()),
+        'image': os.environ.get('OXPINYIN_CAPTURE_IMAGE'),
+        'pin_commit': record['libpinyin_commit'],
+        'recipe_sha256': record['recipe_sha256'],
+        'library_sha256': facades['pinyin']['library_sha256'],
+        'facades': facades,
+        'versions_sha256': record['versions_sha256'],
+        'data': {'kind': 'package', 'digest': digest},
+        'utility_cells': checked_utilities(cache),
+        'model_dir': None if (path := checked_model(model)) is None else str(path),
+    }
 
 
 def require_capture_environment():
@@ -1427,7 +1549,8 @@ def require_capture_environment():
     content = release.read_text() if release.is_file() else ''
     # Rolling Debian identifies itself as <testing codename>/sid; do not pin that codename.
     if not re.search(r'^ID=debian$', content, re.M) or not re.search(
-            r'^PRETTY_NAME="Debian GNU/Linux [^"]+/sid"$', content, re.M):
+        r'^PRETTY_NAME="Debian GNU/Linux [^"]+/sid"$', content, re.M
+    ):
         raise ValueError('capture runs in the Debian testing pin image: see docs/runbooks/pin-captures.md')
     if not os.environ.get('OXPINYIN_CAPTURE_IMAGE'):
         raise ValueError('capture needs OXPINYIN_CAPTURE_IMAGE, the image identity (set by just capture-pin)')
@@ -1456,23 +1579,30 @@ def take_observation(name, identity, prefix, data):
     if isinstance(spec, Utility):
         return run_utility(name, built[spec.program]['path'])
     if isinstance(spec, DataSequence):
-        return run_sequence(name, {program: built[program]['path'] for _, program in SEQUENCE_PROGRAMS},
-                            identity['model_dir'])
+        return run_sequence(
+            name, {program: built[program]['path'] for _, program in SEQUENCE_PROGRAMS}, identity['model_dir']
+        )
     return observe(name, prefix, data)
 
 
 def main(argv):
     if argv[:1] == ['worker']:
         return worker(*argv[1:])
-    parser = argparse.ArgumentParser(prog='pin_capture.py', description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        prog='pin_capture.py', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     commands = parser.add_subparsers(dest='command', required=True)
     run = commands.add_parser('capture', help='capture one run on the pin, in the capture image')
     run.add_argument('run', help='the run name, such as 1 or 2')
     run.add_argument('--prefix', required=True, help="the pin's tkrzw install prefix")
     run.add_argument('--data', required=True, help='the pinned libpinyin-data directory')
-    run.add_argument('--provision-cache', help='the `just provision-oracle` cache (provision_cache under the cache root) of the utility runs')
-    run.add_argument('--model-dir', help="the verified model20 extraction of the data sequence (its parent holds 'verified')")
+    run.add_argument(
+        '--provision-cache',
+        help='the `just provision-oracle` cache (provision_cache under the cache root) of the utility runs',
+    )
+    run.add_argument(
+        '--model-dir', help="the verified model20 extraction of the data sequence (its parent holds 'verified')"
+    )
     run.add_argument('--staging', default=str(DEFAULT_STAGING), help='the staging directory')
     args = parser.parse_args(argv)
     try:

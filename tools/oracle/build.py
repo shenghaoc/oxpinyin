@@ -14,6 +14,7 @@ one tarball. The model archive is a plain download and stays on its SHA-256.
 
 The last stdout line is the absolute path of the built libpinyin shared object.
 """
+
 import argparse
 import hashlib
 import os
@@ -35,10 +36,25 @@ MODEL_URL = 'https://downloads.sourceforge.net/libpinyin/models/model20.text.tar
 MODEL_ARCHIVE = 'model20.text.tar.gz'
 # The model20 export inventory (docs/findings/model-provenance.md); tools/dev/model.py imports it.
 MODEL_FILES = (
-    'art.table', 'culture.table', 'economy.table', 'gb_char.table', 'gbk_char.table',
-    'geology.table', 'history.table', 'interpolation2.text', 'life.table', 'merged.table',
-    'nature.table', 'opengram.table', 'people.table', 'punct.table', 'science.table',
-    'society.table', 'sport.table', 'technology.table')
+    'art.table',
+    'culture.table',
+    'economy.table',
+    'gb_char.table',
+    'gbk_char.table',
+    'geology.table',
+    'history.table',
+    'interpolation2.text',
+    'life.table',
+    'merged.table',
+    'nature.table',
+    'opengram.table',
+    'people.table',
+    'punct.table',
+    'science.table',
+    'society.table',
+    'sport.table',
+    'technology.table',
+)
 # --dbm value (also the pin ref's +dbm- suffix) to the name libpinyin's configure takes.
 DBM_NAMES = {'tkrzw': 'Tkrzw', 'kc': 'KyotoCabinet', 'bdb': 'BerkeleyDB'}
 DATA_DIRECTORY = 'lib/libpinyin/data'
@@ -47,8 +63,14 @@ DATA_MANIFESTS = ('oracle-data.sha256', 'oracle-data-unstable.sha256')
 # Two clean builds of one pin in one image differ in exactly these six files, which the
 # DBM-backed generation path writes. They get their own manifest; neither manifest is frozen
 # across compiler, libc or DBM updates.
-DATA_UNSTABLE_FILES = ('addon_phrase_index.bin', 'addon_pinyin_index.bin', 'bigram.db',
-                       'phrase_index.bin', 'pinyin_index.bin', 'punct.bin')
+DATA_UNSTABLE_FILES = (
+    'addon_phrase_index.bin',
+    'addon_pinyin_index.bin',
+    'bigram.db',
+    'phrase_index.bin',
+    'pinyin_index.bin',
+    'punct.bin',
+)
 IMAGE_VERSIONS = Path('/opt/oracle-versions.txt')
 # libpinyin's compiler-recorded source paths are rewritten to this name, so the libraries do
 # not depend on --work-dir.
@@ -65,8 +87,11 @@ class BuildError(Exception):
 
 def fields(path):
     """Read a key=value record, skipping comments."""
-    return dict(line.split('=', 1) for line in Path(path).read_text().splitlines()
-                if line and not line.startswith('#') and '=' in line)
+    return dict(
+        line.split('=', 1)
+        for line in Path(path).read_text().splitlines()
+        if line and not line.startswith('#') and '=' in line
+    )
 
 
 def recipe_hash(root=HERE.parents[1]):
@@ -104,36 +129,56 @@ def positive(value):
 
 def parser(pin):
     result = argparse.ArgumentParser(
-        prog='build.py', allow_abbrev=False, formatter_class=argparse.RawDescriptionHelpFormatter,
+        prog='build.py',
+        allow_abbrev=False,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
         description='Build the pinned libpinyin and the pinned ibus-libpinyin, each fetched by commit SHA\n'
-                    '(git fetch --depth=1) and verified by git rev-parse.',
+        '(git fetch --depth=1) and verified by git rev-parse.',
         epilog='CC, CXX, CFLAGS, CXXFLAGS and LDFLAGS are passed through. The library build is reproducible:\n'
-               "SOURCE_DATE_EPOCH is the pin's commit time, the source path is remapped to a fixed name and\n"
-               'the ELF build ID is omitted, so the libraries hash the same wherever the work directory is,\n'
-               'given the same toolchain and --prefix (python -m tools.oracle.image check-reproducible).\n'
-               'The last stdout line is the absolute path of the built libpinyin shared object.')
-    result.add_argument('--work-dir', metavar='DIR',
-                        help='download and build directory (default: $TMPDIR/oxpinyin-oracle)')
+        "SOURCE_DATE_EPOCH is the pin's commit time, the source path is remapped to a fixed name and\n"
+        'the ELF build ID is omitted, so the libraries hash the same wherever the work directory is,\n'
+        'given the same toolchain and --prefix (python -m tools.oracle.image check-reproducible).\n'
+        'The last stdout line is the absolute path of the built libpinyin shared object.',
+    )
+    result.add_argument(
+        '--work-dir', metavar='DIR', help='download and build directory (default: $TMPDIR/oxpinyin-oracle)'
+    )
     result.add_argument('--prefix', metavar='DIR', help='installation prefix (default: WORK_DIR/prefix)')
     result.add_argument('--jobs', metavar='N', type=positive, default='1', help='parallel make jobs (default: 1)')
-    result.add_argument('--apply-patches', metavar='DIR',
-                        help='apply every *.patch in DIR, in name order, to the libpinyin source before '
-                             'autoreconf; their checksums go into oracle-patches.sha256 and the pin ref. '
-                             'Needs an explicit --prefix')
-    result.add_argument('--model-dir', metavar='DIR',
-                        help='use the verified model export that just fetch-model extracted instead of '
-                             'downloading the pinned archive; DIR/../verified must record the pinned SHA-256')
+    result.add_argument(
+        '--apply-patches',
+        metavar='DIR',
+        help='apply every *.patch in DIR, in name order, to the libpinyin source before '
+        'autoreconf; their checksums go into oracle-patches.sha256 and the pin ref. '
+        'Needs an explicit --prefix',
+    )
+    result.add_argument(
+        '--model-dir',
+        metavar='DIR',
+        help='use the verified model export that just fetch-model extracted instead of '
+        'downloading the pinned archive; DIR/../verified must record the pinned SHA-256',
+    )
     result.add_argument('--enable-libzhuyin', action='store_true', help='also build and install libzhuyin')
-    result.add_argument('--dbm', metavar='NAME', default=default_dbm(pin),
-                        help=f'DBM backend: {", ".join(DBM_NAMES)} (default: {default_dbm(pin)}); recorded in '
-                             'the pin ref (+dbm-NAME) and the dbm field')
-    result.add_argument('--libs-only', action='store_true',
-                        help='build only the libraries, headers, pkg-config files, versions.txt and oracle-pin.txt: no model, '
-                             'no ibus-libpinyin, no data. This is what the oracle image carries')
-    result.add_argument('--regen-data', action='store_true',
-                        help="into an existing prefix whose oracle-pin.txt records this pin and recipe, build the pin's "
-                             'data from the model in a staging area beside the prefix, then publish the data, '
-                             'the utilities and the manifests, committing the pin record last')
+    result.add_argument(
+        '--dbm',
+        metavar='NAME',
+        default=default_dbm(pin),
+        help=f'DBM backend: {", ".join(DBM_NAMES)} (default: {default_dbm(pin)}); recorded in '
+        'the pin ref (+dbm-NAME) and the dbm field',
+    )
+    result.add_argument(
+        '--libs-only',
+        action='store_true',
+        help='build only the libraries, headers, pkg-config files, versions.txt and oracle-pin.txt: no model, '
+        'no ibus-libpinyin, no data. This is what the oracle image carries',
+    )
+    result.add_argument(
+        '--regen-data',
+        action='store_true',
+        help="into an existing prefix whose oracle-pin.txt records this pin and recipe, build the pin's "
+        'data from the model in a staging area beside the prefix, then publish the data, '
+        'the utilities and the manifests, committing the pin record last',
+    )
     return result
 
 
@@ -143,8 +188,11 @@ def options(argv, pin):
     if args.libs_only and args.regen_data:
         raise BuildError('--libs-only and --regen-data are mutually exclusive', 2)
     if args.apply_patches and not args.prefix:
-        raise BuildError('--apply-patches requires an explicit --prefix: a patched build must not land in '
-                         'the unpatched default prefix', 2)
+        raise BuildError(
+            '--apply-patches requires an explicit --prefix: a patched build must not land in '
+            'the unpatched default prefix',
+            2,
+        )
     if args.dbm not in DBM_NAMES:
         raise BuildError('--dbm must be one of: ' + ', '.join(DBM_NAMES), 2)
     if args.regen_data and args.apply_patches:
@@ -169,8 +217,10 @@ def check_prefix(prefix, mode, pin_ref, recipe):
         except OSError:
             record = []
         if f'pin_ref={pin_ref}' not in record or f'recipe_sha256={recipe}' not in record:
-            raise BuildError(f'FAIL: {prefix} is not a libs-only prefix of this pin, recipe and dbm\n'
-                             f'  expected pin_ref={pin_ref} in {prefix}/oracle-pin.txt')
+            raise BuildError(
+                f'FAIL: {prefix} is not a libs-only prefix of this pin, recipe and dbm\n'
+                f'  expected pin_ref={pin_ref} in {prefix}/oracle-pin.txt'
+            )
     elif prefix.is_dir() and any(prefix.iterdir()):
         raise BuildError(f'installation prefix must be empty: {prefix}')
 
@@ -183,17 +233,22 @@ def check_model_dir(model_dir, digest):
         raise BuildError(f'--model-dir is not a directory: {model_dir}')
     missing = [name for name in MODEL_FILES if not (model_dir / name).is_file()]
     if missing:
-        raise BuildError('FAIL: --model-dir is missing: ' + ' '.join(missing) +
-                         '\nDIR must hold the verified model20 export (run just fetch-model)')
+        raise BuildError(
+            'FAIL: --model-dir is missing: '
+            + ' '.join(missing)
+            + '\nDIR must hold the verified model20 export (run just fetch-model)'
+        )
     marker = model_dir.parent / 'verified'
     try:
         recorded = marker.read_text().splitlines()
-    except (OSError, UnicodeError):
+    except OSError, UnicodeError:
         recorded = []
     if f'sha256={digest}' not in recorded:
-        raise BuildError('FAIL: --model-dir lacks a matching provenance marker\n'
-                         f'  expected sha256={digest} in {marker}\n'
-                         '  run just fetch-model to produce a verified cache')
+        raise BuildError(
+            'FAIL: --model-dir lacks a matching provenance marker\n'
+            f'  expected sha256={digest} in {marker}\n'
+            '  run just fetch-model to produce a verified cache'
+        )
 
 
 def fetch_commit(name, url, commit, work_dir):
@@ -235,7 +290,7 @@ def download_model(work_dir, digest, destination):
                             raise BuildError(f'failed to extract {archive}')
                         with stream, (Path(scratch) / name).open('wb') as target:
                             shutil.copyfileobj(stream, target)
-        except (tarfile.TarError, OSError, EOFError):
+        except tarfile.TarError, OSError, EOFError:
             raise BuildError(f'failed to extract {archive}') from None
         copy_model(Path(scratch), destination, 'the pinned archive')
 
@@ -256,9 +311,14 @@ def apply_patches(directory, source, prefix):
         raise BuildError('required command not found: patch')
     if not directory.is_dir():
         raise BuildError(f'--apply-patches: not a directory: {directory}')
-    patches = sorted((path for path in directory.iterdir()
-                      if path.name.endswith('.patch') and path.is_file() and not path.is_symlink()),
-                     key=lambda path: path.name)
+    patches = sorted(
+        (
+            path
+            for path in directory.iterdir()
+            if path.name.endswith('.patch') and path.is_file() and not path.is_symlink()
+        ),
+        key=lambda path: path.name,
+    )
     if not patches:
         raise BuildError(f'--apply-patches: no *.patch files in {directory}')
     for patch in patches:
@@ -293,12 +353,18 @@ def build_environment(source, prefix):
 
 def build_libpinyin(source, env, args, stage):
     """autoreconf, configure and the mode's make targets."""
+
     def step(*command):
         run(command, cwd=source, env=env)
 
     step('autoreconf', '--force', '--install', '--verbose')
-    step('./configure', f'--prefix={args.prefix}', '--disable-static', f'--with-dbm={DBM_NAMES[args.dbm]}',
-         *(['--enable-libzhuyin'] if args.enable_libzhuyin else []))
+    step(
+        './configure',
+        f'--prefix={args.prefix}',
+        '--disable-static',
+        f'--with-dbm={DBM_NAMES[args.dbm]}',
+        *(['--enable-libzhuyin'] if args.enable_libzhuyin else []),
+    )
     if args.mode == 'full':
         step('make', f'-j{args.jobs}')
         step('make', 'install')
@@ -318,19 +384,31 @@ def build_libpinyin(source, env, args, stage):
 
 
 def build_ibus(source, env, args):
-    for command in (['autoreconf', '--force', '--install', '--verbose'],
-                    ['./configure', f'--prefix={args.prefix}', '--disable-static', '--disable-boost',
-                     '--disable-cloud-input-mode', '--disable-english-input-mode', '--disable-libnotify',
-                     '--disable-lua-extension'],
-                    ['make', f'-j{args.jobs}']):
+    for command in (
+        ['autoreconf', '--force', '--install', '--verbose'],
+        [
+            './configure',
+            f'--prefix={args.prefix}',
+            '--disable-static',
+            '--disable-boost',
+            '--disable-cloud-input-mode',
+            '--disable-english-input-mode',
+            '--disable-libnotify',
+            '--disable-lua-extension',
+        ],
+        ['make', f'-j{args.jobs}'],
+    ):
         run(command, cwd=source, env=env)
 
 
 def shared_object(prefix):
     """The first regular libpinyin.so or libpinyin.so.* file under PREFIX, in path order."""
-    found = sorted(str(Path(directory) / name) for directory, _, names in os.walk(prefix) for name in names
-                   if (name == 'libpinyin.so' or name.startswith('libpinyin.so.'))
-                   and not (Path(directory) / name).is_symlink())
+    found = sorted(
+        str(Path(directory) / name)
+        for directory, _, names in os.walk(prefix)
+        for name in names
+        if (name == 'libpinyin.so' or name.startswith('libpinyin.so.')) and not (Path(directory) / name).is_symlink()
+    )
     if not found:
         raise BuildError('built libpinyin shared object not found')
     return found[0]
@@ -347,11 +425,19 @@ def data_manifests(content_root, out_dir):
     for name in unstable:
         if not (content_root / name).is_file():
             raise BuildError(f'generated data file not found: {Path(name).name}')
-    stable = sorted({path.relative_to(content_root).as_posix() for path in data.rglob('*')
-                     if path.is_file() and not path.is_symlink()} - set(unstable))
+    stable = sorted(
+        {
+            path.relative_to(content_root).as_posix()
+            for path in data.rglob('*')
+            if path.is_file() and not path.is_symlink()
+        }
+        - set(unstable)
+    )
     digests = []
     for manifest, names in zip(DATA_MANIFESTS, (stable, unstable), strict=True):
-        (out_dir / manifest).write_bytes(''.join(f'{file_sha256(content_root / name)}  {name}\n' for name in names).encode())
+        (out_dir / manifest).write_bytes(
+            ''.join(f'{file_sha256(content_root / name)}  {name}\n' for name in names).encode()
+        )
         digests.append(file_sha256(out_dir / manifest))
     return digests
 
@@ -421,9 +507,9 @@ def publish_data(prefix, content_root, out_dir):
             for current, original in reversed(moves):
                 current.replace(original)
         except OSError as rollback:
-            raise BuildError(f'data publication failed: {error}\n'
-                             f'rollback failed: {rollback}\n'
-                             f'preserved recovery files in {backup}') from rollback
+            raise BuildError(
+                f'data publication failed: {error}\nrollback failed: {rollback}\npreserved recovery files in {backup}'
+            ) from rollback
         shutil.rmtree(backup)
         raise BuildError(f'data publication failed: {error}') from error
 
@@ -448,8 +534,11 @@ def build(args, pin):
     prefix = args.prefix
 
     source = fetch_commit('libpinyin', LIBPINYIN_GIT_URL, commit, args.work_dir)
-    ibus = (fetch_commit('ibus-libpinyin', IBUS_LIBPINYIN_GIT_URL, pin['ibus_libpinyin_commit'], args.work_dir)
-            if args.mode == 'full' else None)
+    ibus = (
+        fetch_commit('ibus-libpinyin', IBUS_LIBPINYIN_GIT_URL, pin['ibus_libpinyin_commit'], args.work_dir)
+        if args.mode == 'full'
+        else None
+    )
     env = build_environment(source, prefix)
     if args.mode != 'libs':
         if args.model_dir:
@@ -476,17 +565,27 @@ def build(args, pin):
         if not header.is_file():
             raise BuildError('installed oracle header not found')
         record = {
-            'schema': 'pinyin-oracle-v1', 'pin_ref': pin_ref, 'recipe_sha256': recipe,
-            'architecture': platform.machine(), 'versions_sha256': record_versions(args, out_dir),
+            'schema': 'pinyin-oracle-v1',
+            'pin_ref': pin_ref,
+            'recipe_sha256': recipe,
+            'architecture': platform.machine(),
+            'versions_sha256': record_versions(args, out_dir),
             # libpinyin_tag keeps its schema name; its value is the version configure.ac reports.
-            'libpinyin_tag': version, 'libpinyin_commit': commit,
-            'ibus_libpinyin_tag': pin['ibus_libpinyin_tag'], 'ibus_libpinyin_commit': pin['ibus_libpinyin_commit'],
-            'model_sha256': model_digest, 'dbm': DBM_NAMES[args.dbm],
-            'header_sha256': file_sha256(header), 'shared_object_sha256': file_sha256(library)}
+            'libpinyin_tag': version,
+            'libpinyin_commit': commit,
+            'ibus_libpinyin_tag': pin['ibus_libpinyin_tag'],
+            'ibus_libpinyin_commit': pin['ibus_libpinyin_commit'],
+            'model_sha256': model_digest,
+            'dbm': DBM_NAMES[args.dbm],
+            'header_sha256': file_sha256(header),
+            'shared_object_sha256': file_sha256(library),
+        }
         if (prefix / 'lib/libzhuyin.so').is_file():
             record['zhuyin_shared_object_sha256'] = file_sha256(prefix / 'lib/libzhuyin.so')
         if args.mode != 'libs':
-            record['data_manifest_sha256'], record['data_unstable_manifest_sha256'] = data_manifests(content_root, out_dir)
+            record['data_manifest_sha256'], record['data_unstable_manifest_sha256'] = data_manifests(
+                content_root, out_dir
+            )
         if patches:
             record['patches_manifest_sha256'] = patches
         new = out_dir / 'oracle-pin.txt.new'
@@ -497,9 +596,11 @@ def build(args, pin):
     finally:
         if stage:
             shutil.rmtree(stage, ignore_errors=True)
-    print(f'libpinyin_tag={version}\nlibpinyin_commit={commit}\n'
-          f'ibus_libpinyin_tag={pin["ibus_libpinyin_tag"]}\nibus_libpinyin_commit={pin["ibus_libpinyin_commit"]}',
-          file=sys.stderr)
+    print(
+        f'libpinyin_tag={version}\nlibpinyin_commit={commit}\n'
+        f'ibus_libpinyin_tag={pin["ibus_libpinyin_tag"]}\nibus_libpinyin_commit={pin["ibus_libpinyin_commit"]}',
+        file=sys.stderr,
+    )
     return library
 
 

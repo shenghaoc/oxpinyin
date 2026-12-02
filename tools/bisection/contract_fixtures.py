@@ -6,6 +6,7 @@ for what a run left behind. The cell, which the container reader needs, is a
 parameter. The tkrzw readers and writers resolve the library through FACADE,
 which the worker sets.
 """
+
 import ctypes as C
 import os
 import subprocess
@@ -33,14 +34,11 @@ def _write_user_conf(k):
         for line in table_conf:
             for key in keys:
                 if line.startswith(key):
-                    values[key] = line[len(key):].strip()
+                    values[key] = line[len(key) :].strip()
     with open(os.path.join(k.user, 'user.conf'), 'w') as user_conf:
         for key in keys:
             user_conf.write(key + values[key] + '\n')
         user_conf.write('open counter:0\n')
-
-
-
 
 
 def _craft_kc(path, rows, keep=False, *, system_index=False):
@@ -138,8 +136,7 @@ def _craft_bdb(path, rows):
     environment = dict(os.environ)
     environment.pop('DB_HOME', None)
     with tempfile.TemporaryDirectory(prefix='bdb-load-') as scratch:
-        subprocess.run(['db5.3_load', path], input=dump, check=True,
-                       capture_output=True, env=environment, cwd=scratch)
+        subprocess.run(['db5.3_load', path], input=dump, check=True, capture_output=True, env=environment, cwd=scratch)
 
 
 def index_file_rows(path, *, cell, kind='tree', allow_empty=False, library=None):

@@ -95,22 +95,34 @@ class Settings:
         feature = CELL_TO_BACKEND[cell]
         source = root / 'tools/oracle/oracle-pin.txt'
         try:
-            pin = dict(re.findall(r'^(libpinyin_tag|libpinyin_commit|model_archive_sha256)=(.+)$',
-                                  source.read_text(), re.M))
+            pin = dict(
+                re.findall(r'^(libpinyin_tag|libpinyin_commit|model_archive_sha256)=(.+)$', source.read_text(), re.M)
+            )
         except OSError:
             pin = {}
         if len(pin) != 3:
             raise CellError(f'fatal: could not read the frozen pin from {source}')
-        expected = (f'pin_ref=libpinyin-{pin["libpinyin_tag"]}-'
-                    f'{pin["libpinyin_commit"]}+model20-{pin["model_archive_sha256"]}+dbm-{cell}')
-        target = Path(environment.get('CARGO_TARGET_DIR') or
-                      str(Path(environment.get('OXPINYIN_TARGET_ROOT') or root / 'target/cells') / cell))
+        expected = (
+            f'pin_ref=libpinyin-{pin["libpinyin_tag"]}-'
+            f'{pin["libpinyin_commit"]}+model20-{pin["model_archive_sha256"]}+dbm-{cell}'
+        )
+        target = Path(
+            environment.get('CARGO_TARGET_DIR')
+            or str(Path(environment.get('OXPINYIN_TARGET_ROOT') or root / 'target/cells') / cell)
+        )
         if not target.is_absolute():
             target = root / target
-        env = dict(environment, PINYIN_ORACLE_DBM=cell, ORACLE_DBM=cell,
-                   ORACLE_DBM_NAME=BACKEND_FORMATS[feature], CAPI_FEATURE=feature,
-                   OXPINYIN_CAPI_BACKEND_EXT=BACKEND_EXTENSIONS[feature], EXPECTED_PIN_REF=expected,
-                   CARGO_TARGET_DIR=str(target), CARGO_PROFILE_DEV_OPT_LEVEL='1')
+        env = dict(
+            environment,
+            PINYIN_ORACLE_DBM=cell,
+            ORACLE_DBM=cell,
+            ORACLE_DBM_NAME=BACKEND_FORMATS[feature],
+            CAPI_FEATURE=feature,
+            OXPINYIN_CAPI_BACKEND_EXT=BACKEND_EXTENSIONS[feature],
+            EXPECTED_PIN_REF=expected,
+            CARGO_TARGET_DIR=str(target),
+            CARGO_PROFILE_DEV_OPT_LEVEL='1',
+        )
         for key in ('OXPINYIN_CAPI_SO', 'OXPINYIN_ZHUYIN_SO'):
             if env.get(key) and not Path(env[key]).is_absolute():
                 env[key] = str(root / env[key])
@@ -124,8 +136,16 @@ class Settings:
             if not artifact.is_absolute():
                 artifact = self.root / artifact
         else:
-            command = ['cargo', 'build', '--locked', '--manifest-path', str(self.root / 'Cargo.toml'),
-                       '-p', package, *self.feature_args()]
+            command = [
+                'cargo',
+                'build',
+                '--locked',
+                '--manifest-path',
+                str(self.root / 'Cargo.toml'),
+                '-p',
+                package,
+                *self.feature_args(),
+            ]
             if slot.run_command(command, env=self.environment, cwd=self.root, stdout=2):
                 raise CellError(f'FAIL: building {package}')
             artifact = self.target / 'debug' / filename

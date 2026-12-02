@@ -32,7 +32,7 @@ import random
 import statistics
 import sys
 
-METRICS = ("init", "alloc", "cold", "steady")
+METRICS = ('init', 'alloc', 'cold', 'steady')
 
 
 def load(paths):
@@ -44,7 +44,7 @@ def load(paths):
     """
     cells = {}
     for path in paths:
-        with open(path, encoding="utf-8") as handle:
+        with open(path, encoding='utf-8') as handle:
             for lineno, line in enumerate(handle, 1):
                 line = line.strip()
                 if not line:
@@ -52,21 +52,23 @@ def load(paths):
                 try:
                     row = json.loads(line)
                 except json.JSONDecodeError as exc:
-                    sys.exit(f"{path}:{lineno}: not JSON: {exc}")
-                if "cycles_ns" not in row:
+                    sys.exit(f'{path}:{lineno}: not JSON: {exc}')
+                if 'cycles_ns' not in row:
                     continue
                 # A row without `repeats` counts as size 1.
-                key = (row.get("backend", "?"), int(row.get("repeats", 1)))
-                cycles = row["cycles_ns"]
+                key = (row.get('backend', '?'), int(row.get('repeats', 1)))
+                cycles = row['cycles_ns']
                 if not cycles:
                     continue
                 per_run = cells.setdefault(key, [])
-                per_run.append({
-                    "init": [row["init_ns"]],
-                    "alloc": [row["alloc_ns"]],
-                    "cold": [cycles[0]],
-                    "steady": list(cycles[1:]),
-                })
+                per_run.append(
+                    {
+                        'init': [row['init_ns']],
+                        'alloc': [row['alloc_ns']],
+                        'cold': [cycles[0]],
+                        'steady': list(cycles[1:]),
+                    }
+                )
     return cells
 
 
@@ -84,11 +86,11 @@ def bootstrap_ci(runs, metric, resamples, seed, alpha=0.05):
     """
     observed = pooled(runs, metric)
     if not observed:
-        return float("nan"), float("nan"), float("nan"), 0
+        return float('nan'), float('nan'), float('nan'), 0
     point = statistics.median(observed)
     n = len(runs)
     if n < 2:
-        return point, float("nan"), float("nan"), len(observed)
+        return point, float('nan'), float('nan'), len(observed)
 
     rng = random.Random(seed)
     medians = []
@@ -98,11 +100,10 @@ def bootstrap_ci(runs, metric, resamples, seed, alpha=0.05):
         if samples:
             medians.append(statistics.median(samples))
     if not medians:
-        return point, float("nan"), float("nan"), len(observed)
+        return point, float('nan'), float('nan'), len(observed)
     medians.sort()
     lo = medians[max(0, int(round((alpha / 2) * (len(medians) - 1))))]
-    hi = medians[min(len(medians) - 1,
-                     int(round((1 - alpha / 2) * (len(medians) - 1))))]
+    hi = medians[min(len(medians) - 1, int(round((1 - alpha / 2) * (len(medians) - 1))))]
     return point, lo, hi, len(observed)
 
 
@@ -113,56 +114,51 @@ def main(argv=None):
     an empty cell selection through SystemExit.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("captures", nargs="+",
-                        help="speed.jsonl files from bisect --perf")
-    parser.add_argument("--metric", action="append", choices=METRICS,
-                        help="metric to report (repeatable; default: all)")
-    parser.add_argument("--resamples", type=int, default=10000,
-                        help="bootstrap resamples (default 10000)")
-    parser.add_argument("--seed", type=int, default=20260907,
-                        help="resampler seed; fixed so intervals reproduce")
-    parser.add_argument("--format", choices=("text", "md"), default="text")
+    parser.add_argument('captures', nargs='+', help='speed.jsonl files from bisect --perf')
+    parser.add_argument(
+        '--metric', action='append', choices=METRICS, help='metric to report (repeatable; default: all)'
+    )
+    parser.add_argument('--resamples', type=int, default=10000, help='bootstrap resamples (default 10000)')
+    parser.add_argument('--seed', type=int, default=20260907, help='resampler seed; fixed so intervals reproduce')
+    parser.add_argument('--format', choices=('text', 'md'), default='text')
     args = parser.parse_args(argv)
 
     if args.resamples < 1:
-        sys.exit("--resamples must be >= 1")
+        sys.exit('--resamples must be >= 1')
     metrics = args.metric or list(METRICS)
 
     cells = load(args.captures)
     if not cells:
-        sys.exit("no cycle-bearing rows in the given captures")
+        sys.exit('no cycle-bearing rows in the given captures')
 
-    header = ["cell", "n", "runs", "samples"] + [f"{m} ms [95% CI]" for m in metrics]
+    header = ['cell', 'n', 'runs', 'samples'] + [f'{m} ms [95% CI]' for m in metrics]
     rows = []
-    for (backend, repeats) in sorted(cells):
+    for backend, repeats in sorted(cells):
         runs = cells[(backend, repeats)]
         cells_out = [backend, str(repeats), str(len(runs))]
         counts = set()
         for metric in metrics:
-            point, lo, hi, count = bootstrap_ci(
-                runs, metric, args.resamples, args.seed)
+            point, lo, hi, count = bootstrap_ci(runs, metric, args.resamples, args.seed)
             counts.add(count)
-            cells_out.append(f"{point / 1e6:.3f} [{lo / 1e6:.3f}, {hi / 1e6:.3f}]")
+            cells_out.append(f'{point / 1e6:.3f} [{lo / 1e6:.3f}, {hi / 1e6:.3f}]')
         # Sample counts differ between per-process and pooled metrics; report
         # the largest, which is the pooled steady count when steady is asked
         # for and the run count otherwise.
         rows.append(cells_out[:3] + [str(max(counts))] + cells_out[3:])
 
-    if args.format == "md":
-        print("| " + " | ".join(header) + " |")
-        print("|" + "|".join("---" for _ in header) + "|")
+    if args.format == 'md':
+        print('| ' + ' | '.join(header) + ' |')
+        print('|' + '|'.join('---' for _ in header) + '|')
         for row in rows:
-            print("| " + " | ".join(row) + " |")
+            print('| ' + ' | '.join(row) + ' |')
     else:
-        widths = [max(len(header[i]), *(len(r[i]) for r in rows))
-                  for i in range(len(header))]
-        print("  ".join(h.ljust(w) for h, w in zip(header, widths, strict=True)).rstrip())
+        widths = [max(len(header[i]), *(len(r[i]) for r in rows)) for i in range(len(header))]
+        print('  '.join(h.ljust(w) for h, w in zip(header, widths, strict=True)).rstrip())
         for row in rows:
-            print("  ".join(c.ljust(w) for c, w in zip(row, widths, strict=True)).rstrip())
-    print(f"\n# whole-run percentile bootstrap; {args.resamples} resamples; "
-          f"seed {args.seed}", file=sys.stderr)
+            print('  '.join(c.ljust(w) for c, w in zip(row, widths, strict=True)).rstrip())
+    print(f'\n# whole-run percentile bootstrap; {args.resamples} resamples; seed {args.seed}', file=sys.stderr)
     return 0
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     sys.exit(main())

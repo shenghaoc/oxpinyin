@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Each installed library, with the name that its C crate declares in [package.metadata.capi.library].
 LIBRARIES = {'libpinyin': 'pinyin', 'libzhuyin': 'zhuyin'}
 HEADERS = ('novel_types.h', 'pinyin_custom2.h')
-LOAD_CHILD = r'''
+LOAD_CHILD = r"""
 import ctypes, os, sys
 path, symbol = sys.argv[1:]
 class Info(ctypes.Structure):
@@ -52,25 +52,50 @@ loaded = os.path.realpath(info.fname.decode(errors='surrogateescape'))
 if loaded != os.path.realpath(path):
     print(f'{symbol} resolved in {loaded}, not in {path}')
     sys.exit(1)
-'''
+"""
 ENTRY_POINTS = {'libpinyin': 'pinyin_init', 'libzhuyin': 'zhuyin_init'}
 # The libtool current.revision of [package.metadata.capi.library].version in both C-ABI crates:
 # the .pc files' libpinyin_binary_version and libzhuyin_binary_version.
 BINARY_VERSION = '15.0'
-NAMES = ('install', 'pc-version', 'check-pc-version', 'check-pc-metadata',
-         'distro-tkrzw-library', 'check-library-mode', 'check-installed', 'release-version', 'release-recipe', 'sizes',
-         'trainer-layout')
+NAMES = (
+    'install',
+    'pc-version',
+    'check-pc-version',
+    'check-pc-metadata',
+    'distro-tkrzw-library',
+    'check-library-mode',
+    'check-installed',
+    'release-version',
+    'release-recipe',
+    'sizes',
+    'trainer-layout',
+)
 
 # libpinyin 074a2219 utils/{storage,segment,training}/Makefile.am.
 TRAINER_TOOLS = {
-    'storage': ('gen_binary_files', 'import_interpolation', 'export_interpolation',
-                'gen_pinyin_table', 'gen_zhuyin_table'),
+    'storage': (
+        'gen_binary_files',
+        'import_interpolation',
+        'export_interpolation',
+        'gen_pinyin_table',
+        'gen_zhuyin_table',
+    ),
     'segment': ('ngseg', 'spseg', 'mergeseq'),
-    'training': ('gen_unigram', 'gen_ngram', 'gen_deleted_ngram', 'gen_k_mixture_model',
-                 'estimate_interpolation', 'estimate_k_mixture_model', 'merge_k_mixture_model',
-                 'prune_k_mixture_model', 'import_k_mixture_model', 'export_k_mixture_model',
-                 'k_mixture_model_to_interpolation', 'validate_k_mixture_model',
-                 'eval_correction_rate'),
+    'training': (
+        'gen_unigram',
+        'gen_ngram',
+        'gen_deleted_ngram',
+        'gen_k_mixture_model',
+        'estimate_interpolation',
+        'estimate_k_mixture_model',
+        'merge_k_mixture_model',
+        'prune_k_mixture_model',
+        'import_k_mixture_model',
+        'export_k_mixture_model',
+        'k_mixture_model_to_interpolation',
+        'validate_k_mixture_model',
+        'eval_correction_rate',
+    ),
 }
 
 
@@ -83,8 +108,12 @@ def trainer_layout(argv, tools):
     parser = argparse.ArgumentParser(prog='just trainer-layout')
     parser.add_argument('target', type=Path, help='new output directory, not under a directory with a .git entry')
     build = Path(tools.env.get('CARGO_TARGET_DIR') or tools.root / 'target')
-    parser.add_argument('--bin-dir', type=Path, default=build / 'debug',
-                        help='directory containing built oxpinyin-utils binaries (default: target/debug)')
+    parser.add_argument(
+        '--bin-dir',
+        type=Path,
+        default=build / 'debug',
+        help='directory containing built oxpinyin-utils binaries (default: target/debug)',
+    )
     args = parser.parse_args(argv)
     target = args.target.absolute()
     if entry_exists(target):
@@ -96,8 +125,9 @@ def trainer_layout(argv, tools):
     for parent in target.parents:
         if entry_exists(parent / '.git'):
             fail(f'error: trainer layout target is under a directory with a .git entry: {parent}', 2)
-    sources = [(Path('utils') / group / name, args.bin_dir / name)
-               for group, names in TRAINER_TOOLS.items() for name in names]
+    sources = [
+        (Path('utils') / group / name, args.bin_dir / name) for group, names in TRAINER_TOOLS.items() for name in names
+    ]
     for _, source in sources:
         if not source.is_file() or not os.access(source, os.X_OK):
             fail(f'error: missing executable {source}; build oxpinyin-utils --bins first', 2)
@@ -140,13 +170,13 @@ def fail(message='', code=1) -> NoReturn:
 
 class Tools:
     """Run packaging commands with the selected directory and environment."""
+
     def __init__(self, env=None, *, root=ROOT):
         self.root = Path(root)
         self.env = dict(os.environ if env is None else env)
 
     def capture(self, argv, *, cwd=None, env=None, merge_stderr=False, input=b''):
-        context = pool.UnitContext('packaging', slot.CANCELLED,
-            environment=dict(self.env if env is None else env))
+        context = pool.UnitContext('packaging', slot.CANCELLED, environment=dict(self.env if env is None else env))
         try:
             done = context.launch(list(map(str, argv)), cwd=cwd, merge_stderr=merge_stderr, input=input)
         except PermissionError as error:
@@ -181,8 +211,9 @@ class Tools:
         if done.status == 0:
             return ''
         failure = f'load check exited with status {done.status}'
-        diagnostic = (done.stdout.decode(errors='surrogateescape').strip()
-                      or done.stderr.decode(errors='surrogateescape').strip())
+        diagnostic = (
+            done.stdout.decode(errors='surrogateescape').strip() or done.stderr.decode(errors='surrogateescape').strip()
+        )
         return f'{failure}: {diagnostic}' if diagnostic else failure
 
     def which(self, name):
@@ -243,11 +274,16 @@ def cargo_metadata(root, env=None):
 def capi_package(root, library, env=None, *, metadata=None):
     """The package at root whose [package.metadata.capi.library] name is library ('pinyin' or 'zhuyin')."""
     metadata = metadata or cargo_metadata(root, env)
-    packages = [package for package in metadata['packages']
-                if (((package.get('metadata') or {}).get('capi') or {}).get('library') or {}).get('name') == library]
+    packages = [
+        package
+        for package in metadata['packages']
+        if (((package.get('metadata') or {}).get('capi') or {}).get('library') or {}).get('name') == library
+    ]
     if len(packages) != 1:
-        fail(f"error: {root}: {len(packages)} packages declare the C library '{library}' in "
-             '[package.metadata.capi.library]; exactly one must')
+        fail(
+            f"error: {root}: {len(packages)} packages declare the C library '{library}' in "
+            '[package.metadata.capi.library]; exactly one must'
+        )
     return packages[0]
 
 
@@ -271,10 +307,12 @@ def companion_headers(*, root=ROOT):
         except OSError:
             same = False
         if not same:
-            fail(f"error: companion header '{name}' is not identical to its target in the other crate; "
-                 f'the checkout lacks git symlink support:\n         {paths[0]}\n         {paths[1]}\n'
-                 '       the zhuyin crate tracks the header as a symlink to the pinyin crate; '
-                 'check out again with core.symlinks=true.')
+            fail(
+                f"error: companion header '{name}' is not identical to its target in the other crate; "
+                f'the checkout lacks git symlink support:\n         {paths[0]}\n         {paths[1]}\n'
+                '       the zhuyin crate tracks the header as a symlink to the pinyin crate; '
+                'check out again with core.symlinks=true.'
+            )
 
 
 @dataclass
@@ -301,9 +339,11 @@ class Layout:
 
     @classmethod
     def parse(cls, argv, tools):
-        usage = ('usage: just packaging install <libpinyin|libzhuyin> --prefix=DIR '
-                 '[--libdir=DIR] [--includedir=DIR] [--destdir=DIR] [-- <extra cargo cinstall args>]\n'
-                 '       one library per invocation; run twice to install both')
+        usage = (
+            'usage: just packaging install <libpinyin|libzhuyin> --prefix=DIR '
+            '[--libdir=DIR] [--includedir=DIR] [--destdir=DIR] [-- <extra cargo cinstall args>]\n'
+            '       one library per invocation; run twice to install both'
+        )
         if not argv or argv[0] not in LIBRARIES:
             fail(usage, 2)
         library = argv[0]
@@ -313,7 +353,7 @@ class Layout:
         while index < len(argv):
             word = argv[index]
             if word == '--':
-                extra += argv[index + 1:]
+                extra += argv[index + 1 :]
                 break
             if word.split('=')[0].removeprefix('--') in values and word.startswith('--'):
                 key, value, index = option(argv, index)
@@ -370,10 +410,19 @@ class Layout:
                 triple = triple[:-5]
         if not triple:
             fail("error: could not determine the build target (rustc -vV had no 'host:' line)")
-        return cls(library, prefix, values['libdir'] or prefix + '/lib',
-                   values['includedir'] or prefix + '/include', destdir,
-                   values['libdir'] or '${exec_prefix}/lib', values['includedir'] or '${prefix}/include',
-                   target_path, triple, profile, passthru)
+        return cls(
+            library,
+            prefix,
+            values['libdir'] or prefix + '/lib',
+            values['includedir'] or prefix + '/include',
+            destdir,
+            values['libdir'] or '${exec_prefix}/lib',
+            values['includedir'] or '${prefix}/include',
+            target_path,
+            triple,
+            profile,
+            passthru,
+        )
 
     def features(self):
         result, index = '', 0
@@ -396,8 +445,11 @@ def pc_text(library, backend, root=ROOT):
     """
     path = crate_dir(root, LIBRARIES[library]) / (library + '.pc.in')
     text = path.read_bytes().decode()
-    for name, value in [('VERSION', version(root)), ('LIBPINYIN_BINARY_VERSION', BINARY_VERSION),
-                        ('DATABASE_FORMAT', cell.BACKEND_FORMATS[backend])]:
+    for name, value in [
+        ('VERSION', version(root)),
+        ('LIBPINYIN_BINARY_VERSION', BINARY_VERSION),
+        ('DATABASE_FORMAT', cell.BACKEND_FORMATS[backend]),
+    ]:
         text = text.replace(f'@{name}@', value)
     lines = [line.removesuffix('\r') for line in text.removesuffix('\n').split('\n')]
     body = '\n'.join(line for line in lines if not line.lstrip().startswith('#'))
@@ -418,15 +470,22 @@ def install_library(argv, tools):
     if problems:
         fail('\n'.join(problems))
     companion_headers(root=tools.root)
-    selected = next((peer for peer in cell.BACKENDS if peer in layout.features().replace(',', ' ').split()),
-                    None) or cell.declared_default(tools.root)
+    selected = next(
+        (peer for peer in cell.BACKENDS if peer in layout.features().replace(',', ' ').split()), None
+    ) or cell.declared_default(tools.root)
     crate = crate_dir(tools.root, LIBRARIES[layout.library])
     system = tools.text(['uname', '-s'])
     if system == 'Linux':
         return install_linux(layout, crate, selected, tools)
     tools.run(['mkdir', '-p', layout.pcdir])
-    command = ['cargo', 'cinstall', f'--prefix={layout.prefix}', f'--libdir={layout.libdir}',
-               f'--includedir={layout.includedir}', f'--target-dir={layout.target}']
+    command = [
+        'cargo',
+        'cinstall',
+        f'--prefix={layout.prefix}',
+        f'--libdir={layout.libdir}',
+        f'--includedir={layout.includedir}',
+        f'--target-dir={layout.target}',
+    ]
     if layout.destdir:
         command.append(f'--destdir={layout.destdir}')
     env = None
@@ -436,8 +495,12 @@ def install_library(argv, tools):
         env = {**tools.env, 'MACOSX_DEPLOYMENT_TARGET': deployment_target(tools)}
     tools.heavy([*command, *layout.passthru], cwd=crate, env=env)
     data = pc_text(layout.library, selected, tools.root)
-    for name, value in [('prefix', layout.prefix), ('exec_prefix', '${prefix}'),
-                        ('libdir', layout.pc_libdir), ('includedir', layout.pc_includedir)]:
+    for name, value in [
+        ('prefix', layout.prefix),
+        ('exec_prefix', '${prefix}'),
+        ('libdir', layout.pc_libdir),
+        ('includedir', layout.pc_includedir),
+    ]:
         data = data.replace(f'@{name}@'.encode(), os.fsencode(value))
     pc = layout.pcdir / (layout.library + '.pc')
     pc.write_bytes(data)
@@ -447,8 +510,10 @@ def install_library(argv, tools):
         relink_darwin(layout, dylib, tools, selected)
         host = '\n'.join(re.findall(r'^host: (.*)$', tools.text(['rustc', '-vV']), re.M))
         if layout.triple.split('-')[0] != host.split('-')[0]:
-            emit(f'load check skipped: target {layout.triple} is not the running architecture ({host}); '
-                 'the in-process dlopen cannot load it')
+            emit(
+                f'load check skipped: target {layout.triple} is not the running architecture ({host}); '
+                'the in-process dlopen cannot load it'
+            )
             return 0
         problem = tools.load(dylib, ENTRY_POINTS[layout.library])
         if problem:
@@ -466,12 +531,22 @@ def install_linux(layout, crate, backend, tools):
     if not tools.which('make'):
         fail("error: GNU make is required; install the distribution's make package")
     # The build goal first: the install goal only copies what the build left.
-    command = ['make', '-f', tools.root / 'tools/dev/packaging.mk', layout.library, 'install-' + layout.library,
-               f'BACKEND={backend}', f'prefix={layout.prefix}', f'CARGO_TARGET_DIR={layout.target}',
-               f'TRIPLE={layout.triple}', f'PROFILE={layout.profile}',
-               # make expands the value once more, so a literal $ is doubled.
-               f'CARGO_FLAGS={shlex.join(layout.passthru).replace("$", "$$")}', 'FEATURES=',
-               f'{layout.library}_crate={crate.relative_to(tools.root).as_posix()}']
+    command = [
+        'make',
+        '-f',
+        tools.root / 'tools/dev/packaging.mk',
+        layout.library,
+        'install-' + layout.library,
+        f'BACKEND={backend}',
+        f'prefix={layout.prefix}',
+        f'CARGO_TARGET_DIR={layout.target}',
+        f'TRIPLE={layout.triple}',
+        f'PROFILE={layout.profile}',
+        # make expands the value once more, so a literal $ is doubled.
+        f'CARGO_FLAGS={shlex.join(layout.passthru).replace("$", "$$")}',
+        'FEATURES=',
+        f'{layout.library}_crate={crate.relative_to(tools.root).as_posix()}',
+    ]
     # A directory that was not given keeps the pin's prefix-relative .pc value.
     if layout.pc_libdir == layout.libdir:
         command.append(f'libdir={layout.libdir}')
@@ -485,7 +560,7 @@ def install_linux(layout, crate, backend, tools):
         try:
             flags = shlex.split(tools.env['LDFLAGS'])
         except ValueError as error:
-            fail(f"error: cannot split LDFLAGS {tools.env['LDFLAGS']!r}: {error}", 2)
+            fail(f'error: cannot split LDFLAGS {tools.env["LDFLAGS"]!r}: {error}', 2)
         command.append('LDFLAGS=' + shlex.join(flags).replace('$', '$$'))
     tools.heavy(command, cwd=tools.root)
     return 0
@@ -494,6 +569,7 @@ def install_linux(layout, crate, backend, tools):
 @dataclass(frozen=True)
 class DarwinIdentity:
     """The cargo-c dylib identity that a replacement must preserve."""
+
     install_name: str
     compatibility_version: str
     current_version: str
@@ -522,8 +598,13 @@ class DarwinIdentity:
         architecture = tools.text(['lipo', '-archs', library]).split()
         if len(architecture) != 1 or architecture[0] not in ('arm64', 'x86_64'):
             fail(f'error: {library}: expected one arm64 or x86_64 Mach-O slice')
-        return cls(field(identity, 'name'), field(identity, 'compatibility version'),
-                   field(identity, 'current version'), architecture[0], minimum)
+        return cls(
+            field(identity, 'name'),
+            field(identity, 'compatibility version'),
+            field(identity, 'current version'),
+            architecture[0],
+            minimum,
+        )
 
 
 def deployment_target(tools):
@@ -557,23 +638,45 @@ def relink_darwin(layout, destination, tools, backend):
         # Keep the final link's LTO DWARF until dsymutil has consumed it.
         debug = tools.env.get('OXPINYIN_DSYM') == '1'
         lto = ['-Wl,-object_path_lto,' + str(Path(scratch) / 'lto.o')] if debug else []
-        tools.heavy([tools.env.get('CC') or 'cc', '-dynamiclib', '-o', temporary,
-                     '-arch', identity.architecture, '-mmacosx-version-min=' + identity.deployment_target,
-                     '-install_name', identity.install_name,
-                     '-Wl,-compatibility_version,' + identity.compatibility_version,
-                     '-Wl,-current_version,' + identity.current_version,
-                     '-Xlinker', '-exported_symbols_list', '-Xlinker', exports,
-                     '-Xlinker', '-force_load', '-Xlinker', archive, '-Wl,-dead_strip',
-                     *flags, *lto, '-liconv', '-lresolv'])
+        tools.heavy(
+            [
+                tools.env.get('CC') or 'cc',
+                '-dynamiclib',
+                '-o',
+                temporary,
+                '-arch',
+                identity.architecture,
+                '-mmacosx-version-min=' + identity.deployment_target,
+                '-install_name',
+                identity.install_name,
+                '-Wl,-compatibility_version,' + identity.compatibility_version,
+                '-Wl,-current_version,' + identity.current_version,
+                '-Xlinker',
+                '-exported_symbols_list',
+                '-Xlinker',
+                exports,
+                '-Xlinker',
+                '-force_load',
+                '-Xlinker',
+                archive,
+                '-Wl,-dead_strip',
+                *flags,
+                *lto,
+                '-liconv',
+                '-lresolv',
+            ]
+        )
         actual = darwin_exported_symbols(tools.text(['nm', '-gU', temporary]))
         try:
             trie = darwin_export_trie(tools.text(['dyld_info', '-exports', temporary]))
         except ValueError as error:
             fail(str(error))
         if actual != expected or trie != expected:
-            fail(f'error: relinked export set differs from {ver}:\n'
-                 f'  missing: {sorted(expected - actual | expected - trie)}\n'
-                 f'  extra: {sorted(actual - expected | trie - expected)}')
+            fail(
+                f'error: relinked export set differs from {ver}:\n'
+                f'  missing: {sorted(expected - actual | expected - trie)}\n'
+                f'  extra: {sorted(actual - expected | trie - expected)}'
+            )
         if DarwinIdentity.read(temporary, tools) != identity:
             fail(f'error: relinked Mach-O identity differs from {destination}')
         if debug:
@@ -684,8 +787,9 @@ def check_version(argv, tools):
 
 def expand(template, values):
     """Only substitute the uppercase packaging fields; RPM/shell syntax is data."""
-    return re.sub(r'\$(?:\{([A-Z_]+)\}|([A-Z_]+))',
-                  lambda match: str(values[match[1] or match[2]]), template).replace('\\$', '$')
+    return re.sub(r'\$(?:\{([A-Z_]+)\}|([A-Z_]+))', lambda match: str(values[match[1] or match[2]]), template).replace(
+        '\\$', '$'
+    )
 
 
 @contextmanager
@@ -809,6 +913,7 @@ LICENSE_FILE = re.compile(r'(?:licen[cs]e|copying|copyright|notice|unlicense)(?:
 @dataclass
 class Crate:
     """A registry crate that the shipped libraries link, as cargo vendor stores it."""
+
     name: str
     version: str
     license: str
@@ -840,9 +945,25 @@ def shipped_crates(backend, vendor, tools):
     metadata = cargo_metadata(tools.root)
     packages = [capi_package(tools.root, library, metadata=metadata)['name'] for library in LIBRARIES.values()]
     features = ','.join(f'{package}/{feature}' for package in packages for feature in (backend, 'capi'))
-    command = ['cargo', 'tree', '--locked', '--quiet', *[word for package in packages for word in ('-p', package)],
-               '--no-default-features', '--features', features, '--edges', 'no-build,no-dev,no-proc-macro',
-               '--target', host_triple(tools), '--prefix', 'none', '--no-dedupe', '--format', '{p}|{l}']
+    command = [
+        'cargo',
+        'tree',
+        '--locked',
+        '--quiet',
+        *[word for package in packages for word in ('-p', package)],
+        '--no-default-features',
+        '--features',
+        features,
+        '--edges',
+        'no-build,no-dev,no-proc-macro',
+        '--target',
+        host_triple(tools),
+        '--prefix',
+        'none',
+        '--no-dedupe',
+        '--format',
+        '{p}|{l}',
+    ]
     members = {package['name'] for package in metadata['packages']}
     crates = {}
     for line in tools.text(command, cwd=tools.root).splitlines():
@@ -856,7 +977,9 @@ def shipped_crates(backend, vendor, tools):
             fail(f'error: {package} is not a crates.io crate; the release recipes vendor only registry crates')
         version = version.removeprefix('v')
         # The legacy `MIT/Apache-2.0` form is a disjunction.
-        expression = ' OR '.join(part.strip() for part in expression.split('/')) if '/' in expression else expression.strip()
+        expression = (
+            ' OR '.join(part.strip() for part in expression.split('/')) if '/' in expression else expression.strip()
+        )
         if not expression:
             fail(f'error: {name} {version} declares no licence')
         declared = ''
@@ -900,13 +1023,20 @@ def elected_text(crate, crates, vendor):
         fail(f'error: no text mark for the elected {crate.license}; add it to LICENSE_TEXT_MARKS')
 
     def holding(other):
-        return [file for file in other.files
-                if mark in (vendor / other.directory / file).read_text(encoding='utf-8', errors='replace')]
+        return [
+            file
+            for file in other.files
+            if mark in (vendor / other.directory / file).read_text(encoding='utf-8', errors='replace')
+        ]
 
     if holding(crate):
         return ''
-    donors = [f'{other.directory}/{file}' for other in crates
-              if crate.license in license_ids(other.license) for file in holding(other)]
+    donors = [
+        f'{other.directory}/{file}'
+        for other in crates
+        if crate.license in license_ids(other.license)
+        for file in holding(other)
+    ]
     if not donors:
         fail(f'error: no linked crate ships the {crate.license} text that {crate.name} needs')
     return donors[0]
@@ -917,8 +1047,15 @@ def standard_library(crates, vendor, tools):
 
     It has no vendored directory: its entry carries the elected licence and that licence's text."""
     version = tools.text(['rustc', '--version']).split()[1]
-    entry = Crate('rust-std', version, RUST_STD_ELECTION, f'rust-std-{version}', [],
-                  ['The Rust Project contributors'], RUST_STD_LICENSE)
+    entry = Crate(
+        'rust-std',
+        version,
+        RUST_STD_ELECTION,
+        f'rust-std-{version}',
+        [],
+        ['The Rust Project contributors'],
+        RUST_STD_LICENSE,
+    )
     entry.text = elected_text(entry, crates, vendor)
     return entry
 
@@ -930,6 +1067,7 @@ def license_ids(expression):
 def debian_copyright(crates, tools):
     """debian/copyright: the project, the Rust standard library, the pin headers and each linked crate."""
     from . import packaging_templates as templates
+
     paragraphs = []
     # The shipped headers are the pin's, verbatim, and keep their upstream notices.
     notices = {}
@@ -950,30 +1088,47 @@ def debian_copyright(crates, tools):
         names = {'MIT': 'Expat', 'OR': 'or', 'AND': 'and', 'WITH': 'with'}
         return ''.join(names.get(word, word) for word in words)
 
-    paragraphs.insert(0, expand(templates.COPYRIGHT_HEADER,
-                                dict(HOMEPAGE=HOMEPAGE, STD_LICENSE=debian(RUST_STD_LICENSE))).rstrip('\n'))
+    paragraphs.insert(
+        0,
+        expand(templates.COPYRIGHT_HEADER, dict(HOMEPAGE=HOMEPAGE, STD_LICENSE=debian(RUST_STD_LICENSE))).rstrip('\n'),
+    )
     used = {'GPL-3.0-or-later', *license_ids(RUST_STD_LICENSE)}
     for crate in crates:
         used.update(license_ids(crate.license))
         copyright_lines = '\n '.join(crate.notices)
-        election = (f'\nComment: The crate offers {debian(crate.declared)}; these packages distribute it\n'
-                    f' under {debian(crate.license)}.' if crate.declared else '')
-        paragraphs.append(f'Files: vendor/{crate.directory}/*\nCopyright: {copyright_lines}\n'
-                          f'License: {debian(crate.license)}{election}')
+        election = (
+            f'\nComment: The crate offers {debian(crate.declared)}; these packages distribute it\n'
+            f' under {debian(crate.license)}.'
+            if crate.declared
+            else ''
+        )
+        paragraphs.append(
+            f'Files: vendor/{crate.directory}/*\nCopyright: {copyright_lines}\n'
+            f'License: {debian(crate.license)}{election}'
+        )
     for identifier in sorted(used):
         name = debian(identifier)
         if identifier == 'GPL-3.0-or-later':
-            body = (' On Debian systems, the complete text of the GNU General Public\n'
-                    ' License version 3 can be found in "/usr/share/common-licenses/GPL-3".')
+            body = (
+                ' On Debian systems, the complete text of the GNU General Public\n'
+                ' License version 3 can be found in "/usr/share/common-licenses/GPL-3".'
+            )
         elif identifier in templates.COMMON_LICENSES:
-            body = (' On Debian systems, the complete text of this licence can be found in\n'
-                    f' "/usr/share/common-licenses/{templates.COMMON_LICENSES[identifier]}".')
+            body = (
+                ' On Debian systems, the complete text of this licence can be found in\n'
+                f' "/usr/share/common-licenses/{templates.COMMON_LICENSES[identifier]}".'
+            )
         elif identifier in templates.LICENSE_TEXTS:
             import textwrap
-            body = '\n .\n'.join(textwrap.fill(paragraph, 78, initial_indent=' ', subsequent_indent=' ')
-                                 for paragraph in templates.LICENSE_TEXTS[identifier].split('\n\n'))
+
+            body = '\n .\n'.join(
+                textwrap.fill(paragraph, 78, initial_indent=' ', subsequent_indent=' ')
+                for paragraph in templates.LICENSE_TEXTS[identifier].split('\n\n')
+            )
         else:
-            fail(f'error: no licence text for {identifier}; add it to LICENSE_TEXTS in tools/dev/packaging_templates.py')
+            fail(
+                f'error: no licence text for {identifier}; add it to LICENSE_TEXTS in tools/dev/packaging_templates.py'
+            )
         paragraphs.append(f'License: {name}\n{body}')
     return '\n\n'.join(paragraphs) + '\n'
 
@@ -990,6 +1145,7 @@ def source_archive(archive, topdir, vendor, tools):
     import tarfile
 
     from . import packaging_templates as templates
+
     changed = tools.text(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=tools.root)
     if changed:
         fail('error: the release recipe archives HEAD; commit or discard these changes first:\n' + changed)
@@ -1014,6 +1170,7 @@ def source_archive(archive, topdir, vendor, tools):
 
 def sha256(path):
     import hashlib
+
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
@@ -1027,8 +1184,10 @@ def license_installs(crates, destination, indent=''):
             paths = ' '.join(f"'vendor/{crate.directory}/{file}'" for file in crate.files)
             lines.append(f'{indent}install -Dm644 -t "{destination}/{crate.directory}" {paths}')
         if crate.text:
-            lines.append(f"{indent}install -Dm644 'vendor/{crate.text}' "
-                         f'"{destination}/{crate.directory}/LICENSE-{crate.license}"')
+            lines.append(
+                f"{indent}install -Dm644 'vendor/{crate.text}' "
+                f'"{destination}/{crate.directory}/LICENSE-{crate.license}"'
+            )
     return '\n'.join(lines)
 
 
@@ -1043,8 +1202,11 @@ def release_recipe(argv, tools):
     import time
 
     from . import packaging_templates as templates
-    usage = ('usage: release-recipe {debian,fedora,arch} BACKEND VERSION OUTDIR '
-             '[--data=PACKAGE --data-version=VER]  (--data: Arch only)')
+
+    usage = (
+        'usage: release-recipe {debian,fedora,arch} BACKEND VERSION OUTDIR '
+        '[--data=PACKAGE --data-version=VER]  (--data: Arch only)'
+    )
     if len(argv) < 4 or argv[0] not in BACKEND_BUILD_DEPS:
         fail(usage, 2)
     distro, backend, release, outdir = argv[:4]
@@ -1057,8 +1219,11 @@ def release_recipe(argv, tools):
         else:
             fail(f"error: unknown argument '{word}'\n{usage}", 2)
     if backend not in BACKEND_BUILD_DEPS[distro]:
-        fail(f"error: no {distro} recipe for the '{backend}' backend: the package would not read the model data "
-             f"of the distribution's libpinyin ({distro} recipes: {', '.join(BACKEND_BUILD_DEPS[distro])})", 2)
+        fail(
+            f"error: no {distro} recipe for the '{backend}' backend: the package would not read the model data "
+            f"of the distribution's libpinyin ({distro} recipes: {', '.join(BACKEND_BUILD_DEPS[distro])})",
+            2,
+        )
     if (distro == 'arch') != bool(data) or (data_version and not data):
         fail('error: --data (the downloaded Arch libpinyin package) is required on Arch and only there', 2)
     data_path = Path(data)
@@ -1088,22 +1253,39 @@ def release_recipe(argv, tools):
         archive = outdir / f'{topdir}.tar.gz'
         source_archive(archive, topdir, vendor, tools)
     major, minor, micro = pcver.split('.')
-    fields = dict(BACKEND=backend, VERSION=release, PCVER=pcver, NEXTPCVER=f'{major}.{minor}.{int(micro) + 1}',
-                  MAINTAINER=MAINTAINER, HOMEPAGE=HOMEPAGE, BUILD_DEPS=BACKEND_BUILD_DEPS[distro][backend],
-                  TOPDIR=topdir, SOURCE=archive.name)
+    fields = dict(
+        BACKEND=backend,
+        VERSION=release,
+        PCVER=pcver,
+        NEXTPCVER=f'{major}.{minor}.{int(micro) + 1}',
+        MAINTAINER=MAINTAINER,
+        HOMEPAGE=HOMEPAGE,
+        BUILD_DEPS=BACKEND_BUILD_DEPS[distro][backend],
+        TOPDIR=topdir,
+        SOURCE=archive.name,
+    )
     if distro == 'debian':
         import tarfile
+
         with tarfile.open(archive) as source:
             source.extractall(outdir, filter='tar')
         archive.unlink()
         tree = outdir / topdir
-        fields.update(BASE='oxpinyin-libpinyin15-' + backend, DEBVER=release + '-1',
-                      DATE=time.strftime('%a, %d %b %Y %H:%M:%S +0000', time.gmtime(stamp)))
+        fields.update(
+            BASE='oxpinyin-libpinyin15-' + backend,
+            DEBVER=release + '-1',
+            DATE=time.strftime('%a, %d %b %Y %H:%M:%S +0000', time.gmtime(stamp)),
+        )
         base = fields['BASE']
-        files = {'control': templates.DEB_CONTROL, 'rules': templates.DEB_RULES,
-                 'changelog': templates.DEB_CHANGELOG, f'{base}.install': templates.DEB_RUNTIME_INSTALL,
-                 f'{base}.shlibs': templates.DEB_SHLIBS, f'{base}-dev.install': templates.DEB_DEV_INSTALL,
-                 'not-installed': templates.DEB_NOT_INSTALLED}
+        files = {
+            'control': templates.DEB_CONTROL,
+            'rules': templates.DEB_RULES,
+            'changelog': templates.DEB_CHANGELOG,
+            f'{base}.install': templates.DEB_RUNTIME_INSTALL,
+            f'{base}.shlibs': templates.DEB_SHLIBS,
+            f'{base}-dev.install': templates.DEB_DEV_INSTALL,
+            'not-installed': templates.DEB_NOT_INSTALLED,
+        }
         (tree / 'debian/source').mkdir(parents=True)
         for name, template in files.items():
             (tree / 'debian' / name).write_text(expand(template, fields), encoding='utf-8')
@@ -1118,19 +1300,30 @@ def release_recipe(argv, tools):
         archive = archive.replace(outdir / 'SOURCES' / archive.name)
         # The breakdown in %cargo_license's form: one linked crate per line, then the standard library.
         (outdir / 'SOURCES/LICENSE.dependencies').write_text(
-            ''.join(f'{crate.license}: {crate.name} {crate.version}'
-                    + (f' (elected from {crate.declared})' if crate.declared else '') + '\n'
-                    for crate in entries), encoding='utf-8')
+            ''.join(
+                f'{crate.license}: {crate.name} {crate.version}'
+                + (f' (elected from {crate.declared})' if crate.declared else '')
+                + '\n'
+                for crate in entries
+            ),
+            encoding='utf-8',
+        )
 
         def rpm_version(semver):
             # cargo2rpm's semver2rpm: a pre-release sorts before its release; build metadata drops.
             return semver.partition('+')[0].replace('-', '~', 1)
 
-        bundled = '\n'.join(f'Provides:       bundled(crate({crate.name})) = {rpm_version(crate.version)}'
-                            for crate in crates)
-        fields.update(NAME=name, LICENSE=combined_license(entries), BUNDLED=bundled, RPM_DIRS=templates.RPM_DIRS,
-                      LICENSE_INSTALL=license_installs(entries, 'crate-licenses'),
-                      DATE=time.strftime('%a %b %d %Y', time.gmtime(stamp)))
+        bundled = '\n'.join(
+            f'Provides:       bundled(crate({crate.name})) = {rpm_version(crate.version)}' for crate in crates
+        )
+        fields.update(
+            NAME=name,
+            LICENSE=combined_license(entries),
+            BUNDLED=bundled,
+            RPM_DIRS=templates.RPM_DIRS,
+            LICENSE_INSTALL=license_installs(entries, 'crate-licenses'),
+            DATE=time.strftime('%a %b %d %Y', time.gmtime(stamp)),
+        )
         recipe = outdir / 'SPECS' / f'{name}.spec'
         recipe.write_text(expand(templates.RPM_SPEC, fields), encoding='utf-8')
     else:
@@ -1141,19 +1334,34 @@ def release_recipe(argv, tools):
         description += ')'
         installs = license_installs(entries, '$pkgdir/usr/share/licenses/$pkgname', indent='  ')
         licenses = ['GPL-3.0-or-later', *sorted({crate.license for crate in entries} - {'GPL-3.0-or-later'})]
-        fields.update(PKGNAME='oxpinyin-libpinyin-' + backend, DESC=description, ARCH=tools.text(['uname', '-m']),
-                      EXTRA_DEPS=BACKEND_BUILD_DEPS[distro][backend], LICENSES=' '.join(f"'{item}'" for item in licenses),
-                      DATA=data_path.name, SOURCE_SUM=sha256(archive), DATA_SUM=sha256(outdir / data_path.name),
-                      LICENSE_INSTALL=installs,
-                      ELECTIONS=''.join(f'# {crate.name} {crate.version} is distributed under {crate.license}, '
-                                        f'elected from {crate.declared}.\n' for crate in entries if crate.declared))
+        fields.update(
+            PKGNAME='oxpinyin-libpinyin-' + backend,
+            DESC=description,
+            ARCH=tools.text(['uname', '-m']),
+            EXTRA_DEPS=BACKEND_BUILD_DEPS[distro][backend],
+            LICENSES=' '.join(f"'{item}'" for item in licenses),
+            DATA=data_path.name,
+            SOURCE_SUM=sha256(archive),
+            DATA_SUM=sha256(outdir / data_path.name),
+            LICENSE_INSTALL=installs,
+            ELECTIONS=''.join(
+                f'# {crate.name} {crate.version} is distributed under {crate.license}, elected from {crate.declared}.\n'
+                for crate in entries
+                if crate.declared
+            ),
+        )
         recipe = outdir / 'PKGBUILD'
         recipe.write_text(expand(templates.ARCH_BUILD, fields), encoding='utf-8')
     emit(f'== {distro} recipe for {backend}: {recipe} ==')
-    emit(f'linked crates ({len(crates)}): ' + ', '.join(f'{crate.name} {crate.version} ({crate.described})' for crate in crates))
+    emit(
+        f'linked crates ({len(crates)}): '
+        + ', '.join(f'{crate.name} {crate.version} ({crate.described})' for crate in crates)
+    )
     if distro != 'debian':
-        emit(f'standard library: {entries[-1].name} {entries[-1].version} ({entries[-1].described}), '
-             f'text from vendor/{entries[-1].text}')
+        emit(
+            f'standard library: {entries[-1].name} {entries[-1].version} ({entries[-1].described}), '
+            f'text from vendor/{entries[-1].text}'
+        )
     return 0
 
 
@@ -1166,6 +1374,7 @@ def check_installed(argv, tools):
     the certified libtkrzw.
     """
     from tools.tkrzw.runtime import RuntimeRefused, check
+
     if len(argv) < 2 or argv[0] not in cell.BACKENDS:
         fail('usage: check-installed BACKEND LIBDIR [PROGRAM ...]', 2)
     backend, libdir, programs = argv[0], Path(argv[1]), argv[2:]
@@ -1183,8 +1392,10 @@ def check_installed(argv, tools):
         raw = tools.text(['nm', '-D', '--defined-only', path])
         actual = sorted(linux_exports(raw, node))
         if actual != expected:
-            problems.append(f'error: {path} exports differ from {library}.ver: '
-                            f'missing {sorted(set(expected) - set(actual))}, extra {sorted(set(actual) - set(expected))}')
+            problems.append(
+                f'error: {path} exports differ from {library}.ver: '
+                f'missing {sorted(set(expected) - set(actual))}, extra {sorted(set(actual) - set(expected))}'
+            )
         unversioned = [symbol for symbol in linux_symbol_names(raw, node) if not symbol.endswith('@@' + node)]
         if unversioned:
             problems.append(f'error: {path} exports symbols without the default version @@{node}: {unversioned}')
@@ -1215,8 +1426,16 @@ def check_installed(argv, tools):
 
 def metadata(argv, tools):
     from . import packaging_templates as templates
-    values = dict(pin_root='', subject_root='', prefix='', libdir='', includedir='',
-                  build_subject='', modules='libpinyin libzhuyin')
+
+    values = dict(
+        pin_root='',
+        subject_root='',
+        prefix='',
+        libdir='',
+        includedir='',
+        build_subject='',
+        modules='libpinyin libzhuyin',
+    )
     for word in argv:
         key, separator, value = word.partition('=')
         name = key.removeprefix('--').replace('-', '_')
@@ -1231,6 +1450,7 @@ def metadata(argv, tools):
     if not tools.which('pkg-config'):
         fail('error: pkg-config not found', 2)
     from .cell import Settings
+
     backend = values['build_subject']
     environment = dict(tools.env)
     if backend in cell.BACKENDS:
@@ -1239,9 +1459,17 @@ def metadata(argv, tools):
         settings = Settings.read(environment, tools.root)
     except OSError as error:
         fail(f'FAIL: {error}')
-    for key in ('ORACLE_DBM', 'ORACLE_DBM_NAME', 'CAPI_FEATURE', 'OXPINYIN_CAPI_BACKEND_EXT',
-                'EXPECTED_PIN_REF', 'CARGO_TARGET_DIR', 'CARGO_PROFILE_DEV_OPT_LEVEL',
-                'OXPINYIN_CAPI_SO', 'OXPINYIN_ZHUYIN_SO'):
+    for key in (
+        'ORACLE_DBM',
+        'ORACLE_DBM_NAME',
+        'CAPI_FEATURE',
+        'OXPINYIN_CAPI_BACKEND_EXT',
+        'EXPECTED_PIN_REF',
+        'CARGO_TARGET_DIR',
+        'CARGO_PROFILE_DEV_OPT_LEVEL',
+        'OXPINYIN_CAPI_SO',
+        'OXPINYIN_ZHUYIN_SO',
+    ):
         if key in settings.environment:
             tools.env[key] = settings.environment[key]
     with chdir(tools.root):
@@ -1250,8 +1478,20 @@ def metadata(argv, tools):
             layout = [f'--prefix={values["prefix"]}', f'--destdir={values["subject_root"]}']
             layout += [f'--{key}={values[key]}' for key in ('libdir', 'includedir') if values[key]]
             for library in LIBRARIES:
-                install([library, *layout, '--', '--profile', 'dev', '--locked', '--no-default-features',
-                         '--features', backend], tools)
+                install(
+                    [
+                        library,
+                        *layout,
+                        '--',
+                        '--profile',
+                        'dev',
+                        '--locked',
+                        '--no-default-features',
+                        '--features',
+                        backend,
+                    ],
+                    tools,
+                )
         roots = []
         for key, label in [('pin_root', 'pin'), ('subject_root', 'subject')]:
             if not Path(values[key]).is_dir():
@@ -1261,12 +1501,15 @@ def metadata(argv, tools):
         libdir, includedir = values['libdir'] or prefix + '/lib', values['includedir'] or prefix + '/include'
         relocated, differences = '/relocated-by-check-pc-metadata', 0
         with temporary_directory(tools) as work:
+
             def compare(label, texts):
                 nonlocal differences
                 paths = [Path(work) / 'pin', Path(work) / 'subject']
                 for path, text in zip(paths, texts, strict=True):
                     path.write_bytes(text)
-                done = tools.capture(['diff', '-u', '--label', 'pin: ' + label, '--label', 'oxpinyin: ' + label, '--', *paths])
+                done = tools.capture(
+                    ['diff', '-u', '--label', 'pin: ' + label, '--label', 'oxpinyin: ' + label, '--', *paths]
+                )
                 write(done.stdout)
                 write(done.stderr, error=True)
                 differences += bool(done.status)
@@ -1290,10 +1533,23 @@ def metadata(argv, tools):
             for module in values['modules'].split():
                 emit('== ' + module)
                 relative = libdir + '/pkgconfig/' + module + '.pc'
-                compare(relative, [Path(root + relative).read_bytes() if Path(root + relative).is_file()
-                                   else f'(missing {relative})\n'.encode() for root in roots])
-                variables = sorted({line for root in roots for line in pc(root, '--print-variables', module).splitlines()
-                                    if line and not line.startswith('exit=')})
+                compare(
+                    relative,
+                    [
+                        Path(root + relative).read_bytes()
+                        if Path(root + relative).is_file()
+                        else f'(missing {relative})\n'.encode()
+                        for root in roots
+                    ],
+                )
+                variables = sorted(
+                    {
+                        line
+                        for root in roots
+                        for line in pc(root, '--print-variables', module).splitlines()
+                        if line and not line.startswith('exit=')
+                    }
+                )
                 env = {**tools.env, 'PKG_CONFIG_PATH': roots[0] + libdir + '/pkgconfig'}
                 done = tools.capture(['pkg-config', '--modversion', module], env=env)
                 write(done.stderr, error=True)
@@ -1307,12 +1563,20 @@ def metadata(argv, tools):
                         text += f'## pkg-config {query}\n' + pc(root, query, module)
                     for variable in variables:
                         text += f'## pkg-config --variable={variable}\n' + pc(root, '--variable=' + variable, module)
-                    text += f"## pkg-config --atleast-version={pin_version} (the pin's modversion)\n" + pc(root, '--atleast-version=' + pin_version, module)
-                    text += f'## pkg-config --exact-version={pin_version}\n' + pc(root, '--exact-version=' + pin_version, module)
+                    text += f"## pkg-config --atleast-version={pin_version} (the pin's modversion)\n" + pc(
+                        root, '--atleast-version=' + pin_version, module
+                    )
+                    text += f'## pkg-config --exact-version={pin_version}\n' + pc(
+                        root, '--exact-version=' + pin_version, module
+                    )
                     for query in ('--cflags', '--libs'):
-                        text += f'## pkg-config --define-variable=prefix={relocated} {query}\n' + pc(root, '--define-variable=prefix=' + relocated, query, module)
+                        text += f'## pkg-config --define-variable=prefix={relocated} {query}\n' + pc(
+                            root, '--define-variable=prefix=' + relocated, query, module
+                        )
                     for variable in variables:
-                        text += f'## pkg-config --define-variable=prefix={relocated} --variable={variable}\n' + pc(root, '--define-variable=prefix=' + relocated, '--variable=' + variable, module)
+                        text += f'## pkg-config --define-variable=prefix={relocated} --variable={variable}\n' + pc(
+                            root, '--define-variable=prefix=' + relocated, '--variable=' + variable, module
+                        )
                     queries.append(text.encode())
                 compare('pkg-config queries for ' + module, queries)
         suffix = f'(prefix={prefix} libdir={libdir} includedir={includedir})'
@@ -1325,6 +1589,7 @@ def metadata(argv, tools):
 def sizes(argv, tools):
     """Base and head stripped sizes; orchestration lives in ship_sizes."""
     from . import ship_sizes
+
     return ship_sizes.main(argv)
 
 
@@ -1335,26 +1600,33 @@ def main(argv=None):
         emit('usage: python -m tools.dev.packaging {' + ','.join(NAMES) + '} ...', error=True)
         return 2
     name, rest = argv[0], argv[1:]
-    functions = {'install': install,
-                 'trainer-layout': trainer_layout,
-                 'check-pc-version': check_version,
-                 'check-pc-metadata': metadata,
-                 'distro-tkrzw-library': distro_tkrzw_library,
-                 'check-library-mode': check_library_mode,
-                 'check-installed': check_installed,
-                 'release-version': release_version, 'release-recipe': release_recipe, 'sizes': sizes}
+    functions = {
+        'install': install,
+        'trainer-layout': trainer_layout,
+        'check-pc-version': check_version,
+        'check-pc-metadata': metadata,
+        'distro-tkrzw-library': distro_tkrzw_library,
+        'check-library-mode': check_library_mode,
+        'check-installed': check_installed,
+        'release-version': release_version,
+        'release-recipe': release_recipe,
+        'sizes': sizes,
+    }
+
     def call():
         if name == 'pc-version':
             emit(version(tools.root))
             return 0
         return functions[name](rest, tools)
+
     def quiet_cancellation():
         try:
             result = call()
             slot.check_cancelled()
             return result
-        except (pool.UnitStopped, pool.UnitsCancelled, slot.Cancelled):
+        except pool.UnitStopped, pool.UnitsCancelled, slot.Cancelled:
             raise Finished(slot.cancellation_status()) from None
+
     return guarded(quiet_cancellation)
 
 

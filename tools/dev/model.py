@@ -113,8 +113,17 @@ def _git_vets(root, env):
     git = _tool('git', env)
     if git is None:
         return None
-    vets = run([git, 'rev-parse', '--is-inside-work-tree'], cwd=root, env=env, stdout=subprocess.DEVNULL,
-               stderr=subprocess.DEVNULL, check=False) == 0
+    vets = (
+        run(
+            [git, 'rev-parse', '--is-inside-work-tree'],
+            cwd=root,
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        == 0
+    )
     return git if vets else None
 
 
@@ -124,10 +133,18 @@ def refuse_tracked(cache, root, env):
         return
     git = _git_vets(root, env)
     if git:
-        if run([git, 'check-ignore', '-q', '--', cache], cwd=root, env=env, stdout=subprocess.DEVNULL,
-               stderr=subprocess.DEVNULL, check=False):
-            fail(f'refusing to write model bytes to a path git would track: {cache}\n'
-                 'set OXPINYIN_CACHE to an ignored path or a path outside the repository')
+        if run(
+            [git, 'check-ignore', '-q', '--', cache],
+            cwd=root,
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        ):
+            fail(
+                f'refusing to write model bytes to a path git would track: {cache}\n'
+                'set OXPINYIN_CACHE to an ignored path or a path outside the repository'
+            )
     elif not _inside(cache, root / 'target'):
         fail(f'refusing to write model bytes under the repository without git ignore checks: {cache}')
 
@@ -138,8 +155,25 @@ def download(url, destination, env):
     if curl is None:
         fail('required command not found: curl')
     print(f'downloading {url}', file=sys.stderr, flush=True)
-    status = run([curl, '--fail', '--location', '--retry', '3', '--connect-timeout', '30',
-                  '--max-time', '600', '--show-error', '--output', destination, url], env=env, check=False)
+    status = run(
+        [
+            curl,
+            '--fail',
+            '--location',
+            '--retry',
+            '3',
+            '--connect-timeout',
+            '30',
+            '--max-time',
+            '600',
+            '--show-error',
+            '--output',
+            destination,
+            url,
+        ],
+        env=env,
+        check=False,
+    )
     if status:
         fail(f'failed to download {ARCHIVE_NAME} from {url}')
 
@@ -149,7 +183,7 @@ def extract(source, destination):
     try:
         with tarfile.open(source, 'r:gz') as archive:
             archive.extractall(destination, filter='data')
-    except (tarfile.TarError, OSError, EOFError):
+    except tarfile.TarError, OSError, EOFError:
         fail(f'failed to extract {source}')
     missing = [name for name in EXPECTED_MODEL_FILES if not (destination / name).is_file()]
     if missing:
@@ -248,6 +282,7 @@ def main(argv=None):
     def call():
         print(fetch(**options))
         return 0
+
     return guarded(call)
 
 

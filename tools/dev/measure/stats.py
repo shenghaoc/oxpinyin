@@ -1,4 +1,5 @@
 """Shared startup/teardown statistics."""
+
 import math
 import random
 import statistics
@@ -29,9 +30,15 @@ def summary(values):
     if not values or any(not math.isfinite(value) for value in values):
         raise ValueError('missing or nonfinite observations')
     middle = statistics.median(values)
-    return dict(n=len(values), median=middle, minimum=min(values), maximum=max(values),
-                p25=percentile(values, .25), p75=percentile(values, .75),
-                range_over_median=(max(values) - min(values)) / abs(middle) if middle else None)
+    return dict(
+        n=len(values),
+        median=middle,
+        minimum=min(values),
+        maximum=max(values),
+        p25=percentile(values, 0.25),
+        p75=percentile(values, 0.75),
+        range_over_median=(max(values) - min(values)) / abs(middle) if middle else None,
+    )
 
 
 def paired_bootstrap(values):
@@ -42,7 +49,7 @@ def paired_bootstrap(values):
     """
     generator = random.Random(0x074A2219)
     resamples = [statistics.median(generator.choices(values, k=len(values))) for _ in range(4000)]
-    return dict(median=statistics.median(values), ci95=[percentile(resamples, .025), percentile(resamples, .975)])
+    return dict(median=statistics.median(values), ci95=[percentile(resamples, 0.025), percentile(resamples, 0.975)])
 
 
 def paired_ratio(numerator, denominator):
@@ -90,5 +97,9 @@ def stable_residency(ox, control):
     # interval lie within +-max(64 KiB, 1% of |median(ox)|), inclusive.
     difference = paired_difference(control, ox)
     band = max(RESIDENCY_FLOOR_KIB, RESIDENCY_FRACTION * abs(statistics.median(ox)))
-    return dict(difference=difference, stable=within(difference, -band, band), bound_kib=band,
-                rule=dict(floor_kib=RESIDENCY_FLOOR_KIB, fraction=RESIDENCY_FRACTION))
+    return dict(
+        difference=difference,
+        stable=within(difference, -band, band),
+        bound_kib=band,
+        rule=dict(floor_kib=RESIDENCY_FLOOR_KIB, fraction=RESIDENCY_FRACTION),
+    )

@@ -188,15 +188,16 @@ shear:
     @cargo shear --locked --deny-warnings --check-test-targets
     @cd fuzz && cargo shear --locked --deny-warnings --check-test-targets
 
-# Check tools/ Python with Ruff and ty, configured in pyproject.toml.
+# Check tools/ Python with Ruff (rules and formatting) and ty, configured in pyproject.toml.
 [unix]
 lint:
     @uv run --locked --group lint --managed-python ruff check tools
+    @uv run --locked --group lint --managed-python ruff format --check tools
     @uv run --locked --group lint --managed-python ty check
 
 [windows]
 lint:
-    @{{windows_args}} uv run --locked --group lint --managed-python ruff check tools; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; {{windows_args}} uv run --locked --group lint --managed-python ty check; exit $LASTEXITCODE
+    @{{windows_args}} uv run --locked --group lint --managed-python ruff check tools; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; {{windows_args}} uv run --locked --group lint --managed-python ruff format --check tools; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; {{windows_args}} uv run --locked --group lint --managed-python ty check; exit $LASTEXITCODE
 
 # Fail when a Rust function is above cyclomatic complexity (CCN) 15, with the
 # Lizard that uv.lock names. A function's own `#lizard forgives` comment is

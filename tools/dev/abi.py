@@ -58,8 +58,15 @@ def shipped_library(settings: Settings, name: str, stage: Path) -> Path:
     symbol of the dependency graph, and the packaging relink is the one link that excludes them
     (docs/packaging.md#export-gate), so the gate stages the library as the nightly job does.
     """
-    arguments = [name, '--prefix=/usr/local', f'--destdir={stage}', '--', '--release', '--locked',
-                 *settings.feature_args()]
+    arguments = [
+        name,
+        '--prefix=/usr/local',
+        f'--destdir={stage}',
+        '--',
+        '--release',
+        '--locked',
+        *settings.feature_args(),
+    ]
     try:
         install(arguments, Tools(env=settings.environment, root=settings.root))
     except Finished as error:
@@ -77,10 +84,22 @@ def check_exports(settings: Settings, system: str) -> int:
 
 def check_export_sets(settings: Settings, system: str, scratch: Path) -> int:
     extension = 'so' if system == 'Linux' else 'dylib'
-    libraries = [('libpinyin', 'OXPINYIN_CAPI_SO', f'liboxpinyin_capi.{extension}', 'oxpinyin-capi',
-                  settings.root / 'capi/libpinyin.ver'),
-                 ('libzhuyin', 'OXPINYIN_ZHUYIN_SO', f'liboxzhuyin_capi.{extension}', 'oxzhuyin-capi',
-                  settings.root / 'zhuyin-capi/libzhuyin.ver')]
+    libraries = [
+        (
+            'libpinyin',
+            'OXPINYIN_CAPI_SO',
+            f'liboxpinyin_capi.{extension}',
+            'oxpinyin-capi',
+            settings.root / 'capi/libpinyin.ver',
+        ),
+        (
+            'libzhuyin',
+            'OXPINYIN_ZHUYIN_SO',
+            f'liboxzhuyin_capi.{extension}',
+            'oxzhuyin-capi',
+            settings.root / 'zhuyin-capi/libzhuyin.ver',
+        ),
+    ]
     status = 0
     for name, variable, filename, package, version in libraries:
         if system == 'Darwin' and not settings.environment.get(variable):
@@ -89,8 +108,9 @@ def check_export_sets(settings: Settings, system: str, scratch: Path) -> int:
             library = settings.artifact(variable, filename, package)
         print(f'--- {name}: {library} against {version.relative_to(settings.root)} ---')
         flags = ['-D', '--defined-only'] if system == 'Linux' else ['-gU']
-        result = subprocess.run(['nm', *flags, str(library)], env=settings.environment,
-                                capture_output=True, text=True, check=False)
+        result = subprocess.run(
+            ['nm', *flags, str(library)], env=settings.environment, capture_output=True, text=True, check=False
+        )
         if result.returncode:
             sys.stderr.write(result.stderr)
             return result.returncode
@@ -100,8 +120,13 @@ def check_export_sets(settings: Settings, system: str, scratch: Path) -> int:
             symbols = set(linux_exports(result.stdout, node))
         else:
             symbols = darwin_exported_symbols(result.stdout)
-            result = subprocess.run(['dyld_info', '-exports', str(library)], env=settings.environment,
-                                    capture_output=True, text=True, check=False)
+            result = subprocess.run(
+                ['dyld_info', '-exports', str(library)],
+                env=settings.environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
             if result.returncode:
                 sys.stderr.write(result.stderr)
                 return result.returncode
@@ -126,8 +151,11 @@ def check_export_sets(settings: Settings, system: str, scratch: Path) -> int:
             status = 1
         else:
             print('OK: exactly the .ver set')
-    print("FAIL: the exported symbol set is not the pin's version script" if status else
-          "PASS: both libraries export exactly their version script's set")
+    print(
+        "FAIL: the exported symbol set is not the pin's version script"
+        if status
+        else "PASS: both libraries export exactly their version script's set"
+    )
     return status
 
 
@@ -139,12 +167,26 @@ def check_alloc_failure(settings: Settings, argv: Sequence[str]) -> int:
     services = driver_services(settings)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        flags = subprocess.run(['pkg-config', '--cflags', '--libs', 'glib-2.0'],
-                               capture_output=True, text=True, check=True, env=settings.environment)
+        flags = subprocess.run(
+            ['pkg-config', '--cflags', '--libs', 'glib-2.0'],
+            capture_output=True,
+            text=True,
+            check=True,
+            env=settings.environment,
+        )
         common = ['g++', '-std=c++17', '-O0', '-g', '-Wall', '-Wextra', '-Werror', '-fno-builtin', '-rdynamic']
         for name, defines in [('probe', []), ('control', ['-DOXPINYIN_ALLOC_FAILURE_DISABLED'])]:
-            result = services.command([*common, *defines, 'tools/abi/alloc-failure.cc',
-                                       *shlex.split(flags.stdout), '-ldl', '-o', str(work / name)])
+            result = services.command(
+                [
+                    *common,
+                    *defines,
+                    'tools/abi/alloc-failure.cc',
+                    *shlex.split(flags.stdout),
+                    '-ldl',
+                    '-o',
+                    str(work / name),
+                ]
+            )
             if result.returncode:
                 return result.returncode
         status = 0
@@ -224,18 +266,28 @@ def header_slots(text: str) -> list[tuple[str, str, str]]:
             match = re.search(r'([A-Za-z_][A-Za-z0-9_]*) *$', parameter)
             if not match:
                 continue
-            shape = ('strv' if '***' in parameter else
-                     'const-pp' if parameter.startswith('const ') and '**' in parameter else
-                     'char-pp' if 'char **' in parameter else
-                     'opaque-pp' if '**' in parameter else None)
+            shape = (
+                'strv'
+                if '***' in parameter
+                else 'const-pp'
+                if parameter.startswith('const ') and '**' in parameter
+                else 'char-pp'
+                if 'char **' in parameter
+                else 'opaque-pp'
+                if '**' in parameter
+                else None
+            )
             if shape:
                 slots.append((symbol, match.group(1), shape))
     return sorted(slots)
 
 
 def register_rows(text: str) -> list[tuple[int, list[str]]]:
-    return [(index, line.split()) for index, line in enumerate(text.splitlines(), 1)
-            if line.strip() and not line.lstrip().startswith('#')]
+    return [
+        (index, line.split())
+        for index, line in enumerate(text.splitlines(), 1)
+        if line.strip() and not line.lstrip().startswith('#')
+    ]
 
 
 def register_shape(text: str) -> list[str]:
@@ -250,6 +302,7 @@ def register_shape(text: str) -> list[str]:
 
 def check_static(settings: Settings, abi: str, header: str) -> int:
     from collections import Counter
+
     root = crate_dir(settings.root, abi.removeprefix('lib'))
     header_file = root / header
     text = (root / (abi + '.alloc')).read_text()
@@ -268,12 +321,22 @@ def check_static(settings: Settings, abi: str, header: str) -> int:
     declared = Counter(' '.join(row[:2]) for row in slots)
     registered = Counter(' '.join(row[:2]) for row in rows)
     for heading, names, reason in (
-            ('  slots the header declares but the register does not classify:',
-             sorted((declared - registered).elements()), 'unclassified ABI slot'),
-            ('  register entries with no matching slot in the header:',
-             sorted((registered - declared).elements()), 'stale register entry'),
-            ('  duplicate register entries:', sorted(key for key, count in registered.items() if count > 1),
-             'duplicate register entry')):
+        (
+            '  slots the header declares but the register does not classify:',
+            sorted((declared - registered).elements()),
+            'unclassified ABI slot',
+        ),
+        (
+            '  register entries with no matching slot in the header:',
+            sorted((registered - declared).elements()),
+            'stale register entry',
+        ),
+        (
+            '  duplicate register entries:',
+            sorted(key for key, count in registered.items() if count > 1),
+            'duplicate register entry',
+        ),
+    ):
         if names:
             print(heading)
             for name in names:
@@ -281,11 +344,16 @@ def check_static(settings: Settings, abi: str, header: str) -> int:
             fail(reason)
     allowed = {'strv': 'g_strfreev', 'const-pp': 'borrowed', 'char-pp': 'g_free', 'opaque-pp': 'borrowed'}
     for symbol, slot_name, shape in slots:
-        classes = '\n'.join(fields[2] for _, fields in register_rows(text)
-                            if len(fields) > 2 and fields[:2] == [symbol, slot_name])
+        classes = '\n'.join(
+            fields[2] for _, fields in register_rows(text) if len(fields) > 2 and fields[:2] == [symbol, slot_name]
+        )
         if not classes:
             continue
-        valid = (classes == 'borrowed' or classes.startswith('handle:')) if shape == 'ptr-return' else classes == allowed[shape]
+        valid = (
+            (classes == 'borrowed' or classes.startswith('handle:'))
+            if shape == 'ptr-return'
+            else classes == allowed[shape]
+        )
         if not valid:
             fail(f"{symbol}/{slot_name} is '{shape}' in the header but '{classes}' in the register")
     for symbol, _, ownership, _ in rows:

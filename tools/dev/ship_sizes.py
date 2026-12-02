@@ -10,6 +10,7 @@ Both sides build from `git archive` output in the same directory with the same
 path remapping, so a path never changes a byte. The comparison always rebuilds
 both revisions; it has no published size record or identity cache.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -29,17 +30,26 @@ from .packaging import crate_dir, linux_exports, version_exports
 ROOT = Path(__file__).resolve().parents[2]
 # Each installed library, with its symbol prefix and [package.metadata.capi.library] name.
 LIBRARIES = {'libpinyin': 'pinyin', 'libzhuyin': 'zhuyin'}
+
+
 class Failure(Exception):
     """A build, install or export check failed."""
 
 
-def run(argv: Sequence[str | Path], *, cwd: Path | None = None, env: dict[str, str] | None = None,
-        capture: bool = True) -> str:
-    done = subprocess.run([str(word) for word in argv], cwd=cwd, env=env, text=True,
-                          stdout=subprocess.PIPE if capture else None,
-                          stderr=subprocess.PIPE if capture else None, check=False)
+def run(
+    argv: Sequence[str | Path], *, cwd: Path | None = None, env: dict[str, str] | None = None, capture: bool = True
+) -> str:
+    done = subprocess.run(
+        [str(word) for word in argv],
+        cwd=cwd,
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE if capture else None,
+        stderr=subprocess.PIPE if capture else None,
+        check=False,
+    )
     if done.returncode:
-        raise Failure(f"{' '.join(map(str, argv))} exited {done.returncode}\n{done.stderr or ''}".rstrip())
+        raise Failure(f'{" ".join(map(str, argv))} exited {done.returncode}\n{done.stderr or ""}'.rstrip())
     return done.stdout or ''
 
 
@@ -134,8 +144,9 @@ def revision_recipe(revision: str, source: Path, recipe: Sequence[str | Path], e
     try:
         process = subprocess.Popen(argv, cwd=source, env=env, stderr=subprocess.PIPE)
     except OSError as error:
-        raise Failure(f'{revision}: could not start just ({error}); '
-                      'see docs/runbooks/setup.md#comparing-against-another-revision') from error
+        raise Failure(
+            f'{revision}: could not start just ({error}); see docs/runbooks/setup.md#comparing-against-another-revision'
+        ) from error
     tail: deque[str] = deque(maxlen=20)
     with process:
         if process.stderr is None:
@@ -146,13 +157,21 @@ def revision_recipe(revision: str, source: Path, recipe: Sequence[str | Path], e
             tail.append(line.decode(errors='replace').rstrip())
     status = process.returncode
     if status:
-        raise Failure('\n'.join([f'{revision}: its own `just {recipe[0]}` recipe exited {status}:', *tail,
-                                 "The revision's justfile chooses its interpreter and startup flags; "
-                                 'see docs/runbooks/setup.md#comparing-against-another-revision']))
+        raise Failure(
+            '\n'.join(
+                [
+                    f'{revision}: its own `just {recipe[0]}` recipe exited {status}:',
+                    *tail,
+                    "The revision's justfile chooses its interpreter and startup flags; "
+                    'see docs/runbooks/setup.md#comparing-against-another-revision',
+                ]
+            )
+        )
 
 
 class Side(TypedDict):
     """One built commit: its revision, backend feature and stripped size of each library."""
+
     revision: str
     backend: str
     libraries: dict[str, int]
@@ -174,11 +193,26 @@ def build_side(revision: str, work: Path, target: Path) -> Side:
     env = build_env(source, target, cell.cell)
     for library in LIBRARIES:
         features = cell.feature
-        revision_recipe(revision, source, [
-            'packaging', 'install', library,
-            '--prefix=/usr', '--libdir=/usr/lib', f'--destdir={stage}', '--',
-            '--release', '--locked', '--no-default-features', '--features', features,
-            f'--target-dir={target}'], env)
+        revision_recipe(
+            revision,
+            source,
+            [
+                'packaging',
+                'install',
+                library,
+                '--prefix=/usr',
+                '--libdir=/usr/lib',
+                f'--destdir={stage}',
+                '--',
+                '--release',
+                '--locked',
+                '--no-default-features',
+                '--features',
+                features,
+                f'--target-dir={target}',
+            ],
+            env,
+        )
     sizes = {}
     for library in LIBRARIES:
         installed = stage / 'usr/lib' / f'{library}.so.15.0.0'
@@ -197,10 +231,15 @@ def build_side(revision: str, work: Path, target: Path) -> Side:
 
 
 def table(base: Side, head: Side) -> str:
-    lines = ['## Stripped shipping-library sizes', '',
-             f'Backend `{head["backend"]}`, release recipe, `strip --strip-unneeded`. '
-             f'Base `{str(base["revision"])[:12]}` and head `{str(head["revision"])[:12]}` were built in this run.', '',
-             '| library | base bytes | PR bytes | difference | ratio |', '|---|---:|---:|---:|---:|']
+    lines = [
+        '## Stripped shipping-library sizes',
+        '',
+        f'Backend `{head["backend"]}`, release recipe, `strip --strip-unneeded`. '
+        f'Base `{str(base["revision"])[:12]}` and head `{str(head["revision"])[:12]}` were built in this run.',
+        '',
+        '| library | base bytes | PR bytes | difference | ratio |',
+        '|---|---:|---:|---:|---:|',
+    ]
     grown = []
     for library in LIBRARIES:
         before, after = base['libraries'][library], head['libraries'][library]

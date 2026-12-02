@@ -54,16 +54,18 @@ CANCELLED_STATUS = 130
 @dataclasses.dataclass
 class Task:
     """One item of work: its command, log file and what to do afterwards."""
+
     name: str
     argv: list[str]
     log: Path | None = None
-    cleanup: Callable[[], object] | None = None    # run once if the task was started and the pool stopped early
-    run: Callable[[UnitContext], object] | None = None    # a unit: run in a worker thread instead of launching ARGV
+    cleanup: Callable[[], object] | None = None  # run once if the task was started and the pool stopped early
+    run: Callable[[UnitContext], object] | None = None  # a unit: run in a worker thread instead of launching ARGV
 
 
 @dataclasses.dataclass
 class Result:
     """What a pool run did: started tasks in order, failures, and whether it was cancelled."""
+
     started: list[str] = dataclasses.field(default_factory=list)
     failed: dict[str, int] = dataclasses.field(default_factory=dict)
     cancelled: bool = False
@@ -81,9 +83,12 @@ class ProcessLauncher:
     worker thread.
     """
 
-    def __init__(self, env: Mapping[str, str] | None = None,
-                 cpus: Sequence[int] = (),
-                 cancelled: Callable[[], bool] | None = None):
+    def __init__(
+        self,
+        env: Mapping[str, str] | None = None,
+        cpus: Sequence[int] = (),
+        cancelled: Callable[[], bool] | None = None,
+    ):
         """Remember the child environment.
 
         CPUS are leased one per running unit; WAKE is set whenever a unit ends; units
@@ -94,7 +99,7 @@ class ProcessLauncher:
         for cpu in cpus:
             self.leases.put(cpu)
         self.wake = threading.Event()
-        self.units: dict[str, UnitHandle] = {}    # the handles of the units launched, by name
+        self.units: dict[str, UnitHandle] = {}  # the handles of the units launched, by name
 
     def launch(self, task: Task):
         """Start TASK and return its handle: a worker thread for a unit, else a process.
@@ -106,9 +111,9 @@ class ProcessLauncher:
                 cpu = self.leases.get_nowait()
             except queue.Empty:
                 cpu = None
-            context = UnitContext(task.name, threading.Event(), cpu,
-                                  {} if self.env is None else dict(self.env),
-                                  cancelled=self.cancelled)
+            context = UnitContext(
+                task.name, threading.Event(), cpu, {} if self.env is None else dict(self.env), cancelled=self.cancelled
+            )
             self.units[task.name] = UnitHandle(task, context, self.wake, self.leases)
             return self.units[task.name]
         log = None
@@ -116,9 +121,13 @@ class ProcessLauncher:
             task.log.parent.mkdir(parents=True, exist_ok=True)
             log = task.log.open('wb')
         try:
-            process = slot.spawn(task.argv, env=None if self.env is None else dict(self.env),
-                                 stdin=subprocess.DEVNULL, stdout=log or subprocess.DEVNULL,
-                                 stderr=subprocess.STDOUT if log else subprocess.DEVNULL)
+            process = slot.spawn(
+                task.argv,
+                env=None if self.env is None else dict(self.env),
+                stdin=subprocess.DEVNULL,
+                stdout=log or subprocess.DEVNULL,
+                stderr=subprocess.STDOUT if log else subprocess.DEVNULL,
+            )
         finally:
             if log is not None:
                 log.close()
@@ -187,16 +196,24 @@ def _tail(path: Path | None, out) -> None:
     if path is None or not path.exists():
         return
     with path.open(errors='replace') as stream:
-        lines = collections.deque((line for chunk in stream for line in chunk.splitlines()),
-                                  maxlen=TAIL_LINES)
+        lines = collections.deque((line for chunk in stream for line in chunk.splitlines()), maxlen=TAIL_LINES)
     print(f'last lines of {path}:', file=out, flush=True)
     for line in lines:
         print(f'  {line}', file=out, flush=True)
 
 
-def run_pool(tasks: Sequence[Task], workers: int, launcher, *, cancelled: Callable[[], bool],
-             poll: float = 0.2, grace: float = 5.0, out=sys.stderr, sleep: Callable[[float], object] = time.sleep,
-             progress: Callable[[], object] | None = None) -> Result:
+def run_pool(
+    tasks: Sequence[Task],
+    workers: int,
+    launcher,
+    *,
+    cancelled: Callable[[], bool],
+    poll: float = 0.2,
+    grace: float = 5.0,
+    out=sys.stderr,
+    sleep: Callable[[float], object] = time.sleep,
+    progress: Callable[[], object] | None = None,
+) -> Result:
     """Run TASKS, at most WORKERS at once, in order of submission.
 
     After the first failure, or once CANCELLED() is true, nothing more starts; each
@@ -269,6 +286,7 @@ class UnitsCancelled(Exception):
 
 class Completed(NamedTuple):
     """What `UnitContext.launch` returns: the exit status and the captured output."""
+
     status: int
     stdout: bytes
     stderr: bytes
@@ -277,6 +295,7 @@ class Completed(NamedTuple):
 @dataclasses.dataclass
 class UnitContext:
     """What a running unit sees: its stop request, leased CPU and environment."""
+
     name: str
     stop: threading.Event
     cpu: int | None = None
@@ -290,10 +309,17 @@ class UnitContext:
         if self.cancelled is not None and self.cancelled():
             raise UnitStopped(f'{self.name}: cancelled')
 
-    def launch(self, argv: Sequence[str], *, env: Mapping[str, str] | None = None,
-               poll: float = 0.1,
-               cwd: Path | None = None, merge_stderr: bool = False, umask: int = -1,
-               input: bytes = b'') -> Completed:
+    def launch(
+        self,
+        argv: Sequence[str],
+        *,
+        env: Mapping[str, str] | None = None,
+        poll: float = 0.1,
+        cwd: Path | None = None,
+        merge_stderr: bool = False,
+        umask: int = -1,
+        input: bytes = b'',
+    ) -> Completed:
         """Run ARGV in its own session (a Job Object on Windows) and return its status and captured output.
 
         INPUT is written to stdin, then stdin is closed (empty by default).
@@ -302,9 +328,15 @@ class UnitContext:
         SIGTERM, then SIGKILL through slot.terminate_group, and its leader is reaped before the
         error propagates. ENV defaults to the unit's environment.
         """
-        with slot.supervised(list(argv), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT if merge_stderr else subprocess.PIPE, cwd=cwd, umask=umask,
-                             env=dict(self.environment if env is None else env)) as process:
+        with slot.supervised(
+            list(argv),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT if merge_stderr else subprocess.PIPE,
+            cwd=cwd,
+            umask=umask,
+            env=dict(self.environment if env is None else env),
+        ) as process:
             try:
                 first = True
                 while True:
@@ -365,11 +397,16 @@ class UnitHandle:
         return self.poll()
 
 
-def run_units(units: Sequence[tuple[str, Callable[[UnitContext], object]]], workers: int, *,
-              cancelled: Callable[[], bool], launcher: ProcessLauncher | None = None,
-              emit: Callable[[str, object], object] | None = None,
-              cancel_error: Callable[[str], BaseException] = UnitsCancelled,
-              out=sys.stderr) -> list:
+def run_units(
+    units: Sequence[tuple[str, Callable[[UnitContext], object]]],
+    workers: int,
+    *,
+    cancelled: Callable[[], bool],
+    launcher: ProcessLauncher | None = None,
+    emit: Callable[[str, object], object] | None = None,
+    cancel_error: Callable[[str], BaseException] = UnitsCancelled,
+    out=sys.stderr,
+) -> list:
     """Run UNITS, (name, function) pairs, at most WORKERS at once; return their values in order.
 
     This is run_pool with callables: the same stop rule, with every thread joined
@@ -395,10 +432,17 @@ def run_units(units: Sequence[tuple[str, Callable[[UnitContext], object]]], work
             emitted += 1
             if emit is not None:
                 emit(names[emitted - 1], handle.value)
-    result = run_pool([Task(name, [], run=function) for name, function in units], workers, launcher,
-                      cancelled=cancelled, poll=0.05, out=out,
-                      sleep=lambda seconds: (launcher.wake.wait(seconds), launcher.wake.clear()),
-                      progress=progress)
+
+    result = run_pool(
+        [Task(name, [], run=function) for name, function in units],
+        workers,
+        launcher,
+        cancelled=cancelled,
+        poll=0.05,
+        out=out,
+        sleep=lambda seconds: (launcher.wake.wait(seconds), launcher.wake.clear()),
+        progress=progress,
+    )
     if result.cancelled:
         raise cancel_error('cancelled')
     for name in names:
@@ -415,6 +459,7 @@ def run_units(units: Sequence[tuple[str, Callable[[UnitContext], object]]], work
 @dataclasses.dataclass(frozen=True)
 class OwnedContainer:
     """A container this invocation asked RUNTIME to create: where its ID is recorded, and the label and token to match."""
+
     runtime: tuple[str, ...]
     cidfile: Path
     label: str
@@ -423,8 +468,7 @@ class OwnedContainer:
 
 def _capture(argv: Sequence[str]) -> subprocess.CompletedProcess:
     """Run one runtime command and capture its output; the pool never waits on a hung runtime for long."""
-    return subprocess.run(list(argv), stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                          check=False, timeout=60)
+    return subprocess.run(list(argv), stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False, timeout=60)
 
 
 def remove_owned(owned: OwnedContainer) -> bool:
@@ -441,6 +485,7 @@ def remove_owned(owned: OwnedContainer) -> bool:
     if not recorded:
         return False
     from tools.oracle import image
+
     found = image.container_owner(owned.runtime, recorded, owned.label, run=_capture)
     if found is None:
         return False
@@ -461,6 +506,7 @@ def remove_labelled(owned: OwnedContainer) -> int:
     only when the runtime reports its ID and this token. Return how many were removed.
     """
     from tools.oracle import image
+
     removed = 0
     for candidate in image.container_ids(owned.runtime, owned.label, owned.token, run=_capture):
         found = image.container_owner(owned.runtime, candidate, owned.label, run=_capture)
@@ -480,12 +526,16 @@ def remove_run_containers(owned: OwnedContainer) -> bool:
     return remove_labelled(owned) > 0 or recorded
 
 
-def run_leased(units: Sequence[tuple[str, Callable[[UnitContext], object]]], *,
-               cancelled: Callable[[], bool], serial: bool = False,
-               max_workers: int | None = None,
-               emit: Callable[[str, object], object] | None = None,
-               cancel_error: Callable[[str], BaseException] = UnitsCancelled,
-               out=sys.stderr) -> list:
+def run_leased(
+    units: Sequence[tuple[str, Callable[[UnitContext], object]]],
+    *,
+    cancelled: Callable[[], bool],
+    serial: bool = False,
+    max_workers: int | None = None,
+    emit: Callable[[str, object], object] | None = None,
+    cancel_error: Callable[[str], BaseException] = UnitsCancelled,
+    out=sys.stderr,
+) -> list:
     """Run independent UNITS, one CPU leased per running unit; return values in order.
 
     SERIAL caps execution at one worker. The pool never exceeds MAX_WORKERS, the
@@ -502,14 +552,15 @@ def run_leased(units: Sequence[tuple[str, Callable[[UnitContext], object]]], *,
     if serial:
         max_workers = 1
     workers = max(1, min(len(units), len(cpus), max_workers if max_workers is not None else len(units)))
-    launcher = ProcessLauncher(env=dict(os.environ), cpus=cpus[:workers],
-                               cancelled=cancelled)
-    return run_units(units, workers, cancelled=cancelled, launcher=launcher, emit=emit,
-                     cancel_error=cancel_error, out=out)
+    launcher = ProcessLauncher(env=dict(os.environ), cpus=cpus[:workers], cancelled=cancelled)
+    return run_units(
+        units, workers, cancelled=cancelled, launcher=launcher, emit=emit, cancel_error=cancel_error, out=out
+    )
 
 
 class Plan(NamedTuple):
     """How many builds overlap and the make jobs each one gets."""
+
     workers: int
     jobs: int
 
@@ -536,8 +587,13 @@ def plan(tasks: int, cpus: int, limit: int | None = None) -> Plan:
 
 def _substitute(text: str, item: str, chosen: Plan, token: str = '', cidfile: str = '') -> str:
     """Replace {item}, {jobs}, {workers}, {token} and {cidfile}; other braces are left alone."""
-    return (text.replace('{item}', item).replace('{jobs}', str(chosen.jobs))
-            .replace('{workers}', str(chosen.workers)).replace('{token}', token).replace('{cidfile}', cidfile))
+    return (
+        text.replace('{item}', item)
+        .replace('{jobs}', str(chosen.jobs))
+        .replace('{workers}', str(chosen.workers))
+        .replace('{token}', token)
+        .replace('{cidfile}', cidfile)
+    )
 
 
 def build_tasks(args, chosen: Plan, token: str = '', cid_dir: Path | None = None) -> list[Task]:
@@ -552,13 +608,19 @@ def build_tasks(args, chosen: Plan, token: str = '', cid_dir: Path | None = None
 
         def sub(text: str, item: str = item, cidfile: Path | None = cidfile) -> str:
             return _substitute(text, item, chosen, token, '' if cidfile is None else str(cidfile))
+
         cleanup = None
         if args.container_runtime and cidfile is not None:
             owned = OwnedContainer(tuple(shlex.split(args.container_runtime)), cidfile, args.container_label, token)
             cleanup = functools.partial(remove_run_containers, owned)
-        tasks.append(Task(item, [sub(part) for part in args.command],
-                          log=Path(sub(args.log)) if args.log else None,
-                          cleanup=cleanup))
+        tasks.append(
+            Task(
+                item,
+                [sub(part) for part in args.command],
+                log=Path(sub(args.log)) if args.log else None,
+                cleanup=cleanup,
+            )
+        )
     return tasks
 
 
@@ -582,13 +644,20 @@ def run_command(args) -> int:
     allowed = len(host.allowed_cpus())
     cpus = allowed if args.cpus is None else min(allowed, args.cpus)
     chosen = plan(len(args.items), cpus, args.workers)
-    print(f'{args.label}: {" ".join(args.items)} with {chosen.workers} at once, make -j{chosen.jobs} each '
-          f'({cpus} CPUs)', file=sys.stderr, flush=True)
+    print(
+        f'{args.label}: {" ".join(args.items)} with {chosen.workers} at once, make -j{chosen.jobs} each ({cpus} CPUs)',
+        file=sys.stderr,
+        flush=True,
+    )
     with tempfile.TemporaryDirectory(prefix='oxpinyin-pool-') as cid_directory:
         try:
             with slot.cancellation_handlers():
-                result = run_pool(build_tasks(args, chosen, token, Path(cid_directory)), chosen.workers,
-                                  ProcessLauncher(), cancelled=slot.CANCELLED.is_set)
+                result = run_pool(
+                    build_tasks(args, chosen, token, Path(cid_directory)),
+                    chosen.workers,
+                    ProcessLauncher(),
+                    cancelled=slot.CANCELLED.is_set,
+                )
         except slot.Cancelled:
             return _finish(Result(cancelled=True))
     return _finish(result)
@@ -599,16 +668,28 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     sub = parser.add_subparsers(dest='action', required=True)
     run = sub.add_parser('run', help='run a command per item, within one CPU budget')
     run.add_argument('--label', default='pool')
-    run.add_argument('--items', type=lambda value: [part for part in value.split(',') if part], default=[],
-                     help='comma-separated item names; {item} in the command and log')
+    run.add_argument(
+        '--items',
+        type=lambda value: [part for part in value.split(',') if part],
+        default=[],
+        help='comma-separated item names; {item} in the command and log',
+    )
     run.add_argument('--cpus', type=int, help='cap the CPU budget (default: the allowed CPUs)')
     run.add_argument('--workers', type=int, help='cap the items that run at once (default: the CPU budget decides)')
     run.add_argument('--log', help='log file per item; output of a failed item is tailed')
-    run.add_argument('--container-runtime', help='container command (shell-quoted); with it, items may use {token} and '
-                     '{cidfile}, and a failure or signal removes only the containers this run recorded and labelled')
-    run.add_argument('--container-label', default='oxpinyin.pool',
-                     help='label key whose value is the run token on each container the command creates')
-    run.add_argument('command', nargs=argparse.REMAINDER, help='-- COMMAND... ({item}, {jobs}, {workers}, {token}, {cidfile})')
+    run.add_argument(
+        '--container-runtime',
+        help='container command (shell-quoted); with it, items may use {token} and '
+        '{cidfile}, and a failure or signal removes only the containers this run recorded and labelled',
+    )
+    run.add_argument(
+        '--container-label',
+        default='oxpinyin.pool',
+        help='label key whose value is the run token on each container the command creates',
+    )
+    run.add_argument(
+        'command', nargs=argparse.REMAINDER, help='-- COMMAND... ({item}, {jobs}, {workers}, {token}, {cidfile})'
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:

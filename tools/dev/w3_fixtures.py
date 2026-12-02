@@ -17,6 +17,7 @@ archive is not redistributable, so `model_dir` takes the extracted
 directory (`--model-dir`, `$PINYIN_MODEL_DIR`, or `just fetch-model`'s
 cache) and refuses one whose cache lacks the fetch's verified marker.
 """
+
 import os
 from pathlib import Path
 import shutil
@@ -28,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # The spellings whose phrases the mini set keeps: single syllables, two
 # multi-syllable phrases, and the `xian` / `xi'an` pair whose distinctness
 # is what the apostrophe-separated key format exists to preserve.
-MINI_KEYS = ("a", "ni", "hao", "ni'hao", "ni'men", "zhong", "guo", "zhong'guo", "xian", "xi'an")
+MINI_KEYS = ('a', 'ni', 'hao', "ni'hao", "ni'men", 'zhong', 'guo', "zhong'guo", 'xian', "xi'an")
 # The art.table spellings the addon pair and `art.bin` keep.
 MINI_ART_KEYS = ("er'huang", "bo'cai", "ban'she")
 # The four default-loaded libraries (table.conf's `default …_DICTIONARY`
@@ -46,6 +47,7 @@ class Refused(Exception):
 
 
 # ── the subset ───────────────────────────────────────────────────────
+
 
 def parse_table(path):
     """The well-formed rows of a `.table` file as `(line, pinyin, phrase, token, count)`.
@@ -82,7 +84,9 @@ def kept_tokens(rows, keys):
 
 def write_rows(path, rows, kept):
     """The rows of KEPT tokens, in file order, as the model wrote them."""
-    path.write_text(''.join(line + '\n' for line, _, _, token, _ in rows if token in kept), encoding='utf-8', newline='\n')
+    path.write_text(
+        ''.join(line + '\n' for line, _, _, token, _ in rows if token in kept), encoding='utf-8', newline='\n'
+    )
 
 
 def subset_interpolation(source, destination, kept):
@@ -148,27 +152,38 @@ def table_conf(dbm_name, *, build=False):
 
 # ── the build sequence ───────────────────────────────────────────────
 
+
 def sequence(work):
     """The pin's three-program sequence over WORK's text (`data/Makefile.am:60-62` at 074a2219), as
     `(program, arguments, stdin)`, each run from the output directory."""
     work = Path(work).resolve()
-    return (('gen_binary_files', ['--gen-punct-table', '--table-dir', str(work)], b''),
-            ('import_interpolation', ['--table-dir', str(work)], (work / 'interpolation2.text').read_bytes()),
-            ('gen_unigram', ['--table-dir', str(work)], b''))
+    return (
+        ('gen_binary_files', ['--gen-punct-table', '--table-dir', str(work)], b''),
+        ('import_interpolation', ['--table-dir', str(work)], (work / 'interpolation2.text').read_bytes()),
+        ('gen_unigram', ['--table-dir', str(work)], b''),
+    )
 
 
 # ── the model directory ──────────────────────────────────────────────
 
+
 def model_dir(value, environment=None):
     """The verified extracted model directory, or a refusal naming the fetch."""
     environment = os.environ if environment is None else environment
-    path = Path(value or environment.get('PINYIN_MODEL_DIR') or model.default_cache(environment) / 'extracted').resolve()
+    path = Path(
+        value or environment.get('PINYIN_MODEL_DIR') or model.default_cache(environment) / 'extracted'
+    ).resolve()
     if not model.extraction_complete(path):
-        raise Refused(f'fatal: {path} is not a complete model20 extraction '
-                      f'({len(model.EXPECTED_MODEL_FILES)} files); run `just fetch-model` or pass --model-dir', 2)
+        raise Refused(
+            f'fatal: {path} is not a complete model20 extraction '
+            f'({len(model.EXPECTED_MODEL_FILES)} files); run `just fetch-model` or pass --model-dir',
+            2,
+        )
     if not model.marker_matches(path.parent / 'verified'):
-        raise Refused(f'fatal: {path.parent / "verified"} does not record the pinned archive digest; '
-                      'the fixtures are deterministic against that archive only, so extract it with '
-                      '`just fetch-model` (`--archive PATH` takes a local copy)', 2)
+        raise Refused(
+            f'fatal: {path.parent / "verified"} does not record the pinned archive digest; '
+            'the fixtures are deterministic against that archive only, so extract it with '
+            '`just fetch-model` (`--archive PATH` takes a local copy)',
+            2,
+        )
     return path
-

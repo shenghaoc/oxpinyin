@@ -58,8 +58,10 @@ SETUP = 'just fuzz-setup'
 # table-conf: libc scans the header, so no coverage feedback leads a mutation
 # to a valid one; a real file starts the target past it.
 CURATED_FIXTURES = {
-    'dict-loader': tuple((name, f'fixtures/w3/kct/{name}', 0)
-                         for name in ('gb_char.bin', 'gbk_char.bin', 'opengram.bin', 'merged.bin', 'art.bin')),
+    'dict-loader': tuple(
+        (name, f'fixtures/w3/kct/{name}', 0)
+        for name in ('gb_char.bin', 'gbk_char.bin', 'opengram.bin', 'merged.bin', 'art.bin')
+    ),
     'phrase-library': (('art.payload', 'fixtures/w3/kct/art.bin', 8),),
     'table-conf': (('table.conf', 'fixtures/w3/kct/table.conf', 0),),
 }
@@ -116,8 +118,11 @@ class FuzzError(RuntimeError):
 
 def cargo_afl_version():
     """The cargo-afl version: the `afl` crate version that fuzz/Cargo.lock resolves."""
-    versions = {package['version'] for package in tomllib.loads(LOCKFILE.read_text()).get('package', ())
-                if package.get('name') == 'afl'}
+    versions = {
+        package['version']
+        for package in tomllib.loads(LOCKFILE.read_text()).get('package', ())
+        if package.get('name') == 'afl'
+    }
     if len(versions) != 1:
         raise FuzzError(f'{LOCKFILE} must resolve exactly one version of the afl crate, not {sorted(versions)}.')
     return versions.pop()
@@ -135,8 +140,10 @@ def aflplusplus_source(environ):
 
 def require_linux():
     if not sys.platform.startswith('linux'):
-        raise FuzzError('AFL++ fuzzing is supported on Linux only; on another host, fuzz in a native Linux '
-                        'container (docs/runbooks/setup.md#fuzzing).')
+        raise FuzzError(
+            'AFL++ fuzzing is supported on Linux only; on another host, fuzz in a native Linux '
+            'container (docs/runbooks/setup.md#fuzzing).'
+        )
 
 
 def refuse_checkout(environ, cargo_afl_version):
@@ -147,9 +154,11 @@ def refuse_checkout(environ, cargo_afl_version):
     may hold the user's own work, so the user removes it."""
     source = aflplusplus_source(environ)
     if (source / '.git').exists():
-        raise FuzzError(f'{source} is an AFL++ git checkout (cargo afl config --update leaves one); cargo-afl '
-                        f'would build it in place of the release that cargo-afl {cargo_afl_version} bundles. '
-                        f'Remove {source}, then run {SETUP}.')
+        raise FuzzError(
+            f'{source} is an AFL++ git checkout (cargo afl config --update leaves one); cargo-afl '
+            f'would build it in place of the release that cargo-afl {cargo_afl_version} bundles. '
+            f'Remove {source}, then run {SETUP}.'
+        )
 
 
 def tools_rule(environ):
@@ -161,14 +170,17 @@ def tools_rule(environ):
     first, and `just doctor` reports its answer."""
     version = cargo_afl_version()
     try:
-        result = subprocess.run(['cargo', 'afl', '--version'], capture_output=True, text=True,
-                                env=environ, cwd=FUZZ, check=False)
+        result = subprocess.run(
+            ['cargo', 'afl', '--version'], capture_output=True, text=True, env=environ, cwd=FUZZ, check=False
+        )
         found = result.stdout.strip() if result.returncode == 0 else ''
     except OSError:
         found = ''
     if not re.fullmatch(rf'cargo-afl {re.escape(version)} \(AFL\+\+ version .+ with plugins\)', found):
-        raise FuzzError(f"found '{found or 'no cargo-afl'}', expected 'cargo-afl {version} "
-                        f"(AFL++ version <bundled> with plugins)'; run {SETUP}.")
+        raise FuzzError(
+            f"found '{found or 'no cargo-afl'}', expected 'cargo-afl {version} "
+            f"(AFL++ version <bundled> with plugins)'; run {SETUP}."
+        )
     refuse_checkout(environ, version)
     return found
 
@@ -190,8 +202,10 @@ def refuse_options(args):
         if argument == '--':
             raise FuzzError("refused '--': the recipe supplies the target command after --.")
         if not argument.startswith('-') or argument == '-':
-            raise FuzzError(f"refused '{argument}': afl-fuzz would take it as the target command; "
-                            'the recipe supplies the target command.')
+            raise FuzzError(
+                f"refused '{argument}': afl-fuzz would take it as the target command; "
+                'the recipe supplies the target command.'
+            )
         for position, letter in enumerate(argument[1:], start=1):
             given.add(letter)
             if letter in REFUSED_OPTIONS:
@@ -325,11 +339,14 @@ def read_stats(path):
 
 def rustc_facts(environ):
     """host, release, commit hash and LLVM major of the fuzz nightly (`rustc -vV` in fuzz/)."""
-    text = subprocess.run(['rustc', '-vV'], capture_output=True, text=True, env=environ, cwd=FUZZ,
-                          check=True).stdout
+    text = subprocess.run(['rustc', '-vV'], capture_output=True, text=True, env=environ, cwd=FUZZ, check=True).stdout
     facts = dict(line.split(': ', 1) for line in text.splitlines() if ': ' in line)
-    return {'host': facts['host'], 'release': facts['release'], 'commit': facts['commit-hash'][:7],
-            'llvm_major': facts['LLVM version'].split('.')[0]}
+    return {
+        'host': facts['host'],
+        'release': facts['release'],
+        'commit': facts['commit-hash'][:7],
+        'llvm_major': facts['LLVM version'].split('.')[0],
+    }
 
 
 def target_directory(environ):
@@ -337,8 +354,14 @@ def target_directory(environ):
 
     The one source for the build and the launch paths: the builds name it with
     --target-dir, and the executables are at cargo's layout <host>/release/<bin>."""
-    text = subprocess.run(['cargo', 'metadata', '--format-version', '1', '--no-deps', '--locked'],
-                          capture_output=True, text=True, env=environ, cwd=FUZZ, check=True).stdout
+    text = subprocess.run(
+        ['cargo', 'metadata', '--format-version', '1', '--no-deps', '--locked'],
+        capture_output=True,
+        text=True,
+        env=environ,
+        cwd=FUZZ,
+        check=True,
+    ).stdout
     return Path(json.loads(text)['target_directory'])
 
 
@@ -359,28 +382,43 @@ def build_target(target, environ, found):
     afl_version = found.split('AFL++ version ', 1)[1].split(' ', 1)[0]
     rustc = rustc_facts(environ)
     host = rustc['host']
-    afl_bin = (data_home(environ) / f'afl.rs/rustc-{rustc["release"]}-{rustc["commit"]}'
-               / f'afl.rs-{version}/afl/bin')
+    afl_bin = data_home(environ) / f'afl.rs/rustc-{rustc["release"]}-{rustc["commit"]}' / f'afl.rs-{version}/afl/bin'
     target_dir = target_directory(environ)
     from .test_runner import sanitizer_environment
+
     environ = sanitizer_environment(environ)
-    env = dict(environ,
-               ASAN_OPTIONS=ASAN_OPTIONS,
-               LSAN_OPTIONS=LSAN_OPTIONS,
-               AFL_SKIP_CPUFREQ='1',
-               # A crashing or timed-out seed must stop the soak.
-               AFL_EXIT_ON_SEED_ISSUES='1',
-               AFLRS_REQUIRE_PLUGINS='1',
-               AFL_FORKSRV_INIT_TMOUT=environ.get('AFL_FORKSRV_INIT_TMOUT') or FORKSRV_INIT_TIMEOUT_MS,
-               # The persistent loop stays uninstrumented (fuzz/src/lib.rs).
-               AFL_LLVM_DENYLIST=str(DENYLIST),
-               # --target keeps build scripts and proc macros out of ASan.
-               RUSTFLAGS=' '.join(filter(None, ('-Zsanitizer=address', environ.get('RUSTFLAGS')))))
+    env = dict(
+        environ,
+        ASAN_OPTIONS=ASAN_OPTIONS,
+        LSAN_OPTIONS=LSAN_OPTIONS,
+        AFL_SKIP_CPUFREQ='1',
+        # A crashing or timed-out seed must stop the soak.
+        AFL_EXIT_ON_SEED_ISSUES='1',
+        AFLRS_REQUIRE_PLUGINS='1',
+        AFL_FORKSRV_INIT_TMOUT=environ.get('AFL_FORKSRV_INIT_TMOUT') or FORKSRV_INIT_TIMEOUT_MS,
+        # The persistent loop stays uninstrumented (fuzz/src/lib.rs).
+        AFL_LLVM_DENYLIST=str(DENYLIST),
+        # --target keeps build scripts and proc macros out of ASan.
+        RUSTFLAGS=' '.join(filter(None, ('-Zsanitizer=address', environ.get('RUSTFLAGS')))),
+    )
     # The afl feature selects the persistent-mode entry point (fuzz/src/lib.rs).
-    command = ['cargo', 'afl', 'build', '--release', '--locked', '--target', host, *backend_flags(),
-               '--features', 'afl']
-    _call([*command, '--target-dir', str(target_dir), '--bin', target], dict(env, AFLRS_NO_CMPLOG='1'),
-          f'{target}: cargo afl build')
+    command = [
+        'cargo',
+        'afl',
+        'build',
+        '--release',
+        '--locked',
+        '--target',
+        host,
+        *backend_flags(),
+        '--features',
+        'afl',
+    ]
+    _call(
+        [*command, '--target-dir', str(target_dir), '--bin', target],
+        dict(env, AFLRS_NO_CMPLOG='1'),
+        f'{target}: cargo afl build',
+    )
     binary = target_dir / host / 'release' / target
     return TargetBuild(env, command, binary, target_dir, host, afl_bin, version, afl_version)
 
@@ -428,16 +466,22 @@ def setup(environ):
     major = rustc_facts(environ)['llvm_major']
     llvm_config = environ.get('LLVM_CONFIG') or f'llvm-config-{major}'
     try:
-        found = subprocess.run([llvm_config, '--version'], capture_output=True, text=True, env=environ,
-                               check=False).stdout.strip()
+        found = subprocess.run(
+            [llvm_config, '--version'], capture_output=True, text=True, env=environ, check=False
+        ).stdout.strip()
     except OSError:
         found = ''
     if found.split('.')[0] != major:
-        raise FuzzError(f"the fuzz nightly uses LLVM {major}, but {llvm_config} reports '{found or 'nothing'}'; "
-                        f'install LLVM {major} (llvm-{major}-dev) or set LLVM_CONFIG.')
+        raise FuzzError(
+            f"the fuzz nightly uses LLVM {major}, but {llvm_config} reports '{found or 'nothing'}'; "
+            f'install LLVM {major} (llvm-{major}-dev) or set LLVM_CONFIG.'
+        )
     _call(['cargo', 'install', 'cargo-afl', '--version', version, '--locked'], environ, 'cargo install cargo-afl')
-    _call(['cargo', 'afl', 'config', '--build', '--force', '--plugins'], dict(environ, LLVM_CONFIG=llvm_config),
-          'cargo afl config --build')
+    _call(
+        ['cargo', 'afl', 'config', '--build', '--force', '--plugins'],
+        dict(environ, LLVM_CONFIG=llvm_config),
+        'cargo afl config --build',
+    )
     _call(['cargo', 'afl', '--version'], environ, 'cargo afl --version')
     return 0
 
@@ -445,6 +489,7 @@ def setup(environ):
 def backend_flags():
     """The Cargo feature flags of the fuzz build's cell (tools/dev/cell.py)."""
     from .cell import CELL_TO_BACKEND, CELLS, feature_flags, host_cell
+
     # PINYIN_ORACLE_DBM names the cell, as tools/dev/cell.py Settings reads it; the nightly
     # fuzz job sets kc. Without it, the build uses the host cell.
     name = os.environ.get('PINYIN_ORACLE_DBM') or host_cell()
@@ -460,6 +505,7 @@ def _signal_group(process, sig):
 
 def _wait_for_output(process, reader, deadline):
     """Wait for the pipe and child without reaping the group leader early."""
+
     def remaining():
         return None if deadline is None else max(0, deadline - time.monotonic())
 
@@ -481,8 +527,9 @@ def _tee(command, environ, log, guard=None, grace=GUARD_GRACE_SECONDS):
     sys.stdout.flush()
     written = open(log, 'wb')  # noqa: SIM115  # the copy thread closes it, or the failure paths below
     try:
-        process = subprocess.Popen(command, env=environ, cwd=FUZZ, stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, start_new_session=True)
+        process = subprocess.Popen(
+            command, env=environ, cwd=FUZZ, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True
+        )
     except BaseException:
         written.close()
         raise
@@ -554,8 +601,15 @@ def replay_curated(target, curated, run_directory, built):
     for name, source, data in curated:
         try:
             # setarch -R, as for afl-fuzz (see `run`).
-            result = subprocess.run(['setarch', platform.machine(), '-R', str(built.binary)], input=data, capture_output=True, env=built.env, cwd=FUZZ,
-                         timeout=REPLAY_TIMEOUT_MS / 1000, check=False)
+            result = subprocess.run(
+                ['setarch', platform.machine(), '-R', str(built.binary)],
+                input=data,
+                capture_output=True,
+                env=built.env,
+                cwd=FUZZ,
+                timeout=REPLAY_TIMEOUT_MS / 1000,
+                check=False,
+            )
             problem = f'exit status {result.returncode}' if result.returncode else None
             output = result.stdout + result.stderr
         except subprocess.TimeoutExpired as error:
@@ -609,16 +663,34 @@ def minimize_corpus(target, corpus, run_directory, built, curated=None):
     log = run_directory / 'afl-cmin.log'
     failed = replay_curated(target, curated, run_directory, built)
     if failed:
-        raise FuzzError(f'{target}: curated inputs fail on their own; they are in {issues}: ' + '; '.join(failed)
-                        + '. The corpus was not replaced.')
+        raise FuzzError(
+            f'{target}: curated inputs fail on their own; they are in {issues}: '
+            + '; '.join(failed)
+            + '. The corpus was not replaced.'
+        )
     with tempfile.TemporaryDirectory(prefix=f'.{target}-cmin-', dir=corpus.parent) as temporary:
         staging = Path(temporary)
         source = staging / 'inputs'
         before = stage_inputs(target, corpus, source, curated)
         minimized = staging / 'minimized'
-        command = ['setarch', platform.machine(), '-R', str(built.afl_bin / 'afl-cmin'),
-                   '-i', str(source), '-o', str(minimized), '--crash-dir', str(issues),
-                   '-t', str(REPLAY_TIMEOUT_MS), '-m', 'none', '--', str(built.binary)]
+        command = [
+            'setarch',
+            platform.machine(),
+            '-R',
+            str(built.afl_bin / 'afl-cmin'),
+            '-i',
+            str(source),
+            '-o',
+            str(minimized),
+            '--crash-dir',
+            str(issues),
+            '-t',
+            str(REPLAY_TIMEOUT_MS),
+            '-m',
+            'none',
+            '--',
+            str(built.binary),
+        ]
         cmin_env = dict(built.env, AFL_PATH=str(built.afl_bin))
         # afl-cmin otherwise passes afl-showmap the map size that the binary
         # reports, and afl-showmap makes its shared memory that size. A
@@ -657,8 +729,7 @@ def minimize_corpus(target, corpus, run_directory, built, curated=None):
             if original.exists():
                 os.replace(original, corpus)
             raise
-    print(f'fuzz: {target}: afl-cmin {before} -> {after} inputs in {elapsed:.1f} s, '
-          f'{restored} curated inputs put back')
+    print(f'fuzz: {target}: afl-cmin {before} -> {after} inputs in {elapsed:.1f} s, {restored} curated inputs put back')
 
 
 def minimize(target, environ):
@@ -674,10 +745,20 @@ def minimize(target, environ):
 def minimize_all(environ):
     """Minimize every fuzz target, including those after a failed target."""
     require_linux()
-    metadata = subprocess.run(['cargo', 'metadata', '--no-deps', '--format-version', '1'],
-                              capture_output=True, text=True, env=environ, cwd=FUZZ, check=True).stdout
-    targets = [target['name'] for package in json.loads(metadata)['packages']
-               for target in package['targets'] if target['kind'] == ['bin']]
+    metadata = subprocess.run(
+        ['cargo', 'metadata', '--no-deps', '--format-version', '1'],
+        capture_output=True,
+        text=True,
+        env=environ,
+        cwd=FUZZ,
+        check=True,
+    ).stdout
+    targets = [
+        target['name']
+        for package in json.loads(metadata)['packages']
+        for target in package['targets']
+        if target['kind'] == ['bin']
+    ]
     if not targets:
         raise FuzzError('fuzz/Cargo.toml lists no targets.')
     failed = False
@@ -727,15 +808,20 @@ def run(target, args, environ):
     if environ.get('FUZZ_CMPLOG', '0') == '1':
         # An inherited AFLRS_NO_CMPLOG would build this binary without CmpLog.
         cmplog_env = {name: value for name, value in built.env.items() if name != 'AFLRS_NO_CMPLOG'}
-        _call([*built.command, '--target-dir', str(built.target_dir / 'cmplog'), '--bin', target], cmplog_env,
-              f'{target}: cargo afl build (CmpLog)')
+        _call(
+            [*built.command, '--target-dir', str(built.target_dir / 'cmplog'), '--bin', target],
+            cmplog_env,
+            f'{target}: cargo afl build (CmpLog)',
+        )
         cmplog_binary = built.target_dir / 'cmplog' / built.host / 'release' / target
         cmplog = ['-c', str(cmplog_binary)]
         mode = f'CmpLog on (-c {cmplog_binary}, plus cmplog-switches, cmplog-instructions, cmplog-routines)'
     else:
         mode = 'CmpLog off'
-    print(f'fuzz: {target}: AFL++ {built.afl_version} (cargo-afl {built.version}), LLVM plugins {PLUGINS}; {mode}; '
-          f'ASan, LSAN_OPTIONS={LSAN_OPTIONS}')
+    print(
+        f'fuzz: {target}: AFL++ {built.afl_version} (cargo-afl {built.version}), LLVM plugins {PLUGINS}; {mode}; '
+        f'ASan, LSAN_OPTIONS={LSAN_OPTIONS}'
+    )
     print(f'fuzz: {target}: {built.binary}')
     corpus = FUZZ / 'corpus' / target
     run_directory = new_run_directory(target)
@@ -745,9 +831,26 @@ def run(target, args, environ):
     aslr = ['setarch', platform.machine(), '-R']
     log = run_directory / 'afl-fuzz.log'
     defaults = default_options(target, given)
-    status, guard_stopped, startup = _tee([*aslr, str(built.afl_bin / 'afl-fuzz'), '-i', str(corpus), '-o',
-                                           str(run_directory), '-m', 'none', *cmplog, *defaults, *args,
-                                           '--', str(built.binary)], built.env, log, guard=guard)
+    status, guard_stopped, startup = _tee(
+        [
+            *aslr,
+            str(built.afl_bin / 'afl-fuzz'),
+            '-i',
+            str(corpus),
+            '-o',
+            str(run_directory),
+            '-m',
+            'none',
+            *cmplog,
+            *defaults,
+            *args,
+            '--',
+            str(built.binary),
+        ],
+        built.env,
+        log,
+        guard=guard,
+    )
     if startup is not None:
         print(f'fuzz: {target}: startup {startup:.1f} s')
     instance = run_directory / 'default'
@@ -757,20 +860,25 @@ def run(target, args, environ):
         # input stays in the corpus under its own name: it fails every run until
         # the code is fixed.
         if keep_seed_issues(log_text, instance, run_directory):
-            raise FuzzError(f'{target}: afl-fuzz stopped on a seed that crashes or times out; '
-                            f'it is in {run_directory / "seed-issues"}.')
-        raise FuzzError(f'{target}: afl-fuzz stopped on a seed issue, but the recipe could not find '
-                        f'the offending input in {log}.')
+            raise FuzzError(
+                f'{target}: afl-fuzz stopped on a seed that crashes or times out; '
+                f'it is in {run_directory / "seed-issues"}.'
+            )
+        raise FuzzError(
+            f'{target}: afl-fuzz stopped on a seed issue, but the recipe could not find the offending input in {log}.'
+        )
     promote_queue(instance / 'queue', corpus)
     stats_path = instance / 'fuzzer_stats'
     check_fuzz_status(target, status, guard_stopped, environ.get('FUZZ_GUARD_SECONDS'), stats_path)
     stats = read_stats(stats_path)
     stat = lambda name: stats.get(name, '?')
-    print(f'fuzz: {target}: afl_version {stat("afl_version")}, execs_done {stat("execs_done")}, '
-          f'calibration_time {stat("calibration_time")} s, fuzz_time {stat("fuzz_time")} s, '
-          f'cmplog_time {stat("cmplog_time")} s, edges_found {stat("edges_found")}/{stat("total_edges")}, '
-          f'stability {stat("stability")}, execs_per_sec {stat("execs_per_sec")}, '
-          f'exec_timeout {stat("exec_timeout")} ms')
+    print(
+        f'fuzz: {target}: afl_version {stat("afl_version")}, execs_done {stat("execs_done")}, '
+        f'calibration_time {stat("calibration_time")} s, fuzz_time {stat("fuzz_time")} s, '
+        f'cmplog_time {stat("cmplog_time")} s, edges_found {stat("edges_found")}/{stat("total_edges")}, '
+        f'stability {stat("stability")}, execs_per_sec {stat("execs_per_sec")}, '
+        f'exec_timeout {stat("exec_timeout")} ms'
+    )
     failed = False
     if stats.get('execs_done', '0') == '0':
         print(f'fuzz: {target}: afl-fuzz ran no input.', file=sys.stderr)
@@ -811,8 +919,7 @@ def archive(destination):
     return packed
 
 
-USAGE = ('usage: python -m tools.dev.fuzz setup | minimize [target] | run <target> [afl-fuzz options] '
-         '| archive <file>')
+USAGE = 'usage: python -m tools.dev.fuzz setup | minimize [target] | run <target> [afl-fuzz options] | archive <file>'
 
 
 def main(argv):

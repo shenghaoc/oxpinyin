@@ -19,6 +19,7 @@ groups pull and tag under image, names rm delete and info `system status`, and p
 JSON. Neither takes the z mount option. wslc_command, apple_command and the JSON branches
 below translate those calls (docs/runbooks/setup.md).
 """
+
 import argparse
 import hashlib
 import io
@@ -44,7 +45,7 @@ from tools.dev.runners import Finished, guarded
 from tools.oracle.build import fields, recipe_hash
 from tools.oracle.build import file_sha256 as digest_file
 
-VERIFY_IMAGE_USAGE = '''Check a built oracle image against tools/oracle/oracle-pin.txt (issue #818).
+VERIFY_IMAGE_USAGE = """Check a built oracle image against tools/oracle/oracle-pin.txt (issue #818).
 
 For each cell (bdb, kc, tkrzw) the image's libpinyin.so and libzhuyin.so
 must match their own recorded hashes and the current pin/recipe, and the image must carry NO
@@ -54,7 +55,7 @@ file anywhere under /opt/pinyin-oracle.
 
 Every image runs at the host's architecture, with no emulation: PLATFORM defaults to
 the host's (linux/amd64 on x86_64, linux/arm64 on aarch64), and any other is refused.
-'''
+"""
 
 
 ARCHITECTURES = {'x86_64': 'amd64', 'AMD64': 'amd64', 'aarch64': 'arm64', 'arm64': 'arm64', 'ARM64': 'arm64'}
@@ -97,7 +98,7 @@ def runtime_command(command):
             spec = str(rest.pop(0))
             for suffix, kept in ((':ro,z', ':ro'), (':z,ro', ':ro'), (',z', ''), (':z', '')):
                 if spec.endswith(suffix):
-                    spec = spec[:-len(suffix)] + kept
+                    spec = spec[: -len(suffix)] + kept
                     break
             translated.append(spec)
     return wslc_command(translated) if is_wslc(engine) else apple_command(translated)
@@ -114,7 +115,7 @@ def network_option(runtime, value, *, build):
     there is refused; a run or create keeps it (the tools' own --network none among them)."""
     name = Path(str(runtime)).name
     if value == 'host':
-        print(f'{name}: no --network host; the runtime\'s default network is used', file=sys.stderr, flush=True)
+        print(f"{name}: no --network host; the runtime's default network is used", file=sys.stderr, flush=True)
         return False
     if build:
         fail(f'FAIL: {name} build has no --network; it cannot honour --network {value}', 2)
@@ -150,7 +151,7 @@ def apple_command(command):
         elif command[1:2] == ['create'] and str(part).startswith('--pull'):
             continue
         elif part in ('-v', '--volume') and rest and str(rest[0]).endswith(':ro'):
-            source, _, target = str(rest.pop(0))[:-len(':ro')].rpartition(':')
+            source, _, target = str(rest.pop(0))[: -len(':ro')].rpartition(':')
             translated += ['--mount', f'type=bind,source={source},target={target},readonly']
         else:
             translated.append(part)
@@ -209,8 +210,11 @@ def image_field(engine, field, image, *, env=None, platform=None):
         if field == 'Architecture':
             # The variant of the requested platform (the host's by default), not the first linux one.
             wanted = (platform or host_platform() or '').partition('/')[2]
-            found = [str(variant['platform']['architecture']) for variant in record['variants']
-                     if variant['platform'].get('os') == 'linux']
+            found = [
+                str(variant['platform']['architecture'])
+                for variant in record['variants']
+                if variant['platform'].get('os') == 'linux'
+            ]
             return wanted if wanted in found else ','.join(found)
         raise ValueError(f'no {field} in an Apple image record')
     return text([engine, 'image', 'inspect', '--format', '{{.' + field + '}}', image], env=env)
@@ -233,9 +237,9 @@ def container_owner(engine, container, label, *, run):
         record = json.loads(found.stdout)[0]
         if is_apple(engine[0]):
             record = record['configuration']
-            return f"{record['id']} {(record.get('labels') or {}).get(label, '')}"
-        return f"{record['Id']} {(record['Config'].get('Labels') or {}).get(label, '')}"
-    except (ValueError, LookupError, TypeError):
+            return f'{record["id"]} {(record.get("labels") or {}).get(label, "")}'
+        return f'{record["Id"]} {(record["Config"].get("Labels") or {}).get(label, "")}'
+    except ValueError, LookupError, TypeError:
         return None
 
 
@@ -252,10 +256,11 @@ def container_ids(engine, label, value, *, run):
         try:
             records = [item['configuration'] for item in json.loads(found.stdout)]
             return [record['id'] for record in records if (record.get('labels') or {}).get(label) == value]
-        except (ValueError, LookupError, TypeError):
+        except ValueError, LookupError, TypeError:
             return []
-    found = run(runtime_command([*engine, 'container', 'ls', '-a', '-q', '--no-trunc',
-                                 '--filter', f'label={label}={value}']))
+    found = run(
+        runtime_command([*engine, 'container', 'ls', '-a', '-q', '--no-trunc', '--filter', f'label={label}={value}'])
+    )
     return [] if found.returncode else found.stdout.split()
 
 
@@ -292,10 +297,17 @@ def prefix_ok(prefix, backend, root=ROOT, pin=None, expected_platform=None):
         record = fields(prefix / 'oracle-pin.txt')
         if any(record.get(key) != expected[key] for key in ('libpinyin_commit', 'ibus_libpinyin_commit')):
             return False
-        if record.get('recipe_sha256') != recipe_hash(root) or record.get('dbm') != cell.BACKEND_FORMATS[cell.CELL_TO_BACKEND[backend]]:
+        if (
+            record.get('recipe_sha256') != recipe_hash(root)
+            or record.get('dbm') != cell.BACKEND_FORMATS[cell.CELL_TO_BACKEND[backend]]
+        ):
             return False
-        architecture = {'x86_64': 'linux/amd64', 'AMD64': 'linux/amd64',
-                        'arm64': 'linux/arm64', 'aarch64': 'linux/arm64'}
+        architecture = {
+            'x86_64': 'linux/amd64',
+            'AMD64': 'linux/amd64',
+            'arm64': 'linux/arm64',
+            'aarch64': 'linux/arm64',
+        }
         wanted = expected_platform or architecture.get(platform.machine())
         if wanted is None or architecture.get(record.get('architecture')) != wanted:
             return False
@@ -305,7 +317,7 @@ def prefix_ok(prefix, backend, root=ROOT, pin=None, expected_platform=None):
             if digest_file(prefix / 'lib' / (library + '.so')) != record.get(key):
                 return False
         return digest_file(prefix / 'versions.txt') == record.get('versions_sha256')
-    except (OSError, KeyError, ValueError):
+    except OSError, KeyError, ValueError:
         return False
 
 
@@ -385,8 +397,10 @@ def verify_image(argv, *, root=ROOT):
                 # this FROM scratch image cannot start: the image itself is read, and no container made.
                 oracle = saved_oracle(engine, image, platform, scratch)
             else:
-                created = capture(runtime_command([engine, 'create', '--pull=never', '--platform', platform, image, '/none']),
-                                  check=False)
+                created = capture(
+                    runtime_command([engine, 'create', '--pull=never', '--platform', platform, image, '/none']),
+                    check=False,
+                )
                 cid = created.stdout.decode().rstrip('\r\n')  # wslc ends its lines with CRLF
                 if created.status:
                     raise Finished(created.status)
@@ -404,20 +418,31 @@ def verify_image(argv, *, root=ROOT):
                 if not prefix_ok(oracle / dbm, dbm, root, expected_platform=platform):
                     print(f'FAIL: {dbm}: stale pin/recipe or damaged recorded build', file=sys.stderr)
                     status = 1
-            leaks = [path.as_posix() for path in oracle.rglob('*')
-                     if path.as_posix().endswith('/lib/libpinyin/data') or path.name == 'bigram.db'
-                     or path.suffix in ('.bin', '.table', '.text')]
+            leaks = [
+                path.as_posix()
+                for path in oracle.rglob('*')
+                if path.as_posix().endswith('/lib/libpinyin/data')
+                or path.name == 'bigram.db'
+                or path.suffix in ('.bin', '.table', '.text')
+            ]
             if leaks:
                 print('FAIL: model-derived data in the image:\n' + '\n'.join(leaks), file=sys.stderr)
                 status = 1
             return status
         finally:
             if cid:
-                removed = subprocess.run(runtime_command([engine, 'rm', '-f', cid]), stdout=subprocess.DEVNULL,
-                                         stderr=subprocess.DEVNULL, check=False)
+                removed = subprocess.run(
+                    runtime_command([engine, 'rm', '-f', cid]),
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
                 if removed.returncode:
-                    print(f'WARNING: could not remove container {cid} ({engine} exited {removed.returncode}); '
-                          'remove it by hand', file=sys.stderr)
+                    print(
+                        f'WARNING: could not remove container {cid} ({engine} exited {removed.returncode}); '
+                        'remove it by hand',
+                        file=sys.stderr,
+                    )
 
 
 def copy_oracle(engine, cid, scratch):
@@ -506,7 +531,10 @@ def saved_oracle(engine, image, platform, scratch):
     order, so a later layer's file replaces an earlier one; only their opt/pinyin-oracle members are
     extracted, and a whiteout among them fails. Answer the oracle directory, as copy_oracle does."""
     archive = Path(scratch) / 'image.tar'
-    run(runtime_command([engine, 'image', 'save', '-o', archive, '--platform', platform, image]), stdout=subprocess.DEVNULL)
+    run(
+        runtime_command([engine, 'image', 'save', '-o', archive, '--platform', platform, image]),
+        stdout=subprocess.DEVNULL,
+    )
     destination = Path(scratch) / 'saved'
     with tarfile.open(archive) as layout:
         files = {member.name.removeprefix('./'): member for member in layout.getmembers() if member.isfile()}
@@ -522,7 +550,7 @@ def saved_oracle(engine, image, platform, scratch):
         def blob(descriptor):
             algorithm, _, digest = str(descriptor.get('digest', '')).partition(':')
             if algorithm != 'sha256' or not re.fullmatch(r'[0-9a-f]{64}', digest):
-                fail(f"FAIL: {image}: unsupported blob digest {descriptor.get('digest')!r}")
+                fail(f'FAIL: {image}: unsupported blob digest {descriptor.get("digest")!r}')
             data = read(f'blobs/sha256/{digest}')
             if hashlib.sha256(data).hexdigest() != digest:
                 fail(f'FAIL: {image}: blob sha256:{digest} does not match its digest')
@@ -535,13 +563,17 @@ def saved_oracle(engine, image, platform, scratch):
             media = str(layer.get('mediaType', ''))
             mode = next((mode for suffix, mode in LAYER_MODES if media.endswith(suffix)), None)
             if mode is None:
-                fail(f'FAIL: {image}: layer {layer.get("digest")} has media type {media!r}; '
-                     'only layer.v1.tar and layer.v1.tar+gzip layers are read')
+                fail(
+                    f'FAIL: {image}: layer {layer.get("digest")} has media type {media!r}; '
+                    'only layer.v1.tar and layer.v1.tar+gzip layers are read'
+                )
             with tarfile.open(fileobj=io.BytesIO(blob(layer)), mode=mode) as tar:
                 whiteouts = [member.name for member in oracle_members(tar) if Path(member.name).name.startswith('.wh.')]
                 if whiteouts:
-                    fail(f'FAIL: {image}: layer {layer["digest"]} whites out {whiteouts[0]}; '
-                         'whiteouts under opt/pinyin-oracle are not applied')
+                    fail(
+                        f'FAIL: {image}: layer {layer["digest"]} whites out {whiteouts[0]}; '
+                        'whiteouts under opt/pinyin-oracle are not applied'
+                    )
                 extract_oracle(tar, destination)
     archive.unlink()
     oracle = destination / 'opt/pinyin-oracle'
@@ -557,6 +589,7 @@ def oci_manifest(index, blob, platform, image):
     def matches(descriptor):
         found = descriptor.get('platform') or {}
         return found.get('os') == system and found.get('architecture') == architecture
+
     for _ in range(8):
         entries = index.get('manifests') or []
         if len(entries) == 1 and not entries[0].get('platform'):
@@ -564,8 +597,10 @@ def oci_manifest(index, blob, platform, image):
         else:
             chosen = next((entry for entry in entries if matches(entry)), None)
             if chosen is None:
-                found = ', '.join(f"{(entry.get('platform') or {}).get('os')}/{(entry.get('platform') or {}).get('architecture')}"
-                                  for entry in entries)
+                found = ', '.join(
+                    f'{(entry.get("platform") or {}).get("os")}/{(entry.get("platform") or {}).get("architecture")}'
+                    for entry in entries
+                )
                 fail(f'FAIL: {image}: no {platform} entry in the saved image index ({found or "no entries"})')
         record = json.loads(blob(chosen))
         media = chosen.get('mediaType') or record.get('mediaType')
@@ -574,11 +609,13 @@ def oci_manifest(index, blob, platform, image):
         elif media == OCI_MANIFEST:
             return record
         else:
-            fail(f'FAIL: {image}: index entry {chosen.get("digest")} has media type {media!r}, not an index or an OCI image manifest')
+            fail(
+                f'FAIL: {image}: index entry {chosen.get("digest")} has media type {media!r}, not an index or an OCI image manifest'
+            )
     fail(f'FAIL: {image}: the saved image indexes nest more than 8 deep')
 
 
-BUILD_IMAGE_USAGE = '''Build the pinned oracle image for this host's architecture and verify it.
+BUILD_IMAGE_USAGE = """Build the pinned oracle image for this host's architecture and verify it.
 
     python -m tools.oracle.image build-image
 
@@ -589,7 +626,7 @@ OXPINYIN_CAPTURE_BUILD_FLAGS carries site flags for the build, such as --network
 or --secret id=cacert,src=... behind a TLS-intercepting egress proxy (no quoting inside).
 The image is tagged ghcr.io/shenghaoc/oxpinyin-oracle:TAG (TAG-arm64 on aarch64), checked
 with verify-image, and its reference printed last. Nothing is pushed.
-'''
+"""
 
 
 def build_image(argv):
@@ -607,8 +644,27 @@ def build_image(argv):
     expected = selected.split('/', 1)[1]
     image = f'{REGISTRY}:{image_tag(ROOT)}' + ('-arm64' if expected == 'arm64' else '')
     flags = environment.get('OXPINYIN_CAPTURE_BUILD_FLAGS', '').split()
-    run(runtime_command([runtime, 'build', *container_resources(runtime), '--platform', selected, '--build-arg', f'ORACLE_PLATFORM={selected}',
-                      *flags, '-f', 'tools/oracle/Dockerfile.oracle', '-t', image, '.']), cwd=ROOT, env=environment)
+    run(
+        runtime_command(
+            [
+                runtime,
+                'build',
+                *container_resources(runtime),
+                '--platform',
+                selected,
+                '--build-arg',
+                f'ORACLE_PLATFORM={selected}',
+                *flags,
+                '-f',
+                'tools/oracle/Dockerfile.oracle',
+                '-t',
+                image,
+                '.',
+            ]
+        ),
+        cwd=ROOT,
+        env=environment,
+    )
     actual = image_field(runtime, 'Architecture', image, env=environment, platform=selected)
     if actual != expected:
         fail(f'FAIL: built {image} for {actual}, expected {expected}')
@@ -619,8 +675,12 @@ def build_image(argv):
     return 0
 
 
-CAPTURE_RECIPE = ('tools/oracle/Dockerfile.capture', 'tools/oracle/versions.py',
-                  'tools/oracle/version-manifest.json', '.python-version')
+CAPTURE_RECIPE = (
+    'tools/oracle/Dockerfile.capture',
+    'tools/oracle/versions.py',
+    'tools/oracle/version-manifest.json',
+    '.python-version',
+)
 MULTIARCH = {'amd64': 'x86_64-linux-gnu', 'arm64': 'aarch64-linux-gnu'}
 RUN_NAME = re.compile(r'[A-Za-z0-9_-]+')
 
@@ -638,26 +698,59 @@ def run_user():
     return ['--user', f'{os.getuid()}:{os.getgid()}']
 
 
-def capture_image_command(runtime, out, command, *, root, data, image, selected, reference=None, provision='', model=''):
+def capture_image_command(
+    runtime, out, command, *, root, data, image, selected, reference=None, provision='', model=''
+):
     """The run command for COMMAND in the capture image IMAGE (docker grammar, then runtime_command).
 
     PROVISION, a `provision oracle` cache, is mounted read-only at /provision and MODEL, a model20
     cache, at /model20, each only when given."""
     architecture = selected.split('/', 1)[1]
-    mounts = [*(['-v', f'{Path(provision)}:/provision:ro'] if provision else []),
-              *(['-v', f'{Path(model)}:/model20:ro'] if model else [])]
+    mounts = [
+        *(['-v', f'{Path(provision)}:/provision:ro'] if provision else []),
+        *(['-v', f'{Path(model)}:/model20:ro'] if model else []),
+    ]
     user = [] if Path(runtime).name.startswith('podman') else run_user()
     version = re.match(r'[0-9]+\.[0-9]+', (Path(root) / '.python-version').read_text())
     if version is None:
         raise ValueError('.python-version does not start with MAJOR.MINOR')
     python = 'python' + version.group()
-    return runtime_command([
-        runtime, 'run', '--rm', '--platform', selected, '--network', 'none', *user,
-        '-e', 'HOME=/tmp', '-e', 'TMPDIR=/tmp', '-e', 'PYTHONPYCACHEPREFIX=/tmp/pyc',
-        '-e', f'OXPINYIN_CAPTURE_IMAGE={image}',
-        '-e', f'OXPINYIN_TKRZW_LIBRARY=/usr/lib/{MULTIARCH[architecture]}/libtkrzw.so.1',
-        '-v', f'{Path(root)}:/work:ro', '-v', f'{Path(root) / out}:/work/{out}:rw', '-v', f'{data}:/data:ro',
-        *mounts, '-w', '/work', reference or image, python, '-X', 'utf8', *command])
+    return runtime_command(
+        [
+            runtime,
+            'run',
+            '--rm',
+            '--platform',
+            selected,
+            '--network',
+            'none',
+            *user,
+            '-e',
+            'HOME=/tmp',
+            '-e',
+            'TMPDIR=/tmp',
+            '-e',
+            'PYTHONPYCACHEPREFIX=/tmp/pyc',
+            '-e',
+            f'OXPINYIN_CAPTURE_IMAGE={image}',
+            '-e',
+            f'OXPINYIN_TKRZW_LIBRARY=/usr/lib/{MULTIARCH[architecture]}/libtkrzw.so.1',
+            '-v',
+            f'{Path(root)}:/work:ro',
+            '-v',
+            f'{Path(root) / out}:/work/{out}:rw',
+            '-v',
+            f'{data}:/data:ro',
+            *mounts,
+            '-w',
+            '/work',
+            reference or image,
+            python,
+            '-X',
+            'utf8',
+            *command,
+        ]
+    )
 
 
 def capture_build_command(runtime, reference, capture_image, *, selected, flags):
@@ -668,8 +761,24 @@ def capture_build_command(runtime, reference, capture_image, *, selected, flags)
         pull = []  # wslc's and Apple container's build --pull is an on/off switch that takes no value
     else:
         pull = ['--pull=false']
-    return runtime_command([runtime, 'build', *container_resources(runtime), '--platform', selected, *pull, *flags, '-f', 'tools/oracle/Dockerfile.capture',
-                         '--build-arg', f'REFERENCE_IMAGE={reference}', '-t', capture_image, '.'])
+    return runtime_command(
+        [
+            runtime,
+            'build',
+            *container_resources(runtime),
+            '--platform',
+            selected,
+            *pull,
+            *flags,
+            '-f',
+            'tools/oracle/Dockerfile.capture',
+            '--build-arg',
+            f'REFERENCE_IMAGE={reference}',
+            '-t',
+            capture_image,
+            '.',
+        ]
+    )
 
 
 def quiet(command, env):
@@ -700,30 +809,48 @@ def run_in_capture_image(out, command, *, root=ROOT, env=None):
     reference = f'{REGISTRY}:{tag}{suffix}'
     capture_image = f'oxpinyin-capture:{tag}{suffix}-{capture_recipe(root)}'
     if quiet([runtime, 'image', 'inspect', reference], environment) and run(
-            runtime_command([runtime, 'pull', '--platform', selected, reference]), env=environment, check=False):
-        fail(f'FAIL: {reference} is unavailable; build it with: '
-             'uv run --managed-python python -X utf8 -m tools.oracle.image build-image')
+        runtime_command([runtime, 'pull', '--platform', selected, reference]), env=environment, check=False
+    ):
+        fail(
+            f'FAIL: {reference} is unavailable; build it with: '
+            'uv run --managed-python python -X utf8 -m tools.oracle.image build-image'
+        )
     actual = image_field(runtime, 'Architecture', reference, env=environment, platform=selected)
     if actual != architecture:
         fail(f'FAIL: {reference} is {actual}, expected native {architecture}')
     if quiet([runtime, 'image', 'inspect', capture_image], environment):
         flags = environment.get('OXPINYIN_CAPTURE_BUILD_FLAGS', '').split()
-        if run(capture_build_command(runtime, reference, capture_image, selected=selected, flags=flags),
-               cwd=root, env=environment, check=False):
+        if run(
+            capture_build_command(runtime, reference, capture_image, selected=selected, flags=flags),
+            cwd=root,
+            env=environment,
+            check=False,
+        ):
             raise Finished(1)
     actual = image_field(runtime, 'Architecture', capture_image, env=environment, platform=selected)
     if actual != architecture:
         fail(f'FAIL: {capture_image} is {actual}, expected native {architecture}')
-    fetched = capture([sys.executable, '-X', 'utf8', '-m', 'tools.dev.contract_data'],
-                      cwd=root, env=environment)
+    fetched = capture([sys.executable, '-X', 'utf8', '-m', 'tools.dev.contract_data'], cwd=root, env=environment)
     data = fetched.stdout.decode().splitlines()[-1].strip()
     image = image_field(runtime, 'Id', capture_image, env=environment)
     (Path(root) / out).mkdir(parents=True, exist_ok=True)
-    status = run(capture_image_command(runtime, out, command, root=root, data=data, image=image, selected=selected,
-                                       reference=capture_image if is_apple(runtime) else None,
-                                       provision=environment.get('OXPINYIN_CAPTURE_PROVISION', ''),
-                                       model=environment.get('OXPINYIN_CAPTURE_MODEL', '')),
-                 cwd=root, env=environment, check=False)
+    status = run(
+        capture_image_command(
+            runtime,
+            out,
+            command,
+            root=root,
+            data=data,
+            image=image,
+            selected=selected,
+            reference=capture_image if is_apple(runtime) else None,
+            provision=environment.get('OXPINYIN_CAPTURE_PROVISION', ''),
+            model=environment.get('OXPINYIN_CAPTURE_MODEL', ''),
+        ),
+        cwd=root,
+        env=environment,
+        check=False,
+    )
     if is_apple(runtime) and image_field(runtime, 'Id', capture_image, env=environment) != image:
         fail(f'FAIL: capture image tag {capture_image} changed during the run')
     return status
@@ -759,14 +886,36 @@ def capture_pin(argv):
         fail(f'FAIL: {provision} is not a directory; run `just provision-oracle` with this OXPINYIN_CACHE', 2)
     model = model_cache(environment)
     if not (Path(model) / 'extracted').is_dir():
-        fail(f'FAIL: {Path(model) / "extracted"} is not a model20 extraction; '
-             'run `just provision-oracle` with this OXPINYIN_CACHE', 2)
-    child = dict(environment, OXPINYIN_CAPTURE_PROVISION=str(Path(provision).resolve()),
-                 OXPINYIN_CAPTURE_MODEL=str(Path(model).resolve()))
-    return run_in_capture_image('target/pin-observations', [
-        'tools/oracle/pin_capture.py', 'capture', name, '--prefix', '/opt/reference/tkrzw', '--data', '/data',
-        '--provision-cache', '/provision', '--model-dir', '/model20/extracted',
-        '--staging', '/work/target/pin-observations'], root=ROOT, env=child)
+        fail(
+            f'FAIL: {Path(model) / "extracted"} is not a model20 extraction; '
+            'run `just provision-oracle` with this OXPINYIN_CACHE',
+            2,
+        )
+    child = dict(
+        environment,
+        OXPINYIN_CAPTURE_PROVISION=str(Path(provision).resolve()),
+        OXPINYIN_CAPTURE_MODEL=str(Path(model).resolve()),
+    )
+    return run_in_capture_image(
+        'target/pin-observations',
+        [
+            'tools/oracle/pin_capture.py',
+            'capture',
+            name,
+            '--prefix',
+            '/opt/reference/tkrzw',
+            '--data',
+            '/data',
+            '--provision-cache',
+            '/provision',
+            '--model-dir',
+            '/model20/extracted',
+            '--staging',
+            '/work/target/pin-observations',
+        ],
+        root=ROOT,
+        env=child,
+    )
 
 
 def select_runtime(override='', *, env=None, output=print):
@@ -782,7 +931,9 @@ def select_runtime(override='', *, env=None, output=print):
     override = override or environment.get('OXPINYIN_CONTAINER', '')
     selected = override or next((name for name in candidates if shutil.which(name, path=environment.get('PATH'))), '')
     if not selected or not shutil.which(selected, path=environment.get('PATH')):
-        fail(f'FAIL: no runtime available; candidates in order: {" ".join(candidates)} (override: {override or "none"})')
+        fail(
+            f'FAIL: no runtime available; candidates in order: {" ".join(candidates)} (override: {override or "none"})'
+        )
     done = capture([selected, '--version'], env=environment, check=False)
     if done.status:
         fail(f'FAIL: cannot query runtime version: {selected}')
@@ -802,8 +953,13 @@ def container_resources(engine):
 # The inputs of Dockerfile.oracle's deps stage, without build.py: provisioning mounts the
 # checkout's builder over /opt/oracle-recipe. .python-version: the stage installs the managed
 # interpreter it names.
-DEPS_INPUTS = ('tools/oracle/Dockerfile.oracle', 'tools/oracle/versions.py', 'tools/oracle/version-manifest.json',
-               'tools/oracle/oracle-pin.txt', '.python-version')
+DEPS_INPUTS = (
+    'tools/oracle/Dockerfile.oracle',
+    'tools/oracle/versions.py',
+    'tools/oracle/version-manifest.json',
+    'tools/oracle/oracle-pin.txt',
+    '.python-version',
+)
 
 
 def deps_tag(root=ROOT):
@@ -830,6 +986,7 @@ def check_reproducible(argv):
     """Build twice in distinct work directories into the same prefix; compare only those two
     builds."""
     from tools.dev.measure.recipes import require_local_measurement
+
     require_local_measurement(os.environ)
     parser = argparse.ArgumentParser(prog='check-reproducible')
     # The check runs on a Linux host; the default is the host cell (tools/dev/cell.py).
@@ -850,9 +1007,23 @@ def check_reproducible(argv):
         env = dict(os.environ)
         try:
             for directory in directories:
-                run([sys.executable, Path(ROOT) / 'tools/oracle/build.py', '--libs-only', '--enable-libzhuyin',
-                     '--dbm', backend, '--work-dir', directory / 'build', '--prefix', prefix,
-                     '--jobs', args.jobs], env=env)
+                run(
+                    [
+                        sys.executable,
+                        Path(ROOT) / 'tools/oracle/build.py',
+                        '--libs-only',
+                        '--enable-libzhuyin',
+                        '--dbm',
+                        backend,
+                        '--work-dir',
+                        directory / 'build',
+                        '--prefix',
+                        prefix,
+                        '--jobs',
+                        args.jobs,
+                    ],
+                    env=env,
+                )
                 saved = directory / 'libraries'
                 shutil.copytree(prefix / 'lib', saved, symlinks=True)
                 builds.append(saved)
@@ -892,10 +1063,13 @@ def main(argv=None):
         if args[:1] == ['image-field'] and len(args) == 4:
             print(image_field(*args[1:]))
             return 0
-        print('usage: python -m tools.oracle.image '
-              'image-tag|pin-field|verify-image|build-image|image-field|capture-pin|run-in-capture-image ...',
-              file=sys.stderr)
+        print(
+            'usage: python -m tools.oracle.image '
+            'image-tag|pin-field|verify-image|build-image|image-field|capture-pin|run-in-capture-image ...',
+            file=sys.stderr,
+        )
         return 2
+
     return guarded(call)
 
 

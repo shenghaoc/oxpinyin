@@ -1,4 +1,5 @@
 """Native worker kit: a facade handle, GLib diagnostics and one user profile."""
+
 import ctypes as C
 import os
 import tempfile
@@ -18,8 +19,7 @@ class Kit:
         handlers for both facade domains, GLib's own domain and the default
         domain. The profile lives under scratch; initialization is deferred."""
         self.mode, self.data = mode, data
-        check(cell, 'reverse_cross_open.py',
-              os.environ.get('OXPINYIN_RUNTIME_SIDE', 'subject'), so)
+        check(cell, 'reverse_cross_open.py', os.environ.get('OXPINYIN_RUNTIME_SIDE', 'subject'), so)
         self.lib = C.CDLL(so, use_errno=True)
         # GLib's functions resolve through the facade's handle: dlsym searches the
         # library and the libraries it depends on.
@@ -29,6 +29,7 @@ class Kit:
 
         def handler(domain, level, _message, _unused):
             self.logs.append([domain.decode() if domain else None, level])
+
         self._handler = cb_type(handler)
         self.glib.g_log_set_handler.argtypes = [S, U, cb_type, P]
         self.glib.g_log_set_handler.restype = U

@@ -1,4 +1,5 @@
 """Shared diagnostics and failure handling for native tools."""
+
 from collections.abc import Callable
 import sys
 

@@ -3,6 +3,7 @@
 Backend labels are advisory: certify the complete set the actual loader resolves,
 against the explicitly configured healthy library. No caller infers loader trust.
 """
+
 import os
 from pathlib import Path
 import platform
@@ -37,16 +38,26 @@ def resolve(obj, *, env=None, cwd=None):
     directory = Path.cwd() if cwd is None else Path(cwd).resolve()
     obj = str(obj)
     try:
-        host = subprocess.run(['uname', '-s'], env=environment, cwd=directory,
-                              capture_output=True, text=True, timeout=30, check=True).stdout.strip()
-        if host == 'Darwin' and any(environment.get(name) for name in
-                                    ('DYLD_LIBRARY_PATH', 'DYLD_FALLBACK_LIBRARY_PATH')):
+        host = subprocess.run(
+            ['uname', '-s'], env=environment, cwd=directory, capture_output=True, text=True, timeout=30, check=True
+        ).stdout.strip()
+        if host == 'Darwin' and any(
+            environment.get(name) for name in ('DYLD_LIBRARY_PATH', 'DYLD_FALLBACK_LIBRARY_PATH')
+        ):
             raise LoaderOverride()
-        done = subprocess.run(['otool', '-L', obj] if host == 'Darwin' else ['ldd', obj],
-                              env=environment, cwd=directory, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, text=True, timeout=30, check=False)
+        done = subprocess.run(
+            ['otool', '-L', obj] if host == 'Darwin' else ['ldd', obj],
+            env=environment,
+            cwd=directory,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=30,
+            check=False,
+        )
     except OSError as error:
         from tools.dev.native import launch_status
+
         raise LoaderFailure(str(error), launch_status(error)) from error
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
         raise LoaderFailure(str(error)) from error
@@ -78,16 +89,25 @@ def check(cell, runner, side, obj, *, env=None, cwd=None):
     side = 'pin' if re.match(r'^(?:L$|A$|pin|oracle|reference|libpinyin)', side) else 'subject'
 
     def refuse(found, expected) -> NoReturn:
-        hint = (' On Linux, set OXPINYIN_TKRZW_LIBRARY to the host libtkrzw that the object loads,'
-                ' or select kc or bdb: PINYIN_ORACLE_DBM=kc, --cell kc or --cells kc'
-                ' (bdb in place of kc)' if platform.system() == 'Linux' else '')
-        raise RuntimeRefused(f'{runner}: {side}: libtkrzw resolved to {found}; expected {expected} '
-                             f'(object {obj}, cwd {directory}).{hint}')
+        hint = (
+            ' On Linux, set OXPINYIN_TKRZW_LIBRARY to the host libtkrzw that the object loads,'
+            ' or select kc or bdb: PINYIN_ORACLE_DBM=kc, --cell kc or --cells kc'
+            ' (bdb in place of kc)'
+            if platform.system() == 'Linux'
+            else ''
+        )
+        raise RuntimeRefused(
+            f'{runner}: {side}: libtkrzw resolved to {found}; expected {expected} '
+            f'(object {obj}, cwd {directory}).{hint}'
+        )
+
     try:
         host, done, matches = resolve(obj, env=environment, cwd=directory)
     except LoaderOverride:
-        refuse('<DYLD_LIBRARY_PATH or DYLD_FALLBACK_LIBRARY_PATH set>',
-               '<otool -L recorded install name; a dyld override can bypass it>')
+        refuse(
+            '<DYLD_LIBRARY_PATH or DYLD_FALLBACK_LIBRARY_PATH set>',
+            '<otool -L recorded install name; a dyld override can bypass it>',
+        )
     except LoaderFailure as error:
         raise RuntimeRefused(f'{runner}: {side}: libtkrzw resolved to <unknown>: {error}') from error
     if not matches and done.returncode == 0:
@@ -109,7 +129,9 @@ def check(cell, runner, side, obj, *, env=None, cwd=None):
     description = '; '.join(found) or '<missing; resolver failed>'
     expected = environment.get('OXPINYIN_TKRZW_LIBRARY', '')
     if not expected:
-        prefix = environment.get('OXPINYIN_TKRZW_PREFIX') or environment.get('OXPINYIN_TKRZW_PREFIXES', '').split(':')[0]
+        prefix = (
+            environment.get('OXPINYIN_TKRZW_PREFIX') or environment.get('OXPINYIN_TKRZW_PREFIXES', '').split(':')[0]
+        )
         expected = prefix + ('/lib/libtkrzw.dylib' if host == 'Darwin' else '/lib/libtkrzw.so.1') if prefix else ''
     path = Path(expected)
     path = path if path.is_absolute() else directory / path

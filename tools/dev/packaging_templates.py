@@ -1,7 +1,7 @@
 """Templates for the trainer layout, the Debian, Fedora and Arch release recipes and their
 licences, and the check-pc-metadata usage."""
 
-TRAINER_MAKEFILE = r'''# External interface: epico/trainer evaluate.py invokes /usr/bin/make here.
+TRAINER_MAKEFILE = r"""# External interface: epico/trainer evaluate.py invokes /usr/bin/make here.
 # Thin recipes adapted from libpinyin 074a2219 data/Makefile.am:18-69
 # (Copyright (C) 2011 Peng Wu, GPL-3.0-or-later).
 # Supply the model's textual tables and interpolation2.text, and fill in
@@ -38,7 +38,7 @@ export LAMBDA_PARAMETER
 modify: table.conf
 	test -f .trainer-table.conf || cp table.conf .trainer-table.conf
 	sed -E "s'lambda parameter:0\.[0-9]{3,6}'lambda parameter:$$LAMBDA_PARAMETER'" .trainer-table.conf > table.conf
-'''
+"""
 
 # The release recipes (`just packaging release-recipe`). Each one runs the build and
 # the install through tools/dev/packaging.mk from its distribution's own driver,
@@ -46,7 +46,7 @@ modify: table.conf
 # literal dollar.
 
 # Source replacement for the vendored crates. %cargo_prep -v vendor writes its own.
-CARGO_CONFIG = r'''[source.crates-io]
+CARGO_CONFIG = r"""[source.crates-io]
 replace-with = "vendored-sources"
 
 [source.vendored-sources]
@@ -54,9 +54,9 @@ directory = "vendor"
 
 [net]
 offline = true
-'''
+"""
 
-DEB_CONTROL = r'''Source: oxpinyin
+DEB_CONTROL = r"""Source: oxpinyin
 Section: libs
 Priority: optional
 Maintainer: $MAINTAINER
@@ -96,7 +96,7 @@ Description: development files for oxpinyin ($BACKEND store)
  libpinyin15-dev and libzhuyin-dev in their entirety. The two common
  headers, novel_types.h and pinyin_custom2.h, come from
  libpinyin-common-dev, as in Debian's libpinyin15-dev.
-'''
+"""
 
 # hardening=+all is the option of Debian's libpinyin debian/rules: without it
 # dpkg-buildflags omits -Wl,-z,now. dpkg-buildpackage has not exported the
@@ -105,7 +105,7 @@ Description: development files for oxpinyin ($BACKEND store)
 # packaging.mk as two, which it writes as one literal dollar. The libraries and
 # the archives link the Rust standard library statically, so both packages name
 # the rustc source that built them, as Debian's own Rust packages do.
-DEB_RULES = r'''#!/usr/bin/make -f
+DEB_RULES = r"""#!/usr/bin/make -f
 export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 DPKG_EXPORT_BUILDFLAGS = 1
 include /usr/share/dpkg/buildflags.mk
@@ -129,27 +129,27 @@ override_dh_auto_install:
 
 override_dh_gencontrol:
 	dh_gencontrol -- -Vrustc:Version='$(shell dpkg-query -W -f='$${source:Version}' rustc)'
-'''
+"""
 
-DEB_CHANGELOG = r'''oxpinyin ($DEBVER) unstable; urgency=medium
+DEB_CHANGELOG = r"""oxpinyin ($DEBVER) unstable; urgency=medium
 
   * Release build of the oxpinyin drop-in ($BACKEND store backend).
 
  -- $MAINTAINER  $DATE
-'''
+"""
 
-DEB_RUNTIME_INSTALL = r'''usr/lib/*/libpinyin.so.15*
+DEB_RUNTIME_INSTALL = r"""usr/lib/*/libpinyin.so.15*
 usr/lib/*/libzhuyin.so.15*
-'''
+"""
 
 # The shlibs lines of Debian's libpinyin15 and libzhuyin15: a package built against
 # the -dev package depends on those names, which the runtime package provides.
-DEB_SHLIBS = r'''libpinyin 15 libpinyin15 (>= $PCVER)
+DEB_SHLIBS = r"""libpinyin 15 libpinyin15 (>= $PCVER)
 libzhuyin 15 libzhuyin15 (>= $PCVER)
-'''
+"""
 
 # Debian's libpinyin-common-dev owns novel_types.h and pinyin_custom2.h.
-DEB_DEV_INSTALL = r'''usr/include/libpinyin-$PCVER/pinyin.h
+DEB_DEV_INSTALL = r"""usr/include/libpinyin-$PCVER/pinyin.h
 usr/include/libpinyin-$PCVER/zhuyin.h
 usr/include/libpinyin-$PCVER/zhuyin_custom2.h
 usr/lib/*/libpinyin.a
@@ -158,13 +158,13 @@ usr/lib/*/libpinyin.so
 usr/lib/*/libzhuyin.so
 usr/lib/*/pkgconfig/libpinyin.pc
 usr/lib/*/pkgconfig/libzhuyin.pc
-'''
+"""
 
-DEB_NOT_INSTALLED = r'''usr/include/libpinyin-$PCVER/novel_types.h
+DEB_NOT_INSTALLED = r"""usr/include/libpinyin-$PCVER/novel_types.h
 usr/include/libpinyin-$PCVER/pinyin_custom2.h
-'''
+"""
 
-COPYRIGHT_HEADER = r'''Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+COPYRIGHT_HEADER = r"""Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: oxpinyin
 Source: $HOMEPAGE
 Comment: The shipped libraries and static archives link the Rust standard
@@ -182,7 +182,7 @@ License: vendored-crates
  crates with their own stanza below are linked into the shipped libraries.
  The other vendored crates are used at build time only and are in no binary
  package.
-'''
+"""
 
 # Licences that Debian keeps in /usr/share/common-licenses, by SPDX identifier.
 COMMON_LICENSES = {'Apache-2.0': 'Apache-2.0', 'GPL-3.0-or-later': 'GPL-3'}
@@ -191,12 +191,12 @@ COMMON_LICENSES = {'Apache-2.0': 'Apache-2.0', 'GPL-3.0-or-later': 'GPL-3'}
 # line. A shipped crate whose licence is not here and not in COMMON_LICENSES
 # stops the Debian recipe.
 LICENSE_TEXTS = {
-    'MIT': '''Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+    'MIT': """Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.''',
-    'Zlib': '''This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""",
+    'Zlib': """This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
 
 Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
 
@@ -204,8 +204,8 @@ Permission is granted to anyone to use this software for any purpose, including 
 
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 
-3. This notice may not be removed or altered from any source distribution.''',
-    'BSD-3-Clause': '''Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+3. This notice may not be removed or altered from any source distribution.""",
+    'BSD-3-Clause': """Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
 
 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
 
@@ -213,7 +213,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 
 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
 
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.''',
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.""",
 }
 
 # Fedora's packaging of vendored crates: %cargo_prep -v vendor sets up the
@@ -227,7 +227,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 # RPM_DIRS are the directories of Fedora's %configure, which its libpinyin.pc
 # records as literal paths, exec_prefix and includedir included.
 RPM_DIRS = 'prefix=%{_prefix} libdir=%{_libdir} includedir=%{_includedir} pc_exec_prefix=%{_exec_prefix}'
-RPM_SPEC = r'''Name:           $NAME
+RPM_SPEC = r"""Name:           $NAME
 Version:        $VERSION
 Release:        1%{?dist}
 Summary:        Library to deal with pinyin — oxpinyin drop-in, $BACKEND store
@@ -308,12 +308,12 @@ $LICENSE_INSTALL
 * $DATE $MAINTAINER - $VERSION-1
 - Release build of the oxpinyin drop-in ($BACKEND store backend);
   replaces libpinyin/libzhuyin in their entirety.
-'''
+"""
 
 # makepkg's defaults apply: its build flags, strip, debug, lto and !staticlibs.
 # No libdir: Arch's libpinyin.pc keeps autoconf's ${exec_prefix}/lib, the default.
 # The soname Provides are versioned by makepkg from the built libraries.
-ARCH_BUILD = r'''pkgname=$PKGNAME
+ARCH_BUILD = r"""pkgname=$PKGNAME
 pkgver=$VERSION
 pkgrel=1
 pkgdesc='$DESC'
@@ -348,9 +348,9 @@ package() {
   # The licences of the crates that the libraries link, with their copyright lines.
 $LICENSE_INSTALL
 }
-'''
+"""
 
-METADATA_USAGE = r'''Usage: just packaging check-pc-metadata --pin-root=DIR --subject-root=DIR
+METADATA_USAGE = r"""Usage: just packaging check-pc-metadata --pin-root=DIR --subject-root=DIR
            --prefix=DIR [--libdir=DIR] [--includedir=DIR]
            [--build-subject=FEATURES] [--modules="libpinyin libzhuyin"]
   --build-subject  run the install for both libraries into --subject-root
@@ -364,5 +364,4 @@ METADATA_USAGE = r'''Usage: just packaging check-pc-metadata --pin-root=DIR --su
 
 Exits 0 when every item matches; 1 on any difference (each one printed as a
 unified diff); 2 on a usage error or a missing input.
-'''
-
+"""

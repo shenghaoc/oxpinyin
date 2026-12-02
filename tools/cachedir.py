@@ -10,6 +10,7 @@ Each pinned entry carries its pinned version or hash in its name, so a new pin
 gets a new entry: contract-data/<version>, model20-<digest>, tkrzw-<revision>
 and pin-<commit>. The oracle.env and measure/ entries have no version.
 """
+
 from contextlib import contextmanager
 import errno
 import os
@@ -20,9 +21,11 @@ def root(env=None):
     """The cache root ENV names (default: the process environment), which must be absolute."""
     value = (os.environ if env is None else env).get('OXPINYIN_CACHE', '')
     if not os.path.isabs(value):
-        raise SystemExit(f'FAIL: OXPINYIN_CACHE must name an absolute directory, not {value!r}; '
-                         'start the tool from its just recipe, or set the variable '
-                         '(docs/runbooks/setup.md#cache-directory)')
+        raise SystemExit(
+            f'FAIL: OXPINYIN_CACHE must name an absolute directory, not {value!r}; '
+            'start the tool from its just recipe, or set the variable '
+            '(docs/runbooks/setup.md#cache-directory)'
+        )
     return Path(value)
 
 
@@ -37,9 +40,11 @@ def exclusive_fetch(entry):
         try:
             if os.name == 'nt':
                 import msvcrt
+
                 msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
+
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as error:
             if error.errno not in (errno.EACCES, errno.EAGAIN):
