@@ -8,7 +8,7 @@ dependencies = [
 
 [dependency-groups]
 complexity = ["lizard>=1.26.1"]
-lint = ["ruff>=0.17.6"]
+lint = ["ruff>=0.17.6", "ty>=1.0.0"]
 
 [tool.ruff]
 # These files are unmodified copies from the pin.
@@ -16,3 +16,15 @@ extend-exclude = ["tools/scripts2/upstream"]
 
 [tool.ruff.lint]
 select = ["F", "B"]
+
+[tool.ty.src]
+include = ["tools"]
+# These files are unmodified copies from the pin.
+exclude = ["tools/scripts2/upstream"]
+
+[tool.ty.environment]
+# Platform branches in tools/ are checked for every platform, not only the host.
+python-platform = "all"
+# tools/bisection scripts import their siblings by bare name; scripts add this
+# directory to sys.path at run time.
+extra-paths = ["tools/bisection"]

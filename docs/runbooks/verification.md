@@ -52,7 +52,7 @@ For code changes, one `cargo clippy --locked --workspace --all-targets --no-defa
 - `just deny` when a `Cargo.toml`, `Cargo.lock` or `deny.toml` changed. The recipe runs the cargo-deny checks of CI's `deny` job.
 - `just shear` when a `Cargo.toml` changed or a Rust file was added, moved or removed.
 - `just complexity` when Rust functions changed: the [complexity limit](#complexity-limit).
-- `just ruff` when Python under `tools/` changed.
+- `just lint` (Ruff and ty) when Python under `tools/` changed.
 
 [Verification scope and precedence](#verification-scope-and-precedence), which covers documentation and source comments, selects when these checks apply.
 
@@ -100,7 +100,7 @@ No bespoke driver and runner is added for each issue.
 When a new driver is necessary, the PR body states why no existing driver can cover the case.
 
 Builds, gates, differentials and measurements use the repository `just` recipes and in-tree Python tools.
-CI runs every Python step on the managed CPython named in `.python-version`. Lizard and Ruff run through uv.
+CI runs every Python step on the managed CPython named in `.python-version`. Lizard, Ruff and ty run through uv.
 The documented shell entry points remain supported.
 New repeatable orchestration goes in shared Python tooling.
 `just` exposes it.
@@ -292,7 +292,7 @@ These rules govern the CI gates. This section is the only place that states them
 4. **No workflow measures coverage.** `just coverage` is for a targeted local question. Coverage never drives new tests.
 5. **Every lane runs on every PR.** `checks`, `rust`, `store` and `shipping-sizes` run on every pull request, and `ci-aggregate` requires their ordinary job results.
    No job or step depends on the changed paths, so a job's success always means the same checks.
-   The `checks` job runs the Python version request check, Ruff and the offline generated-table comparison.
+   The `checks` job runs the Python version request check, Ruff, ty and the offline generated-table comparison.
    Pushes to main run the same lanes.
 6. **Linux CI runs natively.** Every Linux job of `ci.yml` and `verify-nightly.yml` runs directly on the `ubuntu-26.04` runner, not in a container.
    Every system package, the store backends included, comes from Ubuntu's apt.
