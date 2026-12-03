@@ -6,7 +6,6 @@ oxpinyin is an idiomatic Rust rewrite of libpinyin that aims for close to bug-fo
 
 - It is a drop-in replacement for `libpinyin.so.15` (and `libzhuyin.so.15`) on Linux.
 - It builds and runs natively on Linux x86_64, macOS arm64 and Windows x86_64 ([setup guide](docs/runbooks/setup.md)).
-- In a comparison measured on Linux x86_64 ([docs/performance.md](docs/performance.md)), it uses less CPU and less anonymous memory than libpinyin, about the same resident memory, and a larger binary.
 
 | Compared with libpinyin | oxpinyin |
 |---|---|
@@ -25,8 +24,38 @@ To contribute, start at [CONTRIBUTING.md](CONTRIBUTING.md); the [roadmap](ROADMA
 
 ## Install
 
-The Linux release packages are on [GitHub Releases](https://github.com/shenghaoc/oxpinyin/releases).
-Each package is for one distribution and one storage backend:
+### Storage backend
+
+Each build has exactly one storage backend.
+tkrzw is the default.
+To select Kyoto Cabinet or Berkeley DB, pass the backend flags `--no-default-features --features <kyotocabinet|bdb>`.
+The [backends runbook](docs/runbooks/backends.md#system-libraries) gives the system library that each backend needs.
+
+### Rust library: `oxpinyin`
+
+```sh
+cargo add oxpinyin
+```
+
+To select another backend, add the backend flags to `cargo add`.
+The Rust interface is unstable.
+
+### libpinyin C library: `oxpinyin-capi`
+
+Build and install the shared library, the headers and `libpinyin.pc` from a checkout of the release tag:
+
+```sh
+just packaging install libpinyin --prefix=/usr/local
+```
+
+To select another backend, add the backend flags after `--`.
+The command runs on Linux and macOS; on macOS, use a [non-system prefix](docs/packaging.md#function-layout).
+It does not support Windows.
+[Setup](docs/runbooks/setup.md#installing-uv-and-cargo-c) installs the tools it needs, and [packaging](docs/packaging.md) gives the install layout.
+
+### Linux release packages
+
+To replace only the distribution's libpinyin and libzhuyin, use the Linux release packages on [GitHub Releases](https://github.com/shenghaoc/oxpinyin/releases).
 
 | Distribution | Backend | Distribution packages replaced |
 |---|---|---|
@@ -34,9 +63,13 @@ Each package is for one distribution and one storage backend:
 | Fedora Rawhide | Kyoto Cabinet | `libpinyin`, `libzhuyin`, `libpinyin-devel` |
 | Arch | Kyoto Cabinet | `libpinyin` |
 
-The packages replace the distribution packages in the last column.
 The Debian packages are built with tkrzw for the data of Debian testing. They do not support Debian stable, whose libpinyin 2.8.1 uses Berkeley DB.
 [Packaging](docs/packaging.md#release-artifacts-release-packagesyml) gives the detail.
+
+### libzhuyin C library: `oxzhuyin-capi`
+
+`oxzhuyin-capi` installs the same way, with `libzhuyin` in place of `libpinyin`.
+Run the command once for each library to install both.
 
 ## Licence
 
