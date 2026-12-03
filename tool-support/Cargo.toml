@@ -13,17 +13,15 @@ doctest = false
 
 [features]
 default = ["tkrzw"]
-tkrzw = ["oxpinyin/tkrzw", "oxpinyin-capi/tkrzw", "oxzhuyin-capi/tkrzw"]
-kyotocabinet = ["oxpinyin/kyotocabinet", "oxpinyin-capi/kyotocabinet", "oxzhuyin-capi/kyotocabinet"]
-bdb = ["oxpinyin/bdb", "oxpinyin-capi/bdb", "oxzhuyin-capi/bdb"]
+tkrzw = ["oxpinyin/tkrzw"]
+kyotocabinet = ["oxpinyin/kyotocabinet"]
+bdb = ["oxpinyin/bdb"]
 
 [lints]
 workspace = true
 
 [dependencies]
 oxpinyin.workspace = true
-oxpinyin-capi = { path = "../capi", default-features = false }
-oxzhuyin-capi = { path = "../zhuyin-capi", default-features = false }
 libc.workspace = true
 glib-sys.workspace = true
 

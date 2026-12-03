@@ -2,8 +2,11 @@
 # RustSec DB with cargo-audit; running both in CI would be redundant.
 
 [graph]
-# Audit the default build. Feature-gated dependency subtrees (bdb,
-# kyotocabinet) are re-checked by the second, --all-features CI invocation.
+# `just deny` checks two graphs. The root run passes --workspace and
+# --all-features, so it covers every member of the root workspace with every
+# feature-gated dependency subtree (bdb, kyotocabinet). The fuzz run checks
+# the fuzz workspace's own graph and lockfile; this setting gives it the fuzz
+# crate's default features.
 all-features = false
 
 [advisories]
@@ -24,9 +27,9 @@ highlight = "simplest-path"
 deny = [
   { crate = "cxx", wrappers = ["oxpinyin"] },
   { crate = "cxx-build", wrappers = ["cxx", "oxpinyin"] },
-  { crate = "bindgen", wrappers = ["oxpinyin", "valgrind-requests"] },
-  { crate = "oxpinyin-capi", wrappers = ["oxpinyin-fuzz", "oxpinyin-tool-support"] },
-  { crate = "oxzhuyin-capi", wrappers = ["oxpinyin-tool-support"] },
+  { crate = "bindgen", wrappers = ["oxpinyin", "oxpinyin-abi-tests", "valgrind-requests"] },
+  { crate = "oxpinyin-capi", wrappers = ["oxpinyin-fuzz", "oxpinyin-repl"] },
+  { crate = "oxzhuyin-capi", wrappers = ["oxpinyin-repl"] },
   { crate = "oxpinyin-tool-support", wrappers = ["oxpinyin-utils", "oxpinyin-repl"] },
   # The REPL is the utilities' only dependent: it uses their table builders.
   { crate = "oxpinyin-utils", wrappers = ["oxpinyin-repl"] },

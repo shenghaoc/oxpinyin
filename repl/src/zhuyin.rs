@@ -1,4 +1,8 @@
 //! Safe ownership adapter for the pin's nonshipping tests/test_zhuyin.cpp.
+#![expect(
+    unsafe_code,
+    reason = "the REPL drives the libzhuyin C API through its own handles"
+)]
 
 use std::ffi::CStr;
 use std::ptr;

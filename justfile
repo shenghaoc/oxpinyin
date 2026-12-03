@@ -173,13 +173,15 @@ clippy *args:
     @{{windows_args}} cargo clippy @forwarded; exit $LASTEXITCODE
 
 # Run the cargo-deny checks of CI's rust job; deny.toml holds the policy. The
-# default-feature graph, then the feature-gated graphs, then the fuzz
-# workspace's own graph. --locked holds each to its committed lockfile, so a
+# root workspace's graph with all features, then the fuzz workspace's own
+# graph. --workspace makes every member of the root workspace a root of the
+# graph, so the bans on the workspace's own crates apply; without it, the root
+# package is the only root. --all-features adds every feature-gated subtree to
+# the default graph. --locked holds each run to its committed lockfile, so a
 # root change that the fuzz lockfile does not follow fails here.
 # One definition serves every shell: the commands take no arguments.
 deny:
-    @cargo deny --locked --log-level error check
-    @cargo deny --locked --all-features --log-level error check
+    @cargo deny --locked --workspace --all-features --log-level error check
     @cargo deny --locked --log-level error --manifest-path fuzz/Cargo.toml check
 
 # Check unused and misplaced dependencies, unlinked files, and empty test targets.
