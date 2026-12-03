@@ -11,12 +11,12 @@ Three workspace crates are published. The core library holds the engine and the 
 | oxpinyin | The library. Its modules are in the [module table](#library-modules). | deny, with scoped exceptions in `input` and `store` | yes | yes |
 | oxpinyin-capi | `libpinyin.so.15`, all 79 `pinyin_*` exports, and the SONAME/header/pkg-config through cargo-c. | allow | Linux | yes |
 | oxzhuyin-capi | `libzhuyin.so.15`, with 52 symbols and its own SONAME. The `--enable-libzhuyin` counterpart uses the same engine/chewing surface as oxpinyin-capi. | allow | Linux | yes |
-| oxpinyin-tool-support | Native command-line I/O, DBM adapters and C-facade drivers shared by the utilities and REPL. | deny, with scoped exceptions in `input`, `pinyin` and `zhuyin` | Linux, macOS | never |
+| oxpinyin-tool-support | Native command-line I/O and DBM adapters shared by the utilities and REPL. | deny, with a scoped exception in `input` | Linux, macOS | never |
 | oxpinyin-utils | libpinyin's utilities under their own names and interfaces, using the library's native I/O and storage operations (`docs/findings/external-io-boundary.md`): the table generators, the K-mixture-model utilities on the pin's `FlexibleBigram` container, `k_mixture_model_to_interpolation`, the segmentation trio, the storage trio and the five n-gram/interpolation utilities (`gen_unigram`, `gen_ngram`, `gen_deleted_ngram`, `estimate_interpolation`, `eval_correction_rate`). | forbid except the segmentation stdout-close boundary | Linux, macOS | never |
 | oxpinyin-abi-tests | `tools/abi`: the Rust test of `just abi`. It calls both C libraries as a C consumer under AddressSanitizer. | deny, with an exception in its test | Linux | never |
-| oxpinyin-repl | One nonshipping binary with ten interactive parser, lookup and C-facade modes. `just repl` supplies disposable mini data; no timing loops. | forbid | Linux, macOS | never |
+| oxpinyin-repl | One nonshipping binary with ten interactive parser, lookup and C-facade modes. `just repl` supplies disposable mini data; no timing loops. | deny, with scoped exceptions in its C-API drivers `pinyin` and `zhuyin` | Linux, macOS | never |
 
-The utilities and REPL depend on `oxpinyin-tool-support`. It depends on the core library and both C crates. The published crates have no dependency on any private crate, including for tests.
+The utilities and REPL depend on `oxpinyin-tool-support`. It depends on the core library. The REPL also depends on both C crates, which its C-API drivers call. The published crates have no dependency on any private crate, including for tests.
 
 The measurement package is independent of the product crates.
 `tools/measurement` owns the nonshipping `bisect` and `system-import-profile`
@@ -158,7 +158,7 @@ No symbol is feature-gated, so a bopomofo-only facade would be additive: a new f
 ### Facades
 
 Both C crates use the shared context and instance state machines in `editor`.
-The private support crate owns the C-facade drivers and the parser and lookup adapters. It calls the existing C entry points and core graph, matrix and decoder operations. The utilities and REPL forbid unsafe code.
+The REPL owns the C-facade drivers, its modules `pinyin` and `zhuyin`. They call the existing C entry points, and the REPL keeps its unsafe code in them. The private support crate owns the parser and lookup adapters, which call the core graph, matrix and decoder operations. The utilities forbid unsafe code.
 `runtime` assembles the dictionary, language-model and user handles for each session.
 Each C crate forwards its backend selection to the library.
 

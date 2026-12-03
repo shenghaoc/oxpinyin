@@ -24,7 +24,7 @@ The [roadmap](../ROADMAP.md) records the stages and their status.
    - In `oxpinyin::dictionary::io`, `native` owns the library's libc, GLib and mapping operations. The test-only `config::tests::numeric_locale` module queries and restores the process locale.
    - The store exceptions are scoped to `dictionary::store::bdb::ffi`, `dictionary::store::kyotocabinet::bridge`, `dictionary::store::kyotocabinet::ffi` and `dictionary::store::tkrzw::bridge`.
    - Public C ABI marshalling stays in `oxpinyin-capi` and `oxzhuyin-capi`.
-   - The private `oxpinyin-tool-support` crate denies unsafe code and scopes its exceptions to native utility I/O and the two C-ABI drivers. The REPL forbids unsafe code. The utilities forbid it outside the three standalone segmentation entry points and their binary calls. Those scoped exceptions state and uphold the C stdout close contract.
+   - The private `oxpinyin-tool-support` crate denies unsafe code and scopes its exception to native utility I/O. The REPL denies unsafe code and keeps it in its two C-API driver modules, `pinyin` and `zhuyin`. The utilities forbid it outside the three standalone segmentation entry points and their binary calls. Those scoped exceptions state and uphold the C stdout close contract.
    - Each scoped unsafe exception states its reason. Every unsafe block has a `// SAFETY:` comment.
 
    `undocumented_unsafe_blocks` requires a safety comment on every unsafe block.

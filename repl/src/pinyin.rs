@@ -1,5 +1,9 @@
 //! Safe ownership adapters for the pin's nonshipping C-API test drivers, using the C facade
 //! for every operation, including failure paths.
+#![expect(
+    unsafe_code,
+    reason = "the REPL drives the libpinyin C API through its own handles"
+)]
 
 use std::ffi::CStr;
 use std::ptr;

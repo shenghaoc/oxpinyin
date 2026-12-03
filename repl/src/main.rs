@@ -1,5 +1,5 @@
 //! A single nonshipping REPL for the ten upstream interactive modes.
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![cfg_attr(
     not(test),
     deny(
@@ -7,7 +7,8 @@
         clippy::expect_used,
         clippy::panic,
         clippy::panic_in_result_fn,
-        clippy::unreachable
+        clippy::unreachable,
+        clippy::multiple_unsafe_ops_per_block
     )
 )]
 
@@ -19,8 +20,10 @@ use std::path::{Path, PathBuf};
 
 mod lookup;
 mod parser;
+mod pinyin;
 mod sessions;
 mod tables;
+mod zhuyin;
 
 fn present<T>(value: Option<T>) -> T {
     value.unwrap_or_else(|| tool::abort())

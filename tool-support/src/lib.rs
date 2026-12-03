@@ -12,16 +12,6 @@
     reason = "native utility I/O at the C runtime and GLib boundary"
 )]
 pub mod input;
-#[expect(
-    unsafe_code,
-    reason = "the REPL driver calls the Pinyin ABI with its own handles"
-)]
-pub mod pinyin;
-#[expect(
-    unsafe_code,
-    reason = "the REPL driver calls the Zhuyin ABI with its own handles"
-)]
-pub mod zhuyin;
 
 #[forbid(unsafe_code)]
 pub mod data;

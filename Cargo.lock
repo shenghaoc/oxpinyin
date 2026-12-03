@@ -648,9 +648,12 @@ version = "0.1.0-beta.1"
 dependencies = [
  "assert_cmd",
  "assert_fs",
+ "glib-sys",
  "oxpinyin",
+ "oxpinyin-capi",
  "oxpinyin-tool-support",
  "oxpinyin-utils",
+ "oxzhuyin-capi",
  "regex",
  "rstest",
  "sha2",
@@ -664,8 +667,6 @@ dependencies = [
  "glib-sys",
  "libc",
  "oxpinyin",
- "oxpinyin-capi",
- "oxzhuyin-capi",
  "tempfile",
 ]
 
