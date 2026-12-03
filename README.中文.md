@@ -6,7 +6,6 @@ English: [README.md](README.md).
 
 - 它在 Linux 上可直接替换 `libpinyin.so.15`（以及 `libzhuyin.so.15`）。
 - 它在 Linux x86_64、macOS arm64 和 Windows x86_64 上原生构建并运行（[环境搭建指南](docs/runbooks/setup.md)）。
-- 在 Linux x86_64 上测得的对比中（[docs/performance.md](docs/performance.md)），它比 libpinyin 占用更少的 CPU 和匿名内存，常驻内存大致相同，二进制文件更大。
 
 | 与 libpinyin 相比 | oxpinyin |
 |---|---|
@@ -25,8 +24,38 @@ oxpinyin 基于 [libpinyin](https://github.com/libpinyin/libpinyin)，前端 ABI
 
 ## 安装
 
-Linux 发布包位于 [GitHub Releases](https://github.com/shenghaoc/oxpinyin/releases)。
-每个包对应一个发行版和一个存储后端：
+### 存储后端
+
+每次构建只启用一个存储后端。
+默认后端是 tkrzw。
+要选择 Kyoto Cabinet 或 Berkeley DB，请传入后端参数 `--no-default-features --features <kyotocabinet|bdb>`。
+各后端所需的系统库见[后端手册](docs/runbooks/backends.md#system-libraries)。
+
+### Rust 库：`oxpinyin`
+
+```sh
+cargo add oxpinyin
+```
+
+要选择其他后端，请在 `cargo add` 中加上后端参数。
+Rust 接口尚不稳定。
+
+### libpinyin C 库：`oxpinyin-capi`
+
+在发布标签的检出目录中构建并安装共享库、头文件和 `libpinyin.pc`：
+
+```sh
+just packaging install libpinyin --prefix=/usr/local
+```
+
+要选择其他后端，请在 `--` 之后加上后端参数。
+该命令可在 Linux 和 macOS 上运行；在 macOS 上请使用[非系统前缀](docs/packaging.md#function-layout)。
+它不支持 Windows。
+所需工具的安装见[环境搭建指南](docs/runbooks/setup.md#installing-uv-and-cargo-c)，安装布局见[打包文档](docs/packaging.md)。
+
+### Linux 发布包
+
+如果只想替换发行版的 libpinyin 和 libzhuyin，请使用 [GitHub Releases](https://github.com/shenghaoc/oxpinyin/releases) 上的 Linux 发布包。
 
 | 发行版 | 后端 | 被替换的发行版软件包 |
 |---|---|---|
@@ -34,9 +63,13 @@ Linux 发布包位于 [GitHub Releases](https://github.com/shenghaoc/oxpinyin/re
 | Fedora Rawhide | Kyoto Cabinet | `libpinyin`、`libzhuyin`、`libpinyin-devel` |
 | Arch | Kyoto Cabinet | `libpinyin` |
 
-这些包会替换最后一列中的发行版软件包。
 Debian 包使用 tkrzw 构建，对应 Debian testing 的数据。它不支持 Debian stable，因为 Debian stable 的 libpinyin 2.8.1 使用 Berkeley DB。
 详见[打包文档](docs/packaging.md#release-artifacts-release-packagesyml)。
+
+### libzhuyin C 库：`oxzhuyin-capi`
+
+`oxzhuyin-capi` 的安装方式相同，只需把 `libpinyin` 换成 `libzhuyin`。
+要同时安装两个库，请对每个库各运行一次该命令。
 
 ## 许可证
 
