@@ -37,8 +37,8 @@ The two recipes together require:
   (Apple `container` on macOS, `wslc` on Windows, then Podman, then Docker) and, on Linux, the backend
   dump utilities described below. Both recipes need the native build prerequisites in
   [native setup](setup.md).
-  Non-root accounts must arrange missing backend utilities with the owner.
-  That step prints its apt command and does not use sudo.
+  On a non-root account, the environment owner installs missing backend utilities:
+  that step prints its apt command and does not use sudo.
 - Network access to the [download hosts](#allowlist-domains) that any
   uncached step needs. In particular, model20 needs `downloads.sourceforge.net`
   and the `*.dl.sourceforge.net` redirect target that it selects. Network policy can
@@ -73,7 +73,7 @@ A cloud session selects kc, Kyoto Cabinet from the distribution, explicitly, as 
 `cargo nextest run --workspace --no-default-features --features kyotocabinet`. `just provision`
 then checks its development package ([step 3b](#what-it-does)). The Debian packages
 `build-essential curl tar gzip ca-certificates git pkg-config libkyotocabinet-dev
-kyotocabinet-utils` must be installed first. GLib stays on the system.
+kyotocabinet-utils` are installed first. GLib stays on the system.
 
 **Native provisioning.** From the repository root, run these two commands. They are the
 same in sh, zsh and pwsh:
@@ -88,7 +88,7 @@ when it is present. The second runs `tools.dev.provision` in that interpreter.
 It checks Cargo, the repository toolchain and, on Linux, Valgrind; keeps or installs the
 development tools (`--dev-tools` below); checks Kyoto Cabinet's development package on Linux;
 and prints the ext4 path report. It starts no container, reads no oracle and does not write
-the environment file. Both commands must run from the repository root, where uv finds
+the environment file. Both commands run from the repository root, where uv finds
 `.python-version` and `uv.toml` and Python finds `tools`.
 
 **When to provision the oracle.** The oracle is needed only when the work needs the pin:
@@ -155,7 +155,6 @@ The default selection includes it. A selection that excludes the host cell leave
 untouched, even if that cell is cached.
 The file is in the [cache directory](setup.md#cache-directory) unless
 `OXPINYIN_ORACLE_ENV` overrides the path. `just cache-root` prints that directory.
-An earlier `~/.oxpinyin-oracle.env` is not read, moved or removed.
 `just provision` never writes the file. A runner sources it first:
 
 ```sh
@@ -205,7 +204,7 @@ just provision data-check "$PINYIN_ORACLE_DBM" "$PINYIN_ORACLE_PREFIX"
 
 ### Runtime enforcement (verification rule 9)
 
-Any object that resolves `libtkrzw` must use the runtime that setup verified,
+The check refuses any object that resolves `libtkrzw` to a runtime other than the one setup verified,
 also when `PINYIN_ORACLE_DBM` is unset, `bdb` or `kc`.
 `tools/tkrzw/runtime.py` contains the single Python loader check. Provisioning,
 native gates and compatibility recipes share it. The reference images
@@ -227,9 +226,9 @@ of the driver. It runs before the driver launches or compares results.
 These drivers load no other libtkrzw into their loader namespace before
 `dlopen`, so the dependency search of the object (including RPATH/RUNPATH and
 relative loader paths) is the same. The check examines linked executables directly.
-These rules apply:
+The check works as follows:
 
-- Resolved real paths must equal that exact verified object. A different path,
+- A resolved real path other than the verified object,
   a missing dependency, an unconfigured runtime or a failed resolver refuses the run.
 - The diagnostic names the runner, the pin/subject side and the path found.
 - Every label uses the full resolved `ldd` dependency set, including transitive and
@@ -245,9 +244,8 @@ These rules apply:
 - Any other launched file is
   checked as itself, so a file that the resolver cannot read is refused.
 
-A pin comparison on the kc or bdb cell resolves no libtkrzw. On the tkrzw cell, both arms
-must resolve the library that `OXPINYIN_TKRZW_LIBRARY` names. The same check runs on every
-launch and refuses an arm that resolves another library
+A pin comparison on the kc or bdb cell resolves no libtkrzw. On the tkrzw cell, the same check runs on every
+launch and refuses an arm that resolves a library other than the one `OXPINYIN_TKRZW_LIBRARY` names
 ([where measurements run](benches.md#where-measurements-run)).
 Installing uv does not establish trust in a runtime.
 
@@ -261,9 +259,9 @@ by the inherited value. These sites set the path differently:
 | `tools/oracle/build.py`: generation-prefix assignment | Intentional isolation in the pinned build recipe; not a differential launch. |
 | `tools/dev/provision.py`: environment generation and host-probe filtering; the cache-probe assignments | The host and selected cache are isolated during provisioning. |
 
-No measurement path is exempt as never-tkrzw. The profiling and packaging
+Every measurement path runs the check. The profiling and packaging
 launches, and the Python contract, gcov, training and ordering tools, share
-the same implementation. A refusal is a failed run, never MATCH or SKIP.
+the same implementation. A refusal fails the run ([builds](verification.md#8-builds)).
 
 ## What it does
 
@@ -293,7 +291,7 @@ steps 1 to 5 in `provision oracle`.
    use), this path installs it into the system
    trust store for the proxy access of the daemon. An ordinary proxy setting
    does not imply that this file exists. podman needs no daemon, no
-   root and no `sudo`: `podman info` must answer. The pulls, the
+   root and no `sudo`; the step checks that `podman info` answers. The pulls, the
    `deps` build and the data runs are the same commands rootless.
 2. Pulls the `base_image` tag of `tools/oracle/oracle-pin.txt`
    (`debian:testing`, deliberately unpinned) only when an
@@ -343,8 +341,8 @@ steps 1 to 5 in `provision oracle`.
 
    3b. Linux only, in `just provision`: checks the host cell ([Linux setup](setup.md#linux)).
    For tkrzw it finds the distribution's `libtkrzw.so.1` in the `ldconfig` cache, with no defect
-   probe; when there is none, the refusal names `PINYIN_ORACLE_DBM=kc` and `bdb`. For kc, `pkg-config --modversion kyotocabinet`
-   must answer; as root the step installs `libkyotocabinet-dev` with apt, and an ordinary
+   probe; when there is none, the refusal names `PINYIN_ORACLE_DBM=kc` and `bdb`. For kc, the step checks that `pkg-config --modversion kyotocabinet`
+   answers; as root the step installs `libkyotocabinet-dev` with apt, and an ordinary
    account is told the command. macOS certifies Homebrew's tkrzw instead ([macOS setup](setup.md#macos));
    Windows loads the oracle only in containers and skips this step.
 4. Uses model20, which the model fetch (`tools/dev/model.py`) got early into
@@ -398,7 +396,7 @@ so the installed packages, and therefore the toolchain, are the same.
 
 ## Allowlist domains
 
-The network policy of the host must allow at least these hosts:
+Setup reaches these hosts, so the network policy of the host allows at least them:
 
 | Host | Used for |
 | --- | --- |

@@ -9,8 +9,8 @@
 //! the re-anchored window — lives in [`oxpinyin::editor`]'s
 //! `Context`/`Instance`, shared with the zhuyin facade; this file
 //! keeps only the C-facing shell: the context back-pointer, the ABI key
-//! slots, the getters' buffers, and this facade's §9
-//! user-data export machinery.
+//! slots, the getters' buffers, and this facade's
+//! user-data export machinery (`docs/design/dictionary.md#value-comparison-surface`).
 
 use std::path::Path;
 use std::{cell::UnsafeCell, rc::Rc};

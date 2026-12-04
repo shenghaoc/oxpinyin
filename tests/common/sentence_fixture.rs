@@ -1,5 +1,5 @@
 //! The sentence-surface fixtures: the pin's answers and the exact ruled
-//! subject residuals that `docs/findings/sentence-surface.md` §12 states.
+//! subject residuals that `docs/findings/sentence-surface.md#selection-residuals` states.
 #![allow(dead_code)]
 
 use std::collections::BTreeMap;
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 /// The pin's surface for the sampled inputs, relative to the repository root.
 pub(crate) const SENTENCE_FIXTURE: &str = "fixtures/w4/oracle-sentence-surface.txt";
 
-/// Exact subject surfaces admitted by sentence-surface.md §12, in the same
+/// Exact subject surfaces admitted by sentence-surface.md#selection-residuals, in the same
 /// four-column format as the unchanged pin fixture.
 const RESIDUAL_FIXTURE: &str = "tests/fixtures/sentence-surface/residuals.txt";
 
@@ -94,7 +94,7 @@ fn split_field(field: &str) -> Vec<String> {
     }
 }
 
-// The §12 current selection-residual table is the membership source;
+// The #selection-residuals current selection-residual table is the membership source;
 // this supplementary gate must not introduce another list of names.
 fn declared_sentence_residuals(root: &std::path::Path) -> std::collections::BTreeSet<String> {
     let doc = std::fs::read_to_string(root.join("docs/findings/sentence-surface.md"))

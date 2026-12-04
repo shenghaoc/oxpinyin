@@ -1,6 +1,6 @@
 //! Iterators for importing phrase pronunciations and exporting phrases and bigrams.
 //!
-//! [User-store export](https://github.com/shenghaoc/oxpinyin/blob/main/docs/findings/user-store.md#9-value-comparison-surface): `pinyin_begin_get_phrases` and
+//! [User-store export](https://github.com/shenghaoc/oxpinyin/blob/main/docs/design/dictionary.md#value-comparison-surface): `pinyin_begin_get_phrases` and
 //! the bigram quartet. Import: `pinyin_begin_add_phrases` /
 //! `pinyin_iterator_add_phrase` / `pinyin_end_add_phrases`.
 
@@ -81,7 +81,7 @@ impl Drop for BigramHandle {
 //
 // Adds commit immediately; there is no rollback if a later add fails.
 // `pinyin_end_add_phrases` only arms `m_modified` so the next `pinyin_save`
-// writes (`docs/findings/user-store.md` §4).
+// writes (`docs/design/dictionary.md#the-save-cycle`).
 
 /// Import cursor state and a shared owner of the context allocation. Each add
 /// borrows storage only for the operation, including after public context fini.

@@ -281,7 +281,7 @@ where
     ///
     /// The pin's matrix holds the chosen parse's keys at their raw begins
     /// (`fill_matrix`), plus the split keys `resplit_step` and
-    /// `inner_split_step` append (`docs/findings/matrix-split-tables.md`) —
+    /// `inner_split_step` append (`docs/design/input.md#the-key-matrix`) —
     /// `jie` in `nihaoshijie` also carries `ji` + `e`, so byte 10 is a live
     /// column — and a zero key at every apostrophe the parse reached, which
     /// the span search steps over to the following key. The matrix ends at
@@ -462,7 +462,7 @@ where
     /// `end` walks outward over the whole parse's remaining columns. At
     /// each `[start, end)` window every key-path through the scan
     /// matrix — the selected parse plus the resplit/divided additions,
-    /// `docs/findings/matrix-split-tables.md` — is enumerated and the phrase
+    /// `docs/design/input.md#the-key-matrix` — is enumerated and the phrase
     /// table is searched on the accumulated sequence; a key path with any
     /// initial-only key is looked up once through the DBM's
     /// incomplete-projected index (see [`Self::search_scan_path`]). Every

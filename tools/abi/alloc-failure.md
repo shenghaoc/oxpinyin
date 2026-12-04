@@ -42,10 +42,9 @@ A failed allocation sets `ENOMEM`, as the glibc allocator does. The expected res
   the GLib `g_error` and die of SIGTRAP or SIGABRT.
 - Operation 9 must write
   `gprintf.c:<line>: failed to allocate memory` to stderr and die of SIGABRT,
-  with no `g_log`. `g_vasprintf` tests `errno == ENOMEM` after
-  `__vasprintf_chk`, writes `G_STRLOC` and the message with `fwrite`, and calls
-  `abort()`. This was read from the disassembly of the host `libglib-2.0.so.0` 2.90.0; its
-  `.rodata` holds `../../../glib/gprintf.c:351`.
+  with no `g_log`. In GLib 2.84.4, `g_vasprintf` calls `vasprintf`; on
+  `ENOMEM` it writes `G_STRLOC` and the message to stderr with `fputs` and
+  calls `g_abort()` (`glib/gprintf.c:337-357`).
 
 The g_ucs4_to_utf8
 conversions allocate through `g_try_malloc_n` (pin) or the fallible encoder of the subject

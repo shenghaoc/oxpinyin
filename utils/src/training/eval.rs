@@ -2,7 +2,7 @@
 //! counterpart.
 //!
 //! Reproduces `utils/training/eval_correction_rate.cpp`
-//! (`docs/findings/training-algorithm.md` §9): build the native evaluation
+//! (`docs/design/tools.md#evaluation`): build the native evaluation
 //! model, decode the evaluation corpus against the phrase index, and report
 //! `correction rate = passed / tested`.
 //!

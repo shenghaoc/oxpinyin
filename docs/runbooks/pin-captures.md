@@ -7,7 +7,7 @@ takes every observation in its `OBSERVATIONS`. The first segment of an observati
 | families | what they hold | frozen in |
 | --- | --- | --- |
 | `key-abort`, `key-walk` | the apostrophe inputs `'`, `''`, `'''`, `ni'`, `ni'!` and `ni'i` (below) | C-API tests in the two capi crates |
-| `export`, `import`, `import-count`, `deep-choose`, `last-choose`, `past-end`, `option-row`, `option-distance`, `zhuyin-noguess-before`, `zhuyin-guess-before`, `scheme-key`, `word-moves`, `assembly`, `dynamic`, `nbest-train`, `nbest-choose`, `train-index`, `two-context`, `file-modes`, `locale`, `segment`, `tie`, `zhuyin-import`, `zhuyin-separator`, `constraint-revalidation` | surfaces S1–S7 and rows D1, D3–D5, D8–D16, the IDs that `pin_capture.py` cites | C-API tests with literal expectations in the existing suites of the two capi crates |
+| `export`, `import`, `import-count`, `deep-choose`, `last-choose`, `past-end`, `option-row`, `option-distance`, `zhuyin-noguess-before`, `zhuyin-guess-before`, `scheme-key`, `word-moves`, `assembly`, `dynamic`, `nbest-train`, `nbest-choose`, `train-index`, `two-context`, `file-modes`, `locale`, `segment`, `tie`, `zhuyin-import`, `zhuyin-separator`, `constraint-revalidation` | surfaces CS1–CS7 and rows CR1, CR3–CR5, CR8–CR16, the IDs that `pin_capture.py` cites | C-API tests with literal expectations in the existing suites of the two capi crates |
 | `utility` | `utility/<cell>/kmm-import-unigram`, `utility/<cell>/gen-ngram` and `utility/<cell>/gen-deleted-ngram` on the bdb, kc and tkrzw cells; `utility/tkrzw/pinyin-phrase-index-131` and `utility/tkrzw/zhuyin-phrase-index-131`, the generators at `-t 131`; and C1, `utility/bdb/data-sequence`, the pin's data sequence on the bdb cell | the frozen case `kmm_import_unigram_only` in `kmm_tools.rs` and the row assertions in `training.rs` of `oxpinyin-utils`; the frozen cases `pinyin-phrase-index-131` and `zhuyin-phrase-index-131` in `gen_pinyin_table.rs` and `gen_zhuyin_table.rs`; for C1, the two pin-written Berkeley DB tests in the `pin_data` module of `src/dictionary/store/bdb/tests.rs` (`the_real_system_bigram_carries_libpinyins_key_and_value_shapes`, `the_real_index_tree_walks_in_byte_order`) |
 
 The `zhuyin-separator` observations parse `ni'hao` through libzhuyin's full-pinyin export.
@@ -68,8 +68,7 @@ record:
 - for the bigram runs, the `SingleGram` row of each named token decoded as its total and successor
   counts, or `null` when the file has no row for it.
 
-The **data sequence** (`DataSequence`, C1) runs the pin's `gen_binary_files --gen-punct-table`,
-`import_interpolation` and `gen_unigram`, in that order (`data/Makefile.am:60-62` at 074a2219).
+The **data sequence** (`DataSequence`, C1) runs the pin's [system data pipeline](../design/tools.md#system-data-pipeline).
 It runs from the verified build tree of the bdb cell, in a private work directory. Its input is the mini subset
 that `tools/dev/w3_fixtures.py` builds:
 
@@ -79,9 +78,9 @@ that `tools/dev/w3_fixtures.py` builds:
 
 The data sequence stages the end, stdout and stderr of each program,
 with the temporary directory of the subset written as `<table-dir>`. It also stages the rows and `rows_digest`
-of `bigram.db`, `phrase_index.bin` and `pinyin_index.bin`, never their container bytes.
+of `bigram.db`, `phrase_index.bin` and `pinyin_index.bin`, not their container bytes.
 `fixtures/w3/db/` holds what the ports of `oxpinyin-utils` wrote (`fixtures/w3/README.md`), so these
-rows are the pin-written evidence for it. The two `pin_data` tests in `src/bdb/tests.rs` hold them as
+rows are the pin-written evidence for it. The two `pin_data` tests in `src/dictionary/store/bdb/tests.rs` hold them as
 literals and compare them with `fixtures/w3/db/` through the same reader.
 If a recapture gives other rows, the work stops and the report gives the first rows that differ.
 
@@ -92,7 +91,7 @@ The capture runs on the pin only. It needs the maintainer's approval under the
 asks for it.
 
 1. Provision the three cells with their build trees under a fresh cache root `ROOT` with
-   [`just provision-oracle`](oracle.md#from-any-host). The cache root must be fresh because
+   [`just provision-oracle`](oracle.md#from-any-host). The cache root is fresh because
    `just provision-oracle` builds a tree only when it regenerates the data. `CACHE` below is the
    `pin-<commit>` entry of `ROOT`; the cells are `oracle/<cell>` there, and model20 is `model20`.
    On Linux the tkrzw cell builds on the host, against the distribution's libtkrzw. Install its

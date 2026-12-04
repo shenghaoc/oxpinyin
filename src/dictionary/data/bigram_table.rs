@@ -2,7 +2,7 @@
 //! previous token's four little-endian bytes as the key. Its value contains the stored
 //! total and successor-token/count pairs.
 
-// Bigram::load, ngram_tkrzwdb.cpp:86–122. See docs/findings/data-formats.md §6; Kyoto
+// Bigram::load, ngram_tkrzwdb.cpp:86–122. See docs/design/dictionary.md#bigram; Kyoto
 // Cabinet uses HashDB and tkrzw uses HashDBM.
 
 use std::path::Path;

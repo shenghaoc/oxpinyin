@@ -3,7 +3,7 @@
 //! [`SegmentGraph`] stores byte-position nodes and [`Edge`] alternatives.
 //! [`EdgeKind`] distinguishes exact, segmentation and incomplete input.
 //!
-//! `docs/findings/segment-graph.md` specifies what this builds and why. The
+//! `docs/design/input.md#full-pinyin-the-segment-graph` specifies what this builds and why. The
 //! short version: the pin admits an initial-only key at *any* cursor position,
 //! any number of times, and enumerating every path is
 //! exponential. A graph over byte positions represents the same path set in
@@ -363,7 +363,7 @@ impl SegmentGraph {
     }
 
     // FullPinyinParser2::final_step, pinyin_parser2.cpp:237–251,291,305–309,346–380;
-    // docs/findings/candidate-construction.md §8.1.
+    // docs/design/conversion.md#the-candidate-list.
     /// Selects a path covering the longest byte prefix. Among these paths it prefers fewer
     /// keys, then smaller total `Edge::distance`, then the first path found. Initial-only
     /// edges participate when `options` holds [`OptionBits::PINYIN_INCOMPLETE`]. Separators

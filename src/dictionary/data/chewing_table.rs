@@ -13,7 +13,7 @@
 //! entry — that is `SEARCH_CONTINUED`: a probe for a prefix answers "yes"
 //! when the DBM contains that key at all (empty or not).
 //!
-//! See `docs/findings/data-formats.md` §4 and
+//! See `docs/design/dictionary.md#pinyin-index` and
 //! `chewing_large_table2_tkrzwdb.cpp:133-296`.
 
 use crate::dictionary::data::phrase_library::CHEWING_KEY_SIZE;

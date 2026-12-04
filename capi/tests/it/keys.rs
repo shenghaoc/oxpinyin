@@ -45,7 +45,7 @@ unsafe fn take_rendered(p: *mut crate::support::GChar) -> String {
     unsafe { crate::support::take_owned_cstr(p) }
 }
 
-/// S7: the key at offset 0 of a `nihao` parse under full-pinyin scheme 2 (luoma) and
+/// CS7: the key at offset 0 of a `nihao` parse under full-pinyin scheme 2 (luoma) and
 /// scheme 3 (secondary zhuyin), both under 0x18a after a sentence guess. The key is `ni`,
 /// packed 43, and both renderers spell it from its table index (`pinyin.cpp:2729-2749` at
 /// 074a2219, `storage/chewing_key.cpp:91-116`). Pin observation

@@ -6,7 +6,7 @@
 //! The readers use [`crate::dictionary::store`] for DBM access and [`crate::dictionary::io`] for native I/O.
 
 // ChewingLargeTable2, PhraseLargeTable3, FacadePhraseIndex, Bigram and PunctTable.
-// Initialization: pinyin.cpp:331–396. See docs/findings/data-formats.md §§4–7.
+// Initialization: pinyin.cpp:331–396. See docs/design/dictionary.md#system-data-files.
 mod bigram_table;
 pub(crate) mod chewing_table;
 pub(crate) mod chunk_format;

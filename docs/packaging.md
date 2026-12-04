@@ -14,8 +14,8 @@ On Unix, replacing a file by rename, as package managers do, is safe because the
 
 ## Trainer utility layout
 
-Peng Wu's [epico/trainer](https://github.com/epico/trainer/tree/b1927376735c0c1042d72af2eca0e25c53595724)
-at `b1927376735c0c1042d72af2eca0e25c53595724` changes into the `data/` directory of a libpinyin tree before it calls the utilities.
+Peng Wu's [libpinyin/trainer](https://github.com/libpinyin/trainer/tree/b1927376735c0c1042d72af2eca0e25c53595724)
+at `b1927376735c0c1042d72af2eca0e25c53595724` (the repository has no tags) changes into the `data/` directory of a libpinyin tree before it calls the utilities.
 The tools build with the [native setup](runbooks/setup.md), and two new trees are staged:
 
 ```sh
@@ -141,7 +141,7 @@ The [libpinyin FAQ](https://github.com/libpinyin/libpinyin/wiki/libpinyin-FAQ) t
 - **Same backend: nothing changes.** `user.conf`, `user_bigram.db`, `user_pinyin_index.bin`, `user_phrase_index.bin`, `user.bin` and the `*.dbin` logs are the backend's native files.
   The Kyoto Cabinet lanes (Fedora, Arch) keep the same files that a KC-built libpinyin keeps.
   The tkrzw lane (Debian) keeps the same files that a tkrzw-built libpinyin keeps.
-  The round trip against pin-built oracles is in [user-store §11](findings/user-store.md#11-the-store-persists-in-libpinyins-own-files).
+  The round trip against pin-built oracles is in [user-store](design/dictionary.md#the-user-store).
 - **Different backend: fresh start, as with libpinyin.** A build on another backend cannot read the user directory and starts fresh.
   libpinyin's tkrzw build cannot read its Berkeley DB user files either (`check_format`; Debian's BerkeleyDB→Tkrzw switch carried a `debian/NEWS` warning).
   A distribution whose users cross a backend boundary when they install a takeover package is expected to carry the same `debian/NEWS`-style notice.
@@ -406,7 +406,7 @@ Shipping builds contain neither.
 
 On Linux and macOS, `just abi` checks the drop-in promise for symbols with `check_exports` in `tools/dev/abi.py`.
 It proves that the set of exported `pinyin_*` / `zhuyin_*` symbols is exactly the pin's version script, with nothing missing and nothing extra.
-The version scripts are `capi/libpinyin.ver` (79) and `zhuyin-capi/libzhuyin.ver` (52), both checked in verbatim from the pin.
+The version scripts are `capi/libpinyin.ver` and `zhuyin-capi/libzhuyin.ver`, both checked in verbatim from the pin ([ABI scope](findings/compatibility-policy.md#scope)).
 It also proves that no other symbol leaks.
 No symbol in a version script is feature-gated.
 
@@ -462,7 +462,7 @@ Linux uses the [versioned link](#export-gate).
 macOS uses the export-controlled relink described in [Export gate](#export-gate); `just packaging install` then loads the replaced file with `dlopen` and looks up `pinyin_init` or `zhuyin_init`, and fails if either step fails.
 On macOS, install with `--prefix=/usr/local` or another non-system prefix. A `/usr` prefix gives the dylibs `/usr/lib` install names, which macOS reserves for its shared cache; the link then fails with "Shared cache eligible dylib cannot link to ineligible dylib" against a library outside the shared cache, such as Homebrew's tkrzw.
 A target whose architecture differs from the running process's (`--target x86_64-apple-darwin` on Apple silicon) is not loaded: the install prints one line saying the load check was skipped.
-The load check catches a dylib that dyld refuses, such as one with a misaligned `LINKEDIT` string pool ([rust-lang/rust#157750](https://github.com/rust-lang/rust/issues/157750)).
+The load check catches a dylib that dyld refuses, such as one with a misaligned `LINKEDIT` string pool.
 The release profile keeps fat LTO and one codegen unit.
 Export verification, backend identification, artifact provenance, input-digest checks and runtime compatibility checks apply.
 A layout change must preserve exported symbols, symbol versions, the C ABI, outputs and data files.
@@ -480,7 +480,7 @@ It runs on every pull request and push to main.
 For the PR head and for its base, the job exports the commit with `git archive`.
 It builds each facade with `just packaging install` and the release recipe on Kyoto Cabinet, the cell that Linux CI selects (`CI_LINUX_CELL` in `tools/dev/cell.py`), without extra features.
 It copies `libpinyin.so.15.0.0` and `libzhuyin.so.15.0.0`, strips each copy with `strip --strip-unneeded`, and counts its bytes.
-It then checks that the stripped library exports exactly the symbols of its version script, `libpinyin.ver` (79) or `libzhuyin.ver` (52), and no `oxpinyin_*` symbol.
+It then checks that the stripped library exports exactly the symbols of its version script, `libpinyin.ver` or `libzhuyin.ver`, and no `oxpinyin_*` symbol.
 It writes a table to the job summary: base bytes, PR bytes, difference and ratio for each library.
 A failed build, install or export check fails the job.
 A size increase does not fail the job: §2 requires a report, not a limit.
@@ -504,11 +504,44 @@ just packaging sizes run --base origin/main
 `--work DIR` and `--target DIR` keep the build directories.
 The local command is for debugging a CI failure, not for collecting sizes for a PR.
 
+## Cutting a release
+
+Publishing a GitHub release runs `release-packages.yml` ([release artifacts](#release-artifacts-release-packagesyml)).
+A release is tagged when these conditions hold:
+
+1. `main` is green on `CI` and on every job of the last `verify-nightly`.
+2. `verify-nightly.yml` ran on the release commit, and its macOS, Windows, fuzz soak and overflow jobs passed there ([verification rule 10](runbooks/verification.md#10-ci-merge-conditions)). A green run of another commit does not count.
+3. The ABI gate passed on the tip: the Linux sanitizer job runs `just abi` over the exports, the C++ header consumers and the allocation registers.
+4. The frozen pins are unchanged since the last verified run, or they are verified again ([goldens and pins](runbooks/goldens-and-pins.md)).
+5. The [version streams](#the-four-version-streams) agree: the drop-in identity is the pin's libpinyin version, and the crate version is the workspace's `0.x` lockstep.
+
+The crates.io pre-release is a separate step. From the merged release commit, `cargo publish --dry-run -p oxpinyin -p oxpinyin-capi -p oxzhuyin-capi` runs first, then the same command without `--dry-run`.
+That commit is tagged, and a GitHub release is published for the tag, marked as a pre-release when the tag has a pre-release suffix.
+
+To debug a lane locally, run it in its distribution's build image from a clean checkout, with the distribution's `cargo`, `git` and uv. The recipe step needs the network; the build does not. The recipe archives `HEAD`, so commit first.
+
+```sh
+just packaging release-recipe debian tkrzw <version> "$PWD/build"
+apt-get build-dep ./build/oxpinyin-<version>
+(cd build/oxpinyin-<version> && dpkg-buildpackage -b -uc -us)
+
+just packaging release-recipe fedora kyotocabinet <version> "$PWD/build"
+dnf builddep build/SPECS/*.spec
+rpmbuild --define "_topdir $PWD/build" -bb build/SPECS/*.spec
+
+just packaging release-recipe arch kyotocabinet <version> "$PWD/build" \
+    --data=<downloaded libpinyin package> --data-version=<its version>
+(cd build && makepkg)  # as an unprivileged user, with the PKGBUILD's dependencies installed
+```
+
+Without `--data`, the Arch package cannot init on the system it replaced. `just packaging release-version` gives each distribution's `<version>` for a release tag.
+After a release, the assets and checksums are checked, and a distro data change or a new package dependency is recorded in [tkrzw distro compatibility](findings/tkrzw-distro-compat.md) or on this page.
+
 ## Release artifacts (`release-packages.yml`)
 
 Every published GitHub release triggers `.github/workflows/release-packages.yml`.
 The workflow builds drop-in packages for the three distribution families and attaches them, with a `SHA256SUMS`, to the release with `gh release upload`.
-Every pull request to `main` runs the workflow as a dry run that stops before the upload ([release runbook](runbooks/release.md)).
+Every pull request to `main` runs the workflow as a dry run that stops before the upload ([cutting a release](#cutting-a-release)).
 
 Each lane builds on the rolling branch of its distribution: Debian testing, Fedora Rawhide and Arch.
 Fedora's lane uses `fedora:rawhide`, not `fedora:latest`, which is the current stable release.
@@ -544,6 +577,7 @@ Each lane builds with its distribution's own build flags, as its driver sets the
 - Arch: `makepkg.conf`, with makepkg's default `debug` and `lto` options.
 
 Each install gate fails when the installed `libpinyin.so.15` or `libzhuyin.so.15` has no `BIND_NOW`.
+The Debian lane checks the runtime and development packages with lintian's md5sums tags before it installs them.
 Each driver strips the libraries and builds its debug packages as it does by default. Only the main packages are attached to the release.
 The workflow sets no `RUSTFLAGS`, for two reasons. Fedora's `%build` keeps an inherited value in place of its own. A distribution `rustc` newer than the pinned toolchain must not fail the build on a new lint.
 

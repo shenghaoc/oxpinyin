@@ -16,7 +16,7 @@
 //! shorter prefix of a stored key has an entry (empty or real) so that
 //! `search_suggestion` can walk prefixes to find continuation candidates.
 //!
-//! See `docs/findings/data-formats.md` §5
+//! See `docs/design/dictionary.md#phrase-index`
 //! and `phrase_large_table3_tkrzwdb.cpp`.
 
 use crate::dictionary::data::DictError;

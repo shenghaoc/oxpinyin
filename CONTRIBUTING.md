@@ -33,7 +33,7 @@ No document is frozen: a SPEC states the pin's behaviour. A SPEC or a contract t
 
 `README.md` and `README.中文.md` stay consistent: a change to the content of one changes both in the same PR. A Chinese wording correction that does not change content needs no English change.
 
-Task procedures: [backends](docs/runbooks/backends.md), [oracle](docs/runbooks/oracle.md), [remote Linux host](docs/runbooks/cloud.md), [measurement](docs/runbooks/benches.md), [goldens and pins](docs/runbooks/goldens-and-pins.md), [packaging](docs/packaging.md) and [release](docs/runbooks/release.md).
+Task procedures: [backends](docs/runbooks/backends.md), [oracle](docs/runbooks/oracle.md), [remote Linux host](docs/runbooks/cloud.md), [measurement](docs/runbooks/benches.md), [goldens and pins](docs/runbooks/goldens-and-pins.md), [packaging](docs/packaging.md) and [release](docs/packaging.md#cutting-a-release).
 
 ## tkrzw on Linux distributions
 

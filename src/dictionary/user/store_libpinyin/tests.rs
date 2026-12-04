@@ -2901,7 +2901,7 @@ fn aliased_offsets_share_their_writes_through_save_and_reopen() {
     std::fs::remove_dir_all(shipped_dir).expect("cleanup shipped");
 }
 
-/// Basis: `user-store.md` §§2,4 (training and import persist; `m_modified` gates the save).
+/// Basis: `docs/design/dictionary.md#training-and-edits` (training and import persist; `m_modified` gates the save).
 #[test]
 fn train_save_reopen_carries_the_learning() {
     let dir = tempdir("cycle");

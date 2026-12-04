@@ -24,7 +24,7 @@
 //! silently reorder files libpinyin wrote.
 //!
 //! Confirmed experimentally rather than taken from the documentation
-//! (`docs/findings/berkeleydb-backend.md`): a `DB_BTREE` loaded with
+//! (`docs/design/dictionary.md#the-store-seam`): a `DB_BTREE` loaded with
 //! little-endian `u32` array keys that cross 256 in the first and in a
 //! later element walks in raw-byte order, not integer order — the
 //! 1-element key `00000001` immediately precedes the 2-element key

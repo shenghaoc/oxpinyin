@@ -137,7 +137,7 @@ with Ubuntu's flags:
 
 Against Debian's flags every one of these behaves as documented.
 `oxpinyin` installs no comparator
-([store key-ordering contract](store-key-ordering.md)), so defect 2 does
+([store key-ordering contract](../design/dictionary.md#the-store-seam)), so defect 2 does
 not reach its files. `oxpinyin` *is* exposed to the processor,
 `Remove()` and `Rebuild()` faults, and they are silent: a `Remove` that
 stores the sentinel as the value looks like a successful write.

@@ -176,7 +176,7 @@ unsafe fn save_and_reopen(
     open(user_dir.to_str().expect("UTF-8 path"))
 }
 
-/// S3: an import count other than -1 reaches the item as its `guint32` bit pattern
+/// CS3: an import count other than -1 reaches the item as its `guint32` bit pattern
 /// (`pinyin.cpp:523-524`, `:578`, `:601`); the export starts at -1 and writes the count only when
 /// it is above 0 (`:703`, `:738-739`), so 0 exports as -1. A second add onto `INT_MAX` passes the
 /// overflow guard (`phrase_index.cpp:78`) and stores 0x80000000. Every add answers true, and a

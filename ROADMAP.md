@@ -28,7 +28,7 @@ Stage 2 replaces how existing required work is represented or performed, in idio
 
 ### Open items in the algorithm record
 
-The [algorithm record](docs/findings/libpinyin-structures-and-algorithms.md#open) has no open item.
+The [algorithm record](docs/README.md#design) has no open item.
 
 ### Internal implementation
 

@@ -8,7 +8,7 @@
 //! scheme.
 //!
 //! T3 types the seam with the engine's vocabulary token
-//! ([`PhraseToken`], `docs/findings/session-api.md`): the engine's
+//! ([`PhraseToken`], `docs/design/editor.md#the-engine-session`): the engine's
 //! training walk passes the recorded sentence to
 //! `observe`, and the engine never interprets
 //! the numeric value. The store itself stays keyed on the raw `u32`
@@ -24,7 +24,7 @@ impl UserModel for UserStore {
     type Error = UserStoreError;
 
     /// Record an accepted `token` after `history` via the training-selection
-    /// path (§2). The predecessor is the last token of `history`, or
+    /// path (`docs/design/dictionary.md#training-and-edits`). The predecessor is the last token of `history`, or
     /// [`SENTENCE_START`] when `history` is empty.
     fn observe(&mut self, history: &[PhraseToken], token: &PhraseToken) -> Result<(), Self::Error> {
         let last = history.last().map_or(SENTENCE_START, |t| *t);

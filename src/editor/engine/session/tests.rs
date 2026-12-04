@@ -145,14 +145,14 @@ fn candidates_come_from_keys_past_the_pins_gint16_bound() {
     }));
 }
 
-/// §9's authored vocabulary: a one-key phrase with a two-key extension,
+/// The authored vocabulary for the LONGER candidate (`docs/design/conversion.md#longer-candidate`): a one-key phrase with a two-key extension,
 /// so the suggestion walk has exactly one strictly-longer token to find.
 const LONGER_VOCAB: &str = "token=1\tkeys=fang\ttext=方\tunigram=1000\n\
 token=2\tkeys=fang,mian\ttext=方面\tunigram=800\n\
 token=3\tkeys=fang\ttext=房\tunigram=700\n";
 
 /// The parity word: every gate shut, every key on — the shape the capi
-/// ran before §9 and the one the differentials must not move.
+/// ran before the sort word (`docs/design/conversion.md#sort`) was an input and the one the differentials must not move.
 const SORT_PARITY: u32 = 0x1e;
 /// ibus preset 1 (the GSettings default): LONGER rows surface.
 const SORT_IBUS_DEFAULT: u32 = 0x1c;
@@ -635,7 +635,7 @@ fn a_row_records_its_whole_token_path() {
     assert_eq!(session.selected_tokens(), [9]);
 }
 
-// Basis: Sentence-surface SPEC §8 and pinyin.cpp:2116–2125,2515–2520 at 074a2219.
+// Basis: docs/design/conversion.md#rows-and-the-sentence-surface and pinyin.cpp:2116–2125,2515–2520 at 074a2219.
 #[test]
 fn a_shifted_row_records_its_own_rank_not_its_position() {
     use crate::conversion::nbest::NbestRow;
@@ -968,7 +968,7 @@ fn dynamic_adjust_merges_one_row_per_guess_and_lifts_only_the_credited_token() {
     );
 }
 
-// Basis: Frozen class-A frequency probes in the candidate-construction SPEC §8.4.
+// Basis: Frozen class-A frequency probes in docs/design/conversion.md#frequency.
 #[test]
 fn amplified_frequency_pins_the_class_a_probe_values() {
     const PIN_TOTAL: u64 = 51_051_831;

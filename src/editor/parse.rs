@@ -46,7 +46,7 @@ impl ExactKey for DoublePinyinKey {
 /// The session's graph then carries exactly the scheme parser's keys —
 /// the pinyin inventory never re-segments the joined spelling (upstream's
 /// decoder receives the parser's `ChewingKey`s;
-/// `docs/findings/bopomofo-spec.md`).
+/// `docs/design/input.md#zhuyin`).
 #[must_use]
 pub(crate) fn exact_input(keys: &[impl ExactKey]) -> (String, Vec<ExactSegment>) {
     let mut text = String::new();

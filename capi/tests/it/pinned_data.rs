@@ -29,7 +29,7 @@ fn open_pinned(user_dir: &TempUserDir) -> (*mut PinyinContext, *mut PinyinInstan
     (context, instance)
 }
 
-/// S4: index n, one past the list, answers false with the out-param NULLed first
+/// CS4: index n, one past the list, answers false with the out-param NULLed first
 /// (`pinyin.cpp:2856-2859` at 074a2219). Observation `past-end/nihao`.
 #[test]
 fn the_row_one_past_the_list_is_refused() {

@@ -1,7 +1,7 @@
 """Templates for the trainer layout, the Debian, Fedora and Arch release recipes and their
 licences, and the check-pc-metadata usage."""
 
-TRAINER_MAKEFILE = r"""# External interface: epico/trainer evaluate.py invokes /usr/bin/make here.
+TRAINER_MAKEFILE = r"""# External interface: libpinyin/trainer evaluate.py invokes /usr/bin/make here.
 # Thin recipes adapted from libpinyin 074a2219 data/Makefile.am:18-69
 # (Copyright (C) 2011 Peng Wu, GPL-3.0-or-later).
 # Supply the model's textual tables and interpolation2.text, and fill in

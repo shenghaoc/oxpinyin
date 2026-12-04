@@ -1,4 +1,4 @@
-//! Selection and constraints: choosing a candidate from a re-anchored window, the §3 constraint writes, the selection record and training.
+//! Selection and constraints: choosing a candidate from a re-anchored window, the constraint writes (`docs/design/conversion.md#constraints`), the selection record and training.
 
 use super::*;
 use crate::conversion::constraint::PhraseSpan;
@@ -301,8 +301,8 @@ where
     ///
     /// Sentence-level candidates carry no token and are not part of the
     /// record — exactly the phrases a `pinyin_train` call would train
-    /// (`docs/findings/user-store.md` §2.1). The C ABI uses the tail of this
-    /// slice as the predecessor for predicted-candidate training (§2.3).
+    /// (`docs/design/dictionary.md#training-and-edits`). The C ABI uses the tail of this
+    /// slice as the predecessor for predicted-candidate training (`docs/design/dictionary.md#training-and-edits`).
     #[cfg(test)]
     #[must_use]
     pub(crate) fn selected_tokens(&self) -> &[PhraseToken] {
@@ -416,7 +416,7 @@ where
         // upstream's `pinyin_choose_candidate` keeps the chosen
         // `MatchResult` on the instance and `pinyin_train` walks it;
         // the engine's record is the token history
-        // (`docs/findings/user-store.md` §2.1). The row is looked up by its
+        // (`docs/design/dictionary.md#training-and-edits`). The row is looked up by its
         // own tail rank, never by list position: the NBEST-wins dedup can
         // drop an earlier duplicate row, shifting a surviving row off the
         // position its rank would give it, and a positional lookup then

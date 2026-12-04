@@ -301,7 +301,7 @@ impl PhraseList for FixtureDictionary {
         })
     }
 
-    /// The §9 suggestion walk over the fixture's own table: every entry
+    /// The LONGER suggestion walk (`docs/design/conversion.md#longer-candidate`) over the fixture's own table: every entry
     /// whose key vector strictly extends `syllables` (prefix match), in
     /// fixture order — the capture order the dictionary itself keeps.
     fn suggest_extension_tokens(&self, syllables: &[SyllableKey]) -> Vec<PhraseToken> {

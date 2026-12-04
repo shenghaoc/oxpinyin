@@ -255,7 +255,7 @@ mod session {
         assert_eq!(store.count_delta(Some(1), 100).unwrap().bigram_count, 69);
     }
 
-    /// Basis: `user-store.md` §2 (seed added to the count and total, seed * 7 to the unigram).
+    /// Basis: `docs/design/dictionary.md#training-and-edits` (seed added to the count and total, seed * 7 to the unigram).
     #[test]
     fn observe_applies_pinned_seed_sequence() {
         let mut store = transient();
@@ -294,7 +294,7 @@ mod session {
         );
     }
 
-    /// Basis: `user-store.md` §2 (`phonetic_lookup.h:884-903`: count and total per predecessor).
+    /// Basis: `docs/design/dictionary.md#training-and-edits` (`phonetic_lookup.h:884-903`: count and total per predecessor).
     #[test]
     fn totals_accumulate_per_predecessor() {
         let mut store = transient();
@@ -305,7 +305,7 @@ mod session {
         assert_eq!(store.bigram_total(5).unwrap(), 138);
     }
 
-    /// Basis: `user-store.md` §2 (`pinyin.cpp:2609-2639`: the predicted seed is always 69).
+    /// Basis: `docs/design/dictionary.md#training-and-edits` (`pinyin.cpp:2609-2639`: the predicted seed is always 69).
     #[test]
     fn predicted_path_is_flat_69() {
         let mut store = transient();
@@ -356,7 +356,7 @@ mod session {
         assert!(store.bigram_predecessors().unwrap().is_empty());
     }
 
-    /// Basis: `user-store.md` §4 (`m_modified` is set only by `pinyin_train` and `pinyin_end_add_phrases`).
+    /// Basis: `docs/design/dictionary.md#the-save-cycle` (`m_modified` is set only by `pinyin_train` and `pinyin_end_add_phrases`).
     #[test]
     fn dirty_gate_matches_m_modified_semantics() {
         let (_dir, mut store) = in_dir(no_originals());

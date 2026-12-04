@@ -8,7 +8,7 @@ use crate::dictionary::vocab::{
 use crate::input::parser::ChewingKey;
 
 /// User-side count overlay for the decode-time additive merge
-/// (`docs/findings/user-store.md` §5).
+/// (`docs/design/dictionary.md#the-language-model`).
 ///
 /// The merge is count addition, not a user-vs-system weight: λ still
 /// interpolates bigram-vs-unigram over the *merged* counts. All zeros is
@@ -159,7 +159,7 @@ pub trait Dictionary {
     /// The default lookup uses [`Self::candidate_search_into`]. A separate
     /// pass keeps addon tokens distinct from `MERGED_DICTIONARY` tokens
     /// that use the same library nibble. See
-    /// [candidate collection](https://github.com/shenghaoc/oxpinyin/blob/main/docs/findings/phrase-union.md#63-candidate-collection).
+    /// [candidate collection](https://github.com/shenghaoc/oxpinyin/blob/main/docs/design/conversion.md#window-scan).
     fn search_addon_into(
         &self,
         syllables: &[Self::Syllable],
@@ -265,7 +265,7 @@ pub trait Dictionary {
 }
 
 /// A dictionary that lists entries: the fixture doubles and the evaluation
-/// tool's dictionary (`docs/findings/core-trait-seam.md`).
+/// tool's dictionary (`docs/design/editor.md#the-trait-seam`).
 ///
 /// `lookup` is the one required method. The other methods are hooks with
 /// defaults; an implementor overrides only those it models. The blanket
@@ -1048,7 +1048,7 @@ pub trait LanguageModel {
     /// — the phrase has no item — and ranks below every counted phrase.
     ///
     /// Defaulted so the frozen implementors and any third-party model keep
-    /// compiling unchanged (`docs/findings/core-trait-seam.md`: the seam grows
+    /// compiling unchanged (`docs/design/editor.md#the-trait-seam`: the seam grows
     /// by defaulted methods only).
     fn unigram_freq(&self, _token: &PhraseToken) -> Option<u64> {
         None
@@ -1064,7 +1064,7 @@ pub trait LanguageModel {
     /// complexity the single row exists to avoid.
     ///
     /// Defaulted to `None` so the frozen implementors keep compiling
-    /// unchanged (`docs/findings/core-trait-seam.md`: the seam grows by
+    /// unchanged (`docs/design/editor.md#the-trait-seam`: the seam grows by
     /// defaulted methods only). A model answering `None` simply contributes
     /// no bigram term, which is the DYNAMIC_ADJUST-clear behaviour.
     ///
@@ -1088,7 +1088,7 @@ pub trait LanguageModel {
     ///
     /// `None` means no addon table; `Some(0)` is a loaded-table miss.
     /// Defaulted so existing implementors compile unchanged
-    /// (`docs/findings/phrase-union.md` §6.4).
+    /// (`docs/design/conversion.md#window-scan`).
     fn addon_unigram_freq(&self, _token: &PhraseToken) -> Option<u64> {
         None
     }

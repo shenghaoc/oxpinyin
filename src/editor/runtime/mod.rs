@@ -1408,7 +1408,7 @@ impl LanguageModel for RuntimeLm<'_> {
         self.addons.unigram_total()
     }
 
-    /// The §5 overlay the n-best step costs take.
+    /// The user overlay (`docs/design/dictionary.md#the-language-model`) the n-best step costs take.
     fn nbest_step_costs(
         &self,
         prev: &PhraseToken,
