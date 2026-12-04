@@ -22,7 +22,7 @@
 //! database need not visit keys in sorted order.
 
 // TreeDBM uses LexicalKeyComparator, TreeDB uses LEXICALCOMP, and DB_BTREE uses its
-// default bytewise comparator. See docs/findings/store-key-ordering.md,
+// default bytewise comparator. See docs/design/dictionary.md#the-store-seam,
 // phrase_large_table3_tkrzwdb.cpp:155–190 and ngram_tkrzwdb.cpp:143–172.
 
 // Constitution §4: keep these non-test denials. A permitted site needs the

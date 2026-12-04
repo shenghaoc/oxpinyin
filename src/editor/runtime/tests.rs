@@ -1244,7 +1244,7 @@ mod sentence_surface_parity {
         PortSession::open(&contract_data::contract_data_dir()).expect("the package opens")
     }
 
-    // Basis: Frozen sentence-surface residuals, docs/findings/sentence-surface.md §12.
+    // Basis: Frozen sentence-surface residuals, docs/findings/sentence-surface.md#selection-residuals.
     #[test]
     fn sentence_surface_matches_the_declared_residual() {
         let mut session = open_session();
@@ -1265,33 +1265,36 @@ mod sentence_surface_parity {
             "guess_sentence retval must agree on every comparable input"
         );
 
-        assert_eq!(report.row0_match, 496, "1-best agreement moved (§12: 496)");
+        assert_eq!(
+            report.row0_match, 496,
+            "1-best agreement moved (#selection-residuals: 496)"
+        );
         assert_eq!(
             report.distinct_set_match(),
             492,
-            "n-best distinct-set agreement moved (§12: 492)"
+            "n-best distinct-set agreement moved (#selection-residuals: 492)"
         );
         assert_eq!(
             report.list_ordered_match, 491,
-            "n-best ordered-list agreement moved (§12: 491)"
+            "n-best ordered-list agreement moved (#selection-residuals: 491)"
         );
         assert_eq!(
             report.rows_match, 491,
-            "first-6 candidate-row agreement moved (§12: 491, coincides with ordered)"
+            "first-6 candidate-row agreement moved (#selection-residuals: 491, coincides with ordered)"
         );
 
         assert_eq!(
             report.list_order_only, 0,
-            "an order-only sentence divergence appeared; re-measure §12"
+            "an order-only sentence divergence appeared; re-measure #selection-residuals"
         );
 
         assert_eq!(
             report.list_distinct_extra, 1,
-            "the distinct-set minus ordered gap moved from 1 (§12)"
+            "the distinct-set minus ordered gap moved from 1 (#selection-residuals)"
         );
     }
 
-    // Basis: Frozen sentence-surface residuals, docs/findings/sentence-surface.md §12.
+    // Basis: Frozen sentence-surface residuals, docs/findings/sentence-surface.md#selection-residuals.
     #[test]
     fn sentence_surface_matches_supplementary_tie_order() {
         let cases = sentence_fixture::load_tie_cases(&sentence_fixture::repo_root());

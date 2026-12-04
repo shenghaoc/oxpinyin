@@ -7,7 +7,7 @@
 //! [`crate::dictionary::data`] owns the on-disk codecs.
 
 // The USER_FILE sub-indexes and user bigram supply pinyin_save. See
-// docs/findings/user-store.md §§2–4,9,11.
+// docs/design/dictionary.md#the-user-store.
 #![warn(missing_docs)]
 // Constitution §4: keep these non-test denials. A permitted site needs the
 // narrowest justified #[expect], citing the pin's abort site or an invariant

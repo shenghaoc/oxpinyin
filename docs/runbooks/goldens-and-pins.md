@@ -13,7 +13,7 @@ Each needs a request to the maintainer, a measured differential, and a maintaine
 | Oracle goldens (candidate structure, sentence surface, paths, tie order) | `fixtures/w4/oracle-*.txt` | no regenerator; see [the next pin capture](#the-next-pin-capture). `oracle-paths.txt` has no source to regenerate from and stays frozen |
 | trainer manifests and goldens | `fixtures/w9/` (`segmenter-han.txt`, `segmenter-spseg-w3.txt`, `mergeseq-input.txt`) | the segmentation tests of `oxpinyin-utils` compare against these; regenerate with the pin tool that the test names, and commit only when it agrees |
 
-A missing golden is a test failure, never a skip ([test inputs](../testing/README.md#test-inputs)). To refresh a golden:
+A missing golden fails its test ([test inputs](../testing/README.md#test-inputs)). To refresh a golden:
 
 1. Regenerate it.
 2. Diff it.
@@ -54,7 +54,7 @@ the pinned libpinyin-data package (`just fetch-contract-data`):
 - `sentence_surface_parity` (`sentence_surface_matches_the_declared_residual`): over the
   500 comparable inputs of `fixtures/w4/oracle-sentence-surface.txt`, 496 1-best,
   492 distinct-set and 491 ordered-list matches, 9 declared residuals and no
-  order-only residual. `docs/findings/sentence-surface.md` §12 records them.
+  order-only residual. `docs/findings/sentence-surface.md#selection-residuals` records them.
 
 For a change that moves any of these numbers:
 
@@ -80,7 +80,7 @@ field of one pin move changes together, in one commit:
    every cell from an empty prefix ([oracle](oracle.md#2-build-the-oracle)).
    The build verifies each fetched commit by `git rev-parse`.
 2. Run these checks again ([oracle](oracle.md#the-c-boundary-tests)):
-   - the [parity numbers](#2-the-frozen-parity-numbers) (the candidate surface must stay
+   - the [parity numbers](#2-the-frozen-parity-numbers) (the candidate surface stays
      byte-identical unless the upstream change is the reason for the bump);
    - the `_check_offset` and abort families;
    - the C-boundary tests.
@@ -97,9 +97,8 @@ field of one pin move changes together, in one commit:
 
 A changed C-boundary expectation is derived from the source diff of the pin.
 A [pin capture](pin-captures.md) observation is used only where the source does not settle the result;
-`pin_capture.py` is the only capture tool. The frozen utility cases have no recapture tooling:
-a pin bump must provide and document that step, with repeat-run stability checks and a review of
-architecture, OS and policy variants ([utility cases](tool-diff.md#pin-bumps-and-recapture)).
+`pin_capture.py` is the only capture tool. The frozen utility cases have no recapture tooling
+([utility cases](../testing/README.md#utility-compatibility-cases)).
 
 When the final integrated tree changes engine, capi or data relevant to a pin check,
 that check runs again under

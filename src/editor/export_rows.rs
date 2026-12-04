@@ -1,4 +1,4 @@
-//! The §9 export cursors: user-store rows rendered the way the
+//! The `docs/design/dictionary.md#value-comparison-surface` export cursors: user-store rows rendered the way the
 //! C ABI's export iterators yield them.
 //!
 //! Pure Rust over the context's user store and optional runtime — no C

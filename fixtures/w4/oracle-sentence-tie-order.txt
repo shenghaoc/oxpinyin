@@ -15,7 +15,7 @@
 # No column is selection metadata: the columns are the pin's guess status, pool and vectors, and the exact residual vectors.
 # No regenerator exists: the recorded contract diff harness (--regenerate-sentence-ties) was retired. The pin status, pool and vectors are frozen rows from the read-only bdb pin run, with the exact residual expectations preserved.
 # This file holds the subset selected under #1764: every declared residual and one witness per tie class; the selection rule is recorded on #1764.
-# Exact subject expectations exist only for the current selection residuals declared in sentence-surface.md §12.
+# Exact subject expectations exist only for the current selection residuals declared in sentence-surface.md#selection-residuals.
 # The original six subject vectors came from selection_main (#747); current vectors are the approved #1378 re-measurement.
 # Inputs outside the #1764 subset are not held here; every retained non-residual subject surface must equal the pin exactly.
 # Pool: SOH-joined distinct texts in indexed pin order, then any additional exact residual texts.

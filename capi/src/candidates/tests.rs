@@ -1136,7 +1136,7 @@ unsafe fn force_a_stale_phrase(instance: *mut PinyinInstance) -> u32 {
     forced
 }
 
-/// §9: the LONGER-candidate choose surface. At a word leaving
+/// The LONGER-candidate (`docs/design/conversion.md#longer-candidate`) choose surface. At a word leaving
 /// `SORT_WITHOUT_LONGER_CANDIDATE` clear (ibus preset 0x1c), the guess
 /// surfaces a type-7 row; choosing it answers cursor 1 (the pin's LONGER
 /// branch, `pinyin.cpp:2521-2530`), records no selection, trains the

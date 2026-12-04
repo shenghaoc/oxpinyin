@@ -1,5 +1,5 @@
 //! User phrase-index types and the token-layout constants pinned in
-//! `docs/findings/user-store.md` §3.
+//! `docs/design/dictionary.md#the-user-store`.
 //!
 //! New user-file phrases live in the `USER_DICTIONARY` or
 //! `NETWORK_DICTIONARY` sub-index. Token allocation is "max token in the
@@ -13,10 +13,10 @@ use crate::dictionary::vocab::{
 
 use crate::dictionary::vocab::PhraseToken;
 
-/// `count` used when the caller passes "default" (`pinyin.cpp:521`; §3.2).
+/// `count` used when the caller passes "default" (`pinyin.cpp:521`; `docs/design/dictionary.md#training-and-edits`).
 pub(crate) const DEFAULT_PHRASE_COUNT: u64 = 5;
 
-/// Unigram seed factor on a *new* user phrase (`pinyin.cpp:522`; §3.2).
+/// Unigram seed factor on a *new* user phrase (`pinyin.cpp:522`; `docs/design/dictionary.md#training-and-edits`).
 /// Distinct from [`crate::dictionary::user::seed::UNIGRAM_FACTOR`] (7), which is the *training*
 /// path.
 pub(crate) const ADD_PHRASE_UNIGRAM_FACTOR: u64 = 3;
@@ -163,7 +163,7 @@ impl UserPronunciation {
         &self.keys
     }
 
-    /// Pronunciation count (`add_pronunciation`'s `delta`, §3.2).
+    /// Pronunciation count (`add_pronunciation`'s `delta`, `docs/design/dictionary.md#training-and-edits`).
     #[must_use]
     pub const fn count(&self) -> u64 {
         self.count
@@ -184,7 +184,7 @@ impl UserPronunciation {
     /// spellings (e.g. `ni'hao`, `ce4'shi4`), or `None` when a stored key
     /// is not a valid [`SyllableKey`] id.
     ///
-    /// The single rendering path the §9 phrase and bigram exports share, so
+    /// The single rendering path the phrase and bigram exports (`docs/design/dictionary.md#value-comparison-surface`) share, so
     /// an unrenderable key is skipped identically on both surfaces.
     #[must_use]
     pub(crate) fn render_pinyin(&self) -> Option<String> {

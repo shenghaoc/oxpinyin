@@ -24,7 +24,7 @@ Pin comparisons run locally and natively on a Linux host, with no container.
 They cover `callgrind-differential` and `system-import-profile`.
 Valgrind and Callgrind exist only on Linux, so these recipes run only on Linux hosts.
 macOS and Windows keep the native `just measure` paths.
-The oracle is never built or run on GitHub Actions; the recipes and the preparation refuse to run there.
+The recipes and the preparation refuse to run on GitHub Actions, where the oracle does not run ([CI merge conditions](verification.md#10-ci-merge-conditions)).
 
 Prepare the host as the [setup runbook](setup.md) states: `just doctor` checks Valgrind and cargo-c,
 and `just provision` checks Kyoto Cabinet's development package.
@@ -52,7 +52,7 @@ These rules apply:
   output overrides stay supported.
 - Each `callgrind-differential` capture and each `system-import-profile` run needs a new
   output directory. Both refuse a directory that exists. A second differential capture
-  must set `CG_OUT` to a new path.
+  sets `CG_OUT` to a new path.
 - `tools/oracle/build.py` builds the pin natively: `--libs-only`, then `--regen-data` from the pinned model.
   Preparation reuses a prefix only when its `versions.txt` equals this host's inventory, so that the pin
   and the subject share one base, and rebuilds changed or damaged inputs.
@@ -84,7 +84,7 @@ cell, the crates' Cargo default, tkrzw (`host_cell` in `tools/dev/cell.py`).
 - `just measure-callgrind-differential --cell CELL` runs the keystroke differential on that cell.
   `--cell` is then the only argument.
 - `just measure-system-import-profile --cell CELL NEW-OUTPUT-DIR [--cold-open]` takes the cell's
-  pin, profiled subject and data in place of the three paths. `--cell` must lead the arguments.
+  pin, profiled subject and data in place of the three paths. `--cell` leads the arguments.
 - The sentence and typing-sequence campaigns take `--cell CELL` with explicit library and data
   paths.
 
@@ -133,7 +133,7 @@ PERF_MODE=speed "$WORK/bisect" --perf "$SO" "$DATA"
 `bisect --perf-choose SO DATA ASCII-PINYIN FIRST REST ITERATIONS` times candidate selection
 in three windows on Linux and macOS. Each window has its own anchor: `bisect_choose_unit`,
 `bisect_train_unit` and `bisect_save_unit`. The calls are those that ibus-libpinyin
-(`libpinyin/ibus-libpinyin` `4278882`) makes, with its default sort `0x1c`:
+(`libpinyin/ibus-libpinyin` 1.16.5, `2d2cdac0`) makes, with its default sort `0x1c`:
 
 1. Choose FIRST at offset 0, then redraw: `LibPinyinCandidates::selectCandidate`
    (`src/PYPLibPinyinCandidates.cc:146-172`) and `PhoneticEditor::update`
@@ -142,8 +142,8 @@ in three windows on Linux and macOS. Each window has its own anchor: `bisect_cho
 2. Choose REST at the new lookup cursor, then train (`src/PYPLibPinyinCandidates.cc:146-163`).
 3. `pinyin_save`.
 
-The driver selects each phrase by its text, and only from the normal candidates. FIRST must stop
-inside the input, and REST must reach its end. Every iteration starts from a new user directory,
+The driver selects each phrase by its text, and only from the normal candidates. FIRST stops
+inside the input, and REST reaches its end. Every iteration starts from a new user directory,
 which is empty or a copy of the plain files of `PERF_USER_DIR`. The observations record the
 phrases, cursors, call returns, the list after FIRST and the final sentence. `windows` holds each
 window's total and per-iteration `elapsed_ns` and, with `PERF_HW`, `hw_instructions`.
@@ -163,7 +163,7 @@ first, immediately before the first key, the driver pages out in its own process
 `posix_fadvise(POSIX_FADV_DONTNEED)` on that file. The key's observation records `page_out`:
 the number of mappings, and the bytes of the library's and of the data's mappings.
 The kernel does not page out a file page that the process can neither write nor own, so the
-library and the data must be the caller's own copies. `major_faults` shows whether the page-out
+library and the data are the caller's own copies. `major_faults` shows whether the page-out
 took effect.
 
 ## Callgrind debug-info control
@@ -193,8 +193,8 @@ just measure-callgrind-control target/callgrind-kc/profile target/callgrind-kc/c
 ```
 
 These commands run from a shell that has no Cargo profile or RUSTFLAGS overrides already exported.
-For BDB, `bdb` replaces `kyotocabinet` in the feature and `kc` in the output paths. Both
-comparisons must pass. These builds should be case (a), identical `.text`.
+For BDB, `bdb` replaces `kyotocabinet` in the feature and `kc` in the output paths. The check passes when both
+comparisons pass. These builds are expected to be case (a), identical `.text`.
 This check needs no runtime data and no oracle build. The verbose build
 output records the order of the compiler flags. `readelf --debug-dump=info`
 on the profiled library shows its DWARF units.
@@ -265,7 +265,7 @@ serially, with equal-length private library paths. These rules decide the result
 - A control passes only
   when all instruction totals in its identical pair are equal, with zero
   tolerance, and the full observations agree.
-- The main and PR observations must also agree.
+- The main and PR observations also agree.
 - The pin observations are compared and reported separately. This campaign
   does not classify known pin divergences or replace the ranking/recount gates.
 - Profiler creator/PID/command/Ir-only events and reconciled exclusive totals
@@ -273,7 +273,7 @@ serially, with equal-length private library paths. These rules decide the result
 - Invalid controls, observations or collections return nonzero
   and suppress the per-invocation comparison.
 
-The output directory must be new. `result.json` reports raw counts, control
+The output directory is new; an existing one is refused. `result.json` reports raw counts, control
 spread, and Ir per sentence or per complete typing sequence. `environment.json`
 records the host, inputs and library identities. Exact commands, worker
 output and profiles stay local for attribution with
@@ -470,7 +470,7 @@ off, and forced frame pointers.
 This procedure compares oxpinyin with a distribution's libpinyin package on a Linux host.
 Both arms use the distribution's build flags. The harness-built pin with the same flags
 shows that the flags, not the source, explain the result. The example is a Debian-family
-distribution with the tkrzw cell; the package must use the cell's backend.
+distribution with the tkrzw cell; the package uses the cell's backend.
 
 ### Output-identity gate
 
@@ -479,7 +479,7 @@ Costs are compared only when the outputs are identical. Run the `bisect` driver
 on the input `nihaozhongguo` for each library: the package, the harness-built pin and oxpinyin.
 Run each library on the package's data and on the pin's data. Remove the fields that change
 from run to run (`pid`, `elapsed_ns` and the hardware fields), then compare the observations.
-Every result must equal the pin's result on the pin's data. A difference stops the comparison.
+A result that differs from the pin's result on the pin's data stops the comparison.
 
 ### Find the distribution's flags
 
@@ -541,8 +541,8 @@ The campaigns take `--pin`, `--pr`, `--pr-shipping` and `--system-dir`.
 
 ### Reproduction check
 
-The flagged pin must reproduce the package. For each hardware count (typing, sentence,
-keystroke cycle and cold open), the flagged pin divided by the package must be within
+The check is that the flagged pin reproduces the package. For each hardware count (typing, sentence,
+keystroke cycle and cold open), the flagged pin divided by the package is within
 1/1.02 and 1.02. Outside that band, the flags are not the package's, and the comparison
 against the package is not reported.
 
@@ -660,7 +660,7 @@ items, not independent statistical observations. Estimates use process pairs.
 Each distinct source SHA builds once, into a fresh directory for each invocation, through the
 packaging install procedure: locked release and Cargo's default backend,
 with `RUSTFLAGS='-Cdebuginfo=1 -Cstrip=none'` and `OXPINYIN_DSYM=1` for symbols. The dylib and
-dSYM must have matching arm64 UUIDs. Product code uses no profiling profile or instrumentation.
+dSYM have matching arm64 UUIDs. Product code uses no profiling profile or instrumentation.
 macOS measurement builds use the `tkrzw.pc` selected by
 [macOS setup](setup.md#macos). They do not require `VCPKG_ROOT`.
 
@@ -671,8 +671,8 @@ just measure neutrality --revision origin/main
 ```
 
 This compares the symbol-bearing packaged build with a plain release build.
-Executable Mach-O section bytes, addresses and arm64 disassembly must be
-identical. A difference fails, and nothing is measured. Routine comparisons
+Executable Mach-O section bytes, addresses and arm64 disassembly are
+compared. A difference fails, and nothing is measured. Routine comparisons
 reuse the symbol-bearing build and do not build a plain artifact.
 
 Builds and disposable sessions live under `just cache-root`. The same-binary control runs arm A
@@ -684,7 +684,7 @@ dylib.
 The driver brackets all typing cycles, excluding initialization and teardown:
 
 - `wall_seconds` and `cpu_seconds` cover that loop;
-- `operations` counts completed prefix steps; the return/count fingerprint must agree across runs;
+- `operations` counts completed prefix steps; the return/count fingerprint agrees across runs;
 - `loop_instructions` and `loop_cpu_cycles` are the `proc_pid_rusage` instruction and cycle deltas;
 - `loop_runnable_seconds` is time on a core or waiting for one. The kernel advances it only at
   scheduling events, so a loop shorter than a scheduling quantum can read 0.
@@ -712,7 +712,7 @@ frames fail visibly.
 
 Installed xctrace exposes neither CPU Profiler deferred recording nor an
 Allocations backtrace setting. Their defaults apply; there is no options file or
-workaround. Allocation backtraces must still exist in the exported capture.
+workaround. The exported capture keeps the allocation backtraces.
 `xctrace export` exposes no time-range switch. For an explicitly selected
 range, `xctrace toc` inspects the trace, then `xctrace show` takes the
 reported track/detail and `--time-start` plus `--duration`. A
@@ -750,7 +750,7 @@ Windows system directory, which is GLib, plus the C runtime.
 QPC elapsed seconds, the QueryProcessCycleTime delta and GetProcessTimes
 user+kernel seconds bracket the same typing loop as macOS, excluding
 initialization and teardown. Each CPU figure covers all threads of the process.
-`loop_cpu_cycles` is a count of CPU cycles. It is never converted to seconds:
+`loop_cpu_cycles` is a count of CPU cycles. It is not converted to seconds:
 Microsoft documents against that conversion. A zero cycle delta is a broken
 capture and fails. `cpu_seconds` is secondary; GetProcessTimes advances in
 1/64-second ticks. A sample whose `cpu_seconds` is zero is below that
@@ -800,7 +800,7 @@ with the staged library's directory first on the loader path.
 
 The measured loop is the steady cycles 1 to n−1, the region that both
 instruction sources bracket with `bisect_perf_steady_unit`. Cycle 0,
-initialization and teardown are outside it; `--cycles` must be at least 2.
+initialization and teardown are outside it; `--cycles` is at least 2.
 The driver does not count operations here. A run is complete when the process
 succeeds, reports every cycle and matches the `PERF_WORKLOAD_CHECKSUM`
 fingerprint of every other run.
@@ -811,7 +811,7 @@ fingerprint of every other run.
   refuses it, as most cloud guests do, a second pass over the same schedule
   collects `loop_callgrind_ir` with Callgrind. The report names the source in
   `instruction_source` and in the metric name. A later refusal fails the
-  comparison; the sources are never mixed. A wslc container needs
+  comparison; the sources are not mixed. A wslc container needs
   `--cap-add PERFMON` for the hardware counter; without it the runner falls
   back to Callgrind.
 - `wall_seconds` and `cpu_seconds` sum the per-cycle `CLOCK_MONOTONIC` and
@@ -824,7 +824,7 @@ The same-bytes control of A against A′ follows the Linux rules, not the rule o
 [Native non-Linux revision comparisons](#native-non-linux-revision-comparisons). Wall time, CPU time and the
 hardware count use the 0.95 to 1.05 band. Residency uses ±max(64 KiB, 1% of the
 A median). A control outside its limits is `DIAGNOSTIC`: the estimate stays in
-the report beside the control limits. Callgrind `Ir` must be equal in every run
+the report beside the control limits. Callgrind `Ir` is expected to be equal in every run
 of A and A′. If any count differs, the command records `INVALID`, withholds
 the `Ir` comparison and returns nonzero after it writes its report.
 

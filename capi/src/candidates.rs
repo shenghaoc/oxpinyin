@@ -187,7 +187,7 @@ pub unsafe extern "C" fn pinyin_get_candidate_nbest_index(
 ///                               lookup_candidate_t * candidate);
 /// ```
 ///
-/// The §3.2 type and nibble test: only a normal or longer row can be a
+/// The type and library-index test (`docs/design/dictionary.md#tokens-and-libraries`): only a normal or longer row can be a
 /// user candidate (`NORMAL_CANDIDATE != type && LONGER_CANDIDATE != type`
 /// returns false, `pinyin.cpp:3712-3715`), and its token must live in the
 /// [`USER_DICTIONARY`](crate::types::USER_DICTIONARY) sub-index. Network (nibble 6) is not "user" —

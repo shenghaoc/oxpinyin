@@ -783,7 +783,7 @@ where
 /// the parsed byte bound, `history` the selected tokens (the seed bigram
 /// context of the unconstrained walk; empty means `sentence_start`).
 ///
-/// `constraints` switches in the §3 constrained walk
+/// `constraints` switches in the constrained walk (`docs/design/conversion.md#constraints`)
 /// (`get_nbest_match`'s gates, `phonetic_lookup.h:771-842`): the seed is
 /// `sentence_start` exactly as upstream's `fill_prefixes` plants it (the
 /// forced prefix is the context), `NoSearch` positions are skipped

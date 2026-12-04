@@ -10,7 +10,7 @@
 // Bigram::load, ngram_tkrzwdb.cpp:86–122;
 // FacadePhraseIndex::get_phrase_index_total_freq, phrase_index.cpp:237–247. The item
 // includes the increment from utils/training/gen_unigram.cpp. See
-// docs/findings/scoring-spec.md.
+// docs/design/conversion.md#scores.
 
 use crate::dictionary::vocab::phrase_index_library_index;
 use std::path::Path;
@@ -248,7 +248,7 @@ impl BigramLanguageModel<'_> {
         Ok(Some((count.unwrap_or(0), total, count.is_some())))
     }
 
-    /// System `prev → next` counts with the §5 overlay already merged.
+    /// System `prev → next` counts with the user overlay (`docs/design/dictionary.md#the-language-model`) already merged.
     ///
     /// This is the scoring-path load: callers must not take a raw
     /// [`Self::transition`] and skip [`merge_bigram`].
@@ -330,8 +330,8 @@ impl BigramLanguageModel<'_> {
         )
     }
 
-    /// [`LanguageModel::nbest_step_costs`] with an explicit §5 user-count
-    /// overlay.
+    /// [`LanguageModel::nbest_step_costs`] with an explicit user-count
+    /// overlay (`docs/design/dictionary.md#the-language-model`).
     ///
     /// Both branches run over the same additive count merge. The bigram
     /// merge happens *before* the count > 0 presence gate, so a

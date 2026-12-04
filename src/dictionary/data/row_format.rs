@@ -25,7 +25,7 @@
 //! host-endian upstream; every target oxpinyin and the pin share is
 //! little-endian).
 //!
-//! Format notes: `docs/findings/data-formats.md` §4-§7.
+//! Format notes: `docs/design/dictionary.md#system-data-files`.
 
 #[cfg(not(target_endian = "little"))]
 compile_error!(
@@ -59,7 +59,7 @@ fn append_u32_le(buf: &mut Vec<u8>, words: impl Iterator<Item = u32>) {
 /// every phrase with that syllable sequence, and every proper prefix of
 /// a stored key exists as an empty-value `SEARCH_CONTINUED` marker.
 ///
-/// `docs/findings/data-formats.md` §4,
+/// `docs/design/dictionary.md#pinyin-index`,
 /// `chewing_large_table2_tkrzwdb.cpp:133-296`.
 pub(crate) mod pinyin_index {
     use crate::input::parser::ChewingKey;
@@ -234,7 +234,7 @@ pub(crate) mod pinyin_index {
 /// values. Every proper UCS-4 prefix of every phrase exists as an
 /// empty-value continuation marker.
 ///
-/// `docs/findings/data-formats.md` §5,
+/// `docs/design/dictionary.md#phrase-index`,
 /// `phrase_large_table3_tkrzwdb.cpp`.
 pub(crate) mod phrase_index {
 

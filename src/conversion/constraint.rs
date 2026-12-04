@@ -1,4 +1,4 @@
-//! The §3 constraint store — the port of upstream's
+//! The constraint store (`docs/design/conversion.md#constraints`) — the port of upstream's
 //! `ForwardPhoneticConstraints` (`lookup/phonetic_lookup.cpp:61-205`).
 //!
 //! One cell per matrix column: the session's raw-buffer byte positions,

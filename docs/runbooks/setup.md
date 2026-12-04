@@ -33,7 +33,7 @@ The **linker** joins compiled code into executables and native libraries.
 
 **Backends on Linux.** Locally, Linux supports kc, bdb and tkrzw, and follows the
 [default backend](../architecture.md#backend-selection). tkrzw uses the distribution's libtkrzw,
-which must pass [verification rule 9](verification.md#9-sound-tkrzw-library).
+and [verification rule 9](verification.md#9-sound-tkrzw-library) decides whether it is sound.
 
 With no backend named, the local recipes use tkrzw:
 

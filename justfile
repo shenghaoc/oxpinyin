@@ -108,7 +108,7 @@ packaging *args:
 repl mode *args:
     @uv run --managed-python python -X utf8 -m tools.dev.repl "$@"
 
-# Stage built utilities in the tree expected by epico/trainer.
+# Stage built utilities in the tree expected by libpinyin/trainer.
 [unix]
 trainer-layout target *args:
     @uv run --managed-python python -X utf8 -m tools.dev.packaging trainer-layout "$@"

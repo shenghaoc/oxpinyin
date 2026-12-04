@@ -3,7 +3,7 @@
 # flags=0x0000018a
 # Recovered from a W2-T3 live parity run: theirs_path from
 # divergences.tsv, and our frozen parser's path at the recorded rank
-# from comparisons.tsv.  See docs/findings/segment-graph.md.
+# from comparisons.tsv.  See docs/design/input.md#full-pinyin-the-segment-graph.
 # Fields: input, consumed, path (pinyin-capture-v1 segment notation).
 a	1	a@0:1:complete
 lenglan	7	leng@0:4:complete,lan@4:7:complete

@@ -52,12 +52,12 @@ beside the assertions.
 
 | Upstream program | Retained product witness |
 | --- | --- |
-| `test_ngram` | `core::single_gram::row_edits_keep_the_stored_total_and_half_open_order`; `dictionary::store::a_native_hash_snapshot_keeps_both_predecessor_rows`; existing `user/src/store/tests.rs` (`backend_files`) `mask_out_zero_clears_every_recorded_item` |
-| `test_flexible_ngram` | `dictionary::store::flexible_ngram::search_uses_the_pin_test_program_ranges_and_preserves_append_order`; `store/src/flexible_ngram/tests.rs` round-trip, native-order, empty-file and occupied-directory retry cases |
+| `test_ngram` | `dictionary::single_gram::row_edits_keep_the_stored_total_and_half_open_order`; `dictionary::store::a_native_hash_snapshot_keeps_both_predecessor_rows`; existing `src/dictionary/user/store/tests.rs` (`backend_files`) `mask_out_zero_clears_every_recorded_item` |
+| `test_flexible_ngram` | `tool-support/src/flexible_ngram/tests.rs`: `items_stay_token_ascending_and_are_unique` (single-gram insert, set, get and remove), `a_single_gram_value_is_the_pins_raw_layout`, `a_truncated_single_gram_is_refused_by_length`, `magic_header_reads_follow_backend_sizes`; in `flexible_bigram`, `every_operation_round_trips` (attach, store, load, remove, magic and array headers, item walk, read-only open), `a_pin_written_file_is_read_in_the_pins_native_order`, `an_existing_empty_file_follows_the_backends_open` and `a_failed_create_retry_preserves_the_backend_walk_result`. Not covered: the single-gram `search` over a token range (`test_flexible_ngram.cpp:50`, `:75`, `:117`); the tool-support single gram has no search operation. |
 | `test_punct_table` | `utils::storage::punctuation::punctuation_keeps_its_order_in_a_snapshot_and_the_empty_row_is_readable`: real append, native snapshot/reopen in append order, failed attach/save and a readable zero-byte row. The three `remove_punctuation` calls (`test_punct_table.cpp:59`, `:68`, `:72`) are pin assertions with no product counterpart: `oxpinyin`'s `punct.rs` has no remove operation |
 | `test_table_info` | `dictionary::data::table_info::addon_replacement_and_null_columns_keep_their_indexed_types`, existing slot/header/abort/missing-file tests; `dictionary::data::user_files::a_fresh_zero_version_marker_requires_conformance` and existing save/reopen/conformance test |
-| `test_memory_chunk` | `input::chunk::framed_chunk_replaces_an_old_file_and_reads_through_heap_and_map`: surviving words 10 and 12, framed replacement, file and mapped read and directory refusal |
-| `test_phrase_index` | `dictionary::user::replay::a_heap_loaded_item_keeps_reading_order_when_training_matches_the_first`, with the 0.75 and 0.5 possibilities (`test_phrase_index.cpp:54`, `:62`, `:70`) read through `PhraseLibraries::pronunciation_possibility`; `utils::storage::gen_binary_files::tests` through the utility's `load_phrase_index`: long item, same-token readings, actual unigram change and wrong-length skip |
+| `test_memory_chunk` | `dictionary::io::chunk::tests::framed_chunk_replaces_an_old_file_and_reads_through_heap_and_map`: surviving words 10 and 12, framed replacement, file and mapped read and directory refusal |
+| `test_phrase_index` | `dictionary::user::replay::a_loaded_item_keeps_reading_order_when_training_matches_the_first`, with the 0.75 and 0.5 possibilities (`test_phrase_index.cpp:54`, `:62`, `:70`) read through `PhraseLibraries::pronunciation_possibility`; `utils::storage::gen_binary_files::tests` through the utility's `load_phrase_index`: long item, same-token readings, actual unigram change and wrong-length skip |
 | `test_phrase_index_logger` | `utils::storage::libraries::unigram_generation_counts_holes_and_refused_adds_in_the_facade_only`; `dictionary::user::replay::sparse_unigram_edits_emit_only_changed_items_and_replay_the_native_journal`; `dictionary::data::phrase_libraries::a_failed_layout_keeps_its_local_total_out_of_the_facade_total` |
 
 The simulated C++ buffer's capacity, resize/insert/remove operations have
@@ -104,13 +104,13 @@ and volatile GLib diagnostic prefixes.
 The matrix module checks the shared lookup loader's required chunk errors.
 `table_guards.rs` checks exact prior output and the input tree after a later EINVAL.
 The two table state-machine tests live in `repl/src/tables/tests.rs`.
-The input module's `getline_keeps_the_pins_lines_and_its_last_line` checks the
+The input module's `getline_reads_the_final_line_once_and_clears_on_eof` checks the
 unterminated final line and the C-string view of embedded NULs.
 Fixed-path missing-config cases and the upstream executable's help text
 are harness-specific; the data layer's missing-file/header tests cover the data side.
 
 A1 row 30 has a real-model witness in
-`runtime/src/tool/tests.rs::embedded_nul_lookup_keeps_the_original_terminal_column`.
+`repl/src/lookup/tests.rs::embedded_nul_lookup_keeps_the_original_terminal_column`.
 Both `ni\0hao` and `ni\0'hao` preserve their six/seven-byte bounds and ni key
 span, then return the three frozen ordered mini tokens/texts through actual
 `SystemTables`, `BigramTables` and the existing decoder. `ni'\0hao` separates

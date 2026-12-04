@@ -4,9 +4,9 @@ Status: **reference**. The current classification of oxpinyin's GLib- and
 libc-shaped code is [Classification on main](#classification-on-main).
 Pin: libpinyin 2.11.92 at `074a2219c90feaf962d0d24f034514033ece5f99`.
 GLib and glibc citations are to **GLib 2.84.4-3~deb13u5** and **glibc 2.41-12+deb13u4**
-(Debian testing, linux/amd64).
-Scope: the 79 `pinyin_*` and 52 `zhuyin_*` exports in
-`src/libpinyin.ver` and `src/libzhuyin.ver`, their reachable helpers,
+(Debian 13, linux/amd64).
+Scope: the `pinyin_*` and `zhuyin_*` exports in
+`src/libpinyin.ver` and `src/libzhuyin.ver` ([ABI scope](compatibility-policy.md#scope)), their reachable helpers,
 and the oxpinyin workspace counterparts. Test, oracle and tool-only code
 is listed separately.
 
@@ -30,7 +30,7 @@ Three results govern the inventory:
    [locale ruling](compatibility-policy.md#lc_numeric-after-init-row-39).
 
 The math surface is `log` only, all class (a) under row 11. oxpinyin's sentence scores use `ln` directly
-(`engine/src/nbest.rs` and `engine/src/phrase.rs`).
+(`src/conversion/nbest.rs` and `src/conversion/phrase.rs`).
 
 ## Reachability and negative coverage
 
@@ -81,21 +81,21 @@ prediction-only surfaces; `all` means bdb, kc and tkrzw. `Disposition`:
 
 | ID | Family and pin call sites | Reach | oxpinyin counterpart | Valid / malformed | Disposition |
 | --- | --- | --- | --- | --- | --- |
-| G1 | UTF-8/UCS-4 conversion and category: `pinyin.cpp:628,715,1397,1450-1454,2658,3210,3678`; `lookup.cpp:54,58`; `zhuyin.cpp:918,969-973,1684,2165`; `zhuyin_parser2.cpp:871,879`; `punct_table.cpp:48` (dead); `tag_utility.cpp` (tool) | both (punct pinyin only); all | the `ffi.rs` of each C crate `utf8_to_ucs4`; `src/editor/parse.rs` `utf8_prefix`, the UTF-8 prefix that the parse and the import read; `src/editor/session.rs` `scalar_key`; `capi/src/phrase.rs` `pinyin_phrase_segment`; `data/src/phrase_library.rs` `phrase_text`; `tool-support/src/input.rs` `unichar_isgraph` (tools); `data/src/row_format.rs` `decode_puncts` | valid: identical strings. malformed/non-scalar: `g_utf8_to_ucs4` accepts surrogates and values above U+10FFFF; Rust `str` cannot. Embedded U+0000 stops the pin's conversion. | valid: contract. malformed: identical through `PhraseText`; tool: the pin's calls; punct: class (b) (G15) |
-| G2 | C strings, joins and vectors: `g_strdup`, `g_free`, `g_strdup_printf`, `g_strconcat`, `g_strjoinv`, `g_strndup`, `g_strfreev`, `g_strv_length`/`g_strv_contains`, `g_string_*` | both (punct subset pinyin only); all | `capi/src/ffi.rs` `strdup` / `key_text` (`g_strdup_printf`) / `strconcat_aux` / `strconcat_pair` / `strjoinv` / `symbol_vector`, the pin's own calls; `src/editor/aux_text.rs` `AuxText`; `capi/src/predict.rs` `prepend_punctuations` over `InstanceView::prefix_punctuations` (`src/editor/predict.rs`); `capi/src/iterators.rs` export rendering; `core/src/input/path.rs` `build_filename` | valid: identical bytes. malformed: raw path bytes, missing middle aux component, NUL in a diagnostic, duplicate punctuation. | valid: contract. malformed: G3 paths; aux over-read class (b); punctuation order and duplicates contract |
-| G3 | Path joining: `g_build_filename`, e.g. `pinyin.cpp:164,252,268,286,308,395,400,952,968,985,1052`; `zhuyin.cpp:118,196,212,230,252,337,342,585,601,605,626,630,684` | both; all | `core/src/input/path.rs` `build_filename` / `build_path` / `build_bytes` (the pin's `g_build_filename` through `glib-sys`); `core/src/input/path.rs` `filename` | valid: same resolved path. malformed: leading `/`, empty name, `..`, duplicate separators, non-UTF-8 bytes. | contract: the pin's call |
-| G4 | GArray/GPtrArray containers: `g_array_*` and `g_ptr_array_*` (`g_array_index`, `g_array_new`, `g_array_free`, `g_ptr_array_index`, `g_array_set_size`, `g_array_append_val`, ...) | both; all | `capi/src/dict.rs` and zhuyin twin keep real `GArray` for the ABI; internal steps are `Vec`/slices in `engine/src/nbest.rs`, `engine/src/session/*`, `data/src/phrase_library.rs` | valid: identical candidate/result arrays. malformed: out-of-range indices, a key with no whole word, a short chunk header. | valid: contract. malformed: class (b) rows; ABI arrays MUST RETAIN |
-| G5 | n-best tail sort: `phonetic_lookup.h:337` `g_ptr_array_sort(tails, trellis_value_compare)` | both; all | `engine/src/nbest.rs` `tail_merge` (stable `sort_by` on raw possibility, NaN last) | valid: the pin's `gint` truncation ties scores under one unit apart, so its comparator is not transitive on finite scores. malformed: NaN and ±∞ from λ outside `[0, 1]`. | language artefact: S3 in [compatibility-policy.md](compatibility-policy.md#registered-sites) |
-| G6 | candidate and predicted list sorts: `pinyin.cpp:2286,2443` `g_array_sort_with_data(compare_item_with_sort_option)`; `zhuyin.cpp:1529,1610` `g_array_sort`; phrase-string dedup `pinyin.cpp:2067`, `zhuyin.cpp:1375` | both; all | `engine/src/candidate.rs` `rank_by_frequency`, called by `engine/src/session/mod.rs` `rank_candidates` and `src/editor/predict.rs` `sort_predicted` | valid: stable order over the enabled keys and the dedup winner. Frequency groups can be cyclic under the wrapping comparison. | contract: guarded wrapping frequency, [Candidate sorting guards the wrapping frequency order](upstream-divergences.md#candidate-sorting-guards-the-wrapping-frequency-order) |
-| G7 | hash tables: `g_hash_table_new`, `insert`, `lookup_extended`, `destroy`; `g_direct_hash`/`equal` | both; all | `engine/src/nbest.rs` `Step`, `engine/src/session/*` vectors; no exposed iteration order | valid: lookup only; no order reaches the ABI. malformed: none. | contract (internal; no observable order) |
-| G8 | diagnostics: `g_return_val_if_fail` (`pinyin.cpp:1454`, `zhuyin.cpp:973`, `phrase_index.cpp:354-356,361`); `abort`, nearly all after a failed internal check; `g_warning` only in the tool-only tag utility | both; all | `capi/src/ffi.rs` `log_warning`; zhuyin twin; `capi/src/phrase.rs` calls `glib_sys::g_utf8_strlen` | valid: the pin's asserts abort in the C adapters (`std::process::abort()`). malformed: the `g_utf8_strlen` critical is GLib's own; the other five sites are early returns of the pin's value with no critical ([Phrase segmentation writes no invalid-UTF-8 critical](upstream-divergences.md#phrase-segmentation-writes-no-invalid-utf-8-critical), [Phrase-library layout faults write no critical](upstream-divergences.md#phrase-library-layout-faults-write-no-critical)). | abort where the pin aborts; D1 for the six macro sites |
+| G1 | UTF-8/UCS-4 conversion and category: `pinyin.cpp:628,715,1397,1450-1454,2658,3210,3678`; `lookup.cpp:54,58`; `zhuyin.cpp:918,969-973,1684,2165`; `zhuyin_parser2.cpp:871,879`; `punct_table.cpp:48` (dead); `tag_utility.cpp` (tool) | both (punct pinyin only); all | the `ffi.rs` of each C crate `utf8_to_ucs4`; `src/editor/parse.rs` `utf8_prefix`, the UTF-8 prefix that the parse and the import read; `src/editor/session.rs` `scalar_key`; `capi/src/phrase.rs` `pinyin_phrase_segment`; `src/dictionary/data/phrase_library.rs` `phrase_text`; `tool-support/src/input.rs` `unichar_isgraph` (tools); `src/dictionary/data/row_format.rs` `decode_puncts` | valid: identical strings. malformed/non-scalar: `g_utf8_to_ucs4` accepts surrogates and values above U+10FFFF; Rust `str` cannot. Embedded U+0000 stops the pin's conversion. | valid: contract. malformed: identical through `PhraseText`; tool: the pin's calls; punct: class (b) (G15) |
+| G2 | C strings, joins and vectors: `g_strdup`, `g_free`, `g_strdup_printf`, `g_strconcat`, `g_strjoinv`, `g_strndup`, `g_strfreev`, `g_strv_length`/`g_strv_contains`, `g_string_*` | both (punct subset pinyin only); all | `capi/src/ffi.rs` `strdup` / `key_text` (`g_strdup_printf`) / `strconcat_pair` / `strjoinv` / `symbol_vector`, the pin's own calls; `src/editor/aux_text.rs` `InstanceView::full_pinyin_aux_text` / `double_pinyin_aux_text` / `chewing_aux_text`, which write the prefix, the middle and the postfix in the order of the pin's `g_strconcat`, and `capi/src/text.rs` `write_aux`, which copies the text with `g_strdup`; `src/editor/publish.rs` `InstanceView::publish_punctuations`; `capi/src/iterators.rs` export rendering; `src/dictionary/io/path.rs` `build_filename` | valid: identical bytes. malformed: raw path bytes, missing middle aux component, NUL in a diagnostic, duplicate punctuation. | valid: contract. malformed: G3 paths; aux over-read class (b); punctuation order and duplicates contract |
+| G3 | Path joining: `g_build_filename`, e.g. `pinyin.cpp:164,252,268,286,308,395,400,952,968,985,1052`; `zhuyin.cpp:118,196,212,230,252,337,342,585,601,605,626,630,684` | both; all | `src/dictionary/io/path.rs` `build_filename` / `build_path` (the pin's `g_build_filename` through `glib-sys`); `src/dictionary/io/path.rs` `filename` | valid: same resolved path. malformed: leading `/`, empty name, `..`, duplicate separators, non-UTF-8 bytes. | contract: the pin's call |
+| G4 | GArray/GPtrArray containers: `g_array_*` and `g_ptr_array_*` (`g_array_index`, `g_array_new`, `g_array_free`, `g_ptr_array_index`, `g_array_set_size`, `g_array_append_val`, ...) | both; all | `capi/src/dict.rs` and zhuyin twin keep real `GArray` for the ABI; internal steps are `Vec`/slices in `src/conversion/nbest.rs`, `engine/src/session/*`, `src/dictionary/data/phrase_library.rs` | valid: identical candidate/result arrays. malformed: out-of-range indices, a key with no whole word, a short chunk header. | valid: contract. malformed: class (b) rows; ABI arrays MUST RETAIN |
+| G5 | n-best tail sort: `phonetic_lookup.h:337` `g_ptr_array_sort(tails, trellis_value_compare)` | both; all | `src/conversion/nbest.rs` `tail_merge` (stable `sort_by` on raw possibility, NaN last) | valid: the pin's `gint` truncation ties scores under one unit apart, so its comparator is not transitive on finite scores. malformed: NaN and ±∞ from λ outside `[0, 1]`. | language artefact: S3 in [compatibility-policy.md](compatibility-policy.md#registered-sites) |
+| G6 | candidate and predicted list sorts: `pinyin.cpp:2286,2443` `g_array_sort_with_data(compare_item_with_sort_option)`; `zhuyin.cpp:1529,1610` `g_array_sort`; phrase-string dedup `pinyin.cpp:2067`, `zhuyin.cpp:1375` | both; all | `src/conversion/candidate.rs` `rank_by_frequency`, called by `src/editor/engine/session/mod.rs` `rank_candidates` and `src/editor/predict.rs` `sort_predicted` | valid: stable order over the enabled keys and the dedup winner. Frequency groups can be cyclic under the wrapping comparison. | contract: guarded wrapping frequency, [Candidate sorting guards the wrapping frequency order](upstream-divergences.md#candidate-sorting-guards-the-wrapping-frequency-order) |
+| G7 | hash tables: `g_hash_table_new`, `insert`, `lookup_extended`, `destroy`; `g_direct_hash`/`equal` | both; all | `src/conversion/nbest.rs` `Step`, `engine/src/session/*` vectors; no exposed iteration order | valid: lookup only; no order reaches the ABI. malformed: none. | contract (internal; no observable order) |
+| G8 | diagnostics: `g_return_val_if_fail` (`pinyin.cpp:1454`, `zhuyin.cpp:973`, `phrase_index.cpp:354-356,361`); `abort`, nearly all after a failed internal check; `g_warning` only in the tool-only tag utility | both; all | `capi/src/ffi.rs` `log_warning`; zhuyin twin; `capi/src/phrase.rs` calls `glib_sys::g_utf8_strlen` | valid: the pin's asserts abort in the C adapters (`std::process::abort()`). malformed: the `g_utf8_strlen` critical is GLib's own; the other five sites are early returns of the pin's value with no critical ([Phrase segmentation writes no invalid-UTF-8 critical](upstream-divergences.md#phrase-segmentation-writes-no-invalid-utf-8-critical), [Phrase-library layout faults write no critical](upstream-divergences.md#phrase-library-layout-faults-write-no-critical)). | abort where the pin aborts; the [no-critical exception](#the-no-critical-exception) for the six macro sites |
 | G9 | allocation/free and real GArray ABI: `g_free`, `g_strdup`, `g_strdup_printf`; C `malloc`/`free`/`realloc`; `g_array_set_size`/`g_array_append_vals` into caller arrays in `pinyin.cpp:2805,2817` and `zhuyin.cpp:1797,1809` | both; all | `capi/src/ffi.rs` (both facades): returned strings and the keyboard vector from the pin's GLib calls; `malloc_cstr_with`, the fallible libc-`malloc` encoder for the `g_ucs4_to_utf8` sites (NULL, no warning); `capi/src/dict.rs` and zhuyin twin on `glib_sys`; `libpinyin.alloc` / `libzhuyin.alloc` | valid: caller may `g_free` / `g_strfreev`; the real `GArray` keeps GLib's private metadata. malformed: NULL or OOM paths. | contract; MUST RETAIN |
-| G10 | rename and sync: `g_rename` (`pinyin.cpp:1059,1078,1094,1108,1121`; `zhuyin.cpp:609,635,655,672,687`); `g_fsync` (`memory_chunk.h:555`) | both; all | `user/src/persistence.rs` `save_reporting`, `pin_rename_order`; `core/src/input/path.rs` `rename`; `input/src/chunk.rs` `save` | valid: same file order and bytes. failure: per-file write/rename failures and the save's return. | contract |
-| G11 | numeric parsing and locale: `fscanf` (`table_info.cpp:208,214,220,228,232,255,338,344,352,357`); `atoi` (`:160`); `setlocale` (`:197,291,328,372,378,394`) | both; all | the pin's own calls in `oxpinyin::dictionary::io` `config.rs` / `native.rs` through the `libc` crate, decoded by `data/src/table_info.rs` `TableConf::load` and `data/src/user_files.rs` `UserTableInfo::load`/`save` | valid: same table values, versions, λ bits and library mapping. malformed/host: the host libc's `%d`/`%f`/`%255s` scanner, the pin's own call; class (b): missing source buffer and merged-row SIGSEGV. | valid: contract. malformed: the pin's call except the class (b) refusals; host scanner host-dependent (policy row 78); [`LC_NUMERIC` ruling](compatibility-policy.md#lc_numeric-after-init-row-39) |
-| G12 | file I/O and `MemoryChunk`: `mmap`, `munmap`, `lseek`, `read`, `write`, `open`, `close`, `unlink`, `fopen`, `fclose`, `feof`, `fprintf` | both; all | `input/src/chunk.rs` `load` / `save` (the pin's `open`/`read`/`mmap`/`write`/`fsync`/`close`); `data/src/phrase_library.rs` `map_chunk`; `user/src/persistence.rs`; the `stderr_event` writer of each C crate (`ffi.rs`), raw bytes | valid: same mapped extent, header check and file bytes. malformed: short/truncated/directory chunk; write failures. | contract on valid files. malformed: class (b) row 76, abort row 96, row 109 |
-| G13 | C primitives: `memset`, `memcpy`, `strlen`, `strcmp`, `memcmp`, `memmove`, `strchr` | both; all | Rust slices/`str`; `data/src/row_format.rs`, `core/src/single_gram.rs`, `capi/src/ffi.rs` | valid: same bytes. malformed: NULL/unreadable phrase strings and out-of-range walks are class (b) rows. | contract; class (b) at rows 80, 106 |
-| G14 | libm: `log` (`phonetic_lookup.h:39,250,663,693`; `phrase_lookup.cpp:40,321,342`) | both; all | `engine/src/nbest.rs` and `engine/src/phrase.rs` (`f64::ln`) | valid: class (a) last-bit differences are accepted. | class (a), row 11 |
-| G15 | punctuation decoding: `punct_table.cpp:56-72` `unescape`, `:74-94` `get_all_punctuations`, reached at `pinyin.cpp:2474` | pinyin; all | `data/src/row_format.rs` `decode_puncts` (whole stored words per punctuation; infallible); `data/src/punct.rs` `PunctTable::punctuations` (`Err` only for a failed read; `Ok(Vec::new())` for unopened/absent/empty); `runtime/src/lib.rs` `RuntimeDict::punctuations`; `capi/src/predict.rs` `prepend_punctuations` over `InstanceView::prefix_punctuations` (`src/editor/predict.rs`) (`phrase_text_bytes` at the C boundary) | valid: identical punctuation strings. malformed: partitions below; misaligned lengths read whole words ([Punctuation values contain whole words](upstream-divergences.md#punctuation-values-contain-whole-words)). | contract; class (b) for the unterminated over-read |
+| G10 | rename and sync: `g_rename` (`pinyin.cpp:1059,1078,1094,1108,1121`; `zhuyin.cpp:609,635,655,672,687`); `g_fsync` (`memory_chunk.h:555`) | both; all | `src/dictionary/user/persistence.rs` `save_reporting`, `pin_rename_order`; `src/dictionary/io/path.rs` `rename`; `src/dictionary/io/chunk.rs` `save` | valid: same file order and bytes. failure: per-file write/rename failures and the save's return. | contract |
+| G11 | numeric parsing and locale: `fscanf` (`table_info.cpp:208,214,220,228,232,255,338,344,352,357`); `atoi` (`:160`); `setlocale` (`:197,291,328,372,378,394`) | both; all | the pin's own calls in `oxpinyin::dictionary::io` `config.rs` / `native.rs` through the `libc` crate, decoded by `src/dictionary/data/table_info.rs` `TableConf::load` and `src/dictionary/data/user_files.rs` `UserTableInfo::load`/`save` | valid: same table values, versions, λ bits and library mapping. malformed/host: the host libc's `%d`/`%f`/`%255s` scanner, the pin's own call; class (b): missing source buffer and merged-row SIGSEGV. | valid: contract. malformed: the pin's call except the class (b) refusals; host scanner host-dependent (policy row 78); [`LC_NUMERIC` ruling](compatibility-policy.md#lc_numeric-after-init-row-39) |
+| G12 | file I/O and `MemoryChunk`: `mmap`, `munmap`, `lseek`, `read`, `write`, `open`, `close`, `unlink`, `fopen`, `fclose`, `feof`, `fprintf` | both; all | `src/dictionary/io/chunk.rs` `load` / `save` (the pin's `open`/`read`/`mmap`/`write`/`fsync`/`close`); `src/dictionary/data/phrase_library.rs` `map_chunk`; `src/dictionary/user/persistence.rs`; the `stderr_event` writer of each C crate (`ffi.rs`), raw bytes | valid: same mapped extent, header check and file bytes. malformed: short/truncated/directory chunk; write failures. | contract on valid files. malformed: class (b) row 76, abort row 96, row 109 |
+| G13 | C primitives: `memset`, `memcpy`, `strlen`, `strcmp`, `memcmp`, `memmove`, `strchr` | both; all | Rust slices/`str`; `src/dictionary/data/row_format.rs`, `src/dictionary/single_gram.rs`, `capi/src/ffi.rs` | valid: same bytes. malformed: NULL/unreadable phrase strings and out-of-range walks are class (b) rows. | contract; class (b) at rows 80, 106 |
+| G14 | libm: `log` (`phonetic_lookup.h:39,250,663,693`; `phrase_lookup.cpp:40,321,342`) | both; all | `src/conversion/nbest.rs` and `src/conversion/phrase.rs` (`f64::ln`) | valid: class (a) last-bit differences are accepted. | class (a), row 11 |
+| G15 | punctuation decoding: `punct_table.cpp:56-72` `unescape`, `:74-94` `get_all_punctuations`, reached at `pinyin.cpp:2474` | pinyin; all | `src/dictionary/data/row_format.rs` `decode_puncts` (whole stored words per punctuation; infallible); `src/dictionary/data/punct.rs` `PunctTable::punctuations` (`Err` only for a failed read; `Ok(Vec::new())` for unopened/absent/empty); `src/editor/runtime/mod.rs` `RuntimeDict::punctuations`; `src/editor/publish.rs` `InstanceView::publish_punctuations` (`phrase_text_bytes` at the C boundary) | valid: identical punctuation strings. malformed: partitions below; misaligned lengths read whole words ([Punctuation values contain whole words](upstream-divergences.md#punctuation-values-contain-whole-words)). | contract; class (b) for the unterminated over-read |
 | G16 | tool-only GLib: `tag_utility.cpp` (`g_strsplit_set`, `g_unichar_*`, `g_strv_length`, `g_utf8_get_char/next_char`, `g_ptr_array_foreach`, `g_hash_table_foreach_steal`, `g_warning`); `table_text_parser.h` (`g_ascii_strtoull`, `g_strlcpy`); the `load_text` methods | not C ABI | `utils/src/utils_helper/taglib.rs` (the pin's taglib); `tool-support/src/input.rs` (`g_strsplit_set`, `g_unichar_isgraph`, `atoi`, `atol`, `fprintf` through `glib-sys` and `libc`) | valid: tool input, identical records. malformed: the pin's calls, so its results. | tool scope: the pin's calls ([external I/O](external-io-boundary.md)) |
 | G17 | dead code: `pinyin_lookup2.cpp`, `chewing_large_table.cpp`, `phrase_large_table2.cpp`, `facade_chewing_table.h`, `facade_phrase_table2.h`, `PunctTableEntry::escape/append/remove`, `#if 0` dumps | none | no shipped counterpart; the runtime uses `PhoneticLookup`, `PhraseLookup` and the large-table-3/chunk path | n/a | negative coverage |
 
@@ -109,7 +109,7 @@ three candidate/sentence/export paths (`pinyin.cpp:1627-1645` and
 surrogates and values above U+10FFFF, and stops at an embedded U+0000.
 Rust `char`/`str` cannot represent surrogates or values above U+10FFFF.
 oxpinyin therefore carries phrase text as stored words (`PhraseText`,
-`core/src/ucs4.rs`) and encodes it at the C boundary
+`src/dictionary/ucs4.rs`) and encodes it at the C boundary
 (`phrase_text_bytes`).
 
 `phrase_segment` calls the pin's `g_utf8_strlen` through `glib-sys`, so
@@ -231,7 +231,7 @@ pin's steps:
 No entry is `NULL` (`g_strdup` of the cache string), so `g_strv_length`
 is the entry count.
 
-`prepend_punctuations` reads the prefixes that the prediction stored. It
+`publish_punctuations` reads the prefixes that the prediction stored. It
 keeps the first of equal `phrase_text_bytes` values in the same order and
 puts them ahead of the candidates. Those bytes are the pin's C string. The
 two agree on every stored value:
@@ -288,11 +288,11 @@ reaches the concat. oxpinyin has no `middle == NULL` arm.
 `g_utf8_substring(zhuyin, 0, len)` and `g_utf8_substring(zhuyin, len, end)`
 (`:3557-3558`), where `len = cursor - begin` is a raw-input byte delta and
 `end = m_raw_end` is an **absolute** raw-input byte offset. GLib
-`g_utf8_substring` (`glib/gutf8.c:298-322`, read at tag `2.89.4`) resolves
+`g_utf8_substring` (`glib/gutf8.c:295-317`) resolves
 `start = g_utf8_offset_to_pointer(str, len)` and
 `end = g_utf8_offset_to_pointer(start, end_pos - len)`, then copies
 `end - start` bytes and appends a terminator. `g_utf8_offset_to_pointer`
-(`glib/gutf8.c:376-386`) steps `g_utf8_next_char` `end_pos - start_pos` times
+(`glib/gutf8.c:369-376`) steps `g_utf8_next_char` `end_pos - start_pos` times
 and does not check for the terminator. The second call therefore asks for
 `raw_end - len` scalars from scalar `len`, not for the `C - len` scalars
 that remain. When `raw_end > C`, the call is outside GLib's documented
@@ -352,8 +352,8 @@ Only `pinyin_get_chewing_auxiliary_text` reaches `split_zhuyin`, through
 #### G3 path joining
 
 `g_build_filename` is the only path constructor. oxpinyin calls it through
-`glib-sys` in `oxpinyin::dictionary::io` `path.rs` (`build_filename`, `build_path`,
-`build_bytes`). GLib `glib/gfileutils.c:1925-2025` (`g_build_path_va` with
+`glib-sys` in `oxpinyin::dictionary::io` `path.rs` (`build_filename`,
+`build_path`). GLib `glib/gfileutils.c:1925-2025` (`g_build_path_va` with
 `"/"` on Unix). The pin joins exactly two elements, `dir` and `name`: an
 empty `name` gives `dir`, an empty `dir` gives `name`; otherwise `dir` keeps
 its leading separators and loses its trailing ones, `name` loses its
@@ -369,11 +369,11 @@ whole, `name` is appended whole). Nothing inside a part is touched.
 | A part made only of separators (`/`, `//`) | Kept whole (`//` + `x` is `//x`; `/a` + `//` is `/a//`) | same test |
 | `..`, `.`, leading `//` on the directory | Untouched | same test |
 | `""` user directory (cwd) versus NULL (none) | Different arguments; `g_strdup` keeps the bytes (`pinyin.cpp:331-332`, `zhuyin.cpp:275-276`) | both capi crates' `tests/it/userdir_arg.rs` `null_and_empty_user_dirs_are_different_arguments` |
-| Non-UTF-8 directory or name bytes | Raw bytes everywhere | `init_and_save::directories_with_non_utf8_names_open`, `c_stderr::tests::paths_are_written_as_their_bytes` |
+| Non-UTF-8 directory or name bytes | Raw bytes everywhere | `init_and_save::directories_with_non_utf8_names_open`, `path::tests::paths_are_written_as_their_bytes` |
 | `\` as a separator | An ordinary byte on Unix. Windows: GLib accepts both | no case; open on Windows |
 | User-directory file names and `.tmp` siblings with `/u///` | Same file; the pin prints `/u/user.conf` (`table_info.cpp:332`, `:382`) and the `rename %s to %s failed.` pair | `user_conf_path_is_the_join_the_pin_writes`, `glib-922-dir-user-dup-trailing`, `glib-922-save-write-failed-dup-trailing` |
 
-The system DBM opens (`data/src/dict.rs`, `runtime/src/lib.rs`) join a
+The system DBM opens (`src/dictionary/data/dict.rs`, `src/editor/runtime/mod.rs`) join a
 constant name with `Path::join`. That is the same file, and the pin prints
 no path of its own there. No discrepancy is registered for G3.
 
@@ -407,7 +407,7 @@ The per-site GLib calls for returned strings and the allocation-failure
 gate are in [abi-allocator-pairing §5](abi-allocator-pairing.md#5-caller-owned-strings).
 
 On Linux and macOS, `just abi` checks the exported-symbol sets against the
-pin's version scripts (79 pinyin and 52 zhuyin symbols). On Linux, its Rust
+pin's version scripts. On Linux, its Rust
 test exercises every registered slot under AddressSanitizer with leak
 detection enabled. The `GArray` lifecycle is held by the
 `glib-924-array-lifecycle-*` cases (a seeded clear callback, 257 appended
@@ -469,12 +469,12 @@ candidate vectors, iterator scratch) do not cross the ABI.
 
 | Exported operation / trigger | Pin outward result and channel | oxpinyin |
 | --- | --- | --- |
-| P/Z `phrase_segment`, well-bounded `ff fe` after a successful segmentation | One NULL-domain critical (level 8), `bool <facade>_phrase_segment(<facade>_instance_t*, const char*): assertion 'num_of_chars == ucs4_len' failed`; false; previous result readable and unchanged (`pinyin.cpp:1450-1459`, `zhuyin.cpp:969-978`; `gutf8.c:950-990`). | D1: no critical; return and old result kept. `glib-924-segment-critical-*` and `glib-924-segment-fatal-critical-*` are POLICY-ACCEPTED ([Phrase segmentation writes no invalid-UTF-8 critical](upstream-divergences.md#phrase-segmentation-writes-no-invalid-utf-8-critical)). |
-| P/Z `init`, `load_phrase_library`, `save`, `mask_out`; P `load_addon_phrase_library`, reached malformed sub-index separators or end | `phrase_index.cpp:354-356,361`: the first failed check emits one NULL-domain critical and `SubPhraseIndex::load` returns false. Facade outcomes are caller-specific: the load caller may ignore false; `save` may report true after a critical. | D1: early return of the pin's value with no critical ([Phrase-library layout faults write no critical](upstream-divergences.md#phrase-library-layout-faults-write-no-critical)); caller outcomes are the pin's. |
+| P/Z `phrase_segment`, well-bounded `ff fe` after a successful segmentation | One NULL-domain critical (level 8), `bool <facade>_phrase_segment(<facade>_instance_t*, const char*): assertion 'num_of_chars == ucs4_len' failed`; false; previous result readable and unchanged (`pinyin.cpp:1450-1459`, `zhuyin.cpp:969-978`; `gutf8.c:950-990`). | No-critical exception ([below](#the-no-critical-exception)): no critical; return and old result kept. `glib-924-segment-critical-*` and `glib-924-segment-fatal-critical-*` are POLICY-ACCEPTED ([Phrase segmentation writes no invalid-UTF-8 critical](upstream-divergences.md#phrase-segmentation-writes-no-invalid-utf-8-critical)). |
+| P/Z `init`, `load_phrase_library`, `save`, `mask_out`; P `load_addon_phrase_library`, reached malformed sub-index separators or end | `phrase_index.cpp:354-356,361`: the first failed check emits one NULL-domain critical and `SubPhraseIndex::load` returns false. Facade outcomes are caller-specific: the load caller may ignore false; `save` may report true after a critical. | No-critical exception ([below](#the-no-critical-exception)): early return of the pin's value with no critical ([Phrase-library layout faults write no critical](upstream-divergences.md#phrase-library-layout-faults-write-no-critical)); caller outcomes are the pin's. |
 | P/Z `token_get_nth_pronunciation`, NULL `keys`, known token and in-range reading | GLib `g_array_set_size: assertion 'array' failed` then `g_array_append_vals: assertion 'array' failed`, domain `GLib`; facade returns true. Unknown token: only the first critical, false (`garray.c:611,778`). | The NULL array reaches GLib, which writes its own criticals with the pin's returns. `glib-924-null-array-pronunciation-*`. |
 | P/Z `lookup_tokens`, NULL output array | `reduce_tokens` calls set_size, then append for each non-NULL prepared library array: one plus the number of prepared arrays `GLib` criticals; facade returns `SEARCH_OK & retval`. | Same; the fixture prepares seven library arrays, so eight criticals. `glib-924-null-array-lookup-*`. |
 | Facade refusals mapped from unsafe reads | No pin counterpart. | Each class (b) record keeps its trigger, false/NULL/out-state and exactly one facade-domain warning (level 16) through `ffi::log_warning` (`libpinyin`/`libzhuyin`). |
-| `ffi::log_warning` with an embedded NUL | — | `CString::new` drops the whole message; GLib `%s` would truncate. No reachable producer: literal messages, operation names and assertion expressions are NUL-free, `TableConfError` and `ChunkHeaderWrite` texts are static, input paths come through `CStr`, configured filenames stop at the first NUL, and backend messages end at `CStr`. Not an admitted outward difference. |
+| `ffi::log_warning` with an embedded NUL | — | `CString::new` drops the whole message; GLib `%s` would truncate. No reachable producer: literal messages, operation names and assertion expressions are NUL-free, `TableConfError` texts are static, input paths come through `CStr`, configured filenames stop at the first NUL, and backend messages end at `CStr`. Not an admitted outward difference. |
 
 GLib `glib/gmessages.h:663-674` calls `g_return_if_fail_warning` then
 returns the given value; `glib/gmessages.c:3193-3201` chooses critical and
@@ -483,7 +483,7 @@ NULL; `glib/gmacros.h:932-939` selects `__PRETTY_FUNCTION__` for this C++
 build. GLib's own array checks use its `GLib` domain. GLib invokes the
 handler before it enforces the fatal mask (`glib/gmessages.c:1274-1313`), so
 under fatal criticals the pin dies of SIGTRAP at the segment critical;
-oxpinyin does not (D1, POLICY-ACCEPTED).
+oxpinyin does not (the [no-critical exception](#the-no-critical-exception), POLICY-ACCEPTED).
 
 `SubPhraseIndex::load` first deletes the old owning chunk, reads the total
 and offsets, tests three separators, installs views, then tests the end
@@ -504,7 +504,7 @@ closure implied):
 | Adapter path | Exported operations reaching the warning channel |
 | --- | --- |
 | Both `context.rs` | P/Z `init`, `save`. |
-| Both `config.rs`; pinyin `state.rs::load_addon`/`unload_addon` | P `set_full_pinyin_scheme`, `set_double_pinyin_scheme`, `set_zhuyin_scheme`; Z `set_full_pinyin_scheme`, `set_chewing_scheme`; P/Z `load_phrase_library`, `unload_phrase_library`, `mask_out`; P `load_addon_phrase_library`, `unload_addon_phrase_library`. |
+| Both `config.rs`; pinyin `state.rs::load_addon` | P `set_full_pinyin_scheme`, `set_double_pinyin_scheme`, `set_zhuyin_scheme`; Z `set_full_pinyin_scheme`, `set_chewing_scheme`; P/Z `load_phrase_library`, `unload_phrase_library`, `mask_out`; P `load_addon_phrase_library`, `unload_addon_phrase_library`. |
 | Both `cursor.rs` | P `get_pinyin_key`, `get_pinyin_key_rest`, `get_left_pinyin_offset`, `get_right_pinyin_offset`; Z `get_zhuyin_key`, `get_zhuyin_key_rest`, `get_left_zhuyin_offset`, `get_right_zhuyin_offset`. |
 | Both `keys.rs` | P/Z `parse_full_pinyin`; P `get_pinyin_is_incomplete`. |
 | Both `sentence.rs`, `phrase.rs` | P/Z `guess_sentence`, `guess_sentence_with_prefix`, `get_character_offset`, `phrase_segment`; P `get_sentence`, `guess_candidates`; Z `guess_candidates_before_cursor`, `guess_candidates_after_cursor`. |
@@ -538,11 +538,11 @@ allocation graph and no whole-process OOM equivalence is claimed.
 | Real caller arrays, all four operations | GLib growth failure terminates through fatal allocation. | The same GLib growth; same fatal boundary. |
 | P/Z key renderers, P `get_pinyin_strings`, the auxiliary text | Duplication and concatenation OOM is fatal; the formatted renderer aborts with raw stderr; `get_pinyin_strings` can terminate after writing the first output. | The pin's `g_strdup`/`g_strdup_printf` through `ffi::key_text`, `ffi::strdup`; the auxiliary text is one `g_strdup` of the rendered buffer (`ffi::strdup_raw`): same fatal boundary. |
 | P/Z `in_chewing_keyboard` | Vector and string allocation OOM is fatal; no partial vector. | `ffi::symbol_vector`, the pin's calls: same. |
-| P/Z `token_get_phrase` | Conversion failure writes the declared length and NULL text, returns true, no warning (`pinyin.cpp:1627-1645`; `zhuyin.cpp:1096-1113`). | Both getters write the declared length and NULL text and return true on conversion failure (#1993). |
+| P/Z `token_get_phrase` | Conversion failure writes the declared length and NULL text, returns true, no warning (`pinyin.cpp:1627-1645`; `zhuyin.cpp:1096-1113`). | Both getters write the declared length and NULL text and return true on conversion failure. |
 | P/Z `get_sentence` | Each token conversion is fallible; a NULL conversion leaves NULL before a prefix exists or keeps the prefix, omitting that token; later dup/concat OOM is fatal; true (`lookup/lookup.cpp:27-69`). | `ffi::sentence_text`: the fallible encoder per phrase, then the pin's chain, true even when NULL. |
 | P unigram iterator | Phrase conversion can yield NULL; the row still writes reading and count and returns true; reading allocation OOM terminates (`pinyin.cpp:698-768`). | Fallible `malloc_cstr_with` for the phrase, the pin's `g_strjoinv` for the reading. |
 | P bigram iterator | Pair conversion can yield a NULL first phrase or omit a NULL second phrase; the returned `g_strdup` copies are fatal (`pinyin.cpp:822-836,896-910`; `glib/gstrfuncs.c:576-578`). | `BigramHandle::convert_loaded_pair` with the fallible encoder and `ffi::strconcat_pair`; the returned copies are the pin's `g_strdup`. |
-| P/Z `phrase_segment` temporary conversion | Failed conversion of nonempty input leaves length zero: critical, false, old result kept. Empty input proceeds to an empty successful result (`lookup/phrase_lookup.cpp:36-52,129-157,382-433`). | Rust conversion allocation terminates; D1 for the critical. |
+| P/Z `phrase_segment` temporary conversion | Failed conversion of nonempty input leaves length zero: critical, false, old result kept. Empty input proceeds to an empty successful result (`lookup/phrase_lookup.cpp:36-52,129-157,382-433`). | Rust conversion allocation terminates; the [no-critical exception](#the-no-critical-exception) for the critical. |
 | P/Z `iterator_add_phrase`, `remember_user_input`; P `get_character_offset` | Failed conversion leaves length zero; return false before adding, remembering or writing an offset (P `:628-646,3678-3681,3210-3213`; Z `:513-532,2165-2168`). | Rust allocations terminate; ordinary returns kept. |
 | P/Z `lookup_tokens` temporary conversion | Zero length on conversion failure searches zero-length input, clears the output and returns false (P `:2652-2667`, Z `:1678-1693`). | Caller-array ownership is independent of this partition. |
 | P/Z `guess_sentence_with_prefix` | Failed conversion skips the prefix tokens and continues; P frees the prior prefix, stores NULL and keeps the prior length; Z uses a local zero length (P `:1389-1443`, Z `:912-962`). | Rust allocation can terminate first; C allocation staging is not imitated. |
@@ -614,7 +614,7 @@ Verdict: identical; no record needed.
 `g_return_val_if_fail` in `phrase_index.cpp:354-356` logs a critical
 when a loaded sub-index cannot be read. `pinyin_phrase_segment` and
 `zhuyin_phrase_segment` check the pin's precondition at `pinyin.cpp:1454`
-and `zhuyin.cpp:973`. Under D1 none of the six sites writes a critical.
+and `zhuyin.cpp:973`. Under the [no-critical exception](#the-no-critical-exception), none of the six sites writes a critical.
 The pin's registered asserts and aborts are reproduced with
 `std::process::abort()`; class (b) refusals keep exactly one warning with
 the correct domain and level. A warning is observable, so it is never a
@@ -634,7 +634,7 @@ The C-facing path is `pinyin_save` / `zhuyin_save` →
 | Loaded default libraries, ascending index 1..15, skipping absent, NOT_USED and NULL user names | `pinyin.cpp:922-994,1025-1086`; `zhuyin.cpp:559-644` | Exact library order. SYSTEM_FILE/DICTIONARY writes a diff against the mapped system chunk; USER_FILE writes a chunk. |
 | Pinyin `.tmp` staging and rename pass | `pinyin.cpp:971,988,996-1022,1059,1078,1094,1108,1121` | **All** selected libraries, the user pinyin index, user phrase index and user bigram are staged, then renamed in that order. A failure never reorders later files. |
 | Zhuyin staging and immediate renames | `zhuyin.cpp:607-609,633-635,646-690` | Each library, then the pinyin index, phrase index and bigram, is written then renamed individually (`Staged::immediate`). |
-| Chunk open, header, payload, sync and close | `include/memory_chunk.h:536-557`; callers `pinyin.cpp:971,988`, `zhuyin.cpp:607,633` | `oxpinyin::dictionary::io` `chunk::save`: open; one `write` per header word; one payload `write`; `fsync` and `close`, both results ignored. A failed header write is the pin's `assert`, reproduced as an abort (row 77, `ChunkHeaderWrite`). A short or failed payload write is the pin's soft `false` with no sync (`PersistenceError::Io`), tolerated as the pin's callers ignore it. No retry. |
+| Chunk open, header, payload, sync and close | `include/memory_chunk.h:536-557`; callers `pinyin.cpp:971,988`, `zhuyin.cpp:607,633` | `oxpinyin::dictionary::io` `chunk::save`: open; one `write` per header word; one payload `write`; `fsync` and `close`, both results ignored. A failed header write is the pin's `assert`, reproduced as an abort (row 77). A short or failed payload write is the pin's soft `false` with no sync (`PersistenceError::Io`), tolerated as the pin's callers ignore it. No retry. |
 | Staged DBM indexes | `facade_chewing_table2.h:93-96`, `facade_phrase_table3.h:92-95`; `chewing_large_table2_bdb.cpp:135-161`, `phrase_large_table3_bdb.cpp:150-176`; KC `chewing_large_table2_kyotodb.cpp:124-145`, `phrase_large_table3_kyotodb.cpp:139-160`; tkrzw `chewing_large_table2_tkrzwdb.cpp:111-129`, `phrase_large_table3_tkrzwdb.cpp:102-120` | Stale staging is unlinked, backend-native output is created, records are copied, and the backend save finishes before rename. KC dumps snapshots (its synchronize/close branch is `#if 0`); tkrzw synchronizes with `false` then closes; BDB calls the temporary DB's sync with `m_db`, then closes the temporary DB. |
 | Staged bigram | `ngram_bdb.cpp:81-110`; `ngram_kyotodb.cpp:82-113`; `ngram_tkrzwdb.cpp:65-83`; facade `pinyin.cpp:1014-1022`, `zhuyin.cpp:680-690` | Last DBM, before the marker. Backend failures do not prevent the attempted rename. |
 | Failed rename, including a directory at the final name | `pinyin.cpp:1059-1129`; `zhuyin.cpp:609-638,655-690` | The failed staging and destination stay; later files are still attempted; `rename %s to %s failed.` is printed without errno text; then marker and dirty reset. `save_reporting` collects failures; `Context::save_user` prints them after persistence returns. |
@@ -720,12 +720,12 @@ the restore.
 oxpinyin makes the pin's own calls. `oxpinyin::dictionary::io` `config.rs` runs
 `setlocale`, `fopen`, `fscanf`, `feof`, `atoi`, `fprintf` and `fclose`
 through the `libc` crate, with the pin's format strings and call order.
-`data/src/table_info.rs` (`TableConf`) and `data/src/user_files.rs`
+`src/dictionary/data/table_info.rs` (`TableConf`) and `src/dictionary/data/user_files.rs`
 (`UserTableInfo`) keep what the pin does with each answer. The host libc's
 scanner therefore decides malformed spellings, as it does for the pin. That
 is host dependence (policy row 78), not a divergence
 ([source policy, external I/O](../source-policy.md#external-io)).
-`UserTableInfo::to_text` formats the two version fields through `i32`, so a
+`UserTableInfo::save` writes the two version fields through `i32`, so a
 value outside `int` is written back signed, as the pin's `%d` does. An
 unknown ordinary database name aborts, as the pin does (row 44).
 
@@ -806,7 +806,7 @@ or return, so no legal return or error path leaves a different locale:
 
 | Exported call | Pin site | Locale after | oxpinyin site (`context.rs`) |
 | --- | --- | --- | --- |
-| `pinyin_init`, any outcome | `pinyin.cpp:337` (`table.conf` load), then `check_format` `:178,:187` | `"C"` | `init_context` (called by `pinyin_init`), first step |
+| `pinyin_init`, any outcome | `pinyin.cpp:337` (`table.conf` load), then `check_format` `:178,:187` | `"C"` | `pinyin_init`, first step |
 | `zhuyin_init`, any outcome | `zhuyin.cpp:281`, then `check_format` `:126-176` | `"C"` | `zhuyin_init`, first step |
 | `pinyin_save`, past the user-dir and modified guards | `pinyin.cpp:1133-1137,1143` (`mark_version`) | `"C"` | `pinyin_save`, under the same guards |
 | `zhuyin_save`, past its guards | `zhuyin.cpp:547-552,695-698` | `"C"` | `zhuyin_save`, under the same guards |
@@ -814,8 +814,8 @@ or return, so no legal return or error path leaves a different locale:
 | `zhuyin_fini` | `zhuyin.cpp:741-757` releases state and writes no marker | unchanged | none |
 
 Guards: `oxpinyin-capi` `tests/it/locale.rs`
-(`lc_numeric_follows_the_pins_table_info_sites`) and `oxpinyin::dictionary::io`
-`src/config/tests.rs` (`a_failed_init_leaves_lc_numeric_at_c`).
+(`lc_numeric_follows_the_pins_table_info_sites`) and `oxpinyin`
+`src/dictionary/io/config/tests.rs` (`a_failed_init_leaves_lc_numeric_at_c`).
 
 The "Locale after" results assume that no other thread changes the locale
 at the same time. `setlocale` is process-wide and not thread-safe, in the
@@ -839,7 +839,7 @@ oxpinyin's mapping is `oxpinyin::dictionary::io` `chunk::load` and the mapping s
   (row 96). The split is filesystem-dependent.
 - Sparse chunk mapping after fini: row 109, a pin resource defect with no
   compatibility exception
-  ([record](upstream-divergences.md#a-sparse-chunks-whole-mapping-is-retained-after-fini-865-policy-row-109)).
+  ([record](upstream-divergences.md#a-sparse-chunks-whole-mapping-is-retained-after-fini-policy-row-109)).
 - Other write, read and unlink failures and raw stderr: open.
 
 ### G13 — C primitives
@@ -861,7 +861,7 @@ lookup accumulate natural logs in `gfloat`. Three of the seven sites
 (`phonetic_lookup.h:39,250`, `phrase_lookup.cpp:40`) pass a `float`, so
 they resolve to `std::log(float)` in `<cmath>`. oxpinyin uses Rust's
 standard maths (`ln` in
-`engine/src/nbest.rs` and `engine/src/phrase.rs`). The class (a) register is
+`src/conversion/nbest.rs` and `src/conversion/phrase.rs`). The class (a) register is
 row 11. Basic arithmetic and float-to-integer comparator or frequency
 conversion are not class (a) because floats occur; they are G5 and G6.
 
@@ -871,7 +871,7 @@ conversion are not class (a) because floats occur; they are G5 and G6.
   punctuation's stored words (`PhraseText`). The pin's
   `punct_table.cpp:57-94` walks bytes; see
   [Punctuation values contain whole words](upstream-divergences.md#punctuation-values-contain-whole-words).
-- `prepend_punctuations` encodes them with `phrase_text_bytes`. That is the
+- `publish_punctuations` encodes them with `phrase_text_bytes`. That is the
   `g_string_append_unichar` form (GLib 2.84.4 `gstring.c:816-888` copies
   `g_unichar_to_utf8`, `gutf8.c:546-596`).
 - `PunctTable::punctuations` fails only on a failed read. An unopened
@@ -913,16 +913,16 @@ from exported-surface coverage; it is not "identical", and the exclusion
 authorises no deletion.
 
 The tools are drop-in ports of the pin's utilities
-([external I/O](external-io-boundary.md#proposed-crate-and-staged-implementation)).
-They make the pin's calls through `oxpinyin::dictionary::io` `tool.rs`: `taglib` is
-`oxpinyin-utils/src/utils_helper/taglib.rs`, and `atoi`, `atol`,
+([external I/O](external-io-boundary.md#the-io-modules)).
+They make the pin's calls through `tool-support/src/input.rs`: `taglib` is
+`utils/src/utils_helper/taglib.rs`, and `atoi`, `atol`,
 `g_strsplit_set`, `g_unichar_isspace` and `g_unichar_isgraph` are the
 host's. So the separator, escape, category and numeric results are the
 host's, as for the pin (pin `tag_utility.cpp:94-95,118-264`;
 `table_text_parser.h:34-120`; `utils/utils_helper.h:51-72`).
 
 - Ordinary tagged interpolation input: identical, the pin's taglib with
-  the pin's GLib calls ([grammar record](interpolation2-grammar.md)).
+  the pin's GLib calls ([grammar record](../design/tools.md#the-interpolation-text)).
 - Quoted and dangling escapes, Unicode categories, unexpected or missing
   tags: the pin's calls (`g_unichar_isspace`, `g_unichar_isgraph`,
   `g_warning`); the macro checks are plain Rust without GLib's critical
@@ -936,7 +936,7 @@ host's, as for the pin (pin `tag_utility.cpp:94-95,118-264`;
   `table_text_read_pinyin_record` / `_punct_record` grammar in
   `utils/src/storage/table_text.rs`.
 
-The [frozen tool cases](../runbooks/tool-diff.md) hold these.
+The [frozen tool cases](../testing/README.md#utility-compatibility-cases) hold these.
 
 ## Exported C string inputs
 
@@ -944,7 +944,7 @@ The 25 exported functions with string inputs (29 parameters) convert through
 `oxpinyin` and the `oxpinyin::dictionary::io` filename helper (classification row 9), with the pin's
 invalid, non-scalar and NULL outcomes per parameter.
 
-## Executable copies of external-library algorithms (2026-10-29 UTC)
+## Executable copies of external-library algorithms
 
 This section follows the ruling "No ported external-library internals"
 ([compatibility policy](compatibility-policy.md#no-ported-external-library-internals)).
@@ -955,7 +955,7 @@ probe order exists.
 
 **Compliant, not ports:**
 
-- `oxpinyin/src/data/table_entries.rs` calls `Vec::binary_search` on a
+- `src/dictionary/data/table_entries.rs` calls `Vec::binary_search` on a
   token list that its own `insert` keeps sorted. That is the standard
   API with its documented semantics.
 - The `oxpinyin` UTF-8 codecs are ABI-prescribed boundary
@@ -974,10 +974,10 @@ invalid lengths and other unsafe conditions still apply in full.
 
 | Item | Operations and callers | Implementation | Parity | Inputs that differ; cases that become `POLICY-ACCEPTED` | Tests |
 | --- | --- | --- | --- | --- | --- |
-| A | `oxpinyin/src/engine/nbest.rs` candidate and prediction sorts (`pinyin.cpp:1678-1709,2286,2440-2445`; `zhuyin.cpp:1129-1144,1529,1610`). | `candidate::rank_by_frequency`: stable std sorting with the enabled length/span fields and native `rhs.wrapping_sub(lhs) as i32` frequency comparison. Each leading-key tie group is guarded; only cyclic groups use stable numeric descending fallback. | Exactly where every leading-key tie group's frequencies fit in a circular interval narrower than 2³¹, including wraparound across zero. Antipodal pairs are inconsistent and rejected by the guard. λ alone does not determine consistency. | Only cyclic groups may differ ([item A finding](upstream-divergences.md#candidate-sorting-guards-the-wrapping-frequency-order)); the four `row58-signed-{score,duplicate}-{off,on}` cases must MATCH, never POLICY-ACCEPTED. | `candidate.rs` guard tests (order laws at boundary triples, empty lists, ties, antipodal pairs, cycles, leading-field isolation); stable ties, disabled keys, dedup alignment and `session::tests::the_pinyin_length_key_wraps_at_eight_bits`. |
+| A | `src/conversion/nbest.rs` candidate and prediction sorts (`pinyin.cpp:1678-1709,2286,2440-2445`; `zhuyin.cpp:1129-1144,1529,1610`). | `candidate::rank_by_frequency`: stable std sorting with the enabled length/span fields and native `rhs.wrapping_sub(lhs) as i32` frequency comparison. Each leading-key tie group is guarded; only cyclic groups use stable numeric descending fallback. | Exactly where every leading-key tie group's frequencies fit in a circular interval narrower than 2³¹, including wraparound across zero. Antipodal pairs are inconsistent and rejected by the guard. λ alone does not determine consistency. | Only cyclic groups may differ ([item A finding](upstream-divergences.md#candidate-sorting-guards-the-wrapping-frequency-order)); the four `row58-signed-{score,duplicate}-{off,on}` cases must MATCH, never POLICY-ACCEPTED. | `candidate.rs` guard tests (order laws at boundary triples, empty lists, ties, antipodal pairs, cycles, leading-field isolation); stable ties, disabled keys, dedup alignment and `session::tests::the_pinyin_length_key_wraps_at_eight_bits`. |
 | B | `nbest.rs` node and beam selection. Callers: the two-slot node insert (`lookup/phonetic_lookup_heap.h:56-81`), beam selection (`lookup/phonetic_lookup.h:770-771`) and final-tail selection (`:331-337`). | `select_top`: `select_nth_unstable_by` at `k − 1`, then a sort of the `k`-prefix, on a complete key (`selection_compare`). `Node::keep`: direct two-slot transitions. | **Pinyin: everywhere.** The S1/S2 key (adjusted S, then batch position) is total, and the node transitions are derived from the pin. **Zhuyin:** wherever the comparator is a strict weak order and no two values tie on both length and score. | **Zhuyin only.** (1) λ outside `[0, 1]`, where NaN and finite scores of one length meet in one selection and libstdc++'s sequence decides. (2) Exact ties of length and score, where the heap's positional order differs from batch order. The accepted cases are in [Zhuyin selection uses length, raw score and input order](upstream-divergences.md#zhuyin-selection-uses-length-raw-score-and-input-order). | `nbest.rs` tests, including `selection_keeps_the_complete_key_at_each_limit` and `backtracking_uses_the_physical_slot_after_batch_selection`; `binary_heap_top` is a test-only comparison. |
-| C | `oxpinyin/src/single_gram.rs` `lower_bound_records`, behind `lower_bound` and `find`. It serves `get_freq`, `set_freq`, `insert_freq` and the search walk (`storage/ngram.cpp:161,185,239,259`; `include/stl_lite.h:29`). | `records.partition_point(\|r\| record_token(r) < token)` on the existing `[[u8; ITEM_LEN]]` view; unpartitioned data as above. | Wherever `item < probe` is partitioned over the stored items. That includes every gram the pin's writers produce, since `insert_freq` inserts at the lower bound (`ngram.cpp:185-200`). | Stored grams where an item below the probe follows one at or above it: foreign or hand-edited DBM values, or a user gram stored out of order and interleaved by `merge_single_gram` (`ngram.cpp:308-349`). The record names the toolchain. Accepted cases: [Stored gram partitions: phrase segmentation](upstream-divergences.md#stored-gram-partitions-phrase-segmentation) and [Stored gram partitions: training](upstream-divergences.md#stored-gram-partitions-training). | `single_gram.rs` tests, including `partitioned_records_find_the_first_not_less`. |
-| D | `oxpinyin/src/user/user_index.rs` `Entry::equal_range`. Callers: `Entry::add_index` and `Entry::remove_index` (`storage/chewing_large_table2.h:208-255`, `phrase_exact_less_than2`). | `search_records::<N>`: two `partition_point`s over `as_chunks::<N>()` (design note 4); unpartitioned data as above. | Wherever the entry's items are ordered by `phrase_exact_less_than2`, as the pin's `add_index` keeps them (`:216-229`). | KC and tkrzw entry chunks whose order a mask walk broke by leaving a previous record's tail (module docs); the mask cases on the kc and tkrzw cells. | `user_index.rs` `entry_ops_keep_the_pins_order_and_report_presence` covers sorted entries. |
+| C | `src/dictionary/single_gram.rs` `lower_bound_records`, behind `lower_bound` and `find`. It serves `get_freq`, `set_freq`, `insert_freq` and the search walk (`storage/ngram.cpp:161,185,239,259`; `include/stl_lite.h:29`). | `records.partition_point(\|r\| record_token(r) < token)` on the existing `[[u8; ITEM_LEN]]` view; unpartitioned data as above. | Wherever `item < probe` is partitioned over the stored items. That includes every gram the pin's writers produce, since `insert_freq` inserts at the lower bound (`ngram.cpp:185-200`). | Stored grams where an item below the probe follows one at or above it: foreign or hand-edited DBM values, or a user gram stored out of order and interleaved by `merge_single_gram` (`ngram.cpp:308-349`). The record names the toolchain. Accepted cases: [Stored gram partitions: phrase segmentation](upstream-divergences.md#stored-gram-partitions-phrase-segmentation) and [Stored gram partitions: training](upstream-divergences.md#stored-gram-partitions-training). | `single_gram.rs` tests, including `partitioned_records_find_the_first_not_less`. |
+| D | `src/dictionary/user/user_index.rs` `Entry::equal_range`. Callers: `Entry::add_index` and `Entry::remove_index` (`storage/chewing_large_table2.h:208-255`, `phrase_exact_less_than2`). | `search_records::<N>`: two `partition_point`s over `as_chunks::<N>()` (design note 4); unpartitioned data as above. | Wherever the entry's items are ordered by `phrase_exact_less_than2`, as the pin's `add_index` keeps them (`:216-229`). | KC and tkrzw entry chunks whose order a mask walk broke by leaving a previous record's tail (module docs); the mask cases on the kc and tkrzw cells. | `user_index.rs` `entry_ops_keep_the_pins_order_and_report_presence` covers sorted entries. |
 
 **Item A.** Candidate lists use stable `slice::sort_by` over cached enabled
 keys and keep the dedup-only `m_freq`. Predicted lists sort their rows
@@ -1080,34 +1080,34 @@ Buckets:
 
 | # | oxpinyin item (repository-relative path) | Pin cite (`074a2219`) | Bucket | Reason |
 | --- | --- | --- | --- | --- |
-| 1 | `oxpinyin-capi/src/dict.rs`, `oxzhuyin-capi/src/dict.rs`: `glib_sys::g_array_set_size` / `g_array_append_vals` on the caller's array | `pinyin.cpp:2805,2817`; `zhuyin.cpp:1797,1809` | Boundary | The caller owns a real `GArray`. |
+| 1 | `capi/src/dict.rs`, `zhuyin-capi/src/dict.rs`: `glib_sys::g_array_set_size` / `g_array_append_vals` on the caller's array | `pinyin.cpp:2805,2817`; `zhuyin.cpp:1797,1809` | Boundary | The caller owns a real `GArray`. |
 | 2 | `ffi.rs` (both facades) `strdup`, `strdup_raw`, `key_text`, `strjoinv`, `symbol_vector`, `sentence_text` (the pin's GLib calls), `malloc_cstr_with`, `take_owned_cstr`; the hand-declared `malloc` / `free` | `g_free` / `g_strfreev` ownership of returned strings (`pinyin.cpp:715-716,733`) | Boundary | Ownership and lifetime of returned C strings; `extern "C"` declarations are permitted. |
 | 3 | `ffi.rs` (both facades) `log_warning` (`g_log` at warning level in the facade's domain) and the lines it carries for class (b) refusals and notices with no pin counterpart | none: the pin's `assert` / `abort()` sites, for example `pinyin.cpp:2507` (`pinyin_choose_candidate`) and `:3738` (`pinyin_remove_user_candidate`), abort in the C adapters and write no such line | Behaviour | The warning text is oxpinyin's own and is not compared with the pin. |
 | 4 | `phrase.rs` (both facades), NULL `sentence`: GLib's `g_utf8_strlen` critical | `pinyin.cpp:1450`; `zhuyin.cpp:969`; GLib 2.84.4 `gutf8.c:240` | Imitation → Boundary | The pin's call, `glib_sys::g_utf8_strlen(sentence, -1)`, so GLib logs its own critical (domain `GLib`, `p != NULL \|\| max == 0`) and applies the caller's fatal mask. A hand-spelled copy of GLib's internal `g_return_val_if_fail` is rejected. |
-| 5 | `phrase.rs` (both facades), invalid UTF-8: the pin's `g_return_if_fail_warning(NULL, "bool pinyin_phrase_segment(pinyin_instance_t*, const char*)", "num_of_chars == ucs4_len")` and the zhuyin twin | `pinyin.cpp:1454`; `zhuyin.cpp:973` | Rust implementation | Decision D1: the call answers `false` and keeps the earlier result, with no log call. [Phrase segmentation writes no invalid-UTF-8 critical](upstream-divergences.md#phrase-segmentation-writes-no-invalid-utf-8-critical). |
-| 6 | `SubPhraseIndex::load`'s four `g_return_val_if_fail` checks | `phrase_index.cpp:354-356,361` | Rust implementation | Decision D1. `LayoutFault` keeps only `total_freq`, which the load, reload and save use for the pin's empty sub-index and totals. [Phrase-library layout faults write no critical](upstream-divergences.md#phrase-library-layout-faults-write-no-critical). |
+| 5 | `phrase.rs` (both facades), invalid UTF-8: the pin's `g_return_if_fail_warning(NULL, "bool pinyin_phrase_segment(pinyin_instance_t*, const char*)", "num_of_chars == ucs4_len")` and the zhuyin twin | `pinyin.cpp:1454`; `zhuyin.cpp:973` | Rust implementation | The [no-critical exception](#the-no-critical-exception): the call answers `false` and keeps the earlier result, with no log call. [Phrase segmentation writes no invalid-UTF-8 critical](upstream-divergences.md#phrase-segmentation-writes-no-invalid-utf-8-critical). |
+| 6 | `SubPhraseIndex::load`'s four `g_return_val_if_fail` checks | `phrase_index.cpp:354-356,361` | Rust implementation | The [no-critical exception](#the-no-critical-exception). `LayoutFault` keeps only `total_freq`, which the load, reload and save use for the pin's empty sub-index and totals. [Phrase-library layout faults write no critical](upstream-divergences.md#phrase-library-layout-faults-write-no-critical). |
 | 7 | `oxpinyin::dictionary::io` `config.rs`, `native.rs` (`setlocale`, `fopen`, `fscanf`, `feof`, `atoi`, `fprintf`, `fclose` through `libc`); the facades' locale calls | `table_info.cpp:197,208-291,328,338-359,372-394` | Boundary | External I/O. The [`LC_NUMERIC` ruling](compatibility-policy.md#lc_numeric-after-init-row-39) stands. |
-| 8 | `oxpinyin-capi/src/types.rs` `GArray`, `GUint`, `GChar`; `oxpinyin` packed `ChewingKey`; the casts at exported parameters (`cursor.rs`, `iterators.rs`, `user_data.rs`) | `pinyin.h`, `zhuyin.h`; `chewing_key.h:111-113` | Boundary | The exported signatures prescribe the widths. |
+| 8 | `capi/src/types.rs` `GArray`, `GUint`, `GChar`; `oxpinyin` packed `ChewingKey`; the casts at exported parameters (`cursor.rs`, `iterators.rs`, `user_data.rs`) | `pinyin.h`, `zhuyin.h`; `chewing_key.h:111-113` | Boundary | The exported signatures prescribe the widths. |
 | 9 | The `ffi.rs` of each C crate `utf8_to_ucs4`, `filename`; `oxpinyin` `editor::parse` `utf8_prefix`, and the direct zhuyin reading of `Context::plan_import_zhuyin`; `ucs4.rs` `decode`, `prefix_text`; `phrase_text.rs` `phrase_text_bytes`, `encode_words`, `encode_word` | `g_utf8_to_ucs4` / `g_ucs4_to_utf8` at the C string entries (`pinyin.cpp:568-571,1450-1454`) | Boundary | ABI-prescribed encodings. |
-| 10 | `oxpinyin` `PhraseText`; `oxpinyin` `phrase_library` `phrase_text`, `phrase_codes`, `phrase_chars`; `row_format` `punct_text` | `lookup.cpp:39-60`; `pinyin.cpp:1627-1645` | Behaviour | Stored code points; the outward cut is row 9. |
+| 10 | `oxpinyin` `PhraseText`; `oxpinyin` `phrase_item` `phrase_text`, `phrase_codes`; `row_format` `punct_text` | `lookup.cpp:39-60`; `pinyin.cpp:1627-1645` | Behaviour | Stored code points; the outward cut is row 9. |
 | 11 | `oxpinyin` `nbest.rs` `select_top`, `tail_merge`, `Node::keep` | `phonetic_lookup_heap.h:56-81,108-122`; `phonetic_lookup.h:141-172,331-337,770-771` | Behaviour | The selection rule and slot semantics, as std selection and sort (item B; S3). `binary_heap_top` is a test-only comparison. |
-| 12 | `oxpinyin` `candidate.rs` guarded frequency order; `session/mod.rs` `RankKey`, `compare_descending`, `for_sort_word`, `rank_candidates`; `oxpinyin-capi` `predict.rs` row sort | `pinyin.cpp:1678-1709,2286,2440-2445`; `zhuyin.cpp:1129-1144` | Behaviour | Stable std sort over the enabled keys; the `rhs.wrapping_sub(lhs) as i32` frequency order and the eight-bit span are retained (item A). |
+| 12 | `oxpinyin` `candidate.rs` guarded frequency order; `session/mod.rs` `RankKey`, `compare_descending`, `for_sort_word`, `rank_candidates`; `oxpinyin` `predict.rs` `sort_predicted` | `pinyin.cpp:1678-1709,2286,2440-2445`; `zhuyin.cpp:1129-1144` | Behaviour | Stable std sort over the enabled keys; the `rhs.wrapping_sub(lhs) as i32` frequency order and the eight-bit span are retained (item A). |
 | 13 | `session/mod.rs` `amplified_frequency`, `amplified_frequency_with_bigram` | `pinyin.cpp:1811-1824,1862-1866`; `zhuyin.cpp:1264-1268` | Behaviour | The ruled scaled `guint32` ranking key. |
 | 14 | `session/mod.rs` `dedup_ranked_by_text`, `dedup_by_text_keep_first` | `pinyin.cpp:2128-2138`; `zhuyin.cpp:1406-1416` | Behaviour | One row per text. |
-| 15 | `oxpinyin-capi` `predict.rs` `prepend_punctuations` | `pinyin.cpp:2468-2494` | Behaviour | Distinct punctuation strings before the predictions. |
+| 15 | `oxpinyin` `publish.rs` `InstanceView::publish_punctuations` | `pinyin.cpp:2468-2494` | Behaviour | Distinct punctuation strings before the predictions. |
 | 16 | `oxpinyin` `single_gram.rs` `lower_bound`, `find` | `ngram.cpp:161,185,215,239,259` | Behaviour | `partition_point` (item C). |
 | 17 | `oxpinyin` `user_index.rs` `Entry::equal_range` | `chewing_large_table2.h:208-255` | Behaviour | Two `partition_point`s (item D). |
-| 18 | `oxpinyin::dictionary::io` `path.rs` `build_filename`, `build_path`, `build_bytes` | `g_build_filename` at `pinyin.cpp:150-165,250-259,331-338,395-400,952-1121`; `zhuyin.cpp:104-119,196-203,276-282,337-342,585-687` | Boundary | The pin's call through `glib-sys` ([external I/O](external-io-boundary.md#proposed-crate-and-staged-implementation)); decision D2. |
+| 18 | `oxpinyin::dictionary::io` `path.rs` `build_filename`, `build_path` | `g_build_filename` at `pinyin.cpp:150-165,250-259,331-338,395-400,952-1121`; `zhuyin.cpp:104-119,196-203,276-282,337-342,585-687` | Boundary | The pin's call through `glib-sys` ([external I/O](external-io-boundary.md#the-io-modules)); the [`g_build_filename` decision](#the-g_build_filename-decision). |
 | 19 | The lines of the pin's glue, `load %s failed!`, `mmap %s failed!` and `rename %s to %s failed.`: each C crate writes them with `fputs` on the C library's `stderr` (`ffi.rs` `stderr_line`), when the library reports the event (`editor::Event`, `OpenError`). The library's own tests write the last two to Rust's `std::io::stderr` in their `Debug` form (`editor::test_fixture::print_event`) | `table_info.cpp:201,332`; `pinyin.cpp:256,290,338,956,1059-1121,1265`; `zhuyin.cpp:200,282,589,609-687,800` | Boundary | External I/O. |
 | 20 | `oxpinyin` `persistence.rs` `save_reporting`, the rename order, `tolerate`, `write_marker`, `clean_user_files`, `.tmp` staging | `pinyin.cpp:149-170,922-1130`; `zhuyin.cpp:547-700`; `memory_chunk.h:536-549` | Boundary | Files on disk, their order and the save's answers (G10). The rename and unlink calls are the pin's, through `oxpinyin::dictionary::io` `path.rs` (external I/O). |
 | 21 | `oxpinyin::dictionary::io` `chunk.rs` `save`, called by `persistence.rs` `write_chunk_file` | `memory_chunk.h:536-557` | Boundary | The pin's `open`, two header `write`s, one payload `write`, `fsync` and `close` (external-I/O stages 2 and 3). |
 | 22 | `oxpinyin::dictionary::io` `chunk.rs` `load`; `oxpinyin` `phrase_library.rs` `map_chunk`, `directory_end` | `memory_chunk.h:420-427,470-520` | Boundary | The chunk format and the pin's mapping call (external I/O, row 109). |
 | 23 | `oxpinyin` `row_format.rs` `decode_puncts` | `punct_table.cpp:56-94` | Behaviour | Whole-word reading, the language-artefact record [Punctuation values contain whole words](upstream-divergences.md#punctuation-values-contain-whole-words). |
-| 24 | `oxpinyin` `table_info.rs` `TableConf::parse`; `user_files.rs` `UserTableInfo::parse`, `to_text` | `table_info.cpp:122-131,194-294,338-394` | Boundary | The `table.conf` / `user.conf` reads and write are the pin's `fscanf` / `fprintf` calls through `oxpinyin::dictionary::io`; the domain checks stay here. |
-| 25 | `oxpinyin` `facade/aux_text.rs` `SharedMatrix::full`, `double`, `chewing`, `split_zhuyin` | `pinyin.cpp:3295-3576` | Behaviour | The byte delta used as a character offset is libpinyin's defect, reproduced (limb 4). |
-| 26 | The tools' numeric fields, `printf("%f")` output and Unicode categories: `oxpinyin::dictionary::io` `tool.rs` `atoi`, `atol`, `unichar_isgraph`, `fprintf` | `tag_utility.cpp:127-264`; `utils_helper.h:23-69`; `printf("%f")` at `estimate_interpolation.cpp:116-139`, `eval_correction_rate.cpp:201-203` | Boundary | The pin's calls through `libc` and `glib-sys` (external I/O). |
-| 27 | `oxpinyin-utils/src/utils_helper/taglib.rs`; `oxpinyin::dictionary::io` `tool.rs`, `native.rs` | `tag_utility.cpp:70-299`; the tools' GLib and libc calls | Boundary | libpinyin's own taglib in Rust; its GLib and libc calls are real (`glib-sys`, `libc`). `Required` is a `HashMap`; no hash order reaches output. |
-| 29 | Wrapping in-memory totals: `oxpinyin` unigram total; `oxpinyin` `phrase_libraries.rs`, `lm/mod.rs`; `oxpinyin` `store.rs`, `registry.rs`, `seed.rs`; the `guint8` pronunciation count in `store_libpinyin.rs` | `phrase_index.h:615,633`; `phrase_index.cpp:28` | Boundary | On-disk `guint32` / `guint8` widths; defined unsigned wrap. |
+| 24 | `oxpinyin` `table_info.rs` `TableConf::load`; `user_files.rs` `UserTableInfo::load`, `save` | `table_info.cpp:122-131,194-294,338-394` | Boundary | The `table.conf` / `user.conf` reads and write are the pin's `fscanf` / `fprintf` calls through `oxpinyin::dictionary::io`; the domain checks stay here. |
+| 25 | `oxpinyin` `editor/aux_text.rs` `SharedMatrix::full`, `double`, `chewing`, `split_zhuyin` | `pinyin.cpp:3295-3576` | Behaviour | The byte delta used as a character offset is libpinyin's defect, reproduced (limb 4). |
+| 26 | The tools' numeric fields, `printf("%f")` output and Unicode categories: `tool-support/src/input.rs` `atoi`, `atol`, `unichar_isgraph`, `fprintf` | `tag_utility.cpp:127-264`; `utils_helper.h:23-69`; `printf("%f")` at `estimate_interpolation.cpp:116-139`, `eval_correction_rate.cpp:201-203` | Boundary | The pin's calls through `libc` and `glib-sys` (external I/O). |
+| 27 | `utils/src/utils_helper/taglib.rs`; `tool-support/src/input.rs`; `oxpinyin::dictionary::io` `native.rs` | `tag_utility.cpp:70-299`; the tools' GLib and libc calls | Boundary | libpinyin's own taglib in Rust; its GLib and libc calls are real (`glib-sys`, `libc`). `Required` is a `HashMap`; no hash order reaches output. |
+| 29 | Wrapping in-memory totals: `oxpinyin` unigram total; `oxpinyin` `phrase_libraries.rs`, `lm/mod.rs`; `oxpinyin` `store.rs`, `seed.rs`; the `guint8` pronunciation count in `store_libpinyin.rs` | `phrase_index.h:615,633`; `phrase_index.cpp:28` | Boundary | On-disk `guint32` / `guint8` widths; defined unsigned wrap. |
 | 30 | `oxpinyin` `nbest.rs` node index (`HashMap` beside the node `Vec`) | `phonetic_lookup.h:314-315` | Behaviour | Creation order lives in the `Vec`; the map is a lookup only. |
 
 Out of scope: `oxpinyin`'s DBM calls and test-only code.
@@ -1115,12 +1115,14 @@ The table has no row 28; the other rows keep their numbers.
 
 Result: Boundary rows 1, 2, 7–9, 18–22, 24, 26, 27 and 29. Behaviour rows
 3, 10–17, 23, 25 and 30, each named for its behaviour. Row 4 makes the
-pin's call. Rows 5 and 6 use Rust checks under D1. No imitation remains.
+pin's call. Rows 5 and 6 use Rust checks under the [no-critical exception](#the-no-critical-exception). No imitation remains.
 
 ### Maintainer decisions
 
-**D1 — the pin's own `g_return_val_if_fail` criticals (rows 5 and 6).**
-A narrow exception to the library stderr ruling. For both facades'
+#### The no-critical exception
+
+This decision covers the pin's own `g_return_val_if_fail` criticals (rows 5 and 6).
+It is a narrow exception to the library stderr ruling. For both facades'
 `phrase_segment` and for `SubPhraseIndex::load`, oxpinyin keeps the pin's
 return values, state changes and continuation exactly. It emits no
 critical and substitutes no other log call. Two observable differences are
@@ -1135,14 +1137,16 @@ POLICY-ACCEPTED:
 
 This exception applies to the two named calls.
 
-**D2 — `g_build_filename` (row 18).** It is the pin's call, through
+#### The `g_build_filename` decision
+
+Row 18 is the pin's call, through
 external I/O. It keeps the pin's path behaviour, including a file
 name that begins with a separator, which stays beneath its directory.
 
 ## C-maths record
 
 oxpinyin's floating-point sites call `std` directly:
-`engine/src/nbest.rs` and `engine/src/phrase.rs` (`ln`),
+`src/conversion/nbest.rs` and `src/conversion/phrase.rs` (`ln`),
 and `utils/src/training/eval/decode.rs` (`ln`). The scaled candidate
 frequency in `session/mod.rs` `amplified_frequency_with_bigram` is `f32`
 arithmetic stored with `as u32`. Its saturation on out-of-range scores is
@@ -1166,10 +1170,3 @@ Excluded from the exported surface:
 | `dump_max_value` / `dump_all_values` / `dump_matrix`; `#if 0` printf | `printf` | calls are commented out or compiled out. |
 | `zhuyin_parse_chewing` truncated UTF-8 | `g_utf8_next_char`, `g_utf8_strncpy` | `g_utf8_strncpy` uses `strncpy`, which stops at the NUL and pads; no read past the string. |
 | tests | `glib_sys` use in test fixtures | test-only, not shipped. |
-
-## Conclusions
-
-- The valid-input side of every family is C-facing contract; the malformed
-  side is the named class, record or host dependence.
-- `LC_NUMERIC` is retained under the [locale ruling](compatibility-policy.md#lc_numeric-after-init-row-39).
-- The math record is row 11: `log` is class (a).

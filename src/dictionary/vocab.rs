@@ -41,7 +41,7 @@ pub const TSI_DICTIONARY: u8 = 1;
 pub const GBK_DICTIONARY: u8 = 2;
 
 // ADDON_DICTIONARY, novel_types.h:159; addon.bin is a USER_FILE entry. See
-// docs/findings/phrase-union.md and docs/findings/addon-choose-promotion.md.
+// docs/design/conversion.md#window-scan and docs/design/conversion.md#addon-promotion.
 /// Destination library for a chosen addon phrase promoted into the default dictionary.
 pub const ADDON_DICTIONARY: u8 = 5;
 
@@ -49,7 +49,7 @@ pub const ADDON_DICTIONARY: u8 = 5;
 /// Library for network phrases.
 pub const NETWORK_DICTIONARY: u8 = 6;
 
-// USER_DICTIONARY, novel_types.h:161; docs/findings/user-store.md §3.
+// USER_DICTIONARY, novel_types.h:161; docs/design/dictionary.md#the-user-store.
 /// Library for user phrases.
 pub const USER_DICTIONARY: u8 = 7;
 

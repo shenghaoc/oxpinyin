@@ -63,7 +63,7 @@ fn an_apostrophe_is_a_boundary_the_decoder_honours() {
     assert_eq!(&texts(&mut session)[..3], ["西安", "西岸", "锡安"]);
 }
 
-// Basis: Rust fallback contract in docs/findings/session-api.md.
+// Basis: Rust fallback contract in docs/design/editor.md#the-engine-session.
 #[test]
 fn an_input_no_phrase_can_reach_falls_back_to_itself() {
     let input = "qqq";

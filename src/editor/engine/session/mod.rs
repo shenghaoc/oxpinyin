@@ -70,7 +70,7 @@ pub(crate) struct SessionState {
     /// What the user has chosen so far: text, cursor and token history,
     /// kept mutually consistent.
     record: SelectionRecord,
-    /// The §3 constraint store — one cell per raw-buffer byte position,
+    /// The constraint store (`docs/design/conversion.md#constraints`) — one cell per raw-buffer byte position,
     /// the coordinate space the scan matrix and the choose cursor share.
     /// Survives every parse exactly as
     /// upstream's instance-level `m_constraints` survive
@@ -152,7 +152,7 @@ impl SessionState {
     }
 }
 
-/// The pre-§9 parity word: all three sort keys, longer candidates
+/// The default parity word (`docs/design/conversion.md#sort`): all three sort keys, longer candidates
 /// suppressed — what every surface behaved as before the sort word became
 /// an input, so a session that never stores one keeps the recorded
 /// behavior.
@@ -422,8 +422,8 @@ pub(crate) fn build_scan_matrix(
 
 /// The keys the pin's matrix holds per byte position: the selected parse's
 /// keys, plus the resplit, divided and fuzzy additions. See
-/// `docs/findings/matrix-split-tables.md` for the pair lists it states and
-/// `docs/findings/option-bits.md` for the fuzzy step.
+/// `docs/design/input.md#the-key-matrix` for the pair lists it states and
+/// `docs/design/input.md#option-bits` for the fuzzy step.
 ///
 /// `selected_edges` is the selected parse the caller already holds: it must be
 /// `graph.fewest_keys(options)`.

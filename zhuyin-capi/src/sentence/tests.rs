@@ -110,7 +110,7 @@ unsafe fn kinds(instance: *mut crate::types::ZhuyinInstance) -> Vec<lookup_candi
         .collect()
 }
 
-/// S6, the noguess protocol: no sentence guess since the parse, so the n-best results
+/// CS6, the noguess protocol: no sentence guess since the parse, so the n-best results
 /// are empty and nothing is prepended (`zhuyin.cpp:1277-1278` at 074a2219). Before offset 0 the
 /// span loop does not run (`:1563`); inside a key the span is skipped (`:1590-1591`;
 /// `phonetic_key_matrix.cpp:422-423`). A toneless `su` places no key under FORCE_TONE
@@ -147,7 +147,7 @@ fn an_unguessed_before_cursor_window_with_no_span_is_empty() {
     }
 }
 
-/// S6: at a key end every unguessed row is a phrase of the spans ending there,
+/// CS6: at a key end every unguessed row is a phrase of the spans ending there,
 /// NORMAL_CANDIDATE_BEFORE_CURSOR (`zhuyin.cpp:1594`); after a guess the sentence is
 /// prepended as the one BEST_MATCH row (`:1283`, `:1626`), and before offset 0 it is the only
 /// row. Pin observations

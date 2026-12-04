@@ -216,9 +216,9 @@ Cancellation, expiry and an OOM-killed child never count as PASS or SKIP.
 The tkrzw cell, the reference cell, runs only against a sound libtkrzw.
 macOS uses Homebrew's tkrzw and Windows the repository's static build, `just tkrzw` ([setup](setup.md)).
 [Rule 10.2](#10-ci-merge-conditions) states the backend of Linux CI. Local Linux uses the distribution's libtkrzw ([Linux setup](setup.md#linux)).
-A distribution libtkrzw built with LTO is defective before tkrzw 1.0.34 ([upstream issue 71](https://github.com/estraier/tkrzw/issues/71)).
+A distribution libtkrzw built with LTO can be defective ([tkrzw distribution builds](../findings/tkrzw-distro-compat.md)).
 The manual probe is the sentinel test, `tkrzw_library_honours_its_sentinel_protocol`: it fails on a
-defective library ([finding](../findings/tkrzw-distro-compat.md)).
+defective library.
 
 A Linux host provisions its host cell, tkrzw unless `PINYIN_ORACLE_DBM`
 names another; a [pin capture](pin-captures.md) names the other cells with `--cells`.

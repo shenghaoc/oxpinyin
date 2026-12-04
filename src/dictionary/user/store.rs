@@ -6,11 +6,11 @@
 //! user pinyin index and phrase table in their own tables, and a system
 //! library's changes in its live buffer ([`crate::dictionary::user::system_items`]). The user
 //! bigram is held once, as the pin's own `SingleGram` values
-//! (`docs/findings/user-store.md` §5), in the pin's container
+//! (`docs/design/dictionary.md#the-language-model`), in the pin's container
 //! ([`StoreInner::bigram_db`]), and every bigram operation runs the pin's
 //! `SingleGram` code over those bytes ([`crate::dictionary::single_gram`]).
 //! The counts the decoder merges come back as a
-//! [`crate::dictionary::model::UserCountDelta`]; the save cycle is the §4 `m_modified`
+//! [`crate::dictionary::model::UserCountDelta`]; the save cycle (`docs/design/dictionary.md#the-save-cycle`) is the `m_modified`
 //! gate and the persistence point behind `pinyin_save`.
 
 use crate::dictionary::phrase_item::PhraseItemView;
@@ -40,9 +40,9 @@ mod arena;
 /// Which seed rule an update applies.
 #[derive(Clone, Copy)]
 enum SeedPolicy {
-    /// Reselection-expansion rule (`pinyin_train`, §2).
+    /// Reselection-expansion rule (`pinyin_train`, `docs/design/dictionary.md#training-and-edits`).
     Training,
-    /// Flat `INITIAL_SEED` (`pinyin_choose_predicted_candidate`, §2).
+    /// Flat `INITIAL_SEED` (`pinyin_choose_predicted_candidate`, `docs/design/dictionary.md#training-and-edits`).
     Predicted,
 }
 
@@ -1106,7 +1106,7 @@ impl UserStore {
         }
     }
 
-    /// The §5 overlay for scoring `token` after `prev`, read between two commits.
+    /// The user overlay (`docs/design/dictionary.md#the-language-model`) for scoring `token` after `prev`, read between two commits.
     ///
     /// # Errors
     ///

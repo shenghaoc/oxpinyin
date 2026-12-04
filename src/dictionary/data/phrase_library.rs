@@ -1,7 +1,7 @@
 //! Reader for the per-library phrase-index files (the `MemoryChunk` +
 //! `SubPhraseIndex` pair).
 //!
-//! The layout record is `docs/findings/data-formats.md` §2. These
+//! The layout record is `docs/design/dictionary.md#memorychunk-phrase-libraries`. These
 //! are the native library files on every backend (`gb_char.bin`,
 //! `gbk_char.bin`, `opengram.bin`, `merged.bin`, and the addon `*.bin`
 //! libraries), the same ones a libpinyin build ships — no conversion.

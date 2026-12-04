@@ -110,7 +110,7 @@ fn init_failed(error: &oxpinyin::editor::OpenError, system_path: &std::path::Pat
 /// (`PYLibPinyin.cc:43-50` destroys the timer, removes the timeout source,
 /// and calls only `pinyin_fini`; `focusOut` at `PYPPinyinEngine.cc:496`
 /// saves nothing either). The shutdown decision is recorded in
-/// `docs/findings/user-store.md` §6: oxpinyin reproduces the call pattern.
+/// `docs/design/dictionary.md#the-frontends-call-pattern`: oxpinyin reproduces the call pattern.
 ///
 /// It does write `user.conf`, as the pin's does: the open counter
 /// `pinyin_init` raised is lowered (`counter > 1 ? counter - 1 : 0`) and

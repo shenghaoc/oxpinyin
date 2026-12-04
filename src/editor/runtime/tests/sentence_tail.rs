@@ -5,7 +5,7 @@
 //! the pinned oracle's answer for every sampled input. The port's surface is
 //! reproduced through the same ibus call order the fixture captured
 //! (`guess_sentence` → `guess_candidates` → `get_sentence`) over the pinned
-//! libpinyin-data package. `docs/findings/sentence-surface.md` §12 is
+//! libpinyin-data package. `docs/findings/sentence-surface.md#selection-residuals` is
 //! the write-up; this module is its reproduction and its gate.
 
 use std::path::Path;
@@ -339,7 +339,7 @@ pub(crate) fn measure(
 
     for line in &fixture {
         // The junk-leading inputs the oracle cannot parse have no sentence
-        // surface on either side — excluded, exactly as §5 excludes them.
+        // surface on either side — excluded, exactly as the gate (`docs/findings/sentence-surface.md#selection-residuals`) excludes them.
         if line.sentences.is_empty() {
             continue;
         }

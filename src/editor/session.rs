@@ -539,7 +539,7 @@ impl Session<'_, Pinyin> {
         self.clear_candidates();
         // The pin answers `false` for a matrix without a step before it stores the sort
         // word (`pinyin.cpp:2195-2198`); a keyless parse is such a matrix.
-        // §9: the whole sort word, re-stored per call exactly as the pin's
+        // The whole sort word (`docs/design/conversion.md#sort`), re-stored per call exactly as the pin's
         // `instance->m_sort_option = sort_option` (`pinyin.cpp:2203`) — the engine's sort
         // keys, the LONGER gate and the LONGER row of the candidates are all functions of
         // it. The lookup below searches the live dictionary on every call and applies the

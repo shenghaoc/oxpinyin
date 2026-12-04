@@ -25,7 +25,7 @@ oxpinyin's present behaviour is not a reason to retain a difference.
 Divergence starts at Stage 3.
 Existing registered exceptions remain in force until each is revisited on its own.
 
-The [algorithm reference](findings/libpinyin-structures-and-algorithms.md) describes the pin’s structures, algorithms and complexity.
+The [algorithm reference](README.md#design) describes the pin’s structures, algorithms and complexity.
 The PR that changes a recorded structure or algorithm updates it.
 
 Every coefficient of product semantics takes the pin's value: seeds, factors, ceilings, thresholds, beam widths, store widths, epsilons, penalties and discounts.
@@ -134,7 +134,6 @@ The compatibility policy's [decision order](findings/compatibility-policy.md#dec
 The compatibility policy's [crate-placement rule](findings/compatibility-policy.md#crate-placement) decides which crate holds external I/O, DBM, C ABI and core code.
 `oxpinyin::dictionary::io` owns library configuration read/write and locale.
 The [external I/O boundary](findings/external-io-boundary.md) covers configuration, chunks, save and rename, diagnostics, and tools.
-The broader user-library audit stays in #1198.
 
 ### External I/O
 
@@ -148,7 +147,7 @@ No Windows libpinyin build project is started.
 
 ### Internal language artefacts
 
-The compatibility policy's [internal-language-artefact rule](findings/compatibility-policy.md#internal-language-artefacts) (#1303) decides behaviour outside external I/O, as decision-order limb 3.
+The compatibility policy's [internal-language-artefact rule](findings/compatibility-policy.md#internal-language-artefacts) decides behaviour outside external I/O, as decision-order limb 3.
 A language artefact is not reproduced; the difference is recorded and the work continues.
 
 The ruling [No ported external-library internals](findings/compatibility-policy.md#no-ported-external-library-internals) is in the compatibility policy.

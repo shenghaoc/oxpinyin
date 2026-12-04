@@ -128,7 +128,7 @@ fn save_gates_on_dirty_and_roundtrips_through_the_abi() {
     let marker = user_dir.path.join("user.conf");
     assert!(marker.exists(), "init writes the user.conf marker");
 
-    // A clean context: pinyin_save is the §4 unmodified no-op (upstream
+    // A clean context: pinyin_save is the unmodified no-op (`docs/design/dictionary.md#the-save-cycle`) (upstream
     // returns false, pinyin.cpp:1136) and leaves every file untouched.
     let before = std::fs::metadata(&marker)
         .expect("marker exists")
@@ -184,7 +184,7 @@ fn save_gates_on_dirty_and_roundtrips_through_the_abi() {
         )
     };
 
-    // Teardown does NOT save (the §6 shutdown decision: upstream has no
+    // Teardown does NOT save (the frontend call pattern, `docs/design/dictionary.md#the-frontends-call-pattern`: upstream has no
     // flush) — the counts survive because the dirty save above already
     // wrote the profile, exactly the pin's own durability shape.
     unsafe { crate::instance::pinyin_free_instance(instance) };

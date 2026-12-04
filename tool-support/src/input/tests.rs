@@ -200,7 +200,7 @@ fn text_calls_keep_their_format_contracts() {
         Some("你好".as_bytes().to_vec())
     );
     // g_ucs4_to_utf8 refuses a word only when `str[i] >= 0x80000000`
-    // (GLib 2.84.4 glib/gutf8.c:1039; 2.90.0 :1040, the same test). A
+    // (GLib 2.84.4 glib/gutf8.c:1039). A
     // word below 0x200000 takes g_unichar_to_utf8's four-byte branch
     // (2.84.4 :569-572, lead 0xf0): 0x110000 is 0xf0|0x04, 0x80|0x10,
     // 0x80|0x00, 0x80|0x00.

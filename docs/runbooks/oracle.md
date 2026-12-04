@@ -25,7 +25,7 @@ natively, with no container, for the pin of a performance comparison.
 
 The model20 archive is not redistributable
 ([model provenance](../findings/model-provenance.md)). No CI job fetches it, and nothing
-below that needs it runs on GitHub-hosted runners. The oracle never runs on GitHub Actions. No workflow in this
+below that needs it runs on GitHub-hosted runners ([CI merge conditions](verification.md#10-ci-merge-conditions)). No workflow in this
 repository builds the reference image. A host builds it with
 `uv run --managed-python python -X utf8 -m tools.oracle.image build-image`.
 The image holds the libraries only and ships no model-derived data (section 2a).
@@ -73,7 +73,7 @@ the repository.
    `RECIPE_INPUTS` in `build.py` is the one list; `tools.oracle.image` reads
    it for the image tag and for prefix checks. A change to any of the five
    files changes the hash and the image tag. Prefixes and oracle images
-   from the old recipe fail the identity check and must be replaced. A recipe change is not a pin change: the pinned inputs and
+   from the old recipe fail the identity check and are replaced. A recipe change is not a pin change: the pinned inputs and
    the frozen contract captures stay as they are.
 3. **Installed toolchain versions.** The base image is unpinned Debian
    testing. Its contents change over time: libtkrzw, Berkeley DB, Kyoto
@@ -110,8 +110,8 @@ change.
 
 - Only objects that the pin recipe builds are the oracle. Every parity run
   loads only those objects.
-- A distribution build of libpinyin may be compared for information. It never
-  gates a change and never becomes the oracle.
+- A distribution build of libpinyin can be compared for information. It is not
+  the oracle and does not gate a change ([the pin](../pinned-behaviour.md#the-pin)).
 - ibus-libpinyin supplies only the frontend-called ABI subset and the GSettings
   schema. A full build also proves that the pinned frontend builds against the
   pinned backend. The frontend source is not a backend implementation reference.
@@ -231,7 +231,7 @@ The tag holds:
   ([reproducibility boundary](#reproducibility-boundary)).
 
 The tag therefore changes whenever the library hashes or their record can.
-A published tag is never overwritten. `tools.dev.provision`
+Provisioning does not overwrite a published tag. `tools.dev.provision`
 and the commands below derive the tag the same way. The
 image holds `/opt/pinyin-oracle/{bdb,kc,tkrzw}` with `lib/`, `include/`,
 `lib/pkgconfig/` and `oracle-pin.txt`. It holds **no model-derived data**
@@ -422,14 +422,15 @@ Every ordinary test run includes the tkrzw `pin_data` and `sentence_surface_pari
 ### The C-boundary tests
 
 The C-boundary tests never run the pin.
-[Contract references](contract-references.md) describes them, the commands that run them
+[Contract references](../testing/README.md#c-boundary-expectations) describes them, the commands that run them
 and the local-only cross-open check.
 
 ### Training through the C API
 
 `pinyin_train(instance, index)` trains the n-best result `index`. It
-returns false unless `pinyin_guess_sentence` filled the n-best results
-first (`pinyin.cpp:2676` at the pin). It does not use the candidate
+returns false without a user directory (`pinyin.cpp:2671-2672` at the pin)
+and unless `pinyin_guess_sentence` filled the n-best results first
+(`pinyin.cpp:2678-2679`). It does not use the candidate
 list from `pinyin_guess_candidates`. Harnesses and benches therefore reset,
 parse, check full consumption and guess the sentence before they train row 0.
 
@@ -444,11 +445,11 @@ capture certifies both directions:
 - **oxpinyin to libpinyin.** From the same scripted input, oxpinyin writes a
   user directory. The check compares that directory with the directory of the pin:
   - the files that oxpinyin writes in its own format (`user.conf`, the `.dbin`
-    journals and the phrase-library chunks) must be byte-identical to the
+    journals and the phrase-library chunks) are compared byte for byte with the
     files of the pin;
   - oxpinyin writes the database files through the same tkrzw, Berkeley DB and
     Kyoto Cabinet libraries that the pin uses, so the check does not compare their bytes.
-    They must hold identical records, key for key and value for value.
+    The check compares their records, key for key and value for value.
     libpinyin reads those files through the same libraries, so identical
     records mean that libpinyin can read them.
 

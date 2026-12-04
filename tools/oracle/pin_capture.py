@@ -239,7 +239,7 @@ def choose_text(facade, offset, text, normal_only=False):
     return None
 
 
-# S1: exporting libraries 0 and 15, the guint8 truncation (pinyin.cpp:126, :666) and an unloaded slot.
+# CS1: exporting libraries 0 and 15, the guint8 truncation (pinyin.cpp:126, :666) and an unloaded slot.
 
 
 def export_alias(facade, index):
@@ -253,7 +253,7 @@ def export_unloaded(facade, index):
     export_rows(facade, index)
 
 
-# S2: an other-library add on its own, then an accumulation across the compaction at pinyin.cpp:657.
+# CS2: an other-library add on its own, then an accumulation across the compaction at pinyin.cpp:657.
 
 
 def rebatch(facade, rows_):
@@ -266,7 +266,7 @@ def rebatch(facade, rows_):
     export_rows(facade, 7)
 
 
-# S3 and D1: import counts and an import into a slot with no sub-index.
+# CS3 and CR1: import counts and an import into a slot with no sub-index.
 
 
 def import_count(facade, rows_):
@@ -282,7 +282,7 @@ def import_library(facade, library):
     export_rows(facade, 7)
 
 
-# S4: deep paging, the tenth row, the last row and one past the end.
+# CS4: deep paging, the tenth row, the last row and one past the end.
 
 
 def candidate_window(facade, text):
@@ -321,7 +321,7 @@ def row_past_end(facade, text):
     facade.call('pinyin_get_candidate', candidate_window(facade, text))
 
 
-# S5: one option bit on or off for its parser-table row.
+# CS5: one option bit on or off for its parser-table row.
 
 
 def option_walk(facade, case):
@@ -333,7 +333,7 @@ def option_walk(facade, case):
     facade.call('pinyin_get_full_pinyin_auxiliary_text', facade.call('pinyin_get_parsed_input_length'))
 
 
-# S6: zhuyin's noguess protocol, at the zhuyin defaults (USE_TONE|FORCE_TONE, STANDARD).
+# CS6: zhuyin's noguess protocol, at the zhuyin defaults (USE_TONE|FORCE_TONE, STANDARD).
 
 
 def zhuyin_before(facade, case):
@@ -347,7 +347,7 @@ def zhuyin_before(facade, case):
     rows(facade, prefix='zhuyin')
 
 
-# S7: luoma and secondary zhuyin keys after a scheme parse, and the word moves.
+# CS7: luoma and secondary zhuyin keys after a scheme parse, and the word moves.
 
 
 def scheme_key(scheme):
@@ -375,7 +375,7 @@ def word_moves(facade, text):
         facade.call('pinyin_get_right_pinyin_offset', offset)
 
 
-# D3: the pronunciation possibility of an item with an unindexed second reading.
+# CR3: the pronunciation possibility of an item with an unindexed second reading.
 
 
 def dilution(facade, text):
@@ -391,7 +391,7 @@ def dilution(facade, text):
     sentence()
 
 
-# D4: n-best results that survive a keyed reparse.
+# CR4: n-best results that survive a keyed reparse.
 
 
 def stale_nbest(facade, case):
@@ -409,7 +409,7 @@ def stale_nbest(facade, case):
     facade.call('pinyin_get_sentence', 0)
 
 
-# D5: the previous token at an offset past 0 under DYNAMIC_ADJUST.
+# CR5: the previous token at an offset past 0 under DYNAMIC_ADJUST.
 
 
 def dynamic(facade, case):
@@ -429,7 +429,7 @@ def dynamic(facade, case):
     rows(facade)
 
 
-# D8: the n-best training sequence over `pinyin.cpp:1372-1387`, `:2184-2308`, `:2501-2589` and
+# CR8: the n-best training sequence over `pinyin.cpp:1372-1387`, `:2184-2308`, `:2501-2589` and
 # `:2670-2691` at 074a2219.
 
 
@@ -493,7 +493,7 @@ def nbest_train(facade, rounds):
     nbest_surface(facade)
 
 
-# D9 and D10: choosing an n-best row past 0, and the train index boundaries.
+# CR9 and CR10: choosing an n-best row past 0, and the train index boundaries.
 
 
 def nbest_choose(facade, case):
@@ -540,7 +540,7 @@ def train_index(facade, case):
     facade.call('pinyin_train', index)
 
 
-# D11-D14: two contexts, file modes, the numeric locale and an empty segment.
+# CR11-CR14: two contexts, file modes, the numeric locale and an empty segment.
 
 
 def both_learn(facade, rows_):
@@ -585,7 +585,7 @@ def segment(facade, text):
     facade.call('pinyin_get_n_phrase')
 
 
-# D15 and D16: user rows for an incomplete key, and the zhuyin import separators.
+# CR15 and CR16: user rows for an incomplete key, and the zhuyin import separators.
 
 # One-character phrases whose readings differ only in the stored key; the candidate order they
 # probe is `pinyin.cpp:2184-2308` at 074a2219.
@@ -781,32 +781,32 @@ OBSERVATIONS = {
     "key-walk/ni'i": Api(key_walk, "ni'i"),
     **{f'zhuyin-key-abort/{text}': Api(zhuyin_key_abort, text, 'zhuyin') for text in ("'", "''", "'''")},
     **{f'zhuyin-key-walk/{text}': Api(zhuyin_key_walk, text, 'zhuyin') for text in ("ni'", "ni'!", "ni'i")},
-    # S1
+    # CS1
     'export/empty/0': Api(export_rows, 0),
     'export/empty/15': Api(export_rows, 15),
     'export/truncated/256': Api(export_rows, 256),
     'export/truncated/263': Api(export_alias, 263),
     'export/unloaded/2': Api(export_unloaded, 2),
-    # S2
+    # CS2
     'import/rebatch/中国': Api(rebatch, [['中国', "zhong'guo", 4], ['中国', "zhong'guo", 6]]),
-    # S3
+    # CS3
     'import-count/0': Api(import_count, [['零次', "ling'ci", 0]]),
     'import-count/-2': Api(import_count, [['负二', "fu'er", -2]]),
     'import-count/INT_MIN': Api(import_count, [['最小', "zui'xiao", INT_MIN]]),
     'import-count/INT_MAX': Api(import_count, [['最大', "zui'da", INT_MAX]]),
     'import-count/INT_MAX+1': Api(import_count, [['最大', "zui'da", INT_MAX], ['最大', "zui'da", 1]]),
-    # S4
+    # CS4
     'deep-choose/nihao@10': Api(choose_tenth, 'nihao'),
     'deep-choose/shi@10': Api(choose_tenth, 'shi'),
     'last-choose/nihao': Api(choose_last, 'nihao'),
     'last-choose/shi': Api(choose_last, 'shi'),
     'past-end/nihao': Api(row_past_end, 'nihao'),
-    # S5
+    # CS5
     **{f'option-row/on/{text}': Api(option_walk, [OPTION_BASE | bit, text]) for text, bit in _GATED},
     **{f'option-row/off/{text}': Api(option_walk, [(OPTION_BASE | OPTION_GATES) & ~bit, text]) for text, bit in _GATED},
     'option-row/on/egn': Api(option_walk, [OPTION_BASE | 1 << 21, 'egn']),
     'option-distance/chonga': Api(option_walk, [OPTION_BASE | 1 << 28, 'chonga']),
-    # S6
+    # CS6
     **{
         f'zhuyin-noguess-before/su3cl3@{offset}': Api(zhuyin_before, ['su3cl3', offset, False], 'zhuyin')
         for offset in range(7)
@@ -816,32 +816,32 @@ OBSERVATIONS = {
         f'zhuyin-guess-before/su3cl3@{offset}': Api(zhuyin_before, ['su3cl3', offset, True], 'zhuyin')
         for offset in (0, 3, 6)
     },
-    # S7
+    # CS7
     'scheme-key/luoma/nihao': Api(scheme_key(2), 'nihao'),
     'scheme-key/secondary-zhuyin/nihao': Api(scheme_key(3), 'nihao'),
     'word-moves/nihaoshijie': Api(word_moves, 'nihaoshijie'),
-    # D1
+    # CR1
     'import/library/0': Api(import_library, 0),
     'import/library/15': Api(import_library, 15),
-    # D3
+    # CR3
     'import/dilution/cece': Api(dilution, 'cece'),
-    # D4
+    # CR4
     'assembly/stale-nbest/nihao-zhongguo': Api(stale_nbest, ['nihao', 'zhongguo']),
-    # D5
+    # CR5
     # deyi, choosing 的: the pinned bigram's 的 row reorders the window at the cursor under
     # DYNAMIC_ADJUST (checked on oxpinyin over the pinned data before the capture).
     **{f'dynamic/deyi-chosen-de/{word:#x}': Api(dynamic, [word, 'deyi', None, '的']) for word in (0x38A, 0x18A)},
-    # D8
+    # CR8
     'nbest-train/ordinary': Api(nbest_train, [3, 3]),
-    # D9, D10
+    # CR9, CR10
     'nbest-choose/nihao/past-0': Api(nbest_choose, ['nihao', '你']),
     **{f'train-index/nihao/{index}': Api(train_index, ['nihao', index]) for index in (1, 2, 3)},
-    # D11-D14
+    # CR11-CR14
     'two-context/both-learn': Api(both_learn, [['甲甲', "jia'jia", 1], ['乙乙', "yi'yi", 1]]),
     'file-modes/dbm-after-chmod': Api(modes_after_chmod, 0o640),
     'locale/sites': Api(locale_sites, 'C.UTF-8'),
     'segment/empty': Api(segment, ''),
-    # D15, D16
+    # CR15, CR16
     'tie/user-n': Api(tie_user, 'n'),
     'zhuyin-import/run': Api(zhuyin_import, ['你好', "ㄋㄧˇ' ㄏㄠˇ "], 'zhuyin'),
     'zhuyin-import/leading': Api(zhuyin_import, ['你好', ' ㄋㄧˇ ㄏㄠˇ'], 'zhuyin'),

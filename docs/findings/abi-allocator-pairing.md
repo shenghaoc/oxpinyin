@@ -142,7 +142,7 @@ diagnostic for a missing free or an invalid free.
 The [compatibility policy](compatibility-policy.md) ("Returned strings") rules how oxpinyin allocates each caller-owned string: with the pin's GLib call where the pin uses one, and with its fallible encoder where the pin converts with `g_ucs4_to_utf8`.
 This section lists the sites and the paths that the ruling leaves unchanged.
 
-Pin sources: libpinyin `074a2219`; GLib 2.84.4 `gstrfuncs.c`, `garray.c` and `gutf8.c`; `g_vasprintf` from the disassembly of `libglib-2.0.so.0` 2.90.0, which holds `gprintf.c:351`.
+Pin sources: libpinyin `074a2219`; GLib 2.84.4 `gstrfuncs.c`, `garray.c`, `gutf8.c` and `gprintf.c` (`g_vasprintf`, `:337-357`).
 
 ### Sites
 
@@ -209,14 +209,14 @@ conversions and the conversion of each sentence phrase. Those buffers come from 
 
 `Session::sentence_phrases` gives the parts of the row (`SentenceState::parts`):
 one `SentencePart::Token` for each phrase, or one `SentencePart::Raw` for a
-row with no phrase. `Instance::sentence_phrases` resolves
+row with no phrase. `InstanceRead::sentence_phrases` resolves
 each token through the live phrase index when the caller reads the sentence,
 as `convert_to_utf8` does (`lookup/lookup.cpp:37-48`). A token that does not
 resolve repeats the last phrase that resolved in the same read, or adds ""
 when none has: the pin ignores the result of `get_phrase_item` (`:43`), and
 a failed read leaves the item as it was (`storage/phrase_index.cpp:180-206`,
-`storage/phrase_index.h:81-84`). The C helpers (`ffi::sentence_text`,
-`write_owned_sentence`) take that iterator. The GLib calls and their order
+`storage/phrase_index.h:81-84`). The C helper `ffi::sentence_text`
+takes that iterator. The GLib calls and their order
 are unchanged. The candidate
 string stays a snapshot (`zhuyin.cpp:1865-1870`). `BigramExportWalk::get_next_with` does not
 build the phrase of the row. `ExportedBigramRow` carries the pinyin and count.
@@ -235,7 +235,7 @@ on the subject and the pin alike:
   zhuyin rendering).
 
 It expects GLib's `g_error` then SIGTRAP or SIGABRT. For `g_strdup_printf`, it
-expects `gprintf.c:351: failed to allocate memory` on stderr then SIGABRT, with no
+expects `gprintf.c:<line>: failed to allocate memory` on stderr then SIGABRT, with no
 `g_log`.
 
 ```sh

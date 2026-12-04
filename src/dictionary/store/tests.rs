@@ -151,7 +151,7 @@ fn in_memory_store_behaves_as_a_tree_store() {
 mod key_ordering {
     use super::*;
 
-    // docs/findings/store-key-ordering.md specifies unsigned lexicographic order for walks and bounds.
+    // docs/design/dictionary.md#the-store-seam specifies unsigned lexicographic order for walks and bounds.
     #[test]
     fn walks_raw_keys_in_byte_order_and_that_is_not_integer_order() {
         let dir = tempfile::tempdir().unwrap();

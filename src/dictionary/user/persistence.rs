@@ -8,7 +8,7 @@
 //! policy.
 
 // pinyin.cpp:569–582,933–1130; zhuyin.cpp:585–698. Bigram::load_db copies into memory,
-// save_db writes a fresh file. See docs/findings/user-store.md §4.
+// save_db writes a fresh file. See docs/design/dictionary.md#the-save-cycle.
 
 use crate::dictionary::data::phrase_library::LibraryError;
 #[cfg(test)]
