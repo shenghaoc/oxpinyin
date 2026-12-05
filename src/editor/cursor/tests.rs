@@ -265,9 +265,9 @@ mod native {
                     expected,
                     double,
                     |context| {
-                        context.set_double_scheme(Some(
+                        context.set_double_scheme(
                             crate::input::parser::DoublePinyinScheme::try_from(2).unwrap(),
-                        ));
+                        );
                     },
                 )
             }
@@ -436,9 +436,7 @@ mod native {
     #[test]
     fn a_double_pinyin_lookup_identifies_mid_key_columns() {
         let (mut context, mut instance) = pinyin_instance();
-        context.set_double_scheme(Some(
-            crate::input::parser::DoublePinyinScheme::try_from(2).unwrap(),
-        ));
+        context.set_double_scheme(crate::input::parser::DoublePinyinScheme::try_from(2).unwrap());
         assert_eq!(
             context
                 .bind_instance(&mut instance)
