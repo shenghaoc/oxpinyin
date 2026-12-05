@@ -146,13 +146,6 @@ pub fn sentence_phrase_from_text(
     crate::editor::SentencePhrase::from_text(text)
 }
 
-/// The ordinary NUL-free text of `text`, or `None` for stored words, for the tools that
-/// print a phrase.
-#[must_use]
-pub fn phrase_text_as_str(text: &crate::dictionary::PhraseText) -> Option<&str> {
-    text.as_str()
-}
-
 /// Whether an import of `phrase` with the full-pinyin reading `pinyin` into library
 /// `index` panics at one of the pin's asserts. Reads only. For the C crate's fuzz probe,
 /// which skips such a call.

@@ -79,6 +79,7 @@ pub(crate) mod publish;
 pub(crate) mod remember;
 pub(crate) mod runtime;
 pub(crate) mod session;
+pub(crate) mod sort_options;
 #[cfg(test)]
 use crate::dictionary::user::test_child;
 #[cfg(test)]
@@ -108,6 +109,7 @@ pub use instance::Instance;
 pub use predict::PredictError;
 pub use runtime::{OpenError, TokenPhraseInfo, TokenPronunciation};
 pub use session::Session;
+pub use sort_options::SortOptions;
 
 #[cfg(test)]
 pub(crate) const PINYIN_DEFAULT_OPTION_WORD: crate::input::OptionBits =

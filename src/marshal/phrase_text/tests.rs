@@ -1,5 +1,6 @@
 use super::{
-    for_each_stored_word_bytes, phrase_text_bytes, phrase_text_len, stored_words_text_len,
+    SentencePhrase, for_each_stored_word_bytes, phrase_text_bytes, phrase_text_len,
+    stored_words_text_len,
 };
 use crate::dictionary::vocab::PhraseText;
 
@@ -104,4 +105,39 @@ fn stored_words_are_written_as_their_text_encodes() {
     let mut bytes = Vec::new();
     for_each_stored_word_bytes(refused, |word| bytes.extend_from_slice(word));
     assert_eq!(bytes, b"A");
+}
+
+// A sentence phrase's bytes are the converted text, NULL where g_ucs4_to_utf8 refuses
+// (lookup.cpp:39-68); its str is those bytes when they are UTF-8.
+#[test]
+fn a_sentence_phrase_reads_as_bytes_and_as_utf8_text() {
+    let words = |words: &[u32]| SentencePhrase::from_words(words.iter().copied().collect());
+    let text = SentencePhrase::from_text(PhraseText::from("甲乙"));
+    assert!(matches!(
+        text.text_bytes(),
+        Some(std::borrow::Cow::Borrowed(_))
+    ));
+    assert_eq!(text.text_str().as_deref(), Some("甲乙"));
+    for (phrase, bytes, str) in [
+        (
+            words(&[0x7532, 0x4E59]),
+            Some("甲乙".as_bytes()),
+            Some("甲乙"),
+        ),
+        (
+            words(&[0x7532, 0, 0x4E59]),
+            Some("甲".as_bytes()),
+            Some("甲"),
+        ),
+        (
+            words(&[0x7532, 0xD800]),
+            Some(&[0xE7, 0x94, 0xB2, 0xED, 0xA0, 0x80][..]),
+            None,
+        ),
+        (words(&[0x7532, 0x8000_0000]), None, None),
+    ] {
+        assert_eq!(phrase.text_bytes().as_deref(), bytes);
+        assert_eq!(phrase.text_len(), bytes.map(<[u8]>::len));
+        assert_eq!(phrase.text_str().as_deref(), str);
+    }
 }

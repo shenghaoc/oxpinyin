@@ -779,17 +779,19 @@ impl Context<Pinyin> {
 
     // pinyin_set_double_pinyin_scheme, pinyin.cpp:1155-1159; DoublePinyinParser2::set_scheme,
     // pinyin_parser2.cpp:578-615.
-    /// Selects the double-pinyin scheme, as the pin's parser does. A scheme brings its
-    /// fallback table back. `None`, for a value that names no scheme, keeps the scheme and
-    /// clears its fallback table (`pinyin_parser2.cpp:580`, `:614`). libzhuyin has no
-    /// double pinyin.
-    pub fn set_double_scheme(&mut self, scheme: Option<DoublePinyinScheme>) {
-        match scheme {
-            Some(scheme) => {
-                self.schemes.double = scheme;
-                self.schemes.double_fallback_cleared = false;
-            }
-            None => self.schemes.double_fallback_cleared = true,
-        }
+    /// Selects the double-pinyin scheme, as the pin's parser does, with its fallback
+    /// spellings: the key pairs that ZRM, PYJJ and XHE give syllables without an initial
+    /// (ZRM `aa` for `a`). libzhuyin has no double pinyin.
+    pub fn set_double_scheme(&mut self, scheme: DoublePinyinScheme) {
+        self.schemes.double = scheme;
+        self.schemes.double_fallback_cleared = false;
+    }
+
+    // DoublePinyinParser2::set_scheme, pinyin_parser2.cpp:580, :614.
+    /// Turns off the fallback spellings of the double-pinyin scheme and keeps the scheme:
+    /// what the pin's parser does for a value that names no scheme. The next
+    /// [`Self::set_double_scheme`] turns them back on.
+    pub fn clear_double_fallback(&mut self) {
+        self.schemes.double_fallback_cleared = true;
     }
 }
