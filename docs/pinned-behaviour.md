@@ -68,7 +68,7 @@ The policy's [decision order](findings/compatibility-policy.md#decision-order) d
 
 Internal structure is free within the [constitution](constitution.md) and the [source policy](source-policy.md):
 
-- Rust interfaces are internal ([interface ruling](constitution.md#external-interfaces)). A signature change updates every in-tree caller in the same change.
+- The Rust API is pre-1.0 ([interface ruling](constitution.md#external-interfaces)). A signature change updates every in-tree caller in the same change.
 - oxpinyin reduces libpinyin's tight coupling while it keeps the behaviour. The aim is fewer unnecessary dependencies between modules, not fewer crates.
 - A concrete type passes through its consumers. Type erasure is used only for runtime heterogeneity, a standard or foreign interface, or a measured trade-off.
 - An implementation can be faster or smaller than the pin by any amount; the [performance standard](source-policy.md#performance-standard) governs added complexity.

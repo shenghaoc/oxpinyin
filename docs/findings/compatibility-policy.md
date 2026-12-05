@@ -75,11 +75,10 @@ This is a scope choice, not an exception class: it widens no class and registers
 A `user.bin` that the pin did not write through its API, with duplicate key runs, is out of scope except that oxpinyin never panics on it.
 oxpinyin loads, reads, exports and saves such a file without a panic; which duplicate entry survives is not specified.
 
-## External interfaces: C only
+## External interfaces
 
 The [constitution](../constitution.md#external-interfaces) states the full rule.
-The only supported external library interfaces are the libpinyin-compatible and libzhuyin-compatible C APIs and ABIs.
-Every native Rust interface is an implementation detail; it can change incompatibly when the same change updates its in-tree callers.
+The C APIs and ABIs are bug-for-bug compatible with the pin. The `oxpinyin` Rust API is supported and pre-1.0: a 0.x minor release can change it incompatibly, and the change updates its in-tree callers.
 A Rust-interface constraint is never a reason to diverge and never an exception class.
 Where a register entry calls a Rust signature change an "engine interface change" or an "approved interface change", the change needs no maintainer approval under the [approval conditions](../../CONTRIBUTING.md#approval-conditions).
 No document is frozen; the [approval conditions](../../CONTRIBUTING.md#approval-conditions) state when a SPEC is corrected.

@@ -4,8 +4,7 @@ Status: **reference** · Pin: libpinyin `074a2219` (2.11.92)
 
 The editor layer is the library's API under the two C crates.
 It holds the context and instance state machines, the candidate list, the error enums and the engine session.
-The C APIs/ABIs are the only supported external interfaces ([interface ruling](../constitution.md#external-interfaces)).
-The Rust types on this page are internal and change with the code.
+It is part of the supported Rust API, which is pre-1.0 ([interface ruling](../constitution.md#external-interfaces)).
 
 ## Core types
 
