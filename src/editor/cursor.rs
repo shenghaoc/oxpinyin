@@ -32,8 +32,16 @@ pub(crate) struct AbiItem {
     pub(crate) end: usize,
 }
 
-/// The first key of one column of the key matrix, with the bytes of the input that it
-/// covers. A zero key has no spelling.
+/// One key of the key matrix, with the bytes of the input that it covers.
+///
+/// [`Session::column_keys`](crate::editor::Session::column_keys) answers every key of a
+/// column. [`Session::key_at`](crate::editor::Session::key_at) answers the first key of
+/// one, with two differences: it answers `None` at the reserved column, where
+/// `column_keys` lists the zero key, and under the libpinyin law it skips a column whose
+/// only key is a separator's zero key and answers from the next column. A zero key,
+/// [`ChewingKey::default()`](crate::input::ChewingKey), has no spelling: it stands for a
+/// consumed `'` separator or for the reserved column after the parsed input, and covers
+/// one byte.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct KeySpan {
     /// The key.
@@ -333,6 +341,27 @@ impl<
         } else {
             0
         }
+    }
+
+    /// Every key of the pin matrix's column `column`, in the order the pin's
+    /// `get_item` reads them: the real keys in placement order, then the zero
+    /// key. Empty at or past [`Self::pin_matrix_columns`], and for an empty
+    /// column. Reads only, and asserts nothing.
+    #[must_use]
+    pub(crate) fn column_keys(&self, column: usize) -> Vec<KeySpan> {
+        if column >= self.pin_matrix_columns() {
+            return Vec::new();
+        }
+        self.matrix_columns().map_or_else(Vec::new, |columns| {
+            columns
+                .keys_at(column)
+                .map(|key| KeySpan {
+                    key: key.key(),
+                    begin: crate::input::InputPos::new(key.syllable_start()),
+                    end: crate::input::InputPos::new(key.end()),
+                })
+                .collect()
+        })
     }
 
     /// The active parse mode's matrix keys in place, in input order. Plain

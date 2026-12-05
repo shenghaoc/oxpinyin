@@ -243,27 +243,6 @@ impl<S: std::borrow::Borrow<InstanceState>, E> std::ops::Deref for InstanceView<
         self.state.borrow()
     }
 }
-impl<
-    S: std::borrow::Borrow<InstanceState>,
-    E: std::borrow::Borrow<crate::editor::engine::SessionState>,
-> InstanceView<'_, S, E>
-{
-    /// Re-borrow a composition operation without taking any storage ownership.
-    #[cfg(any(test, fuzzing))]
-    pub(crate) fn read(&self) -> InstanceRead<'_> {
-        InstanceView {
-            session: self
-                .session
-                .read(self.dict, self.lm, self.session.options()),
-            user: self.user,
-            dict: self.dict,
-            lm: self.lm,
-            state: self.state.borrow(),
-            live: self.live,
-        }
-    }
-}
-
 impl<S: std::borrow::BorrowMut<InstanceState>, E> std::ops::DerefMut for InstanceView<'_, S, E> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         self.state.borrow_mut()
@@ -498,24 +477,27 @@ impl<
     /// nonempty results, a stale forced phrase or a stale span, checked in
     /// the training walk's order. The prediction does not model the store's
     /// refusals: where a partial-tail refusal comes before a stale span, it
-    /// predicts an abort that the walk does not reach. That cannot occur
-    /// where the probe is used: a partial tail needs a planted user bigram,
-    /// the store's own aborts need one or a failed container, and no C API
-    /// call makes either. Reads only: the store is neither trained nor
-    /// marked modified.
-    #[cfg(any(test, fuzzing))]
+    /// predicts an abort that the walk does not reach. Reads only: the store
+    /// is neither trained nor marked modified.
     #[must_use]
     pub(crate) fn train_aborts(&self, index: u8) -> bool {
-        self.user.has_user_directory() && self.read().session.training_aborts(index)
+        self.user.has_user_directory() && self.session.training_aborts(index)
     }
 
     /// Whether the pin's NBEST choose of row `rank` asserts: a missing
-    /// result, or a differing phrase whose constraint write answers zero
+    /// result, or a differing phrase whose constraint write answers zero or
+    /// clears a continuation whose head is gone
     /// (`crate::editor::engine::Session::nbest_choose_aborts`). Reads only.
-    #[cfg(fuzzing)]
     #[must_use]
     pub(crate) fn nbest_choose_aborts(&self, rank: u8) -> bool {
         self.session.nbest_choose_aborts(rank)
+    }
+
+    /// Whether no tokenless choose left a constraint continuation behind
+    /// (`crate::editor::engine::SessionState::constraints_intact`).
+    #[must_use]
+    pub(crate) fn constraints_intact(&self) -> bool {
+        self.session.constraints_intact()
     }
 
     /// The default facade item's live unigram. Missing sub-indices and slots

@@ -20,7 +20,7 @@ pub(crate) mod user;
 #[forbid(unsafe_code)]
 pub(crate) mod vocab;
 
-pub use data::TableConfError;
+pub use data::{FileType, TableConfError};
 pub use user::is_user_token;
 pub use vocab::{
     ADDON_DICTIONARY, GBK_DICTIONARY, MAX_PHRASE_LENGTH, NETWORK_DICTIONARY, NULL_TOKEN,

@@ -37,16 +37,20 @@ use crate::dictionary::io::config::SystemTableInfoReader;
 
 use crate::dictionary::data::phrase_library::directory_reads_as_a_chunk;
 
-/// `PHRASE_FILE_TYPE` (`table_info.h:44-49`).
+/// The kind of one phrase library row of `table.conf` (`PHRASE_FILE_TYPE`,
+/// `table_info.h:44-49`):
+/// [`Context::phrase_library_file_type`](crate::editor::Context::phrase_library_file_type)
+/// reads it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FileType {
-    /// `NOT_USED`.
+    /// An unused row (`NOT_USED`).
     NotUsed,
-    /// `SYSTEM_FILE`: a system chunk plus the user's `.dbin` diff log.
+    /// A library in the system directory, with the changes the user directory keeps
+    /// in its log (`SYSTEM_FILE`).
     SystemFile,
-    /// `DICTIONARY`: a professional (addon) dictionary, system chunk only.
+    /// An addon dictionary in the system directory, read as it is (`DICTIONARY`).
     Dictionary,
-    /// `USER_FILE`: a chunk that lives in the user dir alone.
+    /// A library that lives in the user directory alone (`USER_FILE`).
     UserFile,
 }
 

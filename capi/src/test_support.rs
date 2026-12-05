@@ -115,9 +115,9 @@ pub unsafe fn wrap_facade_total_to_zero(instance: *mut PinyinInstance) {
 /// As [`wrap_facade_total_to_zero`].
 pub(crate) unsafe fn unigram_total(instance: *mut PinyinInstance) -> u64 {
     // SAFETY: the instance is live and no other borrow of its context overlaps this read.
-    oxpinyin::__internal::unigram_total(
-        &unsafe { crate::state::instance_context_mut(instance) }.core,
-    )
+    unsafe { crate::state::instance_context_mut(instance) }
+        .core
+        .unigram_total()
 }
 
 /// Whether the profile of `instance` changed since the last save.

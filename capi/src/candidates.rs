@@ -537,12 +537,17 @@ mod tests;
 /// of the pin's asserts, in the pin's order: a predicted row
 /// (`pinyin.cpp:2507`); for an `NBEST_MATCH_CANDIDATE` row, a result this
 /// instance does not hold (`:2517-2518`) or a differing phrase whose
-/// constraint write answers zero (`phonetic_lookup.cpp:203`), the facade's
-/// [`oxpinyin::__internal::nbest_choose_aborts`]; a nonzero
-/// `offset` under `SORT_WITHOUT_SENTENCE_CANDIDATE` (`pinyin.cpp:2566`), which a
-/// `LONGER_CANDIDATE` row does not reach. Reads only. For the in-tree fuzz
-/// harness, which skips such a call: not in `pinyin.h`, a Rust function
+/// constraint write answers zero (`phonetic_lookup.cpp:203`) or clears a
+/// continuation whose first phrase is gone (`:88-105`), which the library's
+/// [`Session::can_choose_nbest`] answers; a nonzero `offset` under
+/// `SORT_WITHOUT_SENTENCE_CANDIDATE` (`pinyin.cpp:2566`), which a
+/// `LONGER_CANDIDATE` row does not reach, read with
+/// [`Session::sorts_without_sentence_candidate`]. Reads only. For the in-tree
+/// fuzz harness, which skips such a call: not in `pinyin.h`, a Rust function
 /// compiled only with `--cfg fuzzing` and never into the shipped artifact.
+///
+/// [`Session::can_choose_nbest`]: oxpinyin::editor::Session::can_choose_nbest
+/// [`Session::sorts_without_sentence_candidate`]: oxpinyin::editor::Session::sorts_without_sentence_candidate
 ///
 /// # Safety
 ///
@@ -571,22 +576,24 @@ pub unsafe fn oxpinyin_choose_aborts(
     use oxpinyin::editor::PinyinCandidateKind as Kind;
     match kind {
         Kind::PredictedBigram | Kind::PredictedPrefix => true,
-        Kind::NbestMatch => oxpinyin::__internal::nbest_choose_aborts(&inst.core, key.nbest_index),
+        Kind::NbestMatch => !inst.core.can_choose_nbest(key.nbest_index),
         Kind::Longer => false,
         Kind::Normal | Kind::PredictedPunctuation | Kind::Addon => {
-            offset != 0 && oxpinyin::__internal::sorts_without_sentence_candidate(&inst.core)
+            offset != 0 && inst.core.sorts_without_sentence_candidate()
         }
     }
 }
 
 /// Whether [`pinyin_train`] of row `index` terminates at one of the pin's
 /// own training asserts that a C API call can reach: the index past the
-/// results, a stale forced phrase or a stale span.
-/// The library's [`oxpinyin::__internal::train_aborts`]: the checks
-/// `pinyin_train`'s walk makes, in its order, without training. The store's
-/// own aborts need a planted user bigram. Reads only. For the in-tree fuzz harness, which skips
+/// results, a stale forced phrase or a stale span. The library's
+/// [`Session::can_train`] answers it, negated: the checks `pinyin_train`'s
+/// walk makes, in its order, without training. The store's own aborts need a
+/// planted user bigram. Reads only. For the in-tree fuzz harness, which skips
 /// such a call: not in `pinyin.h`, a Rust function compiled only with
 /// `--cfg fuzzing` and never into the shipped artifact.
+///
+/// [`Session::can_train`]: oxpinyin::editor::Session::can_train
 ///
 /// # Safety
 ///
@@ -596,5 +603,5 @@ pub unsafe fn oxpinyin_choose_aborts(
 #[must_use]
 pub unsafe fn oxpinyin_train_aborts(instance: *mut PinyinInstance, index: u8) -> bool {
     let inst = borrow_or_return!(instance, crate::state::instance_ref, false);
-    oxpinyin::__internal::train_aborts(&inst.core, index)
+    !inst.core.can_train(index)
 }

@@ -2146,6 +2146,15 @@ impl UserStore {
     pub fn remove_user_phrase(&mut self, token: PhraseToken) -> Result<bool, UserStoreError> {
         self.arena_remove(token)
     }
+
+    /// Whether [`Self::remove_user_phrase`] finds `token`'s item, the
+    /// phrase-table row of its text listing it, and the user-index entry of
+    /// each of its readings: the checks the removal makes before it changes
+    /// anything, short of the user bigram mask. Reads only.
+    #[must_use]
+    pub(crate) fn holds_complete_phrase(&self, token: PhraseToken) -> bool {
+        self.arena_holds_complete(token)
+    }
 }
 
 impl UserStore {

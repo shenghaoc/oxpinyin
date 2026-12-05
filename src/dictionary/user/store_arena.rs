@@ -643,28 +643,9 @@ impl UserStore {
         let container_keys = self.container_keys();
         let bigram_fault = self.bigram_mask_fault_over(&container_keys, mask, token);
         let mut phrases = self.inner.libpinyin.phrases_mut();
-        let Some(view) = phrases.item(token) else {
+        let Some(item) = Self::removable_item(&phrases, token)? else {
             return Ok(false);
         };
-        let item = decode_phrase_item(view.as_bytes()).ok_or(UserStoreError::Persistence)?;
-        // The phrase-table assertion precedes the reading removals.
-        let phrase_tokens = phrases
-            .phrase_table
-            .tokens(&phrase_table::key_ucs4(&item.phrase))
-            .map_err(|_| UserStoreError::Persistence)?;
-        if !phrase_tokens.contains(&token) {
-            return Ok(false);
-        }
-        let readings = item.prons.iter().map(|(packed, _)| {
-            packed
-                .iter()
-                .copied()
-                .map(crate::input::parser::ChewingKey::from_packed)
-                .collect()
-        });
-        if !phrases.index.can_remove(readings, token) {
-            return Err(UserStoreError::UserReadingRemoval);
-        }
         if let Some(fault) = bigram_fault {
             return Err(fault);
         }
@@ -696,6 +677,50 @@ impl UserStore {
         let has = self.inner.libpinyin.phrases().has_items();
         self.mark_committed_write(has || grams_left);
         Ok(true)
+    }
+
+    /// The checks of [`Self::arena_remove`] before it changes anything, in its
+    /// order: the item of `token` (`Ok(None)` without one), its phrase-table
+    /// row (`Ok(None)` when the row does not list it) and the user-index
+    /// entry of each reading ([`UserStoreError::UserReadingRemoval`] for a
+    /// missing one). An item or a row that does not read is
+    /// [`UserStoreError::Persistence`]. Reads only.
+    fn removable_item(
+        phrases: &SessionPhrases,
+        token: PhraseToken,
+    ) -> Result<Option<ChunkItem>, UserStoreError> {
+        let Some(view) = phrases.item(token) else {
+            return Ok(None);
+        };
+        let item = decode_phrase_item(view.as_bytes()).ok_or(UserStoreError::Persistence)?;
+        // The phrase-table assertion precedes the reading removals.
+        let phrase_tokens = phrases
+            .phrase_table
+            .tokens(&phrase_table::key_ucs4(&item.phrase))
+            .map_err(|_| UserStoreError::Persistence)?;
+        if !phrase_tokens.contains(&token) {
+            return Ok(None);
+        }
+        let readings = item.prons.iter().map(|(packed, _)| {
+            packed
+                .iter()
+                .copied()
+                .map(crate::input::parser::ChewingKey::from_packed)
+                .collect()
+        });
+        if !phrases.index.can_remove(readings, token) {
+            return Err(UserStoreError::UserReadingRemoval);
+        }
+        Ok(Some(item))
+    }
+
+    /// Whether [`Self::arena_remove`] finds `token`'s item, its phrase-table
+    /// row and the user-index entry of each of its readings. Reads only.
+    pub(super) fn arena_holds_complete(&self, token: PhraseToken) -> bool {
+        matches!(
+            Self::removable_item(&self.inner.libpinyin.phrases(), token),
+            Ok(Some(_))
+        )
     }
 
     pub(super) fn mask_arena(&mut self, mask: PhraseToken, value: PhraseToken) {

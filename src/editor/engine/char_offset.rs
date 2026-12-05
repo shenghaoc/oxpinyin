@@ -125,6 +125,21 @@ pub(crate) struct MatrixColumns {
     end: usize,
 }
 
+impl MatrixColumns {
+    /// The keys of column `position` as the pin's `get_item` reads them:
+    /// the real keys in placement order, then the zero key, which a `'`
+    /// separator or the reserved slot holds. Empty past the reserved slot.
+    pub(crate) fn keys_at(&self, position: usize) -> impl Iterator<Item = MatrixKey> + '_ {
+        let column = self.columns.get(position).filter(|_| position <= self.end);
+        column.into_iter().flat_map(move |column| {
+            let zero = column.zero_end.map(|end| {
+                MatrixKey::from_chewing(crate::input::parser::ChewingKey::default(), position, end)
+            });
+            column.real.iter().copied().chain(zero)
+        })
+    }
+}
+
 /// The columns of one parse, or `None` for the empty matrix (`fill_matrix`
 /// returns before sizing it when the parse placed no key,
 /// `phonetic_key_matrix.cpp:34-38`). Arguments as

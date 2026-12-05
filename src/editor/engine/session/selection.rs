@@ -109,14 +109,13 @@ impl SessionState {
         Ok(true)
     }
 
-    /// Whether `pinyin_train(index)` meets one of the pin's own asserts: the checks [`Self::train`] makes, in its order,
-    /// without the user model. The prediction does not model the store's
-    /// refusals: where a partial-tail refusal comes before a stale span, it
-    /// predicts an abort that [`Self::train`] does not reach. That cannot
-    /// occur where the probe is used: a partial tail needs a planted user
-    /// bigram, the store's own aborts need one or a failed container, and
-    /// no C API call makes either. Reads only.
-    #[cfg(any(test, fuzzing))]
+    /// Whether `pinyin_train(index)` meets one of the pin's own asserts: the
+    /// checks [`Self::train`] makes, in its order, without the user model.
+    /// The prediction does not model the store's refusals: where a
+    /// partial-tail refusal comes before a stale span, it predicts an abort
+    /// that [`Self::train`] does not reach, so it errs on the side of the
+    /// abort. A partial tail needs a planted user bigram, and no C API call
+    /// makes one. Reads only.
     pub(crate) fn training_aborts(&self, index: u8) -> bool {
         match self.training_row(index) {
             Err(_) => true,
@@ -279,10 +278,11 @@ where
     /// Whether the pin's NBEST choose of row `rank` asserts (074a2219
     /// `pinyin.cpp:2515-2520`): the results do not hold row 0 and row
     /// `rank` (`:2517-2518`), or `diff_result` meets a write that answers
-    /// zero (`phonetic_lookup.cpp:203`). The store and the rows are read as
-    /// [`Session::select_nbest_row`] reads them, without validation. Reads
-    /// only.
-    #[cfg(fuzzing)]
+    /// zero (`phonetic_lookup.cpp:203`) or a clear that follows a
+    /// continuation to a head that is gone (`:88-105`). The store and the
+    /// rows are read as [`Session::select_nbest_row`] reads them, without
+    /// validation, and `diff_result`'s writes replay on a copy of the store
+    /// (`ConstraintStore::diff_result_refuses`). Reads only.
     pub(crate) fn nbest_choose_aborts(&self, rank: u8) -> bool {
         let state = self.state.borrow();
         let (Some(best), Some(chosen)) = (

@@ -269,6 +269,29 @@ impl PhraseExportCursor {
     pub fn has_next(&self) -> bool {
         self.next_token != NULL_TOKEN
     }
+
+    /// The token and the pronunciation index that the next [`Self::get_next_with`]
+    /// reads, or `None` when [`Self::has_next`] is `false`. The cursor holds the position
+    /// and nothing more: it reads the item only when the call comes, so a change to the
+    /// library since the cursor moved here can leave the position without its reading.
+    ///
+    /// The next read panics where the pin asserts: the token has no item, its item holds
+    /// fewer pronunciations than the index, or a key of that reading has a tone or a field
+    /// outside the tables. A caller rules these out with the token readers of a
+    /// [`Session`](crate::editor::Session) on the same context:
+    /// [`token_pronunciation_count`](crate::editor::Session::token_pronunciation_count)
+    /// answers a count above the index, and every key that
+    /// [`token_nth_pronunciation`](crate::editor::Session::token_nth_pronunciation)
+    /// appends for the index, unpacked with [`ChewingKey::from_packed`], answers `true`
+    /// to [`ChewingKey::tone_in_dims`] and [`ChewingKey::elements_in_dims`]. The token
+    /// readers answer no item for a library that is unloaded since the cursor moved
+    /// here, where the read still finds it, so the check errs on the side of the panic
+    /// there.
+    #[must_use]
+    pub fn next_reading(&self) -> Option<(u32, usize)> {
+        self.has_next()
+            .then_some((self.next_token, self.next_pronunciation))
+    }
 }
 
 impl PhraseExportRead<'_> {

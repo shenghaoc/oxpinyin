@@ -239,6 +239,51 @@ fn unload_then_save_leaves_the_unloaded_librarys_log_alone() {
     assert!(!ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
 }
 
+// 074a2219 pinyin.cpp:448-457: the load answers `false` past the sixteen
+// libraries and asserts on a row of any other type than a system or a user file.
+#[test]
+fn the_library_file_type_answers_the_load_assert() {
+    use crate::dictionary::FileType;
+    let user = tempfile::tempdir().expect("user dir");
+    let mut ctx = open(user.path());
+    assert_eq!(ctx.phrase_library_file_type(0), Some(FileType::NotUsed));
+    assert_eq!(ctx.phrase_library_file_type(GB), Some(FileType::SystemFile));
+    assert_eq!(ctx.phrase_library_file_type(7), Some(FileType::UserFile));
+    assert_eq!(
+        ctx.phrase_library_file_type(8),
+        Some(FileType::NotUsed),
+        "a row table.conf does not name"
+    );
+    assert_eq!(ctx.phrase_library_file_type(16), None);
+    assert!(!ctx.load_phrase_library(16, &mut crate::editor::test_fixture::print_event));
+    assert!(ctx.unload_phrase_library(GB));
+    assert!(ctx.load_phrase_library(GB, &mut crate::editor::test_fixture::print_event));
+}
+
+#[test]
+#[should_panic(expected = "the pin asserts at pinyin.cpp:457")]
+fn a_load_of_an_unused_row_asserts() {
+    let user = tempfile::tempdir().expect("user dir");
+    let mut ctx = open(user.path());
+    let _ = ctx.load_phrase_library(0, &mut crate::editor::test_fixture::print_event);
+}
+
+// 074a2219 phrase_index.h:628-635 and pinyin.cpp:1859: an accepted increment
+// adds to the total that candidate ranking divides by, and an unloaded
+// library takes its share out of it.
+#[test]
+fn the_unigram_total_follows_increments_and_loaded_libraries() {
+    let user = tempfile::tempdir().expect("user dir");
+    let mut ctx = open(user.path());
+    let (token, _) = first_item(&ctx, GB);
+    let total = ctx.unigram_total();
+    assert!(total > 0);
+    assert!(ctx.add_unigram_frequency(token, 9));
+    assert_eq!(ctx.unigram_total(), total + 9);
+    assert!(ctx.unload_phrase_library(GB));
+    assert!(ctx.unigram_total() < total);
+}
+
 // Rust contract: reloading a saved library restores its live readings.
 #[test]
 fn unload_then_reload_restores_the_saved_library() {
@@ -743,7 +788,7 @@ mod library_totals {
     }
 
     fn facade_total<F: crate::editor::flavor::Flavor>(context: &Context<F>) -> u64 {
-        context.runtime.lm().amplified_total()
+        context.unigram_total()
     }
 
     /// A context on a private system under `scratch` whose `gbk_char.bin`
@@ -1479,6 +1524,49 @@ mod native {
         drop(context);
         let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         assert_eq!(export_native(&context, 7), saved);
+    }
+
+    // 074a2219 pinyin.cpp:3734-3759: the removal asserts on a user token whose
+    // item, phrase-table row or indexed reading is gone.
+    #[test]
+    #[should_panic(expected = "the pin asserts at pinyin.cpp:3743, :3750, :3759")]
+    fn the_user_phrase_check_answers_the_removal_asserts() {
+        use crate::editor::{Candidate, Instance, PinyinCandidateKind, PinyinInputMode};
+        use crate::input::Column;
+        let user = TempUserDir::new("user-phrase-check");
+        let mut context = native_context::<Pinyin>(&system_dir(), &user.path);
+        assert_eq!(
+            import_native(&mut context, 7, &[("龘龘", "da2'da2", 5)]),
+            [true]
+        );
+        let token = context
+            .user_store()
+            .token_for_phrase("龘龘")
+            .unwrap()
+            .unwrap();
+        assert!(context.has_complete_user_phrase(token));
+        let system = crate::dictionary::phrase_index_make_token(1, 1);
+        assert!(!context.has_complete_user_phrase(system));
+        let mut instance = Instance::<Pinyin>::default();
+        let mut session = context.session(&mut instance);
+        assert_eq!(session.parse(PinyinInputMode::FullPinyin, b"dada"), Ok(4));
+        // Without the sentence row, which would take the text of the user row.
+        assert!(session.guess_candidates(Column::new(0), 0x1).unwrap());
+        let key = session
+            .candidates()
+            .iter()
+            .map(Candidate::key)
+            .find(|key| key.token == Some(token))
+            .expect("the user row");
+        assert!(
+            session
+                .remove_user_candidate(key, PinyinCandidateKind::Normal)
+                .is_ok()
+        );
+        assert!(!context.has_complete_user_phrase(token));
+        let _ = context
+            .session(&mut instance)
+            .remove_user_candidate(key, PinyinCandidateKind::Normal);
     }
 
     // Rust contract: the next save persists a user unigram increment.

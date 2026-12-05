@@ -94,8 +94,11 @@
 //!   the offset to its answer (`:2588`).
 //! - Conditions that depend on library state ask the library:
 //!   `oxpinyin_choose_aborts`, `oxpinyin_train_aborts` and
-//!   `oxpinyin_import_aborts`. The choose asserts on a predicted row
-//!   (`:2507`), on a sentence row whose rank the results no longer hold
+//!   `oxpinyin_import_aborts`. The first two hand the instance to the
+//!   library's public checks (`Session::can_choose_nbest`,
+//!   `Session::sorts_without_sentence_candidate` and `Session::can_train`),
+//!   so the harness and a Rust host get one answer. The choose asserts on a
+//!   predicted row (`:2507`), on a sentence row whose rank the results no longer hold
 //!   (`:2517-2518`), and on a sentence row with a differing phrase that
 //!   ends past the constraint array (`phonetic_lookup.cpp:64-65`, `:203`).
 //!   The array follows the matrix only at a sentence guess and at a normal

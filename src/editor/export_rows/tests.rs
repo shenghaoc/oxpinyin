@@ -332,15 +332,73 @@ fn export_phrases_render_the_pinned_triples() {
             .unwrap();
     }
     let mut cursor = context.phrase_export_cursor(u32::from(USER_DICTIONARY));
+    let (first, nth) = cursor.next_reading().expect("a probed token");
+    assert_eq!(nth, 0);
+    assert!(the_next_read_finds_its_reading(&mut context, &cursor));
     assert_eq!(
         next_row(&context, &mut cursor),
         Some(row("你好", "ni'hao", 12))
     );
+    let (second, nth) = cursor.next_reading().expect("the next token");
+    assert_ne!(second, first, "你好 has one reading");
+    assert_eq!(nth, 0);
+    assert!(the_next_read_finds_its_reading(&mut context, &cursor));
     assert_eq!(
         next_row(&context, &mut cursor),
         Some(row("世界", "shi'jie", 3))
     );
     assert!(!cursor.has_next());
+    assert_eq!(cursor.next_reading(), None);
+    assert!(!the_next_read_finds_its_reading(&mut context, &cursor));
+}
+
+/// The check that [`PhraseExportCursor::next_reading`] describes, through the
+/// token readers of a session on `context`: whether the next read of `cursor`
+/// finds its item, the reading at its index, and keys inside the tables.
+fn the_next_read_finds_its_reading(
+    context: &mut Context<Pinyin>,
+    cursor: &PhraseExportCursor,
+) -> bool {
+    let Some((token, nth)) = cursor.next_reading() else {
+        return false;
+    };
+    let mut instance = crate::editor::Instance::<Pinyin>::default();
+    let session = context.session(&mut instance);
+    let mut keys = Vec::new();
+    session
+        .token_pronunciation_count(token)
+        .is_some_and(|count| usize::try_from(count).is_ok_and(|count| nth < count))
+        && session
+            .token_nth_pronunciation(token, nth, &mut keys)
+            .is_some_and(|reading| reading.found)
+        && keys.iter().all(|&bits| {
+            let key = ChewingKey::from_packed(bits);
+            key.tone_in_dims() && key.elements_in_dims()
+        })
+}
+
+// 074a2219 pinyin.cpp:698-709: the cursor holds the token it probed, and a
+// removal of that item before the read leaves the read to assert.
+#[test]
+#[should_panic(expected = "the pin asserts at pinyin.cpp:709")]
+fn the_next_reading_check_answers_a_removed_item() {
+    let user = crate::dictionary::user::native_fixture::TempUserDir::new("export-removed-item");
+    let mut context = crate::editor::test_fixture::native_context::<Pinyin>(
+        &crate::dictionary::user::native_fixture::system_dir(),
+        &user.path,
+    );
+    let keys = crate::editor::test_fixture::native_keys("ni'hao");
+    let token = context
+        .user_store_mut()
+        .add_phrase(&"你好".into(), &keys, None)
+        .unwrap();
+    let mut cursor = context.phrase_export_cursor(u32::from(USER_DICTIONARY));
+    assert_eq!(cursor.next_reading(), Some((token, 0)));
+    assert!(the_next_read_finds_its_reading(&mut context, &cursor));
+    assert!(context.user_store_mut().remove_user_phrase(token).unwrap());
+    assert_eq!(cursor.next_reading(), Some((token, 0)));
+    assert!(!the_next_read_finds_its_reading(&mut context, &cursor));
+    cursor.get_next_with(&context, |_| ());
 }
 
 // 074a2219 pinyin.cpp:670–685 probes the narrowed library index.
