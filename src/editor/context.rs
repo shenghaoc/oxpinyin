@@ -290,9 +290,16 @@ impl<F: Flavor> Context<F> {
     /// an addon row with an index outside the libraries (`table_info.cpp:276`), a default
     /// row of the dictionary kind (`pinyin.cpp:388`), a saved log whose merge asserts
     /// (`pinyin.cpp:276`, `zhuyin.cpp:219`), and, on Berkeley DB, a user bigram database that
-    /// `db_create` does not make (`ngram_bdb.cpp:52`, `:62`). The process aborts where the pin's init calls
-    /// `abort()`: a `table.conf` token that it cannot read (`table_info.cpp:119`, `:132`,
-    /// `:142`, `:156`, `:175`).
+    /// `db_create` does not make (`ngram_bdb.cpp:52`, `:62`).
+    ///
+    /// # Aborts
+    ///
+    /// Aborts where the pin's init calls `abort()`: a `table.conf` token that it cannot
+    /// read (`table_info.cpp:119`, `:132`, `:142`, `:156`, `:175`), and a `user.conf` in
+    /// the user directory whose database format it does not know (`table_info.cpp:132`).
+    ///
+    /// These conditions all concern stored data and the store's own operations, as the
+    /// [module documentation](crate::editor#panics-and-aborts) describes.
     pub fn open(
         system_dir: &Path,
         user_dir: Option<&Path>,
@@ -553,6 +560,10 @@ impl<F: Flavor> Context<F> {
     /// (`pinyin.cpp:457`), a library header read that fails (`memory_chunk.h:493`), and
     /// a saved `.dbin` whose merge reaches an assert (`phrase_index_logger.h:202`,
     /// `:245`, `:257`; `memory_chunk.h:390`), with the library still unloaded.
+    ///
+    /// [`Self::phrase_library_file_type`] answers the first before the call: an index
+    /// in range whose type is neither [`FileType::SystemFile`] nor
+    /// [`FileType::UserFile`] panics. The others concern stored data.
     pub fn load_phrase_library(&mut self, index: u8, events: &mut dyn FnMut(Event<'_>)) -> bool {
         let runtime = &self.runtime;
         let Some(row) = runtime.table_conf().default_row(index) else {

@@ -203,6 +203,13 @@ impl<F: Flavor> Session<'_, F> {
     /// array as the last validation laid it out. An offset at or past that
     /// array's length refuses (`phonetic_lookup.cpp:88-90`). Any other
     /// offset maps through that validation's keys to session coordinates.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: a clear that finds a continuation without its first
+    /// phrase (`phonetic_lookup.cpp:88-105`). Only a continuation that a choose without a
+    /// token left behind can lose its first phrase, so the call does not panic while
+    /// [`Self::constraints_intact`] answers `true`.
     pub fn clear_constraint(&mut self, offset: Column) -> bool {
         self.bind().clear_constraint(offset.get())
     }
@@ -229,6 +236,12 @@ impl<F: Flavor> Session<'_, F> {
     /// Panics where the pin asserts: a parse that consumed bytes and placed no key,
     /// with a cursor past the start (`phonetic_key_matrix.h:103`), and a result that
     /// follows a lone zero key (`pinyin.cpp:3025`, `zhuyin.cpp:1453`).
+    ///
+    /// [`Self::parsed_input_length`], [`Self::column_count`] and [`Self::column_keys`]
+    /// answer both before the call. The result is where the pin's walk stops: from
+    /// `min(cursor, parsed_input_length)` back to the nearest column that holds a key, or
+    /// to column 0, then back over any run of columns before it that each hold a lone
+    /// zero key, without moving onto column 0.
     #[must_use]
     pub fn lookup_offset(&self, cursor: InputPos) -> Column {
         let view = self.read();
@@ -248,6 +261,12 @@ impl<F: Flavor> Session<'_, F> {
     /// Panics where the pin asserts: an offset past the matrix
     /// (`phonetic_key_matrix.h:103`), or an offset or a result that follows a lone zero
     /// key (`pinyin.cpp:3035`, `:3057`, `zhuyin.cpp:1453`).
+    ///
+    /// [`Self::column_count`] and [`Self::column_keys`] answer these before the call.
+    /// The result is where the pin's walk stops: from `offset - 1`, or 0, back to the
+    /// nearest column that holds a key whose `end` is `offset`, or to column 0; under the
+    /// libpinyin law, then back over any run of columns before it that each hold a lone
+    /// zero key, without moving onto column 0.
     #[must_use]
     pub fn left_offset(&self, offset: Column) -> Column {
         let view = self.read();
@@ -268,6 +287,11 @@ impl<F: Flavor> Session<'_, F> {
     /// Panics where the pin asserts: an offset past the matrix
     /// (`phonetic_key_matrix.h:103`), or an offset or a result that follows a lone zero
     /// key (`pinyin.cpp:3067`, `:3092`, `zhuyin.cpp:1453`).
+    ///
+    /// [`Self::column_count`] and [`Self::column_keys`] answer these before the call.
+    /// The result is where the pin's walk stops: from `offset` forward over any run of
+    /// columns before the last that each hold a lone zero key, to a column whose first
+    /// key's `end` is the result, or to an empty column, which is `None`.
     #[must_use]
     pub fn right_offset(&self, offset: Column) -> Option<Column> {
         let view = self.read();
@@ -335,6 +359,12 @@ impl<F: Flavor> Session<'_, F> {
     /// (`pinyin.cpp:3204`, `zhuyin.cpp:1453`), a walk that meets an empty column or a zero
     /// key that shares its column (`pinyin.cpp:3147`, `:3161`, `zhuyin.cpp:2110`), and a
     /// character with more than four tokens (`phrase_large_table3.h:95`).
+    ///
+    /// [`Self::column_count`] and [`Self::column_keys`] answer the first three before the
+    /// call. The walk starts at column 0 and moves only to the `end` of a key, so it meets
+    /// neither an empty column nor a shared zero key where column 0 and each column up to
+    /// `offset` that a key ends at hold a key, and a column that holds the zero key holds
+    /// no other. [`Self::phrase_tokens`] lists the tokens of each character.
     pub fn character_offset(
         &self,
         phrase: &crate::dictionary::vocab::PhraseText,
@@ -361,6 +391,9 @@ impl<F: Flavor> Session<'_, F> {
     /// Panics where the pin asserts: a read on an empty matrix
     /// (`phonetic_key_matrix.h:103`), and under the libzhuyin law a column that follows a
     /// lone zero key (`zhuyin.cpp:1453`).
+    ///
+    /// [`Self::column_count`] is 0 for an empty matrix, and [`Self::column_keys`] answers
+    /// the second condition before the call.
     #[must_use]
     pub fn key_at(&self, offset: Column) -> Option<KeySpan> {
         let view = self.read();
@@ -391,7 +424,9 @@ impl<F: Flavor> Session<'_, F> {
     /// # Panics
     ///
     /// Panics where the pin asserts: an index past the rows, with rows present
-    /// (`pinyin.cpp:1474`).
+    /// (`pinyin.cpp:1474`). [`Self::has_nbest_rank`] answers it before the call: the
+    /// call panics where `has_nbest_rank(index)` is `false` and `has_nbest_rank(0)` is
+    /// `true`.
     #[must_use]
     pub fn sentence_phrases(
         &self,
@@ -426,6 +461,11 @@ impl<F: Flavor> Session<'_, F> {
     /// outside the matrix (`phonetic_key_matrix.cpp:661-664`), a predecessor value
     /// shorter than its total (`memory_chunk.h:390`), and the `set_freq` and store
     /// checks (`phonetic_lookup.h:903-904`).
+    ///
+    /// [`Self::can_train`] answers the first three before the call, and
+    /// [`Self::has_nbest_rank`] the first alone. The last two concern stored data and the
+    /// store's own writes, as the [module documentation](crate::editor#panics-and-aborts)
+    /// describes.
     pub fn train(&mut self, index: u8) -> Result<bool, TrainError> {
         self.context.train(self.instance, index)
     }
@@ -516,6 +556,10 @@ impl Session<'_, Pinyin> {
     /// (`memory_chunk.h:390`), a continued constraint whose head is gone
     /// (`phonetic_lookup.cpp:88-105`), and a Kyoto Cabinet read that fails after its size
     /// check (`ngram_kyotodb.cpp:138-139`).
+    ///
+    /// [`Self::column_keys`] rules out the first before the call: no column holds a toned
+    /// initial-only key. While [`Self::constraints_intact`] answers `true`, the third
+    /// cannot occur.
     pub fn guess_sentence(&mut self) -> Result<bool, GuessError> {
         let matrix_has_keys = self.mode_has_keys();
         self.bind()
@@ -535,6 +579,13 @@ impl Session<'_, Pinyin> {
     ///
     /// Panics where [`Self::guess_sentence`] does, and where the pin's `_compute_prefixes`
     /// asserts: more than four tokens for one prefix suffix (`phrase_large_table3.h:95`).
+    /// [`Self::phrase_tokens`] lists the tokens of each suffix of the prefix, for a prefix
+    /// with no NUL.
+    ///
+    /// The check does not cover a prefix with a NUL in its text. [`Self::phrase_tokens`]
+    /// searches the full stored words, while the call reads the prefix as a C string and
+    /// looks up only the words before the NUL. A caller rejects such a prefix before it
+    /// uses the check.
     pub fn guess_sentence_with_prefix(
         &mut self,
         prefix: Option<&PhraseText>,
@@ -568,6 +619,11 @@ impl Session<'_, Pinyin> {
     /// (`memory_chunk.h:390`), a zero unigram total at a searched row
     /// (`pinyin.cpp:1859`), and a Kyoto Cabinet read that fails after its size check
     /// (`ngram_kyotodb.cpp:138-139`).
+    ///
+    /// Three of these have checks before the call: an `offset` at most
+    /// [`Self::column_count`] rules out the first, no toned initial-only key in
+    /// [`Self::column_keys`] the second, and a nonzero
+    /// [`Context::unigram_total`](crate::editor::Context::unigram_total) the fourth.
     ///
     /// # Aborts
     ///
@@ -644,10 +700,22 @@ impl Session<'_, Pinyin> {
     ///
     /// Returns [`PredictError`] when the gram walk refuses. No row is added.
     ///
-    /// # Aborts
+    /// # Panics
     ///
-    /// Aborts where the pin asserts: more than four tokens for one prefix suffix, the
-    /// gram faults of the walk, and a bigram row ranked under a zero unigram total.
+    /// Panics where the pin asserts: more than four tokens for one suffix of the prefix
+    /// (`phrase_large_table3.h:95`), a gram shorter than its total or one with no whole
+    /// item and a total left over (`memory_chunk.h:390`, `ngram.cpp:70`), and a bigram
+    /// row ranked under a zero unigram total (`pinyin.cpp:1859`).
+    ///
+    /// [`Self::phrase_tokens`] lists the tokens of each suffix before the call, for a
+    /// prefix with no NUL, and
+    /// [`Context::unigram_total`](crate::editor::Context::unigram_total) answers the
+    /// total.
+    ///
+    /// The check does not cover a prefix with a NUL in its text. [`Self::phrase_tokens`]
+    /// searches the full stored words, while the call reads the prefix as a C string and
+    /// looks up only the words before the NUL. A caller rejects such a prefix before it
+    /// uses the check.
     pub fn guess_predicted(&mut self, prefix: Option<&PhraseText>) -> Result<bool, PredictError> {
         // `table.conf`'s lambda, as the pin's `gfloat` scan reads it (`table_info.cpp:220`).
         let lambda = self.context.runtime.table_conf().lambda_f32();
@@ -668,9 +736,11 @@ impl Session<'_, Pinyin> {
     ///
     /// Returns [`PredictError`] when the gram walk refuses. No row is added.
     ///
-    /// # Aborts
+    /// # Panics
     ///
-    /// Aborts where [`Self::guess_predicted`] aborts.
+    /// Panics where [`Self::guess_predicted`] does. The checks that it names answer the
+    /// same conditions before the call, for a prefix with no NUL: a caller rejects a
+    /// prefix with a NUL in its text before it uses them.
     pub fn guess_predicted_with_punctuations(
         &mut self,
         prefix: Option<&PhraseText>,
@@ -731,8 +801,16 @@ impl Session<'_, Pinyin> {
     ///
     /// Panics where the pin asserts: a predicted row (`pinyin.cpp:2507`), an n-best row
     /// past the results (`:2517-2518`), a row at an offset other than the start after a
-    /// guess that sorted without the sentence candidate (`:2566`), and a difference from the best sentence
-    /// that the constraints refuse (`phonetic_lookup.cpp:203`).
+    /// guess that sorted without the sentence candidate (`:2566`), a difference from the
+    /// best sentence that the constraints refuse (`phonetic_lookup.cpp:203`), and a
+    /// constraint write that finds a continuation without its first phrase
+    /// (`phonetic_lookup.cpp:88-105`).
+    ///
+    /// The kind is the caller's own argument. [`Self::can_choose_nbest`] answers the
+    /// n-best conditions before the call, and [`Self::has_nbest_rank`] the first of them
+    /// alone. [`Self::sorts_without_sentence_candidate`] answers the offset condition.
+    /// While [`Self::constraints_intact`] answers `true`, no write finds such a
+    /// continuation.
     pub fn choose_candidate(
         &mut self,
         offset: Column,
@@ -917,6 +995,12 @@ impl Session<'_, Pinyin> {
     /// indexed reading (`:3743`, `:3750`, `:3759`), and the user bigram mask over a key
     /// that is not a token (`ngram_bdb.cpp:199`), a gram shorter than its total
     /// (`memory_chunk.h:390`) or a gram that keeps a residual total (`ngram.cpp:70`).
+    ///
+    /// The kind is the caller's own argument.
+    /// [`Context::has_complete_user_phrase`](crate::editor::Context::has_complete_user_phrase)
+    /// answers the other row conditions for the row's token before the call: it is
+    /// `true` only for a user token whose item, phrase-table row and indexed readings are
+    /// all present. The bigram mask conditions concern stored data.
     #[expect(clippy::panic_in_result_fn, reason = "the pin asserts here")]
     pub fn remove_user_candidate(
         &mut self,
@@ -964,9 +1048,13 @@ impl Session<'_, Pinyin> {
     ///
     /// Returns the error of `out`.
     ///
-    /// # Aborts
+    /// # Panics
     ///
-    /// A cursor walk that requires a key in an empty column aborts.
+    /// Panics where the pin asserts: a cursor walk that requires a key in an empty
+    /// column (`pinyin.cpp:3311`). The walk starts at column 0 and moves only to the
+    /// `end` of a key, so [`Self::column_keys`] rules this out before the call where
+    /// column 0 and each column below [`Self::column_count`] that a key ends at hold a
+    /// key.
     pub fn full_pinyin_aux_text(
         &self,
         cursor: InputPos,
@@ -983,10 +1071,21 @@ impl Session<'_, Pinyin> {
     ///
     /// Returns the error of `out`.
     ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: a cursor walk that requires a key in an empty
+    /// column (`pinyin.cpp:3311`). The walk starts at column 0 and moves only to the
+    /// `end` of a key, so [`Self::column_keys`] rules this out before the call where
+    /// column 0 and each column below [`Self::column_count`] that a key ends at hold a
+    /// key.
+    ///
     /// # Aborts
     ///
-    /// A cursor walk that requires a key in an empty column aborts. A split beyond the
-    /// two bytes of a double-pinyin syllable also aborts.
+    /// Aborts where the pin calls `abort()`: a cursor inside a key more than two bytes
+    /// after the key's start (`pinyin.cpp:3488`). The cursor is first clamped to
+    /// [`Self::parsed_input_length`]. The walk reads the first key of each column it
+    /// reaches, so [`Self::column_keys`] rules this out before the call where no key has
+    /// `begin < cursor < end` with `cursor - begin` above 2.
     pub fn double_pinyin_aux_text(
         &self,
         cursor: InputPos,
@@ -1002,9 +1101,13 @@ impl Session<'_, Pinyin> {
     ///
     /// Returns the error of `out`.
     ///
-    /// # Aborts
+    /// # Panics
     ///
-    /// A cursor walk that requires a key in an empty column aborts.
+    /// Panics where the pin asserts: a cursor walk that requires a key in an empty
+    /// column (`pinyin.cpp:3311`). The walk starts at column 0 and moves only to the
+    /// `end` of a key, so [`Self::column_keys`] rules this out before the call where
+    /// column 0 and each column below [`Self::column_count`] that a key ends at hold a
+    /// key.
     pub fn chewing_aux_text(
         &self,
         cursor: InputPos,
@@ -1030,6 +1133,27 @@ impl Session<'_, Pinyin> {
     /// resolve (`phonetic_key_matrix.h:103`), and, after a complete matching path, the
     /// asserts of `_add_phrase` (`phrase_large_table3.h:95`, `pinyin.cpp:554`, `:568`,
     /// `:571`).
+    ///
+    /// Each has a check before the call, which reads the state at the start of the call,
+    /// for a phrase with no NUL. [`Self::phrase_tokens`] lists the tokens of each character
+    /// and of `phrase`: `_add_phrase` asserts on more than four for the phrase, and on more
+    /// than one in the user library. It also asserts where [`Self::token_phrase`] answers
+    /// `None` for the one in the user library, an item that is gone while its phrase-table
+    /// token remains, or reads it with another length or text than `phrase`. A check that
+    /// meets words that do not convert cannot compare them, and counts them as different.
+    /// [`Self::column_count`] is 0 for an empty matrix.
+    ///
+    /// The call runs `_add_phrase` once for each complete matching path, against the
+    /// tables as the earlier paths left them. Where `phrase` has no token in the user
+    /// library, the first path adds one (`pinyin.cpp:584-607`). With four tokens at the
+    /// start of the call, a later matching path in the same call then panics on the fifth
+    /// (`phrase_large_table3.h:95`). A check that counts four tokens with none in the user
+    /// library as unsafe covers this case.
+    ///
+    /// The check does not cover a phrase with a NUL in its text. [`Self::phrase_tokens`]
+    /// searches the full stored words, while the call reads the text as a C string and
+    /// searches only the words before the NUL. A caller rejects such a phrase before it
+    /// uses the check.
     pub fn remember_user_input(
         &mut self,
         phrase: &PhraseText,
@@ -1107,9 +1231,11 @@ impl Session<'_, Zhuyin> {
     ///
     /// Panics where the pin asserts in the lookup: a toned first initial-only key on a
     /// searched path (`pinyin_phrase3.h:152`), a gram shorter than its total
-    /// (`memory_chunk.h:390`), a continued constraint whose head is gone
-    /// (`phonetic_lookup.cpp:88-105`), and a Kyoto Cabinet read that fails after its size
-    /// check (`ngram_kyotodb.cpp:138-139`).
+    /// (`memory_chunk.h:390`), and a Kyoto Cabinet read that fails after its size check
+    /// (`ngram_kyotodb.cpp:138-139`).
+    ///
+    /// [`Self::column_keys`] rules out the first before the call: no column holds a toned
+    /// initial-only key.
     pub fn guess_sentence(&mut self) -> Result<bool, GuessError> {
         let matrix_has_keys = self.matrix_has_keys();
         self.bind()
@@ -1129,6 +1255,13 @@ impl Session<'_, Zhuyin> {
     ///
     /// Panics where [`Self::guess_sentence`] does, and where the pin's `_compute_prefixes`
     /// asserts: more than four tokens for one prefix suffix (`phrase_large_table3.h:95`).
+    /// [`Self::phrase_tokens`] lists the tokens of each suffix of the prefix, for a prefix
+    /// with no NUL.
+    ///
+    /// The check does not cover a prefix with a NUL in its text. [`Self::phrase_tokens`]
+    /// searches the full stored words, while the call reads the prefix as a C string and
+    /// looks up only the words before the NUL. A caller rejects such a prefix before it
+    /// uses the check.
     pub fn guess_sentence_with_prefix(
         &mut self,
         prefix: Option<&PhraseText>,
@@ -1166,6 +1299,11 @@ impl Session<'_, Zhuyin> {
     /// (`pinyin_phrase3.h:152`), a gram shorter than its total (`memory_chunk.h:390`), a
     /// zero unigram total at a searched row (`zhuyin.cpp:1261`), and a Kyoto Cabinet
     /// read that fails after its size check (`ngram_kyotodb.cpp:138-139`).
+    ///
+    /// Four of these have checks before the call: an `offset` below
+    /// [`Self::column_count`] rules out the first, [`Self::column_keys`] the second and
+    /// the third (no toned initial-only key in any column), and a nonzero
+    /// [`Context::unigram_total`](crate::editor::Context::unigram_total) the fifth.
     pub fn guess_candidates(
         &mut self,
         offset: Column,
@@ -1222,11 +1360,6 @@ impl Session<'_, Zhuyin> {
     ///
     /// Returns [`ChooseError`] when the constraint walk cannot read a bigram row as the
     /// pin reads it.
-    ///
-    /// # Panics
-    ///
-    /// Panics where the pin asserts: a continued constraint whose head is gone
-    /// (`phonetic_lookup.cpp:88-105`).
     pub fn choose_candidate(
         &mut self,
         key: CandidateKey,

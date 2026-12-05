@@ -11,14 +11,41 @@
 //! Starting a parse clears the stored parse mode and original keys. Constraints and
 //! sentence rows have their own lifetimes.
 //!
-//! ## Aborts
+//! ## Panics and aborts
 //!
-//! Malformed or corrupt stored data and failed backend operations can abort the process,
-//! as in libpinyin. Individual items omit these aborts. Their `Aborts` sections describe
-//! termination caused by caller arguments or call order, or by an operation that exits
-//! the process. The
+//! An operation panics where libpinyin asserts and aborts the process where libpinyin
+//! calls `abort()`, as the
 //! [compatibility policy](https://github.com/shenghaoc/oxpinyin/blob/main/docs/findings/compatibility-policy.md#failure-behaviour)
-//! sets this failure behaviour.
+//! sets. Each item lists these endings under `# Panics` and `# Aborts`. Their conditions
+//! fall into three families:
+//!
+//! - **Arguments and state in the process.** The caller's arguments, the composition of
+//!   the instance or the tables of the context decide the ending. Each such condition
+//!   names its check: an argument test, or a method that reads the state before the
+//!   call, such as [`Session::has_nbest_rank`], [`Session::column_keys`] or
+//!   [`Context::unigram_total`]. A caller that makes the check does not meet the ending.
+//! - **Input and output inside the call.** A file or database operation fails while the
+//!   call runs. Nothing before the call can tell that the operation will fail.
+//! - **Corrupt stored data.** A file or a database record that the call reads is in a
+//!   form that libpinyin's own writers do not produce: a gram shorter than its total, a
+//!   library header that does not read, a `table.conf` or `user.conf` token outside the
+//!   formats.
+//!
+//! A condition of the last two families takes one of two shapes. Either it ends the call
+//! where it ends libpinyin's call, or the library reports it and the call goes on or
+//! returns `Err`. The library reports a condition where libpinyin itself goes on, as for
+//! a saved file that does not rename ([`Event::RenameFailed`]), and where libpinyin's
+//! ending is a crash that the
+//! [divergence register](https://github.com/shenghaoc/oxpinyin/blob/main/docs/findings/upstream-divergences.md)
+//! records, as for a phrase library that does not map ([`Event::MapFailed`]) or an addon
+//! row that names no chunk ([`AddonLoadError::NullChunk`]). An item's own sections are the
+//! authority on which shape each of its conditions takes.
+//!
+//! The last two families are part of the contract. The library has no check of stored
+//! data or of the file system ahead of a call: it reads them as libpinyin does. This note
+//! promises no more of them than that. An item lists the conditions of these families
+//! that it knows of and names no check for them; a condition it does not list has no
+//! check either.
 
 // Constitution §4: keep these non-test denials. A permitted site needs the
 // narrowest justified #[expect], citing the pin's abort site or an invariant
