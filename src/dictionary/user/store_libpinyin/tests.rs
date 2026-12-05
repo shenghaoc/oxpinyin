@@ -10,13 +10,13 @@ fn gram(raw: &DefaultUserBigramDb, key: &[u8]) -> Result<Option<Vec<u8>>, StoreE
     Ok(raw.get(key, &mut value)?.then_some(value))
 }
 use crate::dictionary::user::store::UserStore;
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 
 /// Basis: policy row 101 (`074a2219 phrase_large_table3.cpp:32-39,57-65,103-117`: each operation refuses first).
 #[test]
 fn a_partial_phrase_table_record_is_refused_before_any_change() {
     let keys = |text: &str| {
-        packed_to_pinyin_keys(&[ChewingKey::from_pinyin(text).unwrap().to_packed()]).unwrap()
+        packed_to_pinyin_keys(&[PhoneticKey::from_pinyin(text).unwrap().to_packed()]).unwrap()
     };
     let dir = tempdir("partial-phrase-record");
     let mut store = crate::dictionary::user::test_session::open(
@@ -108,7 +108,7 @@ fn open_law(name: &str, law: DictionaryLaw) -> (PathBuf, UserStore) {
 fn a_user_chunk_copy_at_the_limit_stops_the_save_where_it_is() {
     use crate::dictionary::user::user_library::TestLimits;
     let keys = |text: &str| {
-        packed_to_pinyin_keys(&[ChewingKey::from_pinyin(text).unwrap().to_packed()]).unwrap()
+        packed_to_pinyin_keys(&[PhoneticKey::from_pinyin(text).unwrap().to_packed()]).unwrap()
     };
     for law in [DictionaryLaw::Pinyin, DictionaryLaw::Zhuyin] {
         let (dir, mut store) = open_law("save-limit-user", law);
@@ -194,7 +194,7 @@ fn trained(name: &str, law: DictionaryLaw) -> (PathBuf, UserStore) {
     let (dir, mut store) = open_law(name, law);
     store.train_pronunciations(
         crate::dictionary::vocab::phrase_index_make_token(1, 1),
-        &mut crate::dictionary::model::lent(std::iter::once(vec![ChewingKey::new(23, 0, 1, 0)])),
+        &mut crate::dictionary::model::lent(std::iter::once(vec![PhoneticKey::new(23, 0, 1, 0)])),
         5,
     );
     store.mark_modified();
@@ -351,7 +351,7 @@ fn the_first_import_into_an_empty_chunk_starts_from_its_stored_total() {
     )
     .unwrap();
     let keys = |text: &str| {
-        packed_to_pinyin_keys(&[ChewingKey::from_pinyin(text).unwrap().to_packed()]).unwrap()
+        packed_to_pinyin_keys(&[PhoneticKey::from_pinyin(text).unwrap().to_packed()]).unwrap()
     };
     assert_eq!(
         crate::dictionary::user::test_session::library_total(
@@ -409,7 +409,7 @@ fn the_session_arena_compacts_only_at_the_pins_points() {
     )
     .unwrap();
     let keys =
-        packed_to_pinyin_keys(&[ChewingKey::from_pinyin("ni").unwrap().to_packed()]).unwrap();
+        packed_to_pinyin_keys(&[PhoneticKey::from_pinyin("ni").unwrap().to_packed()]).unwrap();
     let length = |store: &UserStore| {
         store
             .session_target()
@@ -427,7 +427,7 @@ fn the_session_arena_compacts_only_at_the_pins_points() {
         )
         .unwrap();
     let other = |text: &str| {
-        packed_to_pinyin_keys(&[ChewingKey::from_pinyin(text).unwrap().to_packed()]).unwrap()
+        packed_to_pinyin_keys(&[PhoneticKey::from_pinyin(text).unwrap().to_packed()]).unwrap()
     };
     let readings = ["a", "e", "ba", "bi", "da", "de", "fa", "fu"];
     for reading in readings {
@@ -476,7 +476,7 @@ fn session_phrases_have_one_arena_owner_through_writes_and_reload() {
         DictionaryLaw::Pinyin,
     )
     .unwrap();
-    let ni = ChewingKey::from_pinyin("ni").unwrap();
+    let ni = PhoneticKey::from_pinyin("ni").unwrap();
     let keys = packed_to_pinyin_keys(&[ni.to_packed()]).unwrap();
     let token = store
         .add_phrase_in(
@@ -573,7 +573,7 @@ fn originals() -> SystemOriginals {
         ChunkItem {
             phrase: vec![0x4f60],
             unigram: 100,
-            prons: vec![(vec![ChewingKey::new(23, 0, 1, 0).to_packed()], 100)],
+            prons: vec![(vec![PhoneticKey::new(23, 0, 1, 0).to_packed()], 100)],
         },
     );
     crate::dictionary::user::LibraryTable::from([(
@@ -674,8 +674,8 @@ fn user_library_and_add_views_seed_stored_totals() {
     use crate::dictionary::data::user_files::LogRecord;
     use crate::dictionary::user::user_library::UserLibrary;
 
-    let ni = ChewingKey::from_pinyin("ni").unwrap().to_packed();
-    let eng = ChewingKey::from_pinyin("eng").unwrap().to_packed();
+    let ni = PhoneticKey::from_pinyin("ni").unwrap().to_packed();
+    let eng = PhoneticKey::from_pinyin("eng").unwrap().to_packed();
     let items = BTreeMap::from([
         (
             1,
@@ -876,7 +876,7 @@ fn open_with_payload(
 
 /// Three single-reading items in library 1, slots 1 to 3.
 fn three_items() -> [ChunkItem; 3] {
-    let ni = ChewingKey::new(23, 0, 1, 0).to_packed();
+    let ni = PhoneticKey::new(23, 0, 1, 0).to_packed();
     let make = |word: u32, unigram: u32, frequency: u32| ChunkItem {
         phrase: vec![word],
         unigram,
@@ -944,7 +944,7 @@ fn an_import_after_a_transient_reload_merges_into_the_replacement() {
     let mut store =
         UserStore::open_transient(three_item_originals(), versions(), DictionaryLaw::Pinyin);
     let token = crate::dictionary::vocab::phrase_index_make_token(1, 2);
-    let ni3 = ChewingKey::new(23, 0, 1, 0).with_tone(3).to_packed();
+    let ni3 = PhoneticKey::new(23, 0, 1, 0).with_tone(3).to_packed();
     let mut items = three_items();
     items[1].prons = vec![(vec![ni3], 50)];
     let replacement = crate::dictionary::user::LibraryTable::from([(
@@ -1092,7 +1092,7 @@ fn session_owns_the_replayed_overrides_it_was_opened_with() {
     let original = ChunkItem {
         phrase: vec![0x4f60],
         unigram: 100,
-        prons: vec![(vec![ChewingKey::new(23, 0, 1, 0).to_packed()], 100)],
+        prons: vec![(vec![PhoneticKey::new(23, 0, 1, 0).to_packed()], 100)],
     };
     let mut modified = original.clone();
     modified.prons[0].1 += 7;
@@ -1868,8 +1868,8 @@ fn trained_pronunciations_reopen_with_tones_and_path_multiplicity() {
         .items
         .get_mut(&1)
         .expect("item");
-    let key = ChewingKey::from_packed(item.prons[0].0[0]);
-    let other = ChewingKey::from_pinyin("jin").expect("key");
+    let key = PhoneticKey::from_packed(item.prons[0].0[0]);
+    let other = PhoneticKey::from_pinyin("jin").expect("key");
     item.prons = vec![
         (vec![key.with_tone(2).to_packed()], 100),
         (vec![key.with_tone(3).to_packed()], 200),
@@ -1959,7 +1959,7 @@ fn live_system_readings_train_import_and_replay_without_double_counting() {
     use crate::dictionary::model::UserModel;
     let dir = tempdir("live-system-readings");
     let mut base = originals();
-    let ni = ChewingKey::from_pinyin("ni").expect("ni");
+    let ni = PhoneticKey::from_pinyin("ni").expect("ni");
     base.get_mut(&1)
         .expect("library")
         .items
@@ -2030,7 +2030,7 @@ fn live_system_readings_train_import_and_replay_without_double_counting() {
 fn reloading_a_system_library_drops_the_unsaved_session() {
     let dir = tempdir("reload-drops-session");
     let mut base = originals();
-    let ni = ChewingKey::from_pinyin("ni").expect("ni");
+    let ni = PhoneticKey::from_pinyin("ni").expect("ni");
     base.get_mut(&1)
         .expect("library")
         .items
@@ -2242,7 +2242,7 @@ fn stored_pronunciation_counts_follow_committed_item_changes() {
 #[test]
 fn reloading_the_user_library_keeps_only_the_saved_chunk() {
     let dir = tempdir("reload-user-library");
-    let ni = ChewingKey::from_pinyin("ni").expect("ni");
+    let ni = PhoneticKey::from_pinyin("ni").expect("ni");
     let dense = |tone| packed_to_pinyin_keys(&[ni.with_tone(tone).to_packed()]).expect("dense");
     let readings = |store: &UserStore| {
         store
@@ -2320,7 +2320,7 @@ fn reloading_the_user_library_keeps_only_the_saved_chunk() {
 #[test]
 fn library_transitions_keep_the_independent_index() {
     let dir = tempdir("library-transition-index");
-    let ni = ChewingKey::from_pinyin("ni").expect("ni");
+    let ni = PhoneticKey::from_pinyin("ni").expect("ni");
     let dense = |tone| packed_to_pinyin_keys(&[ni.with_tone(tone).to_packed()]).expect("dense");
     let kept = |dir: &std::path::Path| {
         crate::dictionary::user::test_session::load(
@@ -2380,7 +2380,7 @@ fn library_transitions_keep_the_independent_index() {
 #[test]
 fn a_save_skips_an_unloaded_user_library() {
     let dir = tempdir("save-unloaded-user-library");
-    let ni = ChewingKey::from_pinyin("ni").expect("ni");
+    let ni = PhoneticKey::from_pinyin("ni").expect("ni");
     let dense = |tone| packed_to_pinyin_keys(&[ni.with_tone(tone).to_packed()]).expect("dense");
     let chunk = dir.join("user.bin");
     let mut store = crate::dictionary::user::test_session::open(
@@ -2433,7 +2433,7 @@ fn every_pin_producible_key_decodes_and_renders() {
     use crate::dictionary::vocab::{SYLLABLE_KEY_COUNT, SyllableKey};
     for index in 0..SYLLABLE_KEY_COUNT {
         let syllable = SyllableKey::from_index(index).expect("index");
-        let chewing = ChewingKey::from_pinyin(syllable.text()).expect("content row");
+        let chewing = PhoneticKey::from_pinyin(syllable.text()).expect("content row");
         for tone in 0..=5 {
             let packed = chewing.with_tone(tone).to_packed();
             let ids = packed_to_pinyin_keys(&[packed])
@@ -2443,7 +2443,7 @@ fn every_pin_producible_key_decodes_and_renders() {
         }
     }
     for (spelling, tone) in [("eng", 0), ("eng", 5), ("nun", 1), ("den", 4)] {
-        let packed = ChewingKey::from_pinyin(spelling)
+        let packed = PhoneticKey::from_pinyin(spelling)
             .expect("content row")
             .with_tone(tone)
             .to_packed();
@@ -2459,11 +2459,11 @@ fn every_pin_producible_key_decodes_and_renders() {
 /// Basis: Rust contract (a word no parser writes decodes to no key, without a panic).
 #[test]
 fn foreign_packed_words_decode_to_none_without_panic() {
-    let invalid = ChewingKey::new(31, 3, 31, 0).to_packed();
+    let invalid = PhoneticKey::new(31, 3, 31, 0).to_packed();
     for packed in [0_u16, invalid, 0xffff, 0x8000] {
         assert_eq!(packed_to_pinyin_keys(&[packed]), None, "{packed:#06x}");
     }
-    let ni = ChewingKey::from_pinyin("ni").expect("ni");
+    let ni = PhoneticKey::from_pinyin("ni").expect("ni");
     assert_eq!(packed_to_pinyin_keys(&[ni.with_tone(6).to_packed()]), None);
 }
 
@@ -2479,7 +2479,7 @@ fn distinct_readings() -> Vec<u16> {
             "iao", "iu", "ian", "in", "iang", "ing", "ua", "uo", "uai", "ui", "uan", "un", "uang",
             "ong",
         ] {
-            let Some(key) = ChewingKey::from_pinyin(&format!("{initial}{final_}")) else {
+            let Some(key) = PhoneticKey::from_pinyin(&format!("{initial}{final_}")) else {
                 continue;
             };
             for tone in 1..=4 {
@@ -2580,7 +2580,7 @@ fn a_256th_system_reading_wraps_the_count_to_an_item_without_readings() {
 fn a_256th_reading_wraps_an_original_system_item_through_save_and_reopen() {
     let dir = tempdir("import-256th-original-reading");
     let token = 0x0100_0001;
-    let original = ChewingKey::new(23, 0, 1, 0).to_packed();
+    let original = PhoneticKey::new(23, 0, 1, 0).to_packed();
     let readings: Vec<u16> = distinct_readings()
         .into_iter()
         .filter(|&packed| packed != original)
@@ -2652,7 +2652,7 @@ fn a_256th_reading_wraps_an_original_system_item_through_save_and_reopen() {
 fn appended_system_readings_keep_absolute_training_counts() {
     use crate::dictionary::model::UserModel;
     let dir = tempdir("live-appended-readings");
-    let ni = ChewingKey::from_pinyin("ni").expect("ni");
+    let ni = PhoneticKey::from_pinyin("ni").expect("ni");
     let keys = packed_to_pinyin_keys(&[ni.to_packed()]).expect("dense");
     let base = originals();
     let token;
@@ -2715,7 +2715,7 @@ fn mapped_system_append_accepts_second_reading_after_save_and_reopen() {
         phrase: vec![0x4f60],
         unigram: 100,
         prons: vec![(
-            vec![ChewingKey::from_pinyin("ni").expect("ni").to_packed()],
+            vec![PhoneticKey::from_pinyin("ni").expect("ni").to_packed()],
             100,
         )],
     };
@@ -2726,9 +2726,9 @@ fn mapped_system_append_accepts_second_reading_after_save_and_reopen() {
             SystemLibrary::from_library(PhraseLibrary::open(&path).expect("map")),
         )]))
     };
-    let first = packed_to_pinyin_keys(&[ChewingKey::from_pinyin("ni").unwrap().to_packed()])
+    let first = packed_to_pinyin_keys(&[PhoneticKey::from_pinyin("ni").unwrap().to_packed()])
         .expect("first reading");
-    let second = packed_to_pinyin_keys(&[ChewingKey::from_pinyin("ni")
+    let second = packed_to_pinyin_keys(&[PhoneticKey::from_pinyin("ni")
         .unwrap()
         .with_tone(2)
         .to_packed()])
@@ -2787,7 +2787,7 @@ fn aliased_offsets_share_their_writes_through_save_and_reopen() {
         phrase: vec![code],
         unigram,
         prons: vec![(
-            vec![ChewingKey::from_pinyin(pinyin).expect("key").to_packed()],
+            vec![PhoneticKey::from_pinyin(pinyin).expect("key").to_packed()],
             unigram,
         )],
     };
@@ -3260,7 +3260,7 @@ fn an_imported_reading_leaves_an_aliased_slot_its_old_count() {
 
     let user = TempUserDir::new("user-file-aliased-slots");
     write_user_conf(&user.path, &system_dir());
-    let ce4 = crate::input::parser::ChewingKey::from_pinyin("ce")
+    let ce4 = crate::input::parser::PhoneticKey::from_pinyin("ce")
         .expect("ce")
         .with_tone(4)
         .to_packed();

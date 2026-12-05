@@ -25,7 +25,7 @@ use crate::editor::cursor::KeyAt;
 use crate::editor::instance::{InstanceState, InstanceView};
 use crate::input::OptionBits;
 use crate::input::graph::SegmentGraph;
-use crate::input::parser::{ChewingKey, FullPinyinIndexParse, KeyText, ZhuyinParse};
+use crate::input::parser::{FullPinyinIndexParse, KeyText, PhoneticKey, ZhuyinParse};
 
 /// Which spelling the prefix and postfix keys take.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -80,7 +80,7 @@ impl core::fmt::Write for Discard {
 
 /// One key of the matrix: the key itself and its byte span in the input.
 struct MatrixKey {
-    key: ChewingKey,
+    key: PhoneticKey,
     begin: usize,
     end: usize,
 }
@@ -336,8 +336,8 @@ impl SharedMatrix {
                 offset = end;
                 continue;
             };
-            let shengmu = key.key.shengmu_string();
-            let yunmu = key.key.yunmu_string();
+            let shengmu = key.key.shengmu_text();
+            let yunmu = key.key.yunmu_text();
             match cursor - begin {
                 1 => {
                     out.text(shengmu);
@@ -440,7 +440,7 @@ fn place_key(
 ) -> Option<()> {
     if end <= parsed_len && begin < end {
         placed.push(MatrixKey {
-            key: ChewingKey::from_pinyin(text)?.with_tone(tone),
+            key: PhoneticKey::from_pinyin(text)?.with_tone(tone),
             begin,
             end,
         });
@@ -449,7 +449,7 @@ fn place_key(
 }
 
 /// The tone digit `%d` appends, for tones 1 to 5.
-fn tone_digit(key: ChewingKey) -> Option<char> {
+fn tone_digit(key: PhoneticKey) -> Option<char> {
     match key.tone {
         tone @ 1..=5 => char::from_digit(u32::from(tone), 10),
         _ => None,
@@ -564,7 +564,7 @@ fn full_aux_text<W: core::fmt::Write>(
     Some(())
 }
 
-fn chewing_aux_text<W: core::fmt::Write>(
+fn zhuyin_aux_text<W: core::fmt::Write>(
     input: &str,
     parse: &ZhuyinParse,
     parsed_len: usize,
@@ -750,7 +750,7 @@ impl<
     /// # Aborts
     ///
     /// A cursor walk that requires a key in an empty column aborts.
-    pub(crate) fn chewing_aux_text(
+    pub(crate) fn zhuyin_aux_text(
         &self,
         cursor: usize,
         sink: &mut impl core::fmt::Write,
@@ -761,7 +761,7 @@ impl<
         let mut out = Out::new(sink);
         let written = match self.zhuyin_parse() {
             Some(parse) => {
-                chewing_aux_text(
+                zhuyin_aux_text(
                     self.parse_input(),
                     parse,
                     self.parsed_len(),

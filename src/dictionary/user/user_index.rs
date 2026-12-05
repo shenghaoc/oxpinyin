@@ -27,7 +27,7 @@ use smallvec::SmallVec;
 
 use crate::dictionary::user::records::NativeTable;
 use crate::dictionary::vocab::MAX_PHRASE_LENGTH;
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 
 /// Whether the table keeps one entry per key length between operations,
 /// as the Kyoto Cabinet and tkrzw `ChewingLargeTable2` do: `search` loads
@@ -74,7 +74,7 @@ impl<'a> Entry<'a> {
     /// Two standard partition searches in exact key order.
     /// Foreign or mask-carried unpartitioned records retain their bytes and
     /// use std's unspecified search result.
-    fn equal_range(&self, value: &[ChewingKey]) -> (usize, usize) {
+    fn equal_range(&self, value: &[PhoneticKey]) -> (usize, usize) {
         if value.len() != self.len {
             return (0, 0);
         }
@@ -92,7 +92,7 @@ impl<'a> Entry<'a> {
     }
 
     /// `ChewingTableEntry::add_index`: `false` when the item exists.
-    fn add_index(&mut self, keys: &[ChewingKey], token: u32) -> bool {
+    fn add_index(&mut self, keys: &[PhoneticKey], token: u32) -> bool {
         let (first, last) = self.equal_range(keys);
         let mut at = first;
         while at != last {
@@ -112,7 +112,7 @@ impl<'a> Entry<'a> {
     }
 
     /// `ChewingTableEntry::remove_index`: `false` when the item is absent.
-    fn remove_index(&mut self, keys: &[ChewingKey], token: u32) -> bool {
+    fn remove_index(&mut self, keys: &[PhoneticKey], token: u32) -> bool {
         let (first, last) = self.equal_range(keys);
         for at in first..last {
             if self.token(at) == token {
@@ -136,13 +136,13 @@ impl<'a> Entry<'a> {
 /// `pinyin_exact_compare2` (pinyin_phrase3.h:33-65 at 074a2219) compares
 /// all initials, then each middle/final pair, then all tones. Neither the
 /// token nor record padding participates.
-fn compare_record(record: &[u8], value: &[ChewingKey]) -> std::cmp::Ordering {
+fn compare_record(record: &[u8], value: &[PhoneticKey]) -> std::cmp::Ordering {
     let (words, _) = record[4..].as_chunks::<2>();
     let keys = || {
         words
             .iter()
             .take(value.len())
-            .map(|word| ChewingKey::from_packed(u16::from_le_bytes(*word)))
+            .map(|word| PhoneticKey::from_packed(u16::from_le_bytes(*word)))
     };
     keys()
         .map(|key| key.initial)
@@ -159,7 +159,7 @@ fn compare_record(record: &[u8], value: &[ChewingKey]) -> std::cmp::Ordering {
         })
 }
 
-fn search_records<const N: usize>(bytes: &[u8], value: &[ChewingKey]) -> (usize, usize) {
+fn search_records<const N: usize>(bytes: &[u8], value: &[PhoneticKey]) -> (usize, usize) {
     let (records, _) = bytes.as_chunks::<N>();
     let first = records.partition_point(|record| compare_record(record, value).is_lt());
     let last =
@@ -169,7 +169,7 @@ fn search_records<const N: usize>(bytes: &[u8], value: &[ChewingKey]) -> (usize,
 
 /// The two keys `ChewingLargeTable2::add_index` / `remove_index` address,
 /// incomplete space first.
-fn index_keys(keys: &[ChewingKey]) -> [Vec<u8>; 2] {
+fn index_keys(keys: &[PhoneticKey]) -> [Vec<u8>; 2] {
     [encode_incomplete_key(keys), encode_complete_key(keys)]
 }
 
@@ -180,15 +180,15 @@ type QueryKey = SmallVec<[u8; CHEWING_KEY_SIZE * MAX_PHRASE_LENGTH]>;
 /// The key `ChewingLargeTable2::search` / `search_suggestion` probe, the
 /// bytes `encode_incomplete_key` or `encode_complete_key` give. Callers
 /// reject an empty or over-long `keys` first.
-fn query_key(keys: &[ChewingKey]) -> QueryKey {
+fn query_key(keys: &[PhoneticKey]) -> QueryKey {
     // `contains_incomplete_pinyin` (`pinyin_phrase3.h:146`).
     let incomplete = keys.iter().any(|key| key.middle == 0 && key.final_ == 0);
     let mut query = QueryKey::with_capacity(CHEWING_KEY_SIZE * keys.len());
     for key in keys {
         let key = if incomplete {
-            ChewingKey::new(key.initial, 0, 0, 0)
+            PhoneticKey::new(key.initial, 0, 0, 0)
         } else {
-            ChewingKey::new(key.initial, key.middle, key.final_, 0)
+            PhoneticKey::new(key.initial, key.middle, key.final_, 0)
         };
         query.extend_from_slice(&key.to_packed().to_le_bytes());
     }
@@ -261,10 +261,10 @@ impl UserIndex {
         if packed.is_empty() || packed.len() > MAX_PHRASE_LENGTH {
             return false;
         }
-        let keys: Vec<ChewingKey> = packed
+        let keys: Vec<PhoneticKey> = packed
             .iter()
             .copied()
-            .map(ChewingKey::from_packed)
+            .map(PhoneticKey::from_packed)
             .collect();
         for key in index_keys(&keys) {
             if let Some(value) = self.record(&key)
@@ -278,7 +278,7 @@ impl UserIndex {
 
     /// `ChewingLargeTable2::add_index`: both projections, prefix markers and
     /// the entry state. Answers whether any item was inserted.
-    pub(crate) fn add(&mut self, keys: &[ChewingKey], token: u32) -> bool {
+    pub(crate) fn add(&mut self, keys: &[PhoneticKey], token: u32) -> bool {
         let len = keys.len();
         if len == 0 || len > MAX_PHRASE_LENGTH {
             return false;
@@ -333,7 +333,7 @@ impl UserIndex {
     /// Check the ordered removal sequence using only the affected rows.
     pub(crate) fn can_remove(
         &self,
-        readings: impl IntoIterator<Item = Vec<ChewingKey>>,
+        readings: impl IntoIterator<Item = Vec<PhoneticKey>>,
         token: u32,
     ) -> bool {
         let mut rows = std::collections::BTreeMap::new();
@@ -355,7 +355,7 @@ impl UserIndex {
 
     /// `ChewingLargeTable2::remove_index`. The pin stops after the first
     /// projection whose item is absent, so this does too.
-    pub(crate) fn remove(&mut self, keys: &[ChewingKey], token: u32) -> bool {
+    pub(crate) fn remove(&mut self, keys: &[PhoneticKey], token: u32) -> bool {
         let len = keys.len();
         if len == 0 || len > MAX_PHRASE_LENGTH {
             return false;
@@ -378,7 +378,7 @@ impl UserIndex {
 
     /// `ChewingLargeTable2::search`'s entry side: a hit on a non-empty
     /// record loads it into the length's slot.
-    pub(crate) fn note_search(&mut self, keys: &[ChewingKey]) {
+    pub(crate) fn note_search(&mut self, keys: &[PhoneticKey]) {
         let len = keys.len();
         if !ENTRY_PER_LENGTH || len == 0 || len > MAX_PHRASE_LENGTH {
             return;
@@ -397,7 +397,7 @@ impl UserIndex {
     /// prefix fails (`chewing_large_table2_bdb.cpp:579-583`) and when
     /// `Get(prefix)` is not OK (`chewing_large_table2_tkrzwdb.cpp:511-512`,
     /// all at 074a2219). An empty marker row counts as present.
-    pub(crate) fn note_suggestion(&mut self, keys: &[ChewingKey]) {
+    pub(crate) fn note_suggestion(&mut self, keys: &[PhoneticKey]) {
         let prefix_len = keys.len();
         if !ENTRY_PER_LENGTH || prefix_len == 0 || prefix_len > MAX_PHRASE_LENGTH {
             return;
@@ -527,13 +527,13 @@ impl UserIndex {
     /// complete or incomplete key is looked up, and its records are filtered
     /// by the pin's `pinyin_compare_with_tones`. Tokens keep the record
     /// order (exact key, then token), duplicates kept.
-    pub(crate) fn search(&self, keys: &[ChewingKey]) -> Vec<u32> {
+    pub(crate) fn search(&self, keys: &[PhoneticKey]) -> Vec<u32> {
         let mut tokens = Vec::new();
         self.visit_matches(keys, |token| tokens.push(token));
         tokens
     }
 
-    pub(crate) fn visit_matches(&self, keys: &[ChewingKey], visit: impl FnMut(u32)) {
+    pub(crate) fn visit_matches(&self, keys: &[PhoneticKey], visit: impl FnMut(u32)) {
         let len = keys.len();
         if len == 0 || len > MAX_PHRASE_LENGTH {
             return;
@@ -553,18 +553,18 @@ impl UserIndex {
     }
 
     /// Whether the exact query record exists: `search`'s `m_db->Get` gate.
-    pub(crate) fn has_record(&self, keys: &[ChewingKey]) -> bool {
+    pub(crate) fn has_record(&self, keys: &[PhoneticKey]) -> bool {
         !keys.is_empty() && keys.len() <= MAX_PHRASE_LENGTH && self.contains_key(&query_key(keys))
     }
 
     /// Whether the exact query key exists, including an empty marker.
-    pub(crate) fn has_prefix(&self, keys: &[ChewingKey]) -> bool {
+    pub(crate) fn has_prefix(&self, keys: &[PhoneticKey]) -> bool {
         self.has_record(keys)
     }
 
     /// `ChewingTableEntry::search_suggestion` over the stored records:
     /// longer keys extending the prefix, filtered with-tones.
-    pub(crate) fn suggest(&self, prefix: &[ChewingKey]) -> Vec<u32> {
+    pub(crate) fn suggest(&self, prefix: &[PhoneticKey]) -> Vec<u32> {
         if !self.has_record(prefix) {
             return Vec::new();
         }
@@ -614,15 +614,15 @@ impl UserIndex {
     }
 }
 
-/// [`ChewingKey::matches_with_tones`] over the first `query.len()` packed words of
+/// [`PhoneticKey::matches_with_tones`] over the first `query.len()` packed words of
 /// one `PinyinIndexItem2` record, read in place. Each word decodes through
 /// `from_packed`, padding bit 15 masked; the query's own fields are
 /// compared, never a packed copy that would truncate an out-of-range one.
 /// The record holds at least `query.len()` words.
-fn record_matches_with_tones(query: &[ChewingKey], record: &[u8]) -> bool {
+fn record_matches_with_tones(query: &[PhoneticKey], record: &[u8]) -> bool {
     let (words, _) = record[4..4 + CHEWING_KEY_SIZE * query.len()].as_chunks::<2>();
     words.iter().zip(query).all(|(word, query)| {
-        query.matches_with_tones(ChewingKey::from_packed(u16::from_le_bytes(*word)))
+        query.matches_with_tones(PhoneticKey::from_packed(u16::from_le_bytes(*word)))
     })
 }
 

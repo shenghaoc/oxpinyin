@@ -260,3 +260,23 @@ fn an_import_reading_parses_past_long_separator_runs() {
     unsafe { crate::instance::pinyin_free_instance(instance) };
     unsafe { crate::context::pinyin_fini(context) };
 }
+
+/// The pin stores the export index in a `guint8` field (`pinyin.cpp:126`, `:666`), so
+/// index 257 exports library 1.
+#[test]
+fn an_export_index_above_255_exports_its_low_byte() {
+    let user_dir = TempUserDir::new("export-alias");
+    let (context, instance) = open(user_dir.path.to_str().expect("UTF-8 path"));
+
+    let alias = unsafe { pinyin_begin_get_phrases(context, 257) };
+    let aliased = unsafe { drain_phrases(alias) };
+    unsafe { pinyin_end_get_phrases(alias) };
+    let library = unsafe { pinyin_begin_get_phrases(context, 1) };
+    let rows = unsafe { drain_phrases(library) };
+    unsafe { pinyin_end_get_phrases(library) };
+    assert!(!rows.is_empty());
+    assert_eq!(aliased, rows);
+
+    unsafe { crate::instance::pinyin_free_instance(instance) };
+    unsafe { crate::context::pinyin_fini(context) };
+}

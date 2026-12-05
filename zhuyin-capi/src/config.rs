@@ -6,7 +6,7 @@
 //! [`zhuyin_unload_phrase_library`]. [`zhuyin_mask_out`] removes matching
 //! user data.
 
-use oxpinyin::dictionary::PHRASE_INDEX_LIBRARY_COUNT;
+use oxpinyin::dictionary::PHRASE_LIBRARY_COUNT;
 use std::os::raw::c_int;
 
 use crate::ffi::borrow_or_return;
@@ -243,7 +243,7 @@ pub unsafe extern "C" fn zhuyin_unload_phrase_library(
     // Register row 66, `zhuyin.cpp:381`: `assert`, before the context is
     // read, so a NULL context aborts as well.
     assert!(
-        index < PHRASE_INDEX_LIBRARY_COUNT,
+        index < PHRASE_LIBRARY_COUNT,
         "the pin asserts at zhuyin.cpp:381"
     );
     // `tsi.bin` can't be unloaded (`zhuyin.cpp:383-385`), and the refusal

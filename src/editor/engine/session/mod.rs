@@ -564,8 +564,8 @@ fn matrix_resplit_pass(
                     continue;
                 }
                 if let Some((_, _, left, right)) = RESPLIT_TABLE.iter().find(|(a, b, _, _)| {
-                    crate::input::parser::ChewingKey::from_pinyin(a) == Some(key.key())
-                        && crate::input::parser::ChewingKey::from_pinyin(b) == Some(next.key())
+                    crate::input::parser::PhoneticKey::from_pinyin(a) == Some(key.key())
+                        && crate::input::parser::PhoneticKey::from_pinyin(b) == Some(next.key())
                 }) {
                     append_matrix_split(columns, key, next.end(), left, right);
                 }
@@ -584,7 +584,7 @@ fn matrix_divided_pass(columns: &mut [Vec<crate::editor::engine::cursor::MatrixK
                 continue;
             }
             if let Some((_, left, right)) = DIVIDED_TABLE.iter().find(|(a, _, _)| {
-                crate::input::parser::ChewingKey::from_pinyin(a) == Some(key.key())
+                crate::input::parser::PhoneticKey::from_pinyin(a) == Some(key.key())
             }) {
                 append_matrix_split(columns, key, key.end(), left, right);
             }
@@ -625,8 +625,8 @@ fn append_matrix_split(
     right: &str,
 ) {
     let (Some(left_key), Some(right_key)) = (
-        crate::input::parser::ChewingKey::from_pinyin(left),
-        crate::input::parser::ChewingKey::from_pinyin(right),
+        crate::input::parser::PhoneticKey::from_pinyin(left),
+        crate::input::parser::PhoneticKey::from_pinyin(right),
     ) else {
         return;
     };

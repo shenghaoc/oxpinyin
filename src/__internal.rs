@@ -117,8 +117,8 @@ pub const DEFAULT_STORE_EXT: &str = crate::dictionary::store::DefaultStore::FILE
 /// The key of a canonical pinyin spelling, tone zero, for the tools and the test
 /// fixtures that build stored keys from their spelling.
 #[must_use]
-pub fn chewing_key_from_pinyin(text: &str) -> Option<crate::input::ChewingKey> {
-    crate::input::ChewingKey::from_pinyin(text)
+pub fn chewing_key_from_pinyin(text: &str) -> Option<crate::input::PhoneticKey> {
+    crate::input::PhoneticKey::from_pinyin(text)
 }
 
 /// The code points of `text` before the first zero, in either representation, for the

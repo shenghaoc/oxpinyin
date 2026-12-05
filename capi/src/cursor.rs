@@ -221,7 +221,7 @@ pub unsafe extern "C" fn pinyin_get_pinyin_string(
     // SAFETY: The entry point guarantees Borrowed objects: a non-NULL key is valid for reads. Out-
     // parameters: a non-NULL output is aligned and writable without conflicting with live
     // borrows.
-    unsafe { render_key(key, utf8_str, oxpinyin::input::ChewingKey::pinyin_text) }
+    unsafe { render_key(key, utf8_str, oxpinyin::input::PhoneticKey::pinyin_text) }
 }
 
 // eim.cpp:512-515.
@@ -256,7 +256,7 @@ pub unsafe extern "C" fn pinyin_get_zhuyin_string(
     // SAFETY: The entry point guarantees Borrowed objects: a non-NULL key is valid for reads. Out-
     // parameters: a non-NULL output is aligned and writable without conflicting with live
     // borrows.
-    unsafe { render_key(key, utf8_str, oxpinyin::input::ChewingKey::zhuyin_text) }
+    unsafe { render_key(key, utf8_str, oxpinyin::input::PhoneticKey::zhuyin_text) }
 }
 
 // eim.cpp:478-479.
@@ -293,12 +293,12 @@ pub unsafe extern "C" fn pinyin_get_pinyin_strings(
     let slot = borrow_or_return!(key, backing_ref, false);
     let decoded = slot.to_core();
     assert_elements_in_dims(decoded);
-    if decoded.table_index() == 0 {
+    if !decoded.has_spelling() {
         return false;
     }
     // `chewing_key.cpp:60-72`: one `g_strdup` per requested half.
-    write_if_nonnull!(shengmu, strdup(decoded.shengmu_string()));
-    write_if_nonnull!(yunmu, strdup(decoded.yunmu_string()));
+    write_if_nonnull!(shengmu, strdup(decoded.shengmu_text()));
+    write_if_nonnull!(yunmu, strdup(decoded.yunmu_text()));
     true
 }
 
@@ -307,7 +307,7 @@ pub unsafe extern "C" fn pinyin_get_pinyin_strings(
 /// renderers assert the tone (`:40`, `:75`, `:92`, `:105`): a key packed from
 /// caller memory with a field outside them panics at the pin's
 /// assert.
-fn assert_elements_in_dims(key: oxpinyin::input::ChewingKey) {
+fn assert_elements_in_dims(key: oxpinyin::input::PhoneticKey) {
     assert!(
         key.elements_in_dims(),
         "the pin asserts at chewing_key.cpp:30-32"
@@ -316,7 +316,7 @@ fn assert_elements_in_dims(key: oxpinyin::input::ChewingKey) {
 
 /// The tone half of [`assert_elements_in_dims`], asserted after the
 /// `get_table_index` guard by every renderer that prints a tone.
-fn assert_tone_in_dims(key: oxpinyin::input::ChewingKey) {
+fn assert_tone_in_dims(key: oxpinyin::input::PhoneticKey) {
     assert!(key.tone_in_dims(), "the pin asserts at chewing_key.cpp:40");
 }
 
@@ -331,7 +331,7 @@ fn assert_tone_in_dims(key: oxpinyin::input::ChewingKey) {
 unsafe fn render_key(
     key: *mut ChewingKey,
     utf8_str: *mut *mut GChar,
-    render: impl Fn(oxpinyin::input::ChewingKey) -> oxpinyin::input::KeyText,
+    render: impl Fn(oxpinyin::input::PhoneticKey) -> oxpinyin::input::KeyText,
 ) -> bool {
     // The pin never reads `instance` (`pinyin.cpp:2707-2727`).
     if key.is_null() {
@@ -343,7 +343,7 @@ unsafe fn render_key(
     let slot = unsafe { &*key };
     let decoded = slot.to_core();
     assert_elements_in_dims(decoded);
-    if decoded.table_index() == 0 {
+    if !decoded.has_spelling() {
         return false;
     }
     assert_tone_in_dims(decoded);

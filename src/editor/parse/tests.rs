@@ -94,13 +94,13 @@ fn one_key_probes_follow_the_live_schemes() {
     assert!(
         zhuyin_context
             .bind_instance(&mut zhuyin)
-            .parse_one_chewing("su3", ChewingCorrections::FromOptions)
+            .parse_one_zhuyin("su3", ChewingCorrections::FromOptions)
             .is_some()
     );
     assert!(
         zhuyin_context
             .bind_instance(&mut zhuyin)
-            .parse_one_chewing("", ChewingCorrections::FromOptions)
+            .parse_one_zhuyin("", ChewingCorrections::FromOptions)
             .is_none()
     );
 }

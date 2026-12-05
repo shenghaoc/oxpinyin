@@ -27,9 +27,9 @@
 //! naming its site, and a header directive that does not match is the
 //! pin's ordinary `false` return ([`TableConfError::Header`]). A missing
 //! `source table format:` line leaves the pin comparing an uninitialised
-//! buffer (`:228-229`): [`TableConfError::UninitialisedSourceFormat`].
+//! buffer (`:228-229`): [`TableConfError::MissingSourceTableFormat`].
 
-use crate::dictionary::vocab::PHRASE_INDEX_LIBRARY_COUNT;
+use crate::dictionary::vocab::PHRASE_LIBRARY_COUNT;
 use std::ffi::{CStr, OsStr, OsString};
 use std::path::Path;
 
@@ -245,7 +245,7 @@ pub enum TableConfError {
     /// The `source table format:` directive did not match, so the pin
     /// compares a buffer it never wrote (`:228-229`): undefined behaviour.
     #[error("table.conf has no source table format line")]
-    UninitialisedSourceFormat,
+    MissingSourceTableFormat,
 }
 
 /// A parsed system `table.conf`.
@@ -276,8 +276,8 @@ impl TableConf {
                 crate::dictionary::store::DEFAULT_STORE_DB_FORMAT,
             )
             .unwrap_or(DatabaseFormat::BerkeleyDb),
-            default: vec![TableRow::unused(); usize::from(PHRASE_INDEX_LIBRARY_COUNT)],
-            addon: vec![TableRow::unused(); usize::from(PHRASE_INDEX_LIBRARY_COUNT)],
+            default: vec![TableRow::unused(); usize::from(PHRASE_LIBRARY_COUNT)],
+            addon: vec![TableRow::unused(); usize::from(PHRASE_LIBRARY_COUNT)],
         };
         let system = |conf: &mut Self, index: usize, stem: &str| {
             if let Some(slot) = conf.default.get_mut(index) {
@@ -382,7 +382,7 @@ impl TableConf {
             .assigned()
             .ok_or(Stop::Refused(TableConfError::Header))?;
         let phonetic = match input.source_table_format().assigned().map(CStr::to_bytes) {
-            None => return Err(Stop::Refused(TableConfError::UninitialisedSourceFormat)),
+            None => return Err(Stop::Refused(TableConfError::MissingSourceTableFormat)),
             Some(b"pinyin") => PhoneticType::Pinyin,
             Some(b"zhuyin") => PhoneticType::Zhuyin,
             Some(_) => return Err(Stop::Abort("table_info.cpp:119")),
@@ -400,8 +400,8 @@ impl TableConf {
             lambda,
             phonetic,
             database_format,
-            default: vec![TableRow::unused(); usize::from(PHRASE_INDEX_LIBRARY_COUNT)],
-            addon: vec![TableRow::unused(); usize::from(PHRASE_INDEX_LIBRARY_COUNT)],
+            default: vec![TableRow::unused(); usize::from(PHRASE_LIBRARY_COUNT)],
+            addon: vec![TableRow::unused(); usize::from(PHRASE_LIBRARY_COUNT)],
         })
     }
 
@@ -423,7 +423,7 @@ impl TableConf {
             // `to_index_of_addon_tables` returns `atoi` as a `guint8`.
             usize::from(crate::dictionary::io::config::atoi(index) as u8)
         };
-        if index >= usize::from(PHRASE_INDEX_LIBRARY_COUNT) {
+        if index >= usize::from(PHRASE_LIBRARY_COUNT) {
             return Err(Stop::Assert("table_info.cpp:276"));
         }
         let file_type = match file_type.to_bytes() {

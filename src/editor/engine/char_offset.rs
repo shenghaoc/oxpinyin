@@ -133,7 +133,7 @@ impl MatrixColumns {
         let column = self.columns.get(position).filter(|_| position <= self.end);
         column.into_iter().flat_map(move |column| {
             let zero = column.zero_end.map(|end| {
-                MatrixKey::from_chewing(crate::input::parser::ChewingKey::default(), position, end)
+                MatrixKey::from_chewing(crate::input::parser::PhoneticKey::default(), position, end)
             });
             column.real.iter().copied().chain(zero)
         })
@@ -269,7 +269,7 @@ where
         return walk(dictionary, columns, tokens, zero_end, offset, length, law);
     }
     let zero_key = column.zero_end.map(|end| {
-        MatrixKey::from_chewing(crate::input::parser::ChewingKey::default(), start, end)
+        MatrixKey::from_chewing(crate::input::parser::PhoneticKey::default(), start, end)
     });
     for key in column.real.iter().copied().chain(zero_key) {
         if let Some(found) =

@@ -1,12 +1,12 @@
 //! Phonetic keys and parsers for full pinyin, double pinyin, and Zhuyin.
 //!
-//! [`ChewingKey`] holds the shared packed key fields and display spellings.
+//! [`PhoneticKey`] holds the shared packed key fields and display spellings.
 //! [`FullPinyinParser`] parses one full-pinyin key. The scheme parsers return
 //! keys with byte spans and the consumed input prefix.
 //! [`FullPinyinScheme`] selects the spelling index; [`FullPinyinIndexParse`]
 //! describes the alternate-index parse and its selection rules.
 
-pub use crate::input::chewing_key::{ChewingKey, KeyText};
+pub use crate::input::chewing_key::{KeyText, PhoneticKey};
 pub(crate) use crate::input::full_pinyin_index::FullPinyinIndex;
 pub(crate) use crate::input::full_pinyin_index::FullPinyinIndexParse;
 pub(crate) use crate::input::scheme::ZhuyinParse;
@@ -37,7 +37,7 @@ impl FullPinyinParser {
     // FullPinyinParser2::parse_one_key, pinyin_parser2.cpp:164–214. The pin asserts
     // an apostrophe-free input at line 170 and reads before the buffer for empty
     // input under USE_TONE at line 178 (class (b)). The Rust parser guards both.
-    /// Parses one whole full-pinyin spelling into a [`ChewingKey`].
+    /// Parses one whole full-pinyin spelling into a [`PhoneticKey`].
     ///
     /// Pass a nonempty spelling without apostrophes. Under [`OptionBits::USE_TONE`],
     /// a final ASCII digit from 1 to 5 supplies the tone. With that option set,
@@ -48,7 +48,7 @@ impl FullPinyinParser {
     /// option bit is set. Initials alone require [`OptionBits::PINYIN_INCOMPLETE`].
     /// An unmatched spelling returns [`None`].
     #[must_use]
-    pub fn parse_one_key(options: OptionBits, input: &str) -> Option<ChewingKey> {
+    pub fn parse_one_key(options: OptionBits, input: &str) -> Option<PhoneticKey> {
         if input.contains('\'') {
             return None;
         }
@@ -63,7 +63,7 @@ impl FullPinyinParser {
         {
             return None;
         }
-        let mut key = ChewingKey::from_pinyin(syllable.text())?;
+        let mut key = PhoneticKey::from_pinyin(syllable.text())?;
         key.tone = tone;
         Some(key)
     }

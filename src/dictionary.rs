@@ -22,4 +22,4 @@ pub(crate) mod vocab;
 
 pub use data::{FileType, TableConfError};
 pub use user::is_user_token;
-pub use vocab::{PHRASE_INDEX_LIBRARY_COUNT, PhraseText, PhraseToken};
+pub use vocab::{PHRASE_LIBRARY_COUNT, PhraseText, PhraseToken};

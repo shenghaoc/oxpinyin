@@ -394,7 +394,7 @@ mod backend_files {
             assert_eq!(
                 user_packed(&runtime, nth),
                 Some(vec![
-                    crate::input::parser::ChewingKey::from_pinyin("ni")
+                    crate::input::parser::PhoneticKey::from_pinyin("ni")
                         .unwrap()
                         .with_tone(tone)
                         .to_packed()
@@ -1709,7 +1709,7 @@ fn a_missing_candidate_table_row_keeps_searching_longer_spans() {
     use crate::dictionary::store::RawReadStore as _;
     let scratch = tempfile::tempdir().unwrap();
     let system = native_fixture::private_system(scratch.path());
-    let key = crate::input::parser::ChewingKey::from_pinyin("ni")
+    let key = crate::input::parser::PhoneticKey::from_pinyin("ni")
         .unwrap()
         .to_packed();
     let runtime = Runtime::open(&system_dir(), Some(&user.path)).unwrap();
@@ -1748,7 +1748,7 @@ fn a_missing_candidate_table_row_keeps_searching_longer_spans() {
 fn addon_candidate_continuation_uses_its_row_read() {
     use native_fixture::{AddonItem, addon_system};
     let packed = |text| {
-        crate::input::parser::ChewingKey::from_pinyin(text)
+        crate::input::parser::PhoneticKey::from_pinyin(text)
             .expect("complete key")
             .to_packed()
     };
@@ -2196,7 +2196,7 @@ fn a_journal_removed_item_adds_no_candidate() {
         .0
         .iter()
         .map(|bytes| {
-            crate::input::parser::ChewingKey::from_packed(u16::from_le_bytes(*bytes))
+            crate::input::parser::PhoneticKey::from_packed(u16::from_le_bytes(*bytes))
                 .pinyin_text()
                 .to_string()
         })

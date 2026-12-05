@@ -1,7 +1,7 @@
 //! Native unreadable candidate fixtures for the C tests.
 use oxpinyin::__internal::data::row_format::pinyin_index::{encode_complete_key, encode_item};
 use oxpinyin::__internal::store::{DefaultStore, WriteStore};
-use oxpinyin::input::ChewingKey;
+use oxpinyin::input::PhoneticKey;
 use std::{fs, path::Path};
 
 #[derive(Clone, Copy)]
@@ -59,7 +59,7 @@ pub(crate) fn dirs(case: Case) -> (tempfile::TempDir, tempfile::TempDir) {
                 1,
                 "你",
                 vec![(
-                    ChewingKey { tone: 3, ..key }
+                    PhoneticKey { tone: 3, ..key }
                         .to_packed()
                         .to_le_bytes()
                         .to_vec(),
@@ -79,9 +79,9 @@ pub(crate) fn dirs(case: Case) -> (tempfile::TempDir, tempfile::TempDir) {
     } else {
         0x0100_0010
     };
-    let mut value = encode_item(token, &[ChewingKey { tone: 3, ..key }]);
+    let mut value = encode_item(token, &[PhoneticKey { tone: 3, ..key }]);
     if matches!(case, Case::Pair | Case::Mixed) {
-        value.extend(encode_item(0x0100_0011, &[ChewingKey { tone: 3, ..key }]));
+        value.extend(encode_item(0x0100_0011, &[PhoneticKey { tone: 3, ..key }]));
     }
     let extension = encode_complete_key(&[
         key,

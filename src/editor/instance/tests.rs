@@ -318,7 +318,7 @@ mod native {
     #[test]
     fn a_reparse_after_a_guess_ignores_an_overlong_index_key() {
         let user = TempUserDir::new("overlong-reparse");
-        let first = crate::input::parser::ChewingKey::from_pinyin("ni")
+        let first = crate::input::parser::PhoneticKey::from_pinyin("ni")
             .unwrap()
             .to_packed()
             .to_le_bytes();

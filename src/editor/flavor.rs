@@ -79,7 +79,7 @@ pub enum PinyinInputMode {
     /// `pinyin_parse_more_double_pinyins`.
     DoublePinyin,
     /// `pinyin_parse_more_chewings`.
-    Chewing,
+    Zhuyin,
 }
 
 /// The parse entry points of libzhuyin.
@@ -88,7 +88,7 @@ pub enum ZhuyinInputMode {
     /// `zhuyin_parse_more_full_pinyins`.
     FullPinyin,
     /// `zhuyin_parse_more_chewings`.
-    Chewing,
+    Zhuyin,
 }
 
 /// The schemes of a libpinyin context. A new context has the header defaults: Hanyu

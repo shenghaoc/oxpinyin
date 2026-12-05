@@ -671,7 +671,7 @@ pub(crate) fn training_readings<'a>(
 #[derive(Default)]
 pub(crate) struct ReadingStacks {
     frames: smallvec::SmallVec<[(usize, usize); MAX_PHRASE_LENGTH + 1]>,
-    keys: smallvec::SmallVec<[crate::input::parser::ChewingKey; MAX_PHRASE_LENGTH]>,
+    keys: smallvec::SmallVec<[crate::input::parser::PhoneticKey; MAX_PHRASE_LENGTH]>,
 }
 
 pub(crate) struct TrainingReadings<'a> {
@@ -693,7 +693,7 @@ impl TrainingReadings<'_> {
 
     /// Every reading of the walk, copied, for a test to compare.
     #[cfg(test)]
-    pub(crate) fn collect_all(mut self) -> Vec<Vec<crate::input::parser::ChewingKey>> {
+    pub(crate) fn collect_all(mut self) -> Vec<Vec<crate::input::parser::PhoneticKey>> {
         use crate::dictionary::model::ReadingWalk;
         let mut readings = Vec::new();
         while let Some(reading) = self.next_reading() {
@@ -717,7 +717,7 @@ impl TrainingReadings<'_> {
 /// Each reading is the walk's key stack itself, lent until the next call,
 /// as the pin hands `cached_keys` to the item (`phonetic_key_matrix.cpp:614-621`).
 impl crate::dictionary::model::ReadingWalk for TrainingReadings<'_> {
-    fn next_reading(&mut self) -> Option<&[crate::input::parser::ChewingKey]> {
+    fn next_reading(&mut self) -> Option<&[crate::input::parser::PhoneticKey]> {
         if self.yielded {
             self.yielded = false;
             self.backtrack();

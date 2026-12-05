@@ -7,7 +7,7 @@
 #[cfg(test)]
 use std::collections::BTreeMap;
 
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 
 #[cfg(test)]
 use crate::dictionary::data::phrase_library::CHEWING_KEY_SIZE;

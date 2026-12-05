@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use crate::{
     dictionary::model::{TokenPhrase, TrellisItem},
     dictionary::vocab::PhraseText,
-    input::parser::ChewingKey,
+    input::parser::PhoneticKey,
 };
 
 use crate::dictionary::data::phrase_library::{LibraryError, PhraseItemView, PhraseLibrary};
@@ -368,7 +368,7 @@ impl PhraseLibraries {
     pub fn pronunciation_possibility(
         &self,
         token: u32,
-        query: &[ChewingKey],
+        query: &[PhoneticKey],
     ) -> Option<(u64, u64)> {
         let library = self.library(token)?;
         let item = library.item(token)?;
@@ -379,7 +379,7 @@ impl PhraseLibraries {
     /// `phrase_char_count` and [`Self::pronunciation_possibility`]
     /// pair, from one item read. `None` where the character count is.
     #[must_use]
-    pub(crate) fn trellis_item(&self, token: u32, query: &[ChewingKey]) -> Option<TrellisItem> {
+    pub(crate) fn trellis_item(&self, token: u32, query: &[PhoneticKey]) -> Option<TrellisItem> {
         let library = self.library(token)?;
         let item = library.item(token)?;
         let chars = item
@@ -395,7 +395,7 @@ impl PhraseLibraries {
 
 /// [`PhraseLibraries::pronunciation_possibility`] over a resolved item,
 /// comparing each stored pronunciation's packed keys in place.
-fn item_possibility(item: &PhraseItemView<'_>, query: &[ChewingKey]) -> (u64, u64) {
+fn item_possibility(item: &PhraseItemView<'_>, query: &[PhoneticKey]) -> (u64, u64) {
     let mut matched: u64 = 0;
     let mut total: u64 = 0;
     for view in item.pronunciations() {
@@ -408,7 +408,7 @@ fn item_possibility(item: &PhraseItemView<'_>, query: &[ChewingKey]) -> (u64, u6
                 .iter()
                 .zip(view.keys.as_chunks::<2>().0.iter())
                 .all(|(q, pair)| {
-                    q.matches_with_tones(ChewingKey::from_packed(u16::from_le_bytes(*pair)))
+                    q.matches_with_tones(PhoneticKey::from_packed(u16::from_le_bytes(*pair)))
                 })
         {
             matched = matched.saturating_add(u64::from(view.freq));

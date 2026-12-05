@@ -26,7 +26,7 @@ mod chunk_fixture;
 mod fixture {
     use oxpinyin::__internal::data::row_format::pinyin_index::{encode_complete_key, encode_item};
     use oxpinyin::__internal::store::{DefaultStore, WriteStore};
-    use oxpinyin::input::ChewingKey;
+    use oxpinyin::input::PhoneticKey;
     use std::{fs, path::Path};
 
     #[derive(Clone, Copy)]
@@ -72,7 +72,7 @@ mod fixture {
 
     /// Write the four library chunks into `dir`: `gb_char.bin` with the
     /// case's total and item, the others empty.
-    fn write_libraries(dir: &Path, case: Case, total: u32, key: ChewingKey) {
+    fn write_libraries(dir: &Path, case: Case, total: u32, key: PhoneticKey) {
         // Keep the library loaded independently of the indexed slots.
         for (name, total) in [
             ("gb_char.bin", total),
@@ -87,7 +87,7 @@ mod fixture {
                     1,
                     "你",
                     vec![(
-                        ChewingKey { tone: 3, ..key }
+                        PhoneticKey { tone: 3, ..key }
                             .to_packed()
                             .to_le_bytes()
                             .to_vec(),
@@ -100,15 +100,15 @@ mod fixture {
     }
 
     /// Write the case's rows into the system pinyin index in `dir`.
-    fn write_index(dir: &Path, case: Case, key: ChewingKey) {
+    fn write_index(dir: &Path, case: Case, key: PhoneticKey) {
         #[cfg(unix)]
         let masked = matches!(case, Case::MaskedExtension | Case::MaskedZero);
         #[cfg(not(unix))]
         let masked = matches!(case, Case::MaskedExtension);
         let token = if masked { 0x0200_0001 } else { 0x0100_0010 };
-        let mut value = encode_item(token, &[ChewingKey { tone: 3, ..key }]);
+        let mut value = encode_item(token, &[PhoneticKey { tone: 3, ..key }]);
         if matches!(case, Case::Pair | Case::Mixed) {
-            value.extend(encode_item(0x0100_0011, &[ChewingKey { tone: 3, ..key }]));
+            value.extend(encode_item(0x0100_0011, &[PhoneticKey { tone: 3, ..key }]));
         }
         let extension = encode_complete_key(&[
             key,
