@@ -30,7 +30,7 @@ An entry holds nothing else.
 ### Chewing auxiliary substring over-read
 
 - **Pin:** `pinyin_get_chewing_auxiliary_text` calls `g_utf8_substring(zhuyin, len, end)` with the absolute raw offset `m_raw_end` as `end_pos` (`src/pinyin.cpp:3555-3560`). GLib steps `end_pos - len` scalars with no terminator check (GLib 2.84.4 `glib/gutf8.c:295-317`, `:369-376`), so for an interior cursor the copy passes the NUL and can read past the allocation.
-- **oxpinyin:** `split_zhuyin` and `chewing_aux_text` (`src/editor/aux_text.rs`) cut the spelling at scalar `len`, with an empty right half at or past the scalar count. For `len` up to the scalar count the visible bytes are the pin's.
+- **oxpinyin:** `split_zhuyin` and `zhuyin_aux_text` (`src/editor/aux_text.rs`) cut the spelling at scalar `len`, with an empty right half at or past the scalar count. For `len` up to the scalar count the visible bytes are the pin's.
 - **Decision:** accepted, class (b) (policy row 140): no safe, deterministic reproduction of the over-read exists.
 - **Tests:** `parse_keys::chewing_cuts_the_zhuyin_spelling_by_scalar`, `parse_keys::chewing_auxiliary_text_clamps_a_cursor_past_the_input`.
 
@@ -100,7 +100,7 @@ An entry holds nothing else.
 ### `pinyin_bigram_iterator_get_next_phrase` after a walk that ends on a real predecessor (policy row 75)
 
 - **Pin:** a walk's `false` row leaves `m_pinyins` empty (`src/pinyin.cpp:798-801`, `:885-886`). If the last loaded predecessor is a real phrase token, a further `get_next` passes the assert at `:902` and indexes the empty array at `:905`; on GLib 2.84.4 that read goes through NULL, because `g_ptr_array_new` leaves `pdata` NULL (`garray.c:1136`), and dies of SIGSEGV. The predecessor comes from the user bigram walk (`:779`; `src/storage/ngram_bdb.cpp:178-200`).
-- **oxpinyin:** answers `false` with `phrase`, `pinyin` and `count` untouched and no log (`capi/src/iterators.rs`; `BigramStep::Undefined`, `src/editor/export_rows.rs`).
+- **oxpinyin:** answers `false` with `phrase`, `pinyin` and `count` untouched and no log (`capi/src/iterators.rs`; `BigramStep::NoPinyinLeft`, `src/editor/export_rows.rs`).
 - **Decision:** accepted, class (b): undefined behaviour.
 - **Tests:** `export_rows::tests::the_walk_is_the_pins_state_machine` (facade walk with fixed predecessor order).
 
@@ -215,7 +215,7 @@ An entry holds nothing else.
 ### `table.conf` follows its rows; malformed ones fail the triggering call (policy rows 78, 79, 80 and 83)
 
 - **Pin:** a missing `source table format:` line leaves `str` unwritten and compares it (`src/storage/table_info.cpp:209-229`): undefined. A `table.conf` that points a loaded library at another file leaves tokens with no item, and the formatter leaves the string NULL (`src/pinyin.cpp:110`, `:1627-1645`, `:1995-2039`). The string comparison is undefined if it reaches that NULL (`:2053`, `:2082`). A sole ordinary row survives when the facade total is positive and the prepends add no row. At zero the ranking assertion fires before formatting (`:1855-1865`, row 61). The header lines are scanned at `src/storage/table_info.cpp:220–224`; λ is scanned with `%f` into a `gfloat`, and each trellis step adds `log(...)` of its possibility to `m_poss` (`src/lookup/phonetic_lookup.h:663`, `:693`).
-- **oxpinyin:** the missing line is `TableConfError::UninitialisedSourceFormat`: init answers NULL with one warning. Candidate guesses omit the unreadable item and return true without a warning on the recorded comparison paths. For a sole searched row with a positive total and no prepended rows, both facades publish it with a NULL string. At zero total, both facades reproduce the ranking abort for an unreadable searched row. Row 106 records the choose and zero-total boundaries.
+- **oxpinyin:** the missing line is `TableConfError::MissingSourceTableFormat`: init answers NULL with one warning. Candidate guesses omit the unreadable item and return true without a warning on the recorded comparison paths. For a sole searched row with a positive total and no prepended rows, both facades publish it with a NULL string. At zero total, both facades reproduce the ranking abort for an unreadable searched row. Row 106 records the choose and zero-total boundaries.
 - **Decision:** accepted, class (b) (row 80); rows 78 and 83 read the rows and λ as the pin does, and row 79 reproduces the pin.
 - **Tests:** `table_info::tests::header_misses_are_the_ordinary_false_or_the_uninitialised_read` (header parsing), `oxpinyin::editor::context::tests::native_files::short_row_merged::{case_1_pinyin,case_2_zhuyin}` (row handling), `unreadable_candidates::{a_sole_unreadable_after_cursor_row_has_a_null_string,two_unreadable_rows_are_omitted,a_readable_candidate_displaces_an_unreadable_candidate,a_library_mask_does_not_read_extension_rows,zero_total_aborts_after_cursor}` in both C facades, where the `oxpinyin-capi` sole-row test also chooses the row, and `unreadable_candidates::{a_sole_unreadable_before_cursor_row_has_a_null_string,a_journal_remove_leaves_a_sole_null_row_on_both_cursor_paths}` in `oxzhuyin-capi` (candidate rows); `dictionary::data::table_info::tests::lambda_is_the_scanned_float`, `dictionary::data::lm::tests::language_model::prelog_branches_preserve_ieee_lambda_edges_and_epsilon_gates` (λ outside `[0, 1]`).
 

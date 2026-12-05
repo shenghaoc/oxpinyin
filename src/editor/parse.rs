@@ -6,7 +6,7 @@ use crate::input::corrections::{ChewingCorrections, PinyinCorrections};
 use crate::input::full_pinyin_index::parse_full_pinyin_index_with_options;
 use crate::input::graph::ExactSegment;
 use crate::input::parser::{
-    ChewingKey, DoublePinyinKey, DoublePinyinParser, FullPinyinParser, ZhuyinKey, ZhuyinParser,
+    DoublePinyinKey, DoublePinyinParser, FullPinyinParser, PhoneticKey, ZhuyinKey, ZhuyinParser,
 };
 
 use crate::editor::engine::MatrixKey;
@@ -72,13 +72,13 @@ fn parse_one_scheme_key(
     options: OptionBits,
     input: &str,
     index: crate::input::parser::FullPinyinIndex,
-) -> Option<ChewingKey> {
+) -> Option<PhoneticKey> {
     if input.contains('\'') {
         return None;
     }
     let (spelling, tone) = crate::input::parser::split_tone(options, input)?;
     let canonical = index.canonical(spelling)?;
-    let mut key = ChewingKey::from_pinyin(canonical)?;
+    let mut key = PhoneticKey::from_pinyin(canonical)?;
     key.tone = tone;
     Some(key)
 }
@@ -96,7 +96,7 @@ impl<
         &self,
         text: &str,
         corrections: PinyinCorrections,
-    ) -> Option<ChewingKey> {
+    ) -> Option<PhoneticKey> {
         let options = match corrections {
             PinyinCorrections::FromOptions => self.options(),
             PinyinCorrections::Masked => self.options() - OptionBits::PINYIN_CORRECT_ALL,
@@ -128,18 +128,18 @@ impl<
     /// live double scheme and the raw option word. `None` is upstream's
     /// `false`.
     #[must_use]
-    pub(crate) fn parse_one_double_pinyin(&self, text: &str) -> Option<ChewingKey> {
+    pub(crate) fn parse_one_double_pinyin(&self, text: &str) -> Option<PhoneticKey> {
         self.live_double_parser()
             .parse_one_key(self.options(), text.as_bytes())
     }
 
     /// Parses one chewing key with the live scheme and the facade's correction options.
     #[must_use]
-    pub(crate) fn parse_one_chewing(
+    pub(crate) fn parse_one_zhuyin(
         &self,
         text: &str,
         corrections: ChewingCorrections,
-    ) -> Option<ChewingKey> {
+    ) -> Option<PhoneticKey> {
         let options = corrections.apply(self.options());
         ZhuyinParser::with_scheme(self.live.zhuyin_scheme).parse_one_key(options, text.as_bytes())
     }
@@ -218,7 +218,7 @@ impl<
                 .keys()
                 .iter()
                 .map(|key| {
-                    let chewing = ChewingKey::from_pinyin(key.canonical()).unwrap_or_default();
+                    let chewing = PhoneticKey::from_pinyin(key.canonical()).unwrap_or_default();
                     MatrixKey::from_chewing(chewing.with_tone(key.tone()), key.start(), key.end())
                 })
                 .collect();

@@ -1,18 +1,18 @@
 use super::*;
 
-fn key(initial: u8) -> ChewingKey {
-    ChewingKey::new(initial, 1, 1, 0)
+fn key(initial: u8) -> PhoneticKey {
+    PhoneticKey::new(initial, 1, 1, 0)
 }
 
-fn pair(a: u8, b: u8) -> Vec<ChewingKey> {
+fn pair(a: u8, b: u8) -> Vec<PhoneticKey> {
     vec![key(a), key(b)]
 }
 
-fn item(token: u32, keys: &[ChewingKey]) -> Vec<u8> {
+fn item(token: u32, keys: &[PhoneticKey]) -> Vec<u8> {
     encode_item(token, keys)
 }
 
-fn record(items: &[(u32, &[ChewingKey])]) -> Vec<u8> {
+fn record(items: &[(u32, &[PhoneticKey])]) -> Vec<u8> {
     items
         .iter()
         .flat_map(|(token, keys)| item(*token, keys))
@@ -111,8 +111,8 @@ fn has_prefix_probes_existing_and_new_markers() {
     assert!(!index.has_prefix(&pair(5, 6)[..1]));
 }
 
-fn toned(initial: u8, tone: u8) -> ChewingKey {
-    ChewingKey::new(initial, 1, 1, tone)
+fn toned(initial: u8, tone: u8) -> PhoneticKey {
+    PhoneticKey::new(initial, 1, 1, tone)
 }
 
 /// Basis: Rust contract (the stack key equals the encoders' bytes up to `MAX_PHRASE_LENGTH`).
@@ -120,7 +120,7 @@ fn toned(initial: u8, tone: u8) -> ChewingKey {
 fn query_key_builds_the_encoders_bytes_on_the_stack() {
     let complete = [toned(2, 3), toned(4, 0)];
     assert_eq!(*query_key(&complete), *encode_complete_key(&complete));
-    let incomplete = [toned(2, 3), ChewingKey::new(4, 0, 0, 0)];
+    let incomplete = [toned(2, 3), PhoneticKey::new(4, 0, 0, 0)];
     assert_eq!(*query_key(&incomplete), *encode_incomplete_key(&incomplete));
     let longest = [toned(5, 1); MAX_PHRASE_LENGTH];
     assert_eq!(*query_key(&longest), *encode_complete_key(&longest));
@@ -166,7 +166,7 @@ fn a_misaligned_row_answers_its_whole_records() {
         .push_record(&encode_complete_key(&suggestion), &suggestion_row)
         .unwrap();
     assert_eq!(index.suggest(&keys), [10]);
-    assert!(index.contains_reading(10, &suggestion.map(ChewingKey::to_packed)));
+    assert!(index.contains_reading(10, &suggestion.map(PhoneticKey::to_packed)));
 }
 
 /// Basis: `chewing_large_table2.cpp` `search_suggestion` at 074a2219, `pinyin_phrase3.h:111-142`.
@@ -186,7 +186,7 @@ fn suggest_filters_longer_records_with_tones() {
 }
 
 /// `pinyin_compare_with_tones` (`074a2219 pinyin_phrase3.h:111-142`) over decoded keys.
-fn pin_compare_with_tones(lhs: &[ChewingKey], rhs: &[ChewingKey]) -> i32 {
+fn pin_compare_with_tones(lhs: &[PhoneticKey], rhs: &[PhoneticKey]) -> i32 {
     for (lhs, rhs) in lhs.iter().zip(rhs) {
         let result = i32::from(lhs.initial) - i32::from(rhs.initial);
         if result != 0 {
@@ -222,14 +222,14 @@ fn the_in_place_compare_agrees_with_decoding_for_every_packed_word() {
     for initial in [0, 1, 23, 31, 32, 40] {
         for (middle, final_) in [(0, 0), (0, 3), (1, 0), (2, 17), (3, 31), (4, 0), (0, 32)] {
             for tone in [0, 1, 5, 7, 8] {
-                queries.push(ChewingKey::new(initial, middle, final_, tone));
+                queries.push(PhoneticKey::new(initial, middle, final_, tone));
             }
         }
     }
     let mut record = [0u8; 6];
     for word in 0..=u16::MAX {
         record[4..].copy_from_slice(&word.to_le_bytes());
-        let stored = [ChewingKey::from_packed(word)];
+        let stored = [PhoneticKey::from_packed(word)];
         for query in &queries {
             assert_eq!(
                 record_matches_with_tones(std::slice::from_ref(query), &record),
@@ -261,7 +261,7 @@ fn mask_keeps_berkeley_db_records_independent() {
 
 /// Two length-2 keys in walk order: `short` with one item, then `long` with two.
 #[cfg(not(feature = "bdb"))]
-fn short_then_long() -> (Vec<ChewingKey>, Vec<ChewingKey>) {
+fn short_then_long() -> (Vec<PhoneticKey>, Vec<PhoneticKey>) {
     let (x, y) = (pair(1, 1), pair(2, 2));
     if encode_complete_key(&x) < encode_complete_key(&y) {
         (x, y)
@@ -271,13 +271,13 @@ fn short_then_long() -> (Vec<ChewingKey>, Vec<ChewingKey>) {
 }
 
 #[cfg(not(feature = "bdb"))]
-fn long_record(long: &[ChewingKey]) -> Vec<u8> {
+fn long_record(long: &[PhoneticKey]) -> Vec<u8> {
     record(&[(2, long), (3, long)])
 }
 
 /// The short record after a mask that removes nothing, with `tail` appended.
 #[cfg(not(feature = "bdb"))]
-fn masked_short(short: &[ChewingKey], tail: &[u8]) -> Vec<u8> {
+fn masked_short(short: &[PhoneticKey], tail: &[u8]) -> Vec<u8> {
     let mut expected = record(&[(1, short)]);
     expected.extend_from_slice(tail);
     expected

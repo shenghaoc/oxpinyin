@@ -12,7 +12,7 @@
 
 use crate::input::chewing_key::CHEWING_ZERO_TONE;
 use crate::input::options::OptionBits;
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 use crate::input::syllable_key::SyllableKey;
 use crate::input::zhuyin_map::VALID_ZHUYIN_TONES;
 
@@ -330,10 +330,10 @@ impl DoublePinyinParser {
     /// bytes. The two-letter lookup supplies its own spelling corrections and ignores the
     /// caller's pinyin correction and ambiguity bits.
     #[must_use]
-    pub(crate) fn parse_one_key(&self, options: OptionBits, input: &[u8]) -> Option<ChewingKey> {
+    pub(crate) fn parse_one_key(&self, options: OptionBits, input: &[u8]) -> Option<PhoneticKey> {
         let options = options - (OptionBits::PINYIN_CORRECT_ALL | OptionBits::PINYIN_AMB_ALL);
         let (syllable, tone) = probe_one_key(input, options, self.tables())?;
-        Some(ChewingKey::from_pinyin(syllable.text())?.with_tone(tone))
+        Some(PhoneticKey::from_pinyin(syllable.text())?.with_tone(tone))
     }
 
     /// The scheme's tables, without the fallback row when it is suppressed.
@@ -501,7 +501,7 @@ impl ZhuyinKey {
 
     // _ChewingKey::get_zhuyin_string, chewing_key.cpp:74–89.
     /// Renders the canonical Zhuyin spelling. Tones zero and one have no mark. See
-    /// [`ChewingKey::zhuyin_text`].
+    /// [`PhoneticKey::zhuyin_text`].
     #[must_use]
     pub(crate) fn display_text(&self) -> crate::input::chewing_key::KeyText {
         self.key.chewing_key().with_tone(self.tone).zhuyin_text()
@@ -1067,7 +1067,7 @@ impl ZhuyinParser {
     /// with [`OptionBits::USE_TONE`]. The discrete keyboards require a tone whenever forced
     /// tone is set.
     #[must_use]
-    pub(crate) fn parse_one_key(&self, options: OptionBits, input: &[u8]) -> Option<ChewingKey> {
+    pub(crate) fn parse_one_key(&self, options: OptionBits, input: &[u8]) -> Option<PhoneticKey> {
         // The probe takes this path's own option word, not the batch parse's.
         let options = options - OptionBits::PINYIN_AMB_ALL;
         let probe = KeyProbe {
@@ -1077,7 +1077,7 @@ impl ZhuyinParser {
             options,
         };
         let (syllable, tone) = probe.parse_one_key(input)?;
-        Some(ChewingKey::from_pinyin(syllable.text())?.with_tone(tone))
+        Some(PhoneticKey::from_pinyin(syllable.text())?.with_tone(tone))
     }
 }
 

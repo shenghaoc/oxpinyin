@@ -8,7 +8,7 @@
 
 // pinyin_init, pinyin.cpp:331–396 and zhuyin_init, zhuyin.cpp:279–334.
 
-use crate::dictionary::vocab::{PHRASE_INDEX_LIBRARY_COUNT, phrase_index_library_index};
+use crate::dictionary::vocab::{PHRASE_LIBRARY_COUNT, phrase_index_library_index};
 use std::path::{Path, PathBuf};
 
 pub(crate) use crate::dictionary::data::phrase_library::{LibraryError, PhraseItemView};
@@ -167,7 +167,7 @@ pub struct TokenPronunciation {
 }
 
 /// The pin's query keys for `syllables`.
-fn chewing_query(syllables: &[SyllableKey]) -> Vec<crate::input::parser::ChewingKey> {
+fn chewing_query(syllables: &[SyllableKey]) -> Vec<crate::input::parser::PhoneticKey> {
     syllables.iter().map(|key| key.chewing_key()).collect()
 }
 
@@ -260,7 +260,7 @@ impl<'a> RuntimeDict<'a> {
     fn trellis_query(
         syllables: &[SyllableKey],
         tones: &[u8],
-    ) -> Vec<crate::input::parser::ChewingKey> {
+    ) -> Vec<crate::input::parser::PhoneticKey> {
         crate::dictionary::data::toned_query(syllables, tones)
     }
 
@@ -289,7 +289,7 @@ impl<'a> RuntimeDict<'a> {
     /// tokens whose library `ranged` holds.
     fn user_trellis_ranges(
         &self,
-        query: &[crate::input::parser::ChewingKey],
+        query: &[crate::input::parser::PhoneticKey],
         ranged: crate::dictionary::data::LibrarySet,
         ranges: &mut PhraseIndexRanges<()>,
     ) {
@@ -306,7 +306,7 @@ impl<'a> RuntimeDict<'a> {
     /// the wrapping `guint32` sums of `phrase_index.h:136-163`.
     fn effective_possibility(
         &self,
-        query: &[crate::input::parser::ChewingKey],
+        query: &[crate::input::parser::PhoneticKey],
         token: u32,
     ) -> Option<(u32, u32)> {
         self.live_items()
@@ -322,7 +322,7 @@ impl<'a> RuntimeDict<'a> {
 
     fn item_possibility(
         item: crate::dictionary::user::SystemItem<'_>,
-        query: &[crate::input::parser::ChewingKey],
+        query: &[crate::input::parser::PhoneticKey],
     ) -> (u32, u32) {
         let mut total = 0_u32;
         let mut matched = 0_u32;
@@ -330,7 +330,7 @@ impl<'a> RuntimeDict<'a> {
             total = total.wrapping_add(reading.frequency);
             if query.len() == reading.keys.len()
                 && query.iter().zip(reading.keys.iter()).all(|(q, bits)| {
-                    let s = crate::input::parser::ChewingKey::from_packed(bits);
+                    let s = crate::input::parser::PhoneticKey::from_packed(bits);
                     q.initial == s.initial
                         && ((q.middle == s.middle && q.final_ == s.final_)
                             || (q.middle == 0 && q.final_ == 0)
@@ -502,7 +502,7 @@ impl<'a> RuntimeDict<'a> {
     /// the path's `keys`, and its unigram.
     fn step_item(
         item: crate::dictionary::user::SystemItem<'_>,
-        keys: &[crate::input::parser::ChewingKey],
+        keys: &[crate::input::parser::PhoneticKey],
     ) -> TrellisItem {
         let (matched, total) = Self::item_possibility(item, keys);
         TrellisItem {
@@ -899,7 +899,7 @@ pub struct PathPricing {
     /// The user table's lookup of the path.
     user: Vec<PhraseEntry>,
     /// The path's toned keys ([`RuntimeDict::trellis_query`]).
-    keys: Vec<crate::input::parser::ChewingKey>,
+    keys: Vec<crate::input::parser::PhoneticKey>,
     /// The libraries whose items the path's steps read in place. The memo
     /// lives for one span search of one guess, and none of these facts
     /// changes while a guess runs ([`crate::dictionary::user::StepLibraries`]).
@@ -2015,7 +2015,7 @@ impl Runtime {
     /// unload; `false` when already visible.
     #[must_use]
     pub(crate) fn load_library(&mut self, index: u8) -> bool {
-        if index >= PHRASE_INDEX_LIBRARY_COUNT {
+        if index >= PHRASE_LIBRARY_COUNT {
             return false;
         }
         let bit = 1u32 << index;
@@ -2031,7 +2031,7 @@ impl Runtime {
     /// through is the C ABI's rule.
     #[must_use]
     pub(crate) fn unload_library(&mut self, index: u8) -> bool {
-        if index >= PHRASE_INDEX_LIBRARY_COUNT {
+        if index >= PHRASE_LIBRARY_COUNT {
             return false;
         }
         self.library_mask |= 1u32 << index;

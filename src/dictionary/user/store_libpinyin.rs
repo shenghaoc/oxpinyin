@@ -490,7 +490,7 @@ pub(crate) fn packed_to_pinyin_keys(
     packed
         .iter()
         .map(|&bits| {
-            let key = crate::input::parser::ChewingKey::from_packed(bits);
+            let key = crate::input::parser::PhoneticKey::from_packed(bits);
             if key.with_tone(0).to_packed() == 0 || !key.elements_in_dims() {
                 return None;
             }
@@ -503,12 +503,12 @@ pub(crate) fn packed_to_pinyin_keys(
 /// 074a2219 storage/pinyin_phrase3.h:68-147: initial equality,
 /// incomplete middle/final wildcard, and zero-tone wildcard on either side.
 pub(crate) fn pronunciation_matches(
-    reading: &[crate::input::parser::ChewingKey],
+    reading: &[crate::input::parser::PhoneticKey],
     packed: impl ExactSizeIterator<Item = u16>,
 ) -> bool {
     reading.len() == packed.len()
         && reading.iter().zip(packed).all(|(query, bits)| {
-            let stored = crate::input::parser::ChewingKey::from_packed(bits);
+            let stored = crate::input::parser::PhoneticKey::from_packed(bits);
             query.initial == stored.initial
                 && ((query.middle == stored.middle && query.final_ == stored.final_)
                     || (query.middle == 0 && query.final_ == 0)
@@ -523,7 +523,7 @@ pub(crate) fn pinyin_keys_to_packed(
     ids: &[crate::dictionary::user::PinyinKey],
 ) -> Option<Vec<u16>> {
     ids.iter()
-        .map(|&id| phrase::key_chewing(id).map(crate::input::parser::ChewingKey::to_packed))
+        .map(|&id| phrase::key_chewing(id).map(crate::input::parser::PhoneticKey::to_packed))
         .collect()
 }
 

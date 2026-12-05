@@ -8,8 +8,8 @@ use oxpinyin::__internal::data::row_format::phrase_index::{
 use oxpinyin::__internal::user::SystemLibrary;
 use oxpinyin::__internal::vocab::phrase_index_library_index;
 use oxpinyin::__internal::{ReplayedLibrary, journal_item_bytes};
-use oxpinyin::input::ChewingKey;
 use oxpinyin::input::OptionBits;
+use oxpinyin::input::PhoneticKey;
 use oxpinyin_tool_support::data::search_row;
 use oxpinyin_tool_support::input as tool;
 use oxpinyin_tool_support::input::table_tests as output;
@@ -55,7 +55,7 @@ impl Tables {
         (true, tokens)
     }
 
-    pub(crate) fn chewing_search(&self, keys: &[ChewingKey]) -> (bool, Ranges) {
+    pub(crate) fn chewing_search(&self, keys: &[PhoneticKey]) -> (bool, Ranges) {
         let mut ranges: Ranges = core::array::from_fn(|_| Vec::new());
         // contains_incomplete_pinyin checks only the first incomplete key,
         // before either index-copy path (`pinyin_phrase3.h:146-177`).
@@ -120,7 +120,7 @@ impl Tables {
                     output::phrase(&present(CString::new(text).ok()));
                     for (keys, frequency) in item.prons {
                         for key in keys {
-                            let key = ChewingKey::from_packed(key);
+                            let key = PhoneticKey::from_packed(key);
                             // The pin prints the phrase first, then checks each key
                             // (`tests_helper.h:115-130`, `chewing_key.cpp:29-32,47-49`).
                             if !key.tone_in_dims() || !key.elements_in_dims() {

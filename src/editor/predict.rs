@@ -42,11 +42,12 @@ pub(crate) struct PredictedRow<'a> {
 }
 
 /// Why a prediction refuses.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum PredictError {
     /// A user bigram value has a partial item tail after a whole item. The pin reads
     /// past it (`retrieve_all`, `ngram.cpp:143`).
-    PartialBigramTail,
+    #[error("a user bigram value has a partial item tail")]
+    PartialBigram,
 }
 
 /// One predicted item before sort/dedup.
@@ -164,7 +165,7 @@ pub(crate) fn merged_suggestions(
 ///
 /// # Errors
 ///
-/// Returns [`PredictError::PartialBigramTail`] when a gram has a partial item tail.
+/// Returns [`PredictError::PartialBigram`] when a gram has a partial item tail.
 ///
 /// # Aborts
 ///
@@ -196,7 +197,7 @@ pub(crate) fn predicted_bigram_items(
     if !(merged.len() - crate::dictionary::single_gram::TOTAL_LEN)
         .is_multiple_of(crate::dictionary::single_gram::ITEM_LEN)
     {
-        return Err(PredictError::PartialBigramTail);
+        return Err(PredictError::PartialBigram);
     }
     Ok(crate::dictionary::single_gram::retrieve_all(&merged).collect())
 }

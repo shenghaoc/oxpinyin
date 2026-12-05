@@ -3,9 +3,9 @@ use crate::dictionary::phrase_item::PhraseItemView;
 use crate::dictionary::single_gram;
 use crate::dictionary::single_gram::GramFault;
 use crate::dictionary::vocab::{
-    PHRASE_INDEX_LIBRARY_COUNT, PhraseEntry, PhraseText, PhraseToken, phrase_index_library_index,
+    PHRASE_LIBRARY_COUNT, PhraseEntry, PhraseText, PhraseToken, phrase_index_library_index,
 };
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 
 /// User-side count overlay for the decode-time additive merge
 /// (`docs/design/dictionary.md#the-language-model`).
@@ -670,7 +670,7 @@ impl PhraseIndexRange {
 /// range keeps it until `get_phrase_item` fails for it.
 #[derive(Clone, Debug)]
 pub struct PhraseIndexRanges<E> {
-    libraries: [Vec<PhraseIndexRange>; PHRASE_INDEX_LIBRARY_COUNT as usize],
+    libraries: [Vec<PhraseIndexRange>; PHRASE_LIBRARY_COUNT as usize],
     /// One entry slot per converted item, in item order; a range's tokens
     /// map to consecutive slots from its `slot`.
     slots: Vec<Option<E>>,
@@ -849,13 +849,13 @@ pub(crate) trait UserModel {
 /// path (074a2219 `phonetic_key_matrix.cpp:603-621`).
 pub(crate) trait ReadingWalk {
     /// The next reading, or `None` when the walk has ended.
-    fn next_reading(&mut self) -> Option<&[ChewingKey]>;
+    fn next_reading(&mut self) -> Option<&[PhoneticKey]>;
 }
 
 /// A test's fixed readings, walked in order.
 #[cfg(test)]
-impl ReadingWalk for std::slice::Iter<'_, Vec<ChewingKey>> {
-    fn next_reading(&mut self) -> Option<&[ChewingKey]> {
+impl ReadingWalk for std::slice::Iter<'_, Vec<PhoneticKey>> {
+    fn next_reading(&mut self) -> Option<&[PhoneticKey]> {
         self.next().map(Vec::as_slice)
     }
 }
@@ -865,12 +865,12 @@ impl ReadingWalk for std::slice::Iter<'_, Vec<ChewingKey>> {
 #[cfg(test)]
 pub(crate) struct Lent<I> {
     readings: I,
-    current: Option<Vec<ChewingKey>>,
+    current: Option<Vec<PhoneticKey>>,
 }
 
 /// Lends `readings` one at a time.
 #[cfg(test)]
-pub(crate) fn lent<I: IntoIterator<Item = Vec<ChewingKey>>>(readings: I) -> Lent<I::IntoIter> {
+pub(crate) fn lent<I: IntoIterator<Item = Vec<PhoneticKey>>>(readings: I) -> Lent<I::IntoIter> {
     Lent {
         readings: readings.into_iter(),
         current: None,
@@ -878,8 +878,8 @@ pub(crate) fn lent<I: IntoIterator<Item = Vec<ChewingKey>>>(readings: I) -> Lent
 }
 
 #[cfg(test)]
-impl<I: Iterator<Item = Vec<ChewingKey>>> ReadingWalk for Lent<I> {
-    fn next_reading(&mut self) -> Option<&[ChewingKey]> {
+impl<I: Iterator<Item = Vec<PhoneticKey>>> ReadingWalk for Lent<I> {
+    fn next_reading(&mut self) -> Option<&[PhoneticKey]> {
         self.current = self.readings.next();
         self.current.as_deref()
     }

@@ -15,7 +15,7 @@
 use std::path::Path;
 use std::{cell::UnsafeCell, rc::Rc};
 
-use oxpinyin::dictionary::PHRASE_INDEX_LIBRARY_COUNT;
+use oxpinyin::dictionary::PHRASE_LIBRARY_COUNT;
 use oxpinyin::editor::{Context, Instance, OpenError, Pinyin, Session};
 
 use crate::types::{LookupCandidate, PinyinContext, PinyinInstance};
@@ -67,7 +67,7 @@ impl CapiContext {
     /// stray `addon_{index}_*` table on disk (whichever backend's
     /// extension `default_store_file` names) rather than being refused.
     pub(crate) fn load_addon(&mut self, index: u8) -> Result<bool, &'static str> {
-        if index >= PHRASE_INDEX_LIBRARY_COUNT {
+        if index >= PHRASE_LIBRARY_COUNT {
             return Ok(false);
         }
         match self

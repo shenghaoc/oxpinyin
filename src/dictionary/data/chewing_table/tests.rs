@@ -14,8 +14,8 @@ fn prefix_upper_bound_is_the_next_sibling() {
 // Rust prefix_keys_match requires enough stored syllables for the query.
 #[test]
 fn prefix_filter_checks_the_stored_length() {
-    let ni = ChewingKey::from_pinyin("ni").unwrap();
-    let hao = ChewingKey::from_pinyin("hao").unwrap();
+    let ni = PhoneticKey::from_pinyin("ni").unwrap();
+    let hao = PhoneticKey::from_pinyin("hao").unwrap();
     for (query, stored, expected) in [(&[ni][..], &[ni, hao][..], true), (&[ni, ni], &[ni], false)]
     {
         assert_eq!(prefix_keys_match(query, stored.iter().copied()), expected);
@@ -25,9 +25,9 @@ fn prefix_filter_checks_the_stored_length() {
 // 074a2219 chewing_large_table2.h:145-150 visits matching records in row order.
 #[test]
 fn search_keeps_matching_tokens_in_stored_order() {
-    let ba = ChewingKey::from_pinyin("ba").unwrap().with_tone(1);
-    let ni = ChewingKey::from_pinyin("ni").unwrap();
-    let hao = ChewingKey::from_pinyin("hao").unwrap();
+    let ba = PhoneticKey::from_pinyin("ba").unwrap().with_tone(1);
+    let ni = PhoneticKey::from_pinyin("ni").unwrap();
+    let hao = PhoneticKey::from_pinyin("hao").unwrap();
     let dbm = DefaultStore::create_in_memory().unwrap();
     let mut value = Vec::new();
     for (token, tone) in [(9, 3), (7, 1), (3, 0), (7, 1)] {
@@ -55,9 +55,9 @@ fn search_keeps_matching_tokens_in_stored_order() {
 #[test]
 fn an_incomplete_query_uses_the_initial_only_key_and_filters_by_the_query() {
     let dbm = DefaultStore::create_in_memory().unwrap();
-    let ba = ChewingKey::from_pinyin("ba").unwrap();
-    let bo = ChewingKey::from_pinyin("bo").unwrap();
-    let b = ChewingKey::new(ba.initial, 0, 0, 0);
+    let ba = PhoneticKey::from_pinyin("ba").unwrap();
+    let bo = PhoneticKey::from_pinyin("bo").unwrap();
+    let b = PhoneticKey::new(ba.initial, 0, 0, 0);
     dbm.set_raw(
         &encode_incomplete_key(&[b]),
         &encode_items(&[
@@ -85,11 +85,11 @@ fn an_incomplete_query_uses_the_initial_only_key_and_filters_by_the_query() {
 #[test]
 fn a_mixed_query_filters_the_complete_syllables_inside_the_incomplete_space() {
     let dbm = DefaultStore::create_in_memory().unwrap();
-    let ni = ChewingKey::from_pinyin("ni").unwrap();
-    let na = ChewingKey::from_pinyin("na").unwrap();
-    let hao = ChewingKey::from_pinyin("hao").unwrap();
-    let h = ChewingKey::new(hao.initial, 0, 0, 0);
-    let n = ChewingKey::new(ni.initial, 0, 0, 0);
+    let ni = PhoneticKey::from_pinyin("ni").unwrap();
+    let na = PhoneticKey::from_pinyin("na").unwrap();
+    let hao = PhoneticKey::from_pinyin("hao").unwrap();
+    let h = PhoneticKey::new(hao.initial, 0, 0, 0);
+    let n = PhoneticKey::new(ni.initial, 0, 0, 0);
     dbm.set_raw(
         &encode_incomplete_key(&[n, h]),
         &encode_items(&[
@@ -113,8 +113,8 @@ fn a_mixed_query_filters_the_complete_syllables_inside_the_incomplete_space() {
 // 074a2219 chewing_large_table2_tkrzwdb.cpp:516-541 dispatches on the number of whole keys.
 #[test]
 fn has_overlong_extension_reads_keys_past_sixteen_words_under_the_query() {
-    let ni = ChewingKey::from_pinyin("ni").unwrap();
-    let hao = ChewingKey::from_pinyin("hao").unwrap();
+    let ni = PhoneticKey::from_pinyin("ni").unwrap();
+    let hao = PhoneticKey::from_pinyin("hao").unwrap();
     let mut odd = encode_complete_key(&[ni; 17]);
     odd.push(7);
     let mut short_odd = encode_complete_key(&[ni; 8]);
@@ -140,8 +140,8 @@ fn has_overlong_extension_reads_keys_past_sixteen_words_under_the_query() {
 // Rust walk_suggestions combines the prefix existence check and the overlong-key scan.
 #[test]
 fn suggestion_walk_matches_the_separate_probes() {
-    let ni = ChewingKey::from_pinyin("ni").unwrap();
-    let hao = ChewingKey::from_pinyin("hao").unwrap();
+    let ni = PhoneticKey::from_pinyin("ni").unwrap();
+    let hao = PhoneticKey::from_pinyin("hao").unwrap();
     let ni_hao = || {
         (
             encode_complete_key(&[ni, hao]),
@@ -248,8 +248,8 @@ fn native_table() -> ChewingTable {
 fn a_failed_pinyin_table_read_is_a_miss() {
     let table = native_table();
     let keys = [
-        ChewingKey::from_pinyin("ni").unwrap(),
-        ChewingKey::from_pinyin("hao").unwrap(),
+        PhoneticKey::from_pinyin("ni").unwrap(),
+        PhoneticKey::from_pinyin("hao").unwrap(),
     ];
     assert!(!table.search(&keys).is_empty());
     crate::dictionary::store::fail_point_read_of(&index_key(&keys), 0);
@@ -260,7 +260,7 @@ fn a_failed_pinyin_table_read_is_a_miss() {
 #[test]
 fn a_failed_pinyin_table_existence_read_is_a_miss() {
     let table = native_table();
-    let keys = [ChewingKey::from_pinyin("ni").unwrap()];
+    let keys = [PhoneticKey::from_pinyin("ni").unwrap()];
     assert!(table.key_exists(&keys));
     crate::dictionary::store::fail_point_read_of(&index_key(&keys), 0);
     assert!(!table.key_exists(&keys));
@@ -273,7 +273,7 @@ fn a_failed_pinyin_table_existence_read_is_a_miss() {
 #[should_panic(expected = "the pin asserts at chewing_large_table2_kyotodb.cpp:170-174")]
 fn a_pinyin_table_body_read_failure_after_the_check_aborts() {
     let table = native_table();
-    let key = ChewingKey::from_pinyin("ni").unwrap();
+    let key = PhoneticKey::from_pinyin("ni").unwrap();
     crate::dictionary::store::fail_point_read_of(&key.to_packed().to_le_bytes(), 1);
     let _ = table.search(&[key]);
 }

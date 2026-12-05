@@ -53,7 +53,7 @@ pub(crate) fn load_or_exit(gram: Gram) -> Tables {
         Ok(conf) => conf,
         // The uninitialised `source table format:` read (class (b)). The load
         // itself ends at the `abort()` and assert sites of `SystemTableInfo2::load`.
-        Err(TableConfError::UninitialisedSourceFormat) => tool::abort(),
+        Err(TableConfError::MissingSourceTableFormat) => tool::abort(),
         // `fopen`'s own `open table.conf failed.` line was already
         // written by the reader; the utility adds its line.
         Err(TableConfError::Unopenable | TableConfError::Header) => {
