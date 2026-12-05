@@ -62,7 +62,7 @@ where
 
     /// The context's option word this operation runs under.
     #[must_use]
-    #[cfg(any(test, fuzzing))]
+    #[cfg(test)]
     pub(crate) fn options(&self) -> OptionBits {
         self.options
     }
@@ -108,6 +108,17 @@ where
     #[must_use]
     pub(crate) fn has_nbest_rank(&self, rank: u8) -> bool {
         usize::from(rank) < self.sentence.rows.len()
+    }
+
+    /// Whether no tokenless choose left a constraint continuation whose head
+    /// can go: the state in which a later clear meets the pin's
+    /// `clear_constraint` assert (074a2219 `phonetic_lookup.cpp:88-105`).
+    /// Conservative: `false` from the tokenless choose until a write or a
+    /// reset takes the whole continuation out, whether or not a later clear
+    /// would meet the assert.
+    #[must_use]
+    pub(crate) fn constraints_intact(&self) -> bool {
+        !self.constraints.has_orphaned_continuation()
     }
 
     /// The decoded text of n-best row `index`, best-first. `None` when the

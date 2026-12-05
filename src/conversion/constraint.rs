@@ -62,6 +62,20 @@ struct OrphanedConstraint {
     tokenless_head: bool,
 }
 
+/// The pin's assert in `clear_constraint` (`phonetic_lookup.cpp:88-105`): a
+/// clear followed a continuation to a head that no longer exists.
+#[derive(Clone, Copy, Debug)]
+struct HeadlessContinuation;
+
+/// The answer of a clear or a write, panicking where the pin asserts.
+fn asserted<T: Default>(answer: Result<T, HeadlessContinuation>) -> T {
+    assert!(
+        answer.is_ok(),
+        "the pin asserts at phonetic_lookup.cpp:88-105"
+    );
+    answer.unwrap_or_default()
+}
+
 impl OrphanedConstraint {
     fn overwrite(&mut self, written: Range<usize>) {
         let mut right = None;
@@ -93,6 +107,15 @@ impl ConstraintStore {
 
     pub(crate) fn has_spans_to_remap(&self) -> bool {
         self.orphaned.is_some() || self.is_active()
+    }
+
+    /// Whether a tokenless choice left a continuation behind: the only state
+    /// in which a clear can reach the assert of [`Self::clear_by_offset`].
+    /// [`Self::choose_tokenless`] records it; writes over the whole
+    /// continuation, a resize that leaves none of it and [`Self::clear`] take
+    /// it out.
+    pub(crate) const fn has_orphaned_continuation(&self) -> bool {
+        self.orphaned.is_some()
     }
 
     /// `clear()` — `pinyin_reset`'s rule.
@@ -194,18 +217,29 @@ impl ConstraintStore {
     /// the span overruns the array (upstream's refusal, not an abort).
     /// The clear of an orphaned continuation aborts if its head is gone.
     pub(crate) fn add(&mut self, start: usize, end: usize, token: PhraseToken) -> usize {
+        asserted(self.try_add(start, end, token))
+    }
+
+    /// [`Self::add`], answering the clear's assert instead of panicking. The
+    /// store is left part-written where it answers the assert.
+    fn try_add(
+        &mut self,
+        start: usize,
+        end: usize,
+        token: PhraseToken,
+    ) -> Result<usize, HeadlessContinuation> {
         if self.add_refuses(start, end) {
-            return 0;
+            return Ok(0);
         }
         for index in start..end {
-            self.clear_by_offset(index);
+            self.try_clear_by_offset(index)?;
         }
         self.note_write(start..end);
         self.cells[start] = Cell::OneStep { token, end };
         for cell in &mut self.cells[start + 1..end] {
             *cell = Cell::NoSearch { start };
         }
-        end - start
+        Ok(end - start)
     }
 
     /// `clear_constraint` (`phonetic_lookup.cpp:88-105`): a free cell
@@ -213,42 +247,49 @@ impl ConstraintStore {
     /// the whole run `[start, end)` returns to free. Out of range answers
     /// `false` — upstream's own defined return, not an abort.
     pub(crate) fn clear_by_offset(&mut self, index: usize) -> bool {
+        asserted(self.try_clear_by_offset(index))
+    }
+
+    /// [`Self::clear_by_offset`], answering its assert instead of panicking.
+    fn try_clear_by_offset(&mut self, index: usize) -> Result<bool, HeadlessContinuation> {
         let run_start = match self.cells.get(index) {
             Some(Cell::NoSearch { start }) => *start,
             Some(Cell::OneStep { .. }) => index,
-            Some(Cell::None) => return self.clear_orphaned(index),
-            None => return false,
+            Some(Cell::None) => return self.try_clear_orphaned(index),
+            None => return Ok(false),
         };
         let Some(Cell::OneStep { end, .. }) = self.cells.get(run_start) else {
-            return false;
+            return Ok(false);
         };
         let end = (*end).min(self.cells.len());
         for cell in &mut self.cells[run_start..end] {
             *cell = Cell::None;
         }
-        true
+        Ok(true)
     }
 
-    fn clear_orphaned(&mut self, index: usize) -> bool {
+    fn try_clear_orphaned(&mut self, index: usize) -> Result<bool, HeadlessContinuation> {
         let Some(orphaned) = &self.orphaned else {
-            return false;
+            return Ok(false);
         };
         if index != 0 && !orphaned.spans.iter().any(|span| span.contains(&index)) {
-            return false;
+            return Ok(false);
         }
         if orphaned.tokenless_head {
-            return true;
+            return Ok(true);
         }
         if index == 0 {
-            return false;
+            return Ok(false);
         }
-        // A continuation reached a head that no longer exists.
-        // This is also the clear inside add_constraint (:67-68).
-        assert!(
-            self.clear_by_offset(0),
-            "the pin asserts at phonetic_lookup.cpp:88-105"
-        );
-        true
+        // A continuation reached a head that no longer exists: the pin's
+        // `NOSEARCH` cell points at column 0, which then holds no
+        // `CONSTRAINT_ONESTEP`. This is also the clear inside add_constraint
+        // (:67-68). The clear of column 0 cannot itself reach the assert.
+        if self.try_clear_by_offset(0)? {
+            Ok(true)
+        } else {
+            Err(HeadlessContinuation)
+        }
     }
 
     /// Moves the store into new coordinates, the pin's cells keeping their
@@ -370,19 +411,33 @@ impl ConstraintStore {
         changed
     }
 
-    /// Whether [`Self::diff_result`] with the same arguments reaches its
-    /// abort: a write of a differing phrase answers zero. The store's length
-    /// decides each answer, and no write changes the length, so the store
-    /// before the first write decides them all. Reads only.
-    #[cfg(any(test, fuzzing))]
+    /// Whether [`Self::diff_result`] with the same arguments reaches an
+    /// assert: a write of a differing phrase answers zero (`:203`), or the
+    /// write's clear meets a continuation whose head is gone (`:88-105`).
+    ///
+    /// The store's length decides each zero answer, and no write changes the
+    /// length. Without a continuation that is the only assert. With one, the
+    /// writes run in order on a copy of the store, through the same clears
+    /// as [`Self::diff_result`]: an earlier write can put a head back in
+    /// column 0, or overwrite part of the continuation, before a later write
+    /// clears it. Reads only.
     pub(crate) fn diff_result_refuses(
         &self,
         best: &[PhraseSpan],
         other: &[PhraseSpan],
         tail: usize,
     ) -> bool {
-        differing_spans(best, other, tail)
-            .any(|(span, next_pos)| self.add_refuses(span.start, next_pos))
+        if self.orphaned.is_none() {
+            return differing_spans(best, other, tail)
+                .any(|(span, next_pos)| self.add_refuses(span.start, next_pos));
+        }
+        let mut replay = self.clone();
+        differing_spans(best, other, tail).any(|(span, next_pos)| {
+            !matches!(
+                replay.try_add(span.start, next_pos, span.token),
+                Ok(written) if written != 0
+            )
+        })
     }
 
     /// Whether [`Self::add`] answers zero for `[start, end)`.

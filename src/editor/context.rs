@@ -211,6 +211,49 @@ impl<F: Flavor> Context<F> {
         self.runtime.add_unigram_delta(token, delta)
     }
 
+    /// The total of the unigram frequencies of the loaded phrase libraries, with this
+    /// session's changes to them and the increments [`Self::add_unigram_frequency`]
+    /// accepted, wrapped at 32 bits: the pin's `get_phrase_index_total_freq`, which keeps
+    /// one `guint32` and adds to it with no overflow check. Training, an import, a removal
+    /// and loading or unloading a library change it.
+    ///
+    /// Candidate ranking divides by this total. While it is 0, a candidate guess that
+    /// ranks a row it searched panics (`pinyin.cpp:1859`, `zhuyin.cpp:1261`), and so does
+    /// a predicted guess that ranks a bigram row
+    /// ([`Session::guess_predicted`](crate::editor::Session::guess_predicted)).
+    #[must_use]
+    pub fn unigram_total(&self) -> u64 {
+        self.runtime.lm().amplified_total()
+    }
+
+    /// The file type of the phrase library row `index` of `table.conf`, or `None` for an
+    /// index outside the sixteen libraries. [`Self::load_phrase_library`] panics for an
+    /// index whose row is neither [`FileType::SystemFile`] nor [`FileType::UserFile`]
+    /// (`pinyin.cpp:457`), an unused row included.
+    #[must_use]
+    pub fn phrase_library_file_type(&self, index: u8) -> Option<FileType> {
+        self.runtime
+            .table_conf()
+            .default_row(index)
+            .map(|row| row.file_type)
+    }
+
+    /// Whether the user dictionary holds `token` whole: `token` is a user token
+    /// ([`crate::dictionary::is_user_token`]), its item is present and readable, the
+    /// phrase-table row of its text lists it, and the user index holds an entry for each
+    /// of its readings.
+    ///
+    /// [`Session::remove_user_candidate`](crate::editor::Session::remove_user_candidate)
+    /// panics for a token that is a user token and fails one of the other three
+    /// (`pinyin.cpp:3743`, `:3750`, `:3759`). The check reads the user tables as they
+    /// are in memory: it says nothing of the stored-data panics of the user bigram mask
+    /// that the removal also lists.
+    #[must_use]
+    pub fn has_complete_user_phrase(&self, token: u32) -> bool {
+        crate::dictionary::is_user_token(token)
+            && self.runtime.user_store().holds_complete_phrase(token)
+    }
+
     /// Run public context fini now; retained C handles may still borrow the
     /// same runtime afterwards. Releasing the last owner does not repeat it.
     pub fn finish(&mut self) {

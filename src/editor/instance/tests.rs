@@ -549,9 +549,9 @@ mod native {
 
     // 074a2219 pinyin.cpp:2684 and phonetic_key_matrix.cpp:661 specify the training assertion sites.
     #[test]
-    fn the_training_probe_answers_the_pins_own_aborts() {
+    fn the_training_check_answers_the_pins_own_aborts() {
         let user = TempUserDir::new("train-probe-true");
-        let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
+        let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
         assert_eq!(
             context
@@ -560,30 +560,244 @@ mod native {
             Ok(5)
         );
         assert!(guess(&context, &mut instance));
-        assert!(context.read_instance(&instance).train_aborts(9));
-        assert!(!context.read_instance(&instance).train_aborts(0));
+        let session = context.session(&mut instance);
+        assert!(!session.can_train(9));
+        assert!(!session.has_nbest_rank(9));
+        assert!(session.can_train(0));
         choose_a_phrase_and_reguess(&context, &mut instance);
         assert_eq!(
             context.bind_instance(&mut instance).parse_full_more("ni"),
             Ok(2)
         );
-        assert!(context.read_instance(&instance).train_aborts(0));
+        // The reparse keeps the results, so the index is in range: the stale
+        // forcing is what the training check adds to `has_nbest_rank`.
+        let session = context.session(&mut instance);
+        assert!(session.has_nbest_rank(0));
+        assert!(!session.can_train(0));
 
-        let (fixture, mut no_user) = pinyin_instance();
+        let (mut fixture, mut no_user) = pinyin_instance();
         assert_eq!(
             fixture.bind_instance(&mut no_user).parse_full_more("nihao"),
             Ok(5)
         );
         assert!(guess(&fixture, &mut no_user));
-        assert!(!fixture.read_instance(&no_user).train_aborts(9));
+        assert!(
+            fixture.session(&mut no_user).can_train(9),
+            "no user directory, no training"
+        );
+    }
+
+    /// A session over `nihao` with the sentence and the candidates at 0
+    /// guessed under `sort_option`, and the key of the first row of `kind`
+    /// whose text is `text`, or of any text when `text` is `None`.
+    fn guessed_nihao(
+        tag: &str,
+        sort_option: u32,
+        kind: crate::editor::PinyinCandidateKind,
+        text: Option<&str>,
+    ) -> (
+        TempUserDir,
+        Context<Pinyin>,
+        Instance<Pinyin>,
+        crate::editor::CandidateKey,
+    ) {
+        use crate::editor::PinyinInputMode;
+        let user = TempUserDir::new(tag);
+        let mut context = native_context::<Pinyin>(&system_dir(), &user.path);
+        let mut instance = Instance::<Pinyin>::default();
+        let mut session = context.session(&mut instance);
+        assert_eq!(session.parse(PinyinInputMode::FullPinyin, b"nihao"), Ok(5));
+        assert!(session.guess_sentence().unwrap());
+        assert!(
+            session
+                .guess_candidates(crate::input::Column::new(0), sort_option)
+                .unwrap()
+        );
+        let key = session
+            .candidates()
+            .iter()
+            .find(|row| row.kind() == kind && text.is_none_or(|text| row.text() == Some(text)))
+            .expect("a row of the kind")
+            .key();
+        (user, context, instance, key)
+    }
+
+    // 074a2219 pinyin.cpp:2515-2520 and phonetic_lookup.cpp:120-138, :203: an
+    // empty-matrix guess keeps the results and shrinks the constraint array,
+    // so a kept row that differs from the best one no longer fits it.
+    #[test]
+    #[should_panic(expected = "the pin asserts at phonetic_lookup.cpp:203")]
+    fn the_nbest_check_answers_a_kept_row_that_no_longer_fits() {
+        use crate::editor::{PinyinCandidateKind, PinyinInputMode};
+        use crate::input::Column;
+        let (_user, mut context, mut instance, _) =
+            guessed_nihao("nbest-check", 0, PinyinCandidateKind::NbestMatch, None);
+        let mut session = context.session(&mut instance);
+        assert!(session.can_choose_nbest(0));
+        assert!(!session.can_choose_nbest(9) && !session.has_nbest_rank(9));
+        let key = session
+            .candidates()
+            .iter()
+            .map(crate::editor::Candidate::key)
+            .find(|key| key.nbest_index > 0)
+            .expect("a differing sentence row");
+        assert!(session.can_choose_nbest(key.nbest_index));
+        assert_eq!(session.parse(PinyinInputMode::FullPinyin, b""), Ok(0));
+        assert!(!session.guess_sentence().unwrap());
+        assert!(session.has_nbest_rank(key.nbest_index));
+        assert!(!session.can_choose_nbest(key.nbest_index));
+        let _ = session.choose_candidate(Column::new(0), key, PinyinCandidateKind::NbestMatch);
+    }
+
+    // 074a2219 pinyin.cpp:2565-2566: a guess that sorts without the sentence
+    // candidate leaves the choose of a normal row asserting its offset.
+    #[test]
+    #[should_panic(expected = "the pin asserts at pinyin.cpp:2566")]
+    fn the_sort_word_check_answers_the_offset_assert() {
+        use crate::editor::PinyinCandidateKind;
+        use crate::input::Column;
+        let (_user, mut context, mut instance, key) =
+            guessed_nihao("sort-check", 0x1, PinyinCandidateKind::Normal, None);
+        let mut session = context.session(&mut instance);
+        assert!(session.sorts_without_sentence_candidate());
+        // The word stays through a full reset, as the pin's `m_sort_option` does.
+        session.full_reset();
+        assert!(session.sorts_without_sentence_candidate());
+        let _ = session.choose_candidate(Column::new(2), key, PinyinCandidateKind::Normal);
+    }
+
+    /// A session over `nihao` whose first forcing, 你好 over both syllables,
+    /// a choose without a token has replaced, and the key of the row 你.
+    /// Forcing the second sentence 你号 first keeps the normal row 你好 in the
+    /// window, which the pin drops while the sentence row has its text.
+    fn nihao_after_a_tokenless_choose(
+        tag: &str,
+    ) -> (
+        TempUserDir,
+        Context<Pinyin>,
+        Instance<Pinyin>,
+        crate::editor::CandidateKey,
+    ) {
+        use crate::editor::{CandidateKey, PinyinCandidateKind};
+        use crate::input::Column;
+        let (normal, sentence) = (PinyinCandidateKind::Normal, PinyinCandidateKind::NbestMatch);
+        let (user, mut context, mut instance, other) =
+            guessed_nihao(tag, 0, sentence, Some("你号"));
+        let mut session = context.session(&mut instance);
+        assert!(session.constraints_intact());
+        let _ = session.choose_candidate(Column::new(0), other, sentence);
+        assert!(session.guess_sentence().unwrap());
+        assert!(session.guess_candidates(Column::new(0), 0).unwrap());
+        let row = |text: &str| {
+            session
+                .candidates()
+                .iter()
+                .find(|row| row.kind() == normal && row.text() == Some(text))
+                .expect("the row")
+                .key()
+        };
+        let (whole, ni) = (row("你好"), row("你"));
+        let _ = session.choose_candidate(Column::new(0), whole, normal);
+        assert!(session.constraints_intact());
+        let _ =
+            session.choose_candidate(Column::new(0), CandidateKey { token: None, ..ni }, normal);
+        (user, context, instance, ni)
+    }
+
+    // 074a2219 phonetic_lookup.cpp:61-105: a choose without a token writes a
+    // zero-length head over the first forcing's start, and a later clear of
+    // the rest of that forcing finds no head once a real forcing over part of
+    // it is cleared.
+    #[test]
+    #[should_panic(expected = "the pin asserts at phonetic_lookup.cpp:88-105")]
+    fn the_constraint_check_answers_a_continuation_without_its_head() {
+        use crate::editor::PinyinCandidateKind;
+        use crate::input::Column;
+        let (_user, mut context, mut instance, _) =
+            nihao_after_a_tokenless_choose("constraint-check");
+        let mut session = context.session(&mut instance);
+        assert!(!session.constraints_intact());
+        // A full reset restores the check.
+        session.full_reset();
+        assert!(session.constraints_intact());
+
+        let (_user, mut context, mut instance, ni) =
+            nihao_after_a_tokenless_choose("constraint-check-assert");
+        let mut session = context.session(&mut instance);
+        let _ = session.choose_candidate(Column::new(0), ni, PinyinCandidateKind::Normal);
+        assert!(!session.constraints_intact());
+        assert!(session.clear_constraint(Column::new(0)));
+        assert!(!session.constraints_intact());
+        let _ = session.clear_constraint(Column::new(3));
+    }
+
+    /// The key of the sentence row `text` after a sentence guess and a candidate guess at
+    /// column 0.
+    fn guessed_sentence_row(
+        session: &mut crate::editor::Session<'_, Pinyin>,
+        text: &str,
+    ) -> crate::editor::CandidateKey {
+        use crate::editor::PinyinCandidateKind;
+        assert!(session.guess_sentence().unwrap());
+        assert!(
+            session
+                .guess_candidates(crate::input::Column::new(0), 0)
+                .unwrap()
+        );
+        session
+            .candidates()
+            .iter()
+            .find(|row| row.kind() == PinyinCandidateKind::NbestMatch && row.text() == Some(text))
+            .expect("the sentence row")
+            .key()
+    }
+
+    // 074a2219 phonetic_lookup.cpp:61-105, :172-205: a normal choose at
+    // column 0 replaces the tokenless head with a shorter forcing, and a clear
+    // of column 0 removes it. An n-best choose whose first differing phrase
+    // covers the rest of the continuation then clears a cell whose head is
+    // gone, inside its constraint write.
+    #[test]
+    #[should_panic(expected = "the pin asserts at phonetic_lookup.cpp:88-105")]
+    fn the_nbest_check_answers_a_write_over_a_continuation_without_its_head() {
+        use crate::editor::PinyinCandidateKind;
+        use crate::input::Column;
+        let (_user, mut context, mut instance, ni) =
+            nihao_after_a_tokenless_choose("nbest-continuation-check");
+        let mut session = context.session(&mut instance);
+        let _ = session.choose_candidate(Column::new(0), ni, PinyinCandidateKind::Normal);
+        assert!(session.clear_constraint(Column::new(0)));
+        let key = guessed_sentence_row(&mut session, "你号");
+        assert!(key.nbest_index > 0, "a row that differs from the best one");
+        assert!(session.has_nbest_rank(key.nbest_index));
+        assert!(!session.can_choose_nbest(key.nbest_index));
+        assert!(session.can_choose_nbest(0), "the best row writes nothing");
+        let _ = session.choose_candidate(Column::new(0), key, PinyinCandidateKind::NbestMatch);
+    }
+
+    // 074a2219 phonetic_lookup.cpp:61-105: while the tokenless head stands,
+    // a clear inside the continuation answers through it, so an n-best choose
+    // over the continuation does not assert although the continuation exists.
+    #[test]
+    fn the_nbest_check_allows_a_write_while_the_tokenless_head_stands() {
+        use crate::editor::PinyinCandidateKind;
+        use crate::input::Column;
+        let (_user, mut context, mut instance, _) =
+            nihao_after_a_tokenless_choose("nbest-continuation-allowed");
+        let mut session = context.session(&mut instance);
+        let key = guessed_sentence_row(&mut session, "你号");
+        assert!(key.nbest_index > 0, "a row that differs from the best one");
+        assert!(!session.constraints_intact());
+        assert!(session.can_choose_nbest(key.nbest_index));
+        let _ = session.choose_candidate(Column::new(0), key, PinyinCandidateKind::NbestMatch);
     }
 
     // Register row 113 covers a store fault during training. Only a planted
-    // user bigram reaches it, so the probe, which answers for the faults a
+    // user bigram reaches it, so the training check, which answers for the faults a
     // C API call can reach, does not.
     #[test]
     #[should_panic(expected = "the pin asserts at phonetic_lookup.h:903")]
-    fn a_planted_store_fault_aborts_production_and_not_the_probe() {
+    fn a_planted_store_fault_aborts_production_and_not_the_check() {
         let user = TempUserDir::new("train-probe-store-abort");
         let gram = |tokens: &[u32]| {
             let mut value = 0_u32.to_le_bytes().to_vec();
@@ -613,13 +827,13 @@ mod native {
         );
         assert!(guess(&context, &mut instance));
         choose_a_phrase_and_reguess(&context, &mut instance);
-        assert!(!context.read_instance(&instance).train_aborts(0));
+        assert!(context.session(&mut instance).can_train(0));
         let _ = context.train(&instance, 0);
     }
 
     // Rust contract: probing a training fault preserves the user store.
     #[test]
-    fn the_training_probe_observes_nothing_and_leaves_the_store_clean() {
+    fn the_training_check_observes_nothing_and_leaves_the_store_clean() {
         let user = TempUserDir::new("train-probe-pure");
         let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
         let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
@@ -632,7 +846,7 @@ mod native {
         assert!(guess(&context, &mut instance));
         choose_a_phrase_and_reguess(&context, &mut instance);
         let modified = context.runtime.user_store().is_modified();
-        assert!(!context.read_instance(&instance).train_aborts(0));
+        assert!(context.session(&mut instance).can_train(0));
         assert_eq!(context.runtime.user_store().is_modified(), modified);
         assert!(
             context

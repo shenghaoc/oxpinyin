@@ -137,30 +137,42 @@ impl<F: Flavor> Session<'_, F> {
         self.read().phrase_token(index)
     }
 
-    /// Whether training row `index` terminates `pinyin_train` at one of
-    /// the pin's own aborts, after the same directory gate
-    /// (`crate::editor::engine::SessionState::training_aborts`): the index past
-    /// nonempty results, a stale forced phrase or a stale span, checked in
-    /// the training walk's order. The prediction does not model the store's
-    /// refusals: where a partial-tail refusal comes before a stale span, it
-    /// predicts an abort that the walk does not reach. That cannot occur
-    /// where the probe is used: a partial tail needs a planted user bigram,
-    /// the store's own aborts need one or a failed container, and no C API
-    /// call makes either. Reads only: the store is neither trained nor
+    /// Whether [`Self::train`] of the sentence row `index` gets past the pin's training
+    /// asserts that the composition decides: `false` where the call would panic at the
+    /// index past the results (`pinyin.cpp:2684`), at a forced phrase that differs from
+    /// the decoded one (`phonetic_lookup.h:868`) or at a span outside the matrix
+    /// (`phonetic_key_matrix.cpp:661-664`).
+    ///
+    /// The check reads the composition, not the user store, so it says nothing of the
+    /// stored-data panics that [`Self::train`] lists. It errs on the side of the panic in
+    /// one case: where the store refuses a step with
+    /// [`TrainError::PartialBigram`] before the walk reaches a stale span, the call
+    /// returns that error, and this answers `false`. A context with no user directory
+    /// trains nothing, so the check answers `true` there.
+    ///
+    /// [`Self::has_nbest_rank`] answers the index condition alone, which
+    /// [`Self::sentence_phrases`] shares. Reads only: the store is neither trained nor
     /// marked modified.
-    #[cfg(fuzzing)]
     #[must_use]
-    pub(crate) fn train_aborts(&self, index: u8) -> bool {
-        self.read().train_aborts(index)
+    pub fn can_train(&self, index: u8) -> bool {
+        !self.read().train_aborts(index)
     }
 
-    /// Whether the pin's NBEST choose of row `rank` asserts: a missing
-    /// result, or a differing phrase whose constraint write answers zero
-    /// (`crate::editor::engine::Session::nbest_choose_aborts`). Reads only.
-    #[cfg(fuzzing)]
+    /// Whether the constraints are free of a continuation that a choose without a token
+    /// left behind. While they are not, a later clear can find the continuation without
+    /// its first phrase and panic, as the pin asserts (`phonetic_lookup.cpp:88-105`):
+    /// [`Session::<Pinyin>::choose_candidate`](Session::choose_candidate) and
+    /// [`Self::clear_constraint`] can reach that clear.
+    ///
+    /// The check is conservative: it answers `false` from such a choose until later
+    /// choices write over the whole continuation, a guess validates the constraints
+    /// against an input too short to hold any of it, or [`Self::full_reset`] clears the
+    /// constraints, whether or not a clear would reach the assert. On `false`,
+    /// [`Self::full_reset`] makes it `true`. Only a libpinyin choose of a row with no
+    /// token makes the continuation, so a [`Zhuyin`] session always answers `true`.
     #[must_use]
-    pub(crate) fn nbest_choose_aborts(&self, rank: u8) -> bool {
-        self.read().nbest_choose_aborts(rank)
+    pub fn constraints_intact(&self) -> bool {
+        self.read().constraints_intact()
     }
 
     /// The default facade item's live unigram. Missing sub-indices and slots
@@ -274,6 +286,40 @@ impl<F: Flavor> Session<'_, F> {
         self.read().mode_has_keys()
     }
 
+    /// The number of columns of the key matrix of the active parse: the parsed input
+    /// length plus one reserved column, or 0 when the parse placed no key
+    /// (`phonetic_key_matrix.cpp:34-48`). Columns are numbered from 0, in the
+    /// coordinates of the active parse's own input.
+    ///
+    /// The offset and lookup methods panic where the pin reads a column at or past this
+    /// count (`phonetic_key_matrix.h:103`). With [`Self::column_keys`] a caller can check
+    /// each such condition before the call.
+    #[must_use]
+    pub fn column_count(&self) -> usize {
+        self.read().pin_matrix_columns()
+    }
+
+    /// Every key of the key matrix's column `column`, in the matrix's order: the keys
+    /// that start at the column, then the zero key, which a consumed `'` separator and the
+    /// reserved last column hold. Empty for an empty column and for a column at or past
+    /// [`Self::column_count`]. Reads only, and never panics.
+    ///
+    /// The conditions of the offset, lookup and auxiliary-text methods are tests on these
+    /// keys:
+    ///
+    /// - A column *follows a lone zero key* when the column before it holds exactly one
+    ///   key and that key is the zero key, [`ChewingKey::default()`]. Column 0 follows
+    ///   none.
+    /// - A *toned initial-only key* is a key with a zero middle and final and a non-zero
+    ///   tone; the sentence and candidate lookups panic where a searched path starts with
+    ///   one (`pinyin_phrase3.h:152`). No such key in any column rules that out.
+    /// - The span of the key that holds a cursor is the [`KeySpan`] whose `begin` and
+    ///   `end` enclose it.
+    #[must_use]
+    pub fn column_keys(&self, column: Column) -> impl ExactSizeIterator<Item = KeySpan> {
+        self.read().column_keys(column.get()).into_iter()
+    }
+
     /// The number of characters of `phrase` that the keys before the column `offset`
     /// pronounce (`pinyin_get_character_offset`, `pinyin.cpp:3193-3241`;
     /// `zhuyin_get_character_offset`).
@@ -301,8 +347,14 @@ impl<F: Flavor> Session<'_, F> {
         }
     }
 
-    /// The first key of the column `offset` and the bytes of the input that it covers.
-    /// `None` is a column with no key.
+    /// The first key of the column `offset` and the bytes of the input that it covers, as
+    /// the pin's key getter reads it. `None` is a column with no key, and the reserved
+    /// last column or a column past it (`pinyin.cpp:2927`, `zhuyin.cpp:1892`), although
+    /// [`Self::column_keys`] lists the reserved column's zero key. Under the libpinyin law,
+    /// a column whose only key is the zero key of a consumed `'` separator answers from
+    /// the next column that holds another key, or with the reserved column's zero key when
+    /// none does (`pinyin.cpp:2903-2918`, `:2934`). Under the libzhuyin law it answers that
+    /// zero key.
     ///
     /// # Panics
     ///
@@ -329,14 +381,6 @@ impl<F: Flavor> Session<'_, F> {
     #[must_use]
     pub(crate) fn is_composing(&self) -> bool {
         self.read().is_composing()
-    }
-
-    /// Whether the last guess sorted without the sentence candidate
-    /// (`SORT_WITHOUT_SENTENCE_CANDIDATE`, `pinyin.h:56`).
-    #[cfg(fuzzing)]
-    #[must_use]
-    pub(crate) fn sorts_without_sentence_candidate(&self) -> bool {
-        self.read().sorts_without_sentence_candidate()
     }
 
     /// The decoded phrases of n-best row `index`, while a lookup is active; `None` when
@@ -638,6 +682,36 @@ impl Session<'_, Pinyin> {
             .bind_candidates(&self.context.runtime, self.context.live());
         view.publish_punctuations(candidates);
         Ok(true)
+    }
+
+    /// Whether the last candidate guess sorted without the sentence candidate: the
+    /// `sort_option` of [`Self::guess_candidates`] held
+    /// `SORT_WITHOUT_SENTENCE_CANDIDATE` (`pinyin.h:56`). The word stays until the next
+    /// guess that finds a key. While this is `true`, [`Self::choose_candidate`] trains only
+    /// the unigram of a row that is not a sentence or predicted row, and panics unless
+    /// its `offset` is 0 (`pinyin.cpp:2566`).
+    #[must_use]
+    pub fn sorts_without_sentence_candidate(&self) -> bool {
+        self.read().sorts_without_sentence_candidate()
+    }
+
+    /// Whether choosing the sentence row of rank `rank`, a
+    /// [`PinyinCandidateKind::NbestMatch`] row whose key holds that `nbest_index`, gets
+    /// past the asserts of [`Self::choose_candidate`] for that row: the results hold row
+    /// 0 and row `rank` (`pinyin.cpp:2517-2518`), every phrase where row `rank` differs
+    /// from row 0 fits the constraint array (`phonetic_lookup.cpp:203`), and no write of
+    /// those phrases clears a constraint continuation whose first phrase is gone
+    /// (`phonetic_lookup.cpp:88-105`). The row can come from a list that an earlier guess
+    /// published: the choose reads only its rank, against this instance's results.
+    ///
+    /// Only a choose without a token leaves such a continuation behind, and
+    /// [`Self::constraints_intact`] answers `false` while one exists. The check then runs
+    /// the choose's writes in order on a copy of the constraint array, so it still
+    /// answers `true` for every choose of the row that succeeds.
+    /// [`Self::has_nbest_rank`] answers the first condition alone. Reads only.
+    #[must_use]
+    pub fn can_choose_nbest(&self, rank: u8) -> bool {
+        !self.read().nbest_choose_aborts(rank)
     }
 
     /// Runs `pinyin_choose_candidate` (`pinyin.cpp:2501-2588`) for a row with `key` and

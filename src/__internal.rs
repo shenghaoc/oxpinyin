@@ -149,39 +149,6 @@ pub fn phrase_text_as_str(text: &crate::dictionary::PhraseText) -> Option<&str> 
     text.as_str()
 }
 
-/// Whether the pin's training of row `index` terminates at one of its asserts
-/// ([`crate::editor::Session`]'s training walk, without training). Reads only. For the C
-/// crate's fuzz probe.
-#[cfg(fuzzing)]
-#[must_use]
-pub fn train_aborts<F: crate::editor::Flavor>(
-    session: &crate::editor::Session<'_, F>,
-    index: u8,
-) -> bool {
-    session.train_aborts(index)
-}
-
-/// Whether the pin's NBEST choose of row `rank` asserts: a missing result, or a differing
-/// phrase whose constraint write answers zero. Reads only. For the C crate's fuzz probe.
-#[cfg(fuzzing)]
-#[must_use]
-pub fn nbest_choose_aborts<F: crate::editor::Flavor>(
-    session: &crate::editor::Session<'_, F>,
-    rank: u8,
-) -> bool {
-    session.nbest_choose_aborts(rank)
-}
-
-/// Whether the last guess sorted without the sentence candidate
-/// (`SORT_WITHOUT_SENTENCE_CANDIDATE`, `pinyin.h:56`). For the C crate's fuzz probe.
-#[cfg(fuzzing)]
-#[must_use]
-pub fn sorts_without_sentence_candidate<F: crate::editor::Flavor>(
-    session: &crate::editor::Session<'_, F>,
-) -> bool {
-    session.sorts_without_sentence_candidate()
-}
-
 /// Whether an import of `phrase` with the full-pinyin reading `pinyin` into library
 /// `index` panics at one of the pin's asserts. Reads only. For the C crate's fuzz probe,
 /// which skips such a call.
@@ -203,14 +170,6 @@ pub fn import_pinyin_asserts(
 #[must_use]
 pub fn is_modified<F: crate::editor::Flavor>(context: &crate::editor::Context<F>) -> bool {
     context.runtime.user_store().is_modified()
-}
-
-/// The total of the unigram frequencies of the loaded libraries of `context`, with its
-/// changes: the pin's `get_phrase_index_total_freq`, wrapped at `guint32`. For the C
-/// crates' tests: the C ABI gives the frequency of a token, but not this divisor.
-#[must_use]
-pub fn unigram_total<F: crate::editor::Flavor>(context: &crate::editor::Context<F>) -> u64 {
-    context.runtime.lm().amplified_total()
 }
 
 /// Types that the interfaces above return or accept.
