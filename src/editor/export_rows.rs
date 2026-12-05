@@ -255,6 +255,10 @@ impl PhraseExportCursor {
     /// Panics where the pin asserts: no item under the probed token (`pinyin.cpp:709`),
     /// an item that no longer holds the pronunciation (`:721`), and a reading with a
     /// tone or a field outside the tables (`chewing_key.cpp:48`, `:30-32`).
+    ///
+    /// [`Self::has_next`] answers `false` where no token is probed, and the first
+    /// condition holds. [`Self::next_reading`] names the token and the pronunciation the
+    /// read takes; its documentation gives the check of all three before the call.
     pub fn get_next_with<R, F: Flavor>(
         &mut self,
         context: &Context<F>,
@@ -814,6 +818,10 @@ impl BigramExportWalk {
     ///
     /// Panics where the pin asserts: a walk with no current predecessor (`pinyin.cpp:902`),
     /// and the sites of [`Self::has_next`] in the probe for the following row.
+    ///
+    /// The first has a check before the call: the last probe, [`Self::has_next`] or the
+    /// answer of the previous row, answered `Ok(true)`. The sites of [`Self::has_next`]
+    /// concern stored data.
     pub fn get_next_with<F: Flavor, R>(
         &mut self,
         context: &Context<F>,

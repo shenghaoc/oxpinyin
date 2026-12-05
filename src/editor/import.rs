@@ -51,6 +51,20 @@ impl<F: Flavor> Context<F> {
     /// Panics where the pin's `_add_phrase` asserts: more than four tokens for the phrase
     /// (`phrase_large_table3.h:95`), two tokens in the target library (`pinyin.cpp:554`),
     /// and a token whose item has another length or other words (`:568`, `:571`).
+    ///
+    /// Each has a check before the call, for a phrase with no NUL. On a session of this
+    /// context, [`Session::phrase_tokens`](crate::editor::Session::phrase_tokens) lists
+    /// the phrase's tokens: the call panics on more than four, and on more than one in
+    /// library `index`. It also panics where
+    /// [`Session::token_phrase`](crate::editor::Session::token_phrase) answers `None`
+    /// for the one in library `index`, an item that is gone while its phrase-table token
+    /// remains, or reads it with another length or text than `phrase`. A check that meets
+    /// words that do not convert cannot compare them, and counts them as different.
+    ///
+    /// The check does not cover a phrase with a NUL in its text.
+    /// [`Session::phrase_tokens`](crate::editor::Session::phrase_tokens) searches the
+    /// full stored words, while the import reads the text as a C string and searches only
+    /// the words before the NUL. A caller rejects such a phrase before it uses the check.
     pub fn import_pinyin(
         &mut self,
         index: u8,
@@ -75,6 +89,20 @@ impl<F: Flavor> Context<F> {
     /// Panics where the pin's `_add_phrase` asserts: more than four tokens for the phrase
     /// (`phrase_large_table3.h:95`), two tokens in the target library (`zhuyin.cpp:440`),
     /// and a token whose item has another length or other words (`:454`, `:457`).
+    ///
+    /// Each has a check before the call, for a phrase with no NUL. On a session of this
+    /// context, [`Session::phrase_tokens`](crate::editor::Session::phrase_tokens) lists
+    /// the phrase's tokens: the call panics on more than four, and on more than one in
+    /// library `index`. It also panics where
+    /// [`Session::token_phrase`](crate::editor::Session::token_phrase) answers `None`
+    /// for the one in library `index`, an item that is gone while its phrase-table token
+    /// remains, or reads it with another length or text than `phrase`. A check that meets
+    /// words that do not convert cannot compare them, and counts them as different.
+    ///
+    /// The check does not cover a phrase with a NUL in its text.
+    /// [`Session::phrase_tokens`](crate::editor::Session::phrase_tokens) searches the
+    /// full stored words, while the import reads the text as a C string and searches only
+    /// the words before the NUL. A caller rejects such a phrase before it uses the check.
     pub fn import_zhuyin(
         &mut self,
         index: u8,
