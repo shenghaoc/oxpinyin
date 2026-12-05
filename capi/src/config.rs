@@ -5,7 +5,7 @@ use std::os::raw::c_int;
 use crate::ffi::borrow_or_return;
 use crate::state::context_mut;
 use crate::types::{DOUBLE_PINYIN_CUSTOMIZED, GBK_DICTIONARY, PinyinContext, PinyinOptionT};
-use oxpinyin::dictionary::PHRASE_INDEX_LIBRARY_COUNT;
+use oxpinyin::dictionary::PHRASE_LIBRARY_COUNT;
 
 // pinyin.cpp:1299-1306.
 /// Set pinyin options on the context.
@@ -221,7 +221,7 @@ pub unsafe extern "C" fn pinyin_unload_addon_phrase_library(
 ) -> bool {
     // `pinyin.cpp:499`: `assert`, before the context is read at `:502`.
     assert!(
-        index < PHRASE_INDEX_LIBRARY_COUNT,
+        index < PHRASE_LIBRARY_COUNT,
         "the pin asserts at pinyin.cpp:499"
     );
     let ctx = borrow_or_return!(context, context_mut, false);
@@ -299,7 +299,7 @@ pub unsafe extern "C" fn pinyin_unload_phrase_library(
     // Register row 21, `pinyin.cpp:466`: `assert`, before the context is
     // read, so a NULL context aborts as well.
     assert!(
-        index < PHRASE_INDEX_LIBRARY_COUNT,
+        index < PHRASE_LIBRARY_COUNT,
         "the pin asserts at pinyin.cpp:466"
     );
     // Only the GBK table can be unloaded (`pinyin.cpp:468-470`), and the

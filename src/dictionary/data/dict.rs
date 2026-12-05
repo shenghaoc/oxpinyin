@@ -27,7 +27,7 @@ use std::path::Path;
 use crate::{
     dictionary::model::{Dictionary, PhraseIndexRanges, TokenPhrase, TrellisItem},
     dictionary::vocab::{PhraseEntry, PhraseText, PhraseToken, SyllableKey},
-    input::parser::ChewingKey,
+    input::parser::PhoneticKey,
 };
 
 use crate::dictionary::data::PhraseLibraries;
@@ -62,7 +62,7 @@ pub enum DictError {
 /// The C adapters' `phrase_text_bytes` produces the pin's bytes.
 fn resolve_item(
     libraries: &PhraseLibraries,
-    pricing_keys: Option<&[ChewingKey]>,
+    pricing_keys: Option<&[PhoneticKey]>,
     token: u32,
 ) -> Option<PhraseEntry> {
     let library = libraries.library(token)?;
@@ -86,7 +86,7 @@ fn library_loaded(libraries: &PhraseLibraries, user_libraries: LibrarySet, token
 /// A path's toned query keys: each syllable's key with the tone at its
 /// index, `0` past the end of `tones`. A table search collects them on the
 /// stack; a search never takes more than `MAX_PHRASE_LENGTH` keys.
-pub(crate) fn toned_query<C: FromIterator<ChewingKey>>(
+pub(crate) fn toned_query<C: FromIterator<PhoneticKey>>(
     syllables: &[SyllableKey],
     tones: &[u8],
 ) -> C {
@@ -102,7 +102,7 @@ pub(crate) fn toned_query<C: FromIterator<ChewingKey>>(
 
 /// The query keys of one table search, on the stack.
 pub(crate) type SearchQuery =
-    smallvec::SmallVec<[ChewingKey; crate::dictionary::vocab::MAX_PHRASE_LENGTH]>;
+    smallvec::SmallVec<[PhoneticKey; crate::dictionary::vocab::MAX_PHRASE_LENGTH]>;
 
 // ── the default facade ───────────────────────────────────────────
 
@@ -417,7 +417,7 @@ impl SystemDictionary<'_> {
     /// (`:107-109`). Other tokens are skipped without closing the open range.
     pub(crate) fn trellis_ranges_continued_with(
         &self,
-        query: &[ChewingKey],
+        query: &[PhoneticKey],
         ranges: &mut PhraseIndexRanges<()>,
         ranged: LibrarySet,
         scratch: &mut Vec<u8>,
@@ -468,7 +468,11 @@ impl SystemDictionary<'_> {
     /// [`Self::trellis_item`] over the query's keys, already converted
     /// from the syllables.
     #[must_use]
-    pub(crate) fn trellis_item_keys(&self, keys: &[ChewingKey], token: u32) -> Option<TrellisItem> {
+    pub(crate) fn trellis_item_keys(
+        &self,
+        keys: &[PhoneticKey],
+        token: u32,
+    ) -> Option<TrellisItem> {
         self.libraries().trellis_item(token, keys)
     }
 
@@ -686,9 +690,7 @@ pub(crate) struct AddonDictionary {
 
 fn addon_rows(conf: &TableConf) -> Vec<TableRow> {
     (0..=u8::MAX)
-        .take(usize::from(
-            crate::dictionary::vocab::PHRASE_INDEX_LIBRARY_COUNT,
-        ))
+        .take(usize::from(crate::dictionary::vocab::PHRASE_LIBRARY_COUNT))
         .map(|index| {
             conf.addon_row(index)
                 .cloned()

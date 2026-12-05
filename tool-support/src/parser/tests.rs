@@ -49,7 +49,7 @@ fn zhuyin_spans_are_utf8_bytes_from_the_shipping_key_parser() {
     assert_eq!(shipping.len(), parsed.keys.len());
     for ((key, tone), with_span) in shipping.iter().zip(parsed.keys) {
         assert_eq!(
-            ChewingKey {
+            PhoneticKey {
                 tone: *tone,
                 ..oxpinyin::__internal::chewing_key_from_pinyin(key.text()).unwrap()
             },

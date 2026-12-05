@@ -9,7 +9,7 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use oxpinyin::__internal::vocab::{PHRASE_MASK, phrase_index_make_token};
-use oxpinyin::dictionary::PHRASE_INDEX_LIBRARY_COUNT;
+use oxpinyin::dictionary::PHRASE_LIBRARY_COUNT;
 use oxpinyin_tool_support::data::decode_single_gram;
 use oxpinyin_tool_support::input as tool;
 use oxpinyin_tool_support::input::OutputStream;
@@ -45,7 +45,7 @@ pub fn main(_args: impl IntoIterator<Item = OsString>) {
 /// `gen_unigram` (`:75-104`).
 fn gen_unigram(output: &OutputStream, libraries: &Libraries) {
     tool::storage::print_gram_1(output);
-    for index in 0..PHRASE_INDEX_LIBRARY_COUNT {
+    for index in 0..PHRASE_LIBRARY_COUNT {
         // `get_range(i, range)` (`:80-82`): a library that is not loaded
         // is `ERROR_NO_SUB_PHRASE_INDEX` and skipped.
         let Some(library) = &libraries.by_library(index) else {

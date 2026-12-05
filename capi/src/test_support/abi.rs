@@ -798,7 +798,7 @@ pub(crate) unsafe fn take_exported_row(
 
 /// The packed key of `spelling` at `tone`, as an addon item stores it.
 pub(crate) fn packed_key(spelling: &str, tone: u8) -> u16 {
-    oxpinyin::input::ChewingKey {
+    oxpinyin::input::PhoneticKey {
         tone,
         ..oxpinyin::__internal::chewing_key_from_pinyin(spelling).expect("frozen syllable")
     }

@@ -1,10 +1,10 @@
 use super::*;
 
-fn key(initial: u8, middle: u8, final_: u8) -> ChewingKey {
-    ChewingKey::new(initial, middle, final_, 0)
+fn key(initial: u8, middle: u8, final_: u8) -> PhoneticKey {
+    PhoneticKey::new(initial, middle, final_, 0)
 }
 
-fn row(token: u32, keys: &[ChewingKey]) -> PinyinIndexItem {
+fn row(token: u32, keys: &[PhoneticKey]) -> PinyinIndexItem {
     PinyinIndexItem {
         token,
         keys: keys.to_vec(),

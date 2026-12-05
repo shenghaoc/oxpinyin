@@ -17,7 +17,7 @@ pub const PHRASE_INDEX_LIBRARY_MASK: u32 = 0x0F00_0000;
 
 // PHRASE_INDEX_LIBRARY_COUNT, novel_types.h:43.
 /// Number of addressable phrase libraries.
-pub const PHRASE_INDEX_LIBRARY_COUNT: u8 = 16;
+pub const PHRASE_LIBRARY_COUNT: u8 = 16;
 
 // MAX_PHRASE_LENGTH, novel_types.h:119; pinyin.cpp:639–644,3678.
 /// Maximum number of keys in a phrase lookup. Import accepts fewer than this many UCS-4

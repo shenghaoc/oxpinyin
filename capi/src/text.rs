@@ -147,7 +147,7 @@ pub unsafe extern "C" fn pinyin_get_chewing_auxiliary_text(
     // without conflicting with live borrows. Its contents need not be initialized.
     unsafe {
         write_aux(aux_text, &mut inst.state.scratch.text, |out| {
-            core.chewing_aux_text(oxpinyin::input::InputPos::new(cursor), out)
+            core.zhuyin_aux_text(oxpinyin::input::InputPos::new(cursor), out)
         })
     }
 }

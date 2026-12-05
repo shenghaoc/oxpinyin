@@ -3,7 +3,7 @@
 use core::fmt;
 
 use crate::input::options::OptionBits;
-use crate::input::parser::{ChewingKey, Completeness};
+use crate::input::parser::{Completeness, PhoneticKey};
 use crate::input::syllables::{
     FULL_PINYIN_SYLLABLE_COUNT, INCOMPLETE_PINYIN_KEY_COUNT, INCOMPLETE_PINYIN_KEYS,
     OPTION_ONLY_COMPLETE_SYLLABLE_COUNT, OPTION_ONLY_COMPLETE_SYLLABLES,
@@ -73,7 +73,7 @@ impl SyllableKey {
             .and_then(|&index| Self::from_index(zhuyin_start + usize::from(index)))
     }
 
-    /// The key a stored [`ChewingKey`] names, decoded from its initial,
+    /// The key a stored [`PhoneticKey`] names, decoded from its initial,
     /// middle and final fields through the pin's `chewing_key_table`
     /// (`chewing_key.cpp:29-36` at 074a2219), tone ignored.
     ///
@@ -84,7 +84,7 @@ impl SyllableKey {
     /// `None` for the zero key and for fields the table marks invalid,
     /// including final alternates the pin appends to the matrix.
     #[must_use]
-    pub(crate) fn from_chewing_key(key: ChewingKey) -> Option<Self> {
+    pub(crate) fn from_chewing_key(key: PhoneticKey) -> Option<Self> {
         if key.table_index() == 0 {
             return None;
         }
@@ -96,7 +96,7 @@ impl SyllableKey {
     /// spelling. Table keys use dense IDs and other alternatives use a tagged, tone-zero
     /// packed key.
     #[must_use]
-    pub fn from_matrix_key(key: ChewingKey) -> Self {
+    pub fn from_matrix_key(key: PhoneticKey) -> Self {
         Self::from_chewing_key(key).unwrap_or_else(|| Self(0x8000 | key.with_tone(0).to_packed()))
     }
 
@@ -169,9 +169,9 @@ impl SyllableKey {
 
     /// Returns the phonetic elements stored for this syllable or packed matrix alternative.
     #[must_use]
-    pub fn chewing_key(self) -> ChewingKey {
+    pub fn chewing_key(self) -> PhoneticKey {
         if self.0 & 0x8000 != 0 {
-            ChewingKey::from_packed(self.0)
+            PhoneticKey::from_packed(self.0)
         } else {
             CHEWING_KEYS[self.index()]
         }
@@ -196,11 +196,11 @@ impl SyllableKey {
 pub(crate) use fuzzy::{fuzzy_chewing_finals, fuzzy_chewing_initials};
 
 pub(crate) mod fuzzy {
-    use super::{ChewingKey, FUZZY_FINALS, OptionBits};
+    use super::{FUZZY_FINALS, OptionBits, PhoneticKey};
 
     /// Initial swaps only; the matrix applies these to its column snapshot.
     #[must_use]
-    pub fn fuzzy_chewing_initials(key: ChewingKey, options: OptionBits) -> Vec<ChewingKey> {
+    pub fn fuzzy_chewing_initials(key: PhoneticKey, options: OptionBits) -> Vec<PhoneticKey> {
         let mut initials = Vec::new();
         for (bit, a, b) in [
             (OptionBits::PINYIN_AMB_C_CH, "c", "ch"),
@@ -214,7 +214,7 @@ pub(crate) mod fuzzy {
             if !options.contains(bit) {
                 continue;
             }
-            if let (Some(a), Some(b)) = (ChewingKey::from_pinyin(a), ChewingKey::from_pinyin(b)) {
+            if let (Some(a), Some(b)) = (PhoneticKey::from_pinyin(a), PhoneticKey::from_pinyin(b)) {
                 for (from, to) in [(a.initial, b.initial), (b.initial, a.initial)] {
                     if key.initial == from {
                         let mut alternate = key;
@@ -231,7 +231,7 @@ pub(crate) mod fuzzy {
 
     /// Final swaps only, including combinations with no syllable-table row.
     #[must_use]
-    pub fn fuzzy_chewing_finals(source: ChewingKey, options: OptionBits) -> Vec<ChewingKey> {
+    pub fn fuzzy_chewing_finals(source: PhoneticKey, options: OptionBits) -> Vec<PhoneticKey> {
         let mut out = Vec::new();
         for (bit, a, b) in FUZZY_FINALS {
             if !options.contains(bit) {

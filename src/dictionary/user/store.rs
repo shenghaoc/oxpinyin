@@ -19,7 +19,7 @@ use std::rc::Rc;
 
 use crate::dictionary::store::{DefaultUserBigramDb, StoreError, UserBigramDb};
 use crate::dictionary::vocab::SyllableKey;
-use crate::input::parser::{ChewingKey, Completeness};
+use crate::input::parser::{Completeness, PhoneticKey};
 use crate::{dictionary::model::UserCountDelta, dictionary::single_gram};
 
 use crate::dictionary::user::phrase_table;
@@ -187,7 +187,7 @@ fn index_projection(syllables: &[SyllableKey]) -> Vec<u16> {
                 // (`ChewingKey::new(0, 0, 0, 0)`), not to a missing
                 // key. Building the packed word directly keeps those
                 // zeros representable.
-                ChewingKey::new(full.initial, 0, 0, 0).to_packed()
+                PhoneticKey::new(full.initial, 0, 0, 0).to_packed()
             } else {
                 full.with_tone(0).to_packed()
             }
@@ -840,7 +840,7 @@ impl UserStore {
     /// (`ChewingLargeTable2::search`): a hit on a non-empty record loads it
     /// into the length's table entry, which the next `mask_out` walk starts
     /// from (#785). Read that record from the canonical table.
-    pub(crate) fn note_pinyin_search(&self, keys: impl FnOnce() -> Vec<ChewingKey>) {
+    pub(crate) fn note_pinyin_search(&self, keys: impl FnOnce() -> Vec<PhoneticKey>) {
         if !crate::dictionary::user::user_index::ENTRY_PER_LENGTH {
             return;
         }
@@ -849,7 +849,7 @@ impl UserStore {
     }
 
     /// Record an exact search using keys already built for lookup.
-    pub(crate) fn note_pinyin_search_keys(&self, keys: &[ChewingKey]) {
+    pub(crate) fn note_pinyin_search_keys(&self, keys: &[PhoneticKey]) {
         if crate::dictionary::user::user_index::ENTRY_PER_LENGTH {
             self.inner.libpinyin.phrases_mut().index.note_search(keys);
         }
@@ -857,7 +857,7 @@ impl UserStore {
 
     /// A `search_suggestion` of the user pinyin table for the prefix `keys`
     /// makes (#785): every longer key it visits empties its length's entry.
-    pub(crate) fn note_pinyin_suggestion(&self, keys: impl FnOnce() -> Vec<ChewingKey>) {
+    pub(crate) fn note_pinyin_suggestion(&self, keys: impl FnOnce() -> Vec<PhoneticKey>) {
         if !crate::dictionary::user::user_index::ENTRY_PER_LENGTH {
             return;
         }

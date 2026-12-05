@@ -28,7 +28,7 @@ flowchart TB
 
 **`ChewingKey`** is the pin's 16-bit key (`storage/chewing_key.h:41-48`).
 It packs initial, middle, final and tone in 5, 2, 5 and 3 bits; the last bit is zero padding.
-It is the C ABI and on-disk layout, so `input::chewing_key::ChewingKey` keeps it bit for bit.
+It is the C ABI and on-disk layout, so `input::PhoneticKey` keeps it bit for bit.
 The table bounds are 24 initials, 4 middles, 18 finals and 6 tones (`storage/chewing_enum.h`).
 
 **`SyllableKey`** is the key that the parsers and the decoder share (`input::syllable_key`).
@@ -58,7 +58,7 @@ The 10 Zhuyin-only syllables (`chua den din fe kei len nia rua yai zhei`) are `c
 `SyllableKey::from_canonical_text` resolves them; `from_text` does not, so the full-pinyin surface does not change.
 
 An incomplete key matches a stored key by phonetic initial, not by string prefix.
-`ChewingKey::matches_with_tones` keeps the pin's three comparisons (`storage/pinyin_phrase3.h:80-105`).
+`PhoneticKey::matches_with_tones` keeps the pin's three comparisons (`storage/pinyin_phrase3.h:80-105`).
 A stored tone of zero matches any query tone.
 
 ## Syllable lookup

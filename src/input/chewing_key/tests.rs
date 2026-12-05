@@ -1,11 +1,11 @@
-use super::ChewingKey;
+use super::PhoneticKey;
 use crate::input::chewing_key_data::reference::CONTENT_TABLE;
 
 // Frozen 074a2219 content_table rows; chewing_key.cpp:27–121 resolves and renders them.
 #[test]
 fn tables_cross_validate() {
     for (index, row) in CONTENT_TABLE.iter().enumerate() {
-        let key = ChewingKey::from_pinyin(row.pinyin).expect("frozen spelling");
+        let key = PhoneticKey::from_pinyin(row.pinyin).expect("frozen spelling");
         assert_eq!(
             (key.initial, key.middle, key.final_),
             (row.initial, row.middle, row.final_)
@@ -14,8 +14,8 @@ fn tables_cross_validate() {
         assert_eq!(
             [
                 key.pinyin_text().to_string(),
-                key.shengmu_string().to_owned(),
-                key.yunmu_string().to_owned(),
+                key.shengmu_text().to_owned(),
+                key.yunmu_text().to_owned(),
                 key.zhuyin_text().to_string(),
                 key.luoma_pinyin_text().to_string(),
                 key.secondary_zhuyin_text().to_string(),
@@ -42,14 +42,14 @@ fn spelling_lookup_matches_a_scan_of_the_original_rows() {
             .iter()
             .find(|row| row.pinyin == spelling)
             .map(|row| {
-                ChewingKey::new(
+                PhoneticKey::new(
                     row.initial,
                     row.middle,
                     row.final_,
                     super::CHEWING_ZERO_TONE,
                 )
             });
-        assert_eq!(ChewingKey::from_pinyin(spelling), expected, "{spelling:?}");
+        assert_eq!(PhoneticKey::from_pinyin(spelling), expected, "{spelling:?}");
     }
 }
 
@@ -71,8 +71,8 @@ fn renderers_match_the_pinned_rows() {
     );
 }
 
-fn key(spelling: &str) -> ChewingKey {
-    ChewingKey::from_pinyin(spelling).expect("a pinyin spelling")
+fn key(spelling: &str) -> PhoneticKey {
+    PhoneticKey::from_pinyin(spelling).expect("a pinyin spelling")
 }
 
 // 074a2219 pinyin_phrase3.h:68–144 compares initials, middle/final pairs and tones separately.
@@ -80,7 +80,7 @@ fn key(spelling: &str) -> ChewingKey {
 fn matches_with_tones_follows_the_three_upstream_comparisons() {
     let ni = key("ni");
     let ni3 = ni.with_tone(3);
-    let n = ChewingKey::new(ni.initial, 0, 0, 0);
+    let n = PhoneticKey::new(ni.initial, 0, 0, 0);
     for (query, stored, expected) in [
         (ni, ni3, true),
         (ni3, ni, true),
@@ -103,8 +103,8 @@ fn matches_with_tones_follows_the_three_upstream_comparisons() {
 #[test]
 fn packed_fields_round_trip_without_padding() {
     for bits in [0_u16, 0x1234, 0x7fff, 0x8000] {
-        let key = ChewingKey::from_packed(bits);
+        let key = PhoneticKey::from_packed(bits);
         assert_eq!(key.to_packed(), bits & 0x7fff);
-        assert_eq!(ChewingKey::from_packed(key.to_packed()), key);
+        assert_eq!(PhoneticKey::from_packed(key.to_packed()), key);
     }
 }

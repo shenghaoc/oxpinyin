@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::dictionary::user::MaskStop;
 use crate::dictionary::user::{MaskLogs, UserStoreError};
+use crate::dictionary::vocab::PhraseToken;
 use crate::editor::flavor::{Flavor, Live, Pinyin};
 use crate::editor::instance::{Instance, InstanceMut, InstanceRead};
 use crate::editor::runtime::{FileType, OpenError, RemapStep, Runtime};
@@ -208,7 +209,7 @@ impl<F: Flavor> Context<F> {
     }
 
     /// Adds `delta` to the live unigram of `token`. Returns false on a failed update.
-    pub fn add_unigram_frequency(&mut self, token: u32, delta: u32) -> bool {
+    pub fn add_unigram_frequency(&mut self, token: PhraseToken, delta: u32) -> bool {
         self.runtime.add_unigram_delta(token, delta)
     }
 
@@ -250,7 +251,7 @@ impl<F: Flavor> Context<F> {
     /// are in memory: it says nothing of the stored-data panics of the user bigram mask
     /// that the removal also lists.
     #[must_use]
-    pub fn has_complete_user_phrase(&self, token: u32) -> bool {
+    pub fn has_complete_user_phrase(&self, token: PhraseToken) -> bool {
         crate::dictionary::is_user_token(token)
             && self.runtime.user_store().holds_complete_phrase(token)
     }
@@ -648,7 +649,7 @@ impl<F: Flavor> Context<F> {
     #[must_use]
     pub fn unload_phrase_library(&mut self, index: u8) -> bool {
         assert!(
-            index < crate::dictionary::PHRASE_INDEX_LIBRARY_COUNT,
+            index < crate::dictionary::PHRASE_LIBRARY_COUNT,
             "the pin asserts at pinyin.cpp:466, zhuyin.cpp:381"
         );
         let runtime = &self.runtime;
@@ -726,7 +727,7 @@ impl Context<Pinyin> {
     /// (`pinyin.cpp:499`).
     pub fn unload_system_addon(&mut self, index: u8) -> bool {
         assert!(
-            index < crate::dictionary::PHRASE_INDEX_LIBRARY_COUNT,
+            index < crate::dictionary::PHRASE_LIBRARY_COUNT,
             "the pin asserts at pinyin.cpp:499"
         );
         self.runtime.unload_system_addon(index)

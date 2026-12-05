@@ -200,7 +200,7 @@ fn a_read_crossing_the_item_boundary_follows_the_header_extent() {
     library.content[start + 1] = 2;
     assert_eq!(library.item(1).unwrap().as_bytes().len(), 22);
     // The second reading of item 1 is the first bytes of item 2, key 0x0101 and count 2.
-    let crossing = crate::input::parser::ChewingKey::from_packed(0x0101);
+    let crossing = crate::input::parser::PhoneticKey::from_packed(0x0101);
     library.train(
         1,
         &mut crate::dictionary::model::lent(std::iter::once(vec![crossing])),

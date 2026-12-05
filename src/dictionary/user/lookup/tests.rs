@@ -38,7 +38,7 @@ fn session_lookup_reads_a_tagged_token_through_its_masked_library() {
         .unwrap()
         .replace(token & crate::dictionary::vocab::PHRASE_MASK, &bytes)
         .unwrap();
-    let keys = [crate::input::parser::ChewingKey::from_pinyin("ni").unwrap()];
+    let keys = [crate::input::parser::PhoneticKey::from_pinyin("ni").unwrap()];
     phrases.index.add(&keys, token);
     phrases.index.add(&keys, token | 0x8000_0000);
     let phrases = RefCell::new(phrases);

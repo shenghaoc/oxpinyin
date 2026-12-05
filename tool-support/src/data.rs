@@ -13,7 +13,7 @@ use oxpinyin::__internal::{
     ChewingTable, ChunkLoadError, DefaultDbm, LibraryBytes, PhraseTable, RawChewingDbm,
     is_complete, load_chunk, visit_matching_items,
 };
-use oxpinyin::input::ChewingKey;
+use oxpinyin::input::PhoneticKey;
 use std::path::Path;
 
 fn open_tree(path: &Path) -> Result<ChewingTable, DictError> {
@@ -106,13 +106,13 @@ impl PinyinIndexTable {
     /// the matching records' tokens, empty when the index key is absent or
     /// no record matches.
     #[must_use]
-    pub fn search(&self, keys: &[ChewingKey]) -> Vec<u32> {
+    pub fn search(&self, keys: &[PhoneticKey]) -> Vec<u32> {
         self.pinyin.search(keys)
     }
 
     /// `SEARCH_CONTINUED`: whether the query's index key exists.
     #[must_use]
-    pub fn key_exists(&self, keys: &[ChewingKey]) -> bool {
+    pub fn key_exists(&self, keys: &[PhoneticKey]) -> bool {
         self.pinyin.key_exists(keys)
     }
 }
@@ -120,7 +120,7 @@ impl PinyinIndexTable {
 /// SEARCH_CONTINUED after decoding a physical-matrix path, including
 /// the pin search's malformed-row checks.
 #[must_use]
-pub fn system_key_exists(tables: &SystemTables, keys: &[ChewingKey]) -> bool {
+pub fn system_key_exists(tables: &SystemTables, keys: &[PhoneticKey]) -> bool {
     tables.pinyin().search_continued(keys, &mut Vec::new()).0
 }
 
@@ -164,7 +164,7 @@ pub fn lookup_tables(path: &Path, phonetic: bool) -> Result<SystemTables, DictEr
 /// stored order. A present empty prefix marker or a row with no matching readings still
 /// reports presence.
 #[must_use]
-pub fn search_row(keys: &[ChewingKey], value: Option<&[u8]>) -> (bool, Vec<u32>) {
+pub fn search_row(keys: &[PhoneticKey], value: Option<&[u8]>) -> (bool, Vec<u32>) {
     if keys.is_empty() {
         return (false, Vec::new());
     }
@@ -245,8 +245,8 @@ pub fn library_from_payload(payload: Vec<u8>) -> Result<PhraseLibrary, LibraryEr
 /// Compares two equal-length key sequences by initial, then middle and final, then tone,
 /// each part over the whole sequence before the next.
 #[must_use]
-pub fn exact_compare2(lhs: &[ChewingKey], rhs: &[ChewingKey]) -> std::cmp::Ordering {
-    let by = |part: fn(&ChewingKey) -> (u8, u8)| lhs.iter().map(part).cmp(rhs.iter().map(part));
+pub fn exact_compare2(lhs: &[PhoneticKey], rhs: &[PhoneticKey]) -> std::cmp::Ordering {
+    let by = |part: fn(&PhoneticKey) -> (u8, u8)| lhs.iter().map(part).cmp(rhs.iter().map(part));
     by(|key| (key.initial, 0))
         .then_with(|| by(|key| (key.middle, key.final_)))
         .then_with(|| by(|key| (key.tone, 0)))

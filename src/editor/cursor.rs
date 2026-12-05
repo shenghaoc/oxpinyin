@@ -21,10 +21,10 @@ use crate::editor::instance::{InstanceState, InstanceView, ModeParse};
 
 /// One original-coordinate ABI column's first item: the packed key and its
 /// raw begin and end. A packed `0` is a zero key (or a key with no
-/// `ChewingKey` spelling, which the pin's tests treat alike).
+/// `PhoneticKey` spelling, which the pin's tests treat alike).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct AbiItem {
-    /// The packed `ChewingKey`.
+    /// The packed `PhoneticKey`.
     pub(crate) packed: u16,
     /// The raw begin (`m_raw_begin`).
     pub(crate) begin: usize,
@@ -39,13 +39,13 @@ pub(crate) struct AbiItem {
 /// one, with two differences: it answers `None` at the reserved column, where
 /// `column_keys` lists the zero key, and under the libpinyin law it skips a column whose
 /// only key is a separator's zero key and answers from the next column. A zero key,
-/// [`ChewingKey::default()`](crate::input::ChewingKey), has no spelling: it stands for a
+/// [`PhoneticKey::default()`](crate::input::PhoneticKey), has no spelling: it stands for a
 /// consumed `'` separator or for the reserved column after the parsed input, and covers
 /// one byte.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct KeySpan {
     /// The key.
-    pub key: crate::input::ChewingKey,
+    pub key: crate::input::PhoneticKey,
     /// The position of the first byte of the key (`m_raw_begin`).
     pub begin: crate::input::InputPos,
     /// The position after the last byte of the key (`m_raw_end`).
@@ -196,7 +196,7 @@ impl AbiColumns<'_> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct KeyAt {
     /// The exact parser key.
-    pub chewing: crate::input::parser::ChewingKey,
+    pub chewing: crate::input::parser::PhoneticKey,
     /// The key's canonical full-pinyin spelling.
     pub text: &'static str,
     /// The tone consumed with the key, `0` when toneless.

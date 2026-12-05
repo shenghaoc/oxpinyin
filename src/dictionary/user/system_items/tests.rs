@@ -1,5 +1,5 @@
 use crate::dictionary::data::phrase_library::ChunkItem;
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 
 use crate::dictionary::user::replay::UnigramAdd;
 use crate::dictionary::user::{SystemLibrary, SystemOriginals};
@@ -8,7 +8,7 @@ use super::SystemItems;
 
 /// Library 1 holding three shipped items at slots 1-3, total 180.
 fn three_item_originals() -> SystemOriginals {
-    let ni = ChewingKey::new(23, 0, 1, 0).to_packed();
+    let ni = PhoneticKey::new(23, 0, 1, 0).to_packed();
     let make = |word: u32, unigram: u32, frequency: u32| ChunkItem {
         phrase: vec![word],
         unigram,
@@ -49,7 +49,7 @@ fn training_creates_a_live_buffer_with_the_saved_library_total() {
     assert!(items.train_live(
         Some(original),
         token,
-        &mut crate::dictionary::model::lent(std::iter::once(vec![ChewingKey::new(23, 0, 1, 0)])),
+        &mut crate::dictionary::model::lent(std::iter::once(vec![PhoneticKey::new(23, 0, 1, 0)])),
         1
     ));
     assert_eq!(items.library_total(1, Some(original)), Some(saved_total));

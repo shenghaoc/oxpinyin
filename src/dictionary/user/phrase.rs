@@ -25,7 +25,7 @@ pub(crate) const ADD_PHRASE_UNIGRAM_FACTOR: u64 = 3;
 // (phrase_index.cpp:56–91). Import reads tone under USE_TONE (pinyin.cpp:630).
 /// A pronunciation key with a syllable identifier or tagged phonetic fields in the low 13
 /// bits and the tone in the upper three. `toned_key` constructs this representation.
-/// Use [`crate::input::parser::ChewingKey`] for the packed C key.
+/// Use [`crate::input::parser::PhoneticKey`] for the packed C key.
 pub type PinyinKey = u16;
 
 /// Bit position of the tone inside a [`PinyinKey`].
@@ -72,12 +72,12 @@ pub(crate) fn toned_key(syllable: usize, tone: u8) -> Option<PinyinKey> {
 /// row, or the packed fields of a key with no row. `None` when the id names
 /// no key, or the packed fields are zero or outside the table dimensions.
 #[must_use]
-pub(crate) fn key_chewing(key: PinyinKey) -> Option<crate::input::parser::ChewingKey> {
+pub(crate) fn key_chewing(key: PinyinKey) -> Option<crate::input::parser::PhoneticKey> {
     let bits = key & KEY_SYLLABLE_MASK;
     let fields = if bits & KEY_PACKED_TAG == 0 {
         SyllableKey::from_index(usize::from(bits))?.chewing_key()
     } else {
-        let packed = crate::input::parser::ChewingKey::from_packed(bits & KEY_PACKED_FIELDS);
+        let packed = crate::input::parser::PhoneticKey::from_packed(bits & KEY_PACKED_FIELDS);
         if bits & KEY_PACKED_FIELDS == 0 || !packed.elements_in_dims() {
             return None;
         }
