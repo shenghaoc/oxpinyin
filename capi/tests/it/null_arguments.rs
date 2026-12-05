@@ -15,7 +15,7 @@ use crate::support::{
     pinyin_train, system_dir,
 };
 
-use oxpinyin::dictionary::USER_DICTIONARY;
+use oxpinyin::__internal::vocab::USER_DICTIONARY;
 
 use std::ptr;
 

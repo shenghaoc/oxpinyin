@@ -61,7 +61,7 @@ impl<F: Flavor> Session<'_, F> {
 
     /// Removes every candidate, as the pin's `_free_candidates` does at the start of a
     /// guess (`pinyin.cpp:1335-1344`).
-    pub fn clear_candidates(&mut self) {
+    pub(crate) fn clear_candidates(&mut self) {
         self.instance.candidates.clear();
     }
 

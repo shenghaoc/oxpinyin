@@ -32,14 +32,6 @@ pub const NULL_TOKEN: u32 = 0;
 /// Predecessor token of the first phrase in a sentence.
 pub const SENTENCE_START: u32 = 1;
 
-// TSI_DICTIONARY, novel_types.h:155.
-/// Default Zhuyin phrase library.
-pub const TSI_DICTIONARY: u8 = 1;
-
-// GBK_DICTIONARY, novel_types.h:156.
-/// Library for the GBK dictionary.
-pub const GBK_DICTIONARY: u8 = 2;
-
 // ADDON_DICTIONARY, novel_types.h:159; addon.bin is a USER_FILE entry. See
 // docs/design/conversion.md#window-scan and docs/design/conversion.md#addon-promotion.
 /// Destination library for a chosen addon phrase promoted into the default dictionary.

@@ -4,8 +4,8 @@ use std::os::raw::c_int;
 
 use crate::ffi::borrow_or_return;
 use crate::state::context_mut;
-use crate::types::{PinyinContext, PinyinOptionT};
-use oxpinyin::dictionary::{GBK_DICTIONARY, PHRASE_INDEX_LIBRARY_COUNT};
+use crate::types::{DOUBLE_PINYIN_CUSTOMIZED, GBK_DICTIONARY, PinyinContext, PinyinOptionT};
+use oxpinyin::dictionary::PHRASE_INDEX_LIBRARY_COUNT;
 
 // pinyin.cpp:1299-1306.
 /// Set pinyin options on the context.
@@ -97,19 +97,18 @@ pub unsafe extern "C" fn pinyin_set_double_pinyin_scheme(
     scheme: c_int,
 ) -> bool {
     let ctx = borrow_or_return!(context, context_mut, false);
-    let scheme = match oxpinyin::input::DoublePinyinScheme::try_from(scheme) {
-        // CUSTOMIZED (30): register row 5a, `pinyin_parser2.cpp:611`
-        // `abort()`. The `m_fallback_table = NULL` before it (`:580`) is
-        // in memory only.
-        Ok(oxpinyin::input::DoublePinyinScheme::Customized) => std::process::abort(),
-        // Out-of-enum: upstream's unconditional `m_fallback_table = NULL`
-        // (`:580`) fires before the switch falls through to `return false`
-        // (`:614`), and the wrapper ignores that `false` and answers `true`
-        // (`pinyin.cpp:1155-1159`). The scheme stays.
-        Err(_) => None,
-        // A valid scheme brings its fallback table back.
-        Ok(scheme) => Some(scheme),
-    };
+    // CUSTOMIZED (30): register row 5a, `pinyin_parser2.cpp:611`
+    // `abort()`. The `m_fallback_table = NULL` before it (`:580`) is
+    // in memory only.
+    if scheme == DOUBLE_PINYIN_CUSTOMIZED {
+        std::process::abort();
+    }
+    // A valid scheme brings its fallback table back. Out-of-enum:
+    // upstream's unconditional `m_fallback_table = NULL` (`:580`) fires
+    // before the switch falls through to `return false` (`:614`), and the
+    // wrapper ignores that `false` and answers `true`
+    // (`pinyin.cpp:1155-1159`). The scheme stays.
+    let scheme = oxpinyin::input::DoublePinyinScheme::try_from(scheme).ok();
     ctx.core.set_double_scheme(scheme);
     true
 }

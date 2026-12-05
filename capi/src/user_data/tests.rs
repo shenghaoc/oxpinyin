@@ -18,7 +18,7 @@ use crate::types::PinyinInstance;
 
 use crate::user_data::pinyin_remember_user_input;
 
-use oxpinyin::dictionary::{USER_DICTIONARY, phrase_index_make_token};
+use oxpinyin::__internal::vocab::{USER_DICTIONARY, phrase_index_make_token};
 
 const FIRST_USER_TOKEN: u32 = phrase_index_make_token(USER_DICTIONARY, 1);
 
@@ -167,7 +167,7 @@ fn remember_user_input_rejects_empty_and_oversized_known_phrases() {
         2
     );
 
-    for length in [0, oxpinyin::dictionary::MAX_PHRASE_LENGTH, 65_536] {
+    for length in [0, oxpinyin::__internal::vocab::MAX_PHRASE_LENGTH, 65_536] {
         assert!(!unsafe {
             pinyin_remember_user_input(instance, cstr("你".repeat(length)).as_ptr(), 1)
         });

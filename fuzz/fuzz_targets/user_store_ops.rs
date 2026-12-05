@@ -91,11 +91,11 @@ use oxpinyin::__internal::user::{
     CEILING_SEED, DictionaryLaw, INITIAL_SEED, LibraryLoopRows, PinyinKey, SystemOriginals,
     UserStore, UserStoreError,
 };
-use oxpinyin::__internal::vocab::phrase_index_library_index;
-use oxpinyin::dictionary::{
-    NETWORK_DICTIONARY, PHRASE_INDEX_LIBRARY_MASK, PHRASE_MASK, PhraseText, USER_DICTIONARY,
-    phrase_index_make_token,
+use oxpinyin::__internal::vocab::{
+    NETWORK_DICTIONARY, PHRASE_INDEX_LIBRARY_MASK, PHRASE_MASK, USER_DICTIONARY,
+    phrase_index_library_index, phrase_index_make_token,
 };
+use oxpinyin::dictionary::PhraseText;
 
 const FIRST_USER_TOKEN: u32 = phrase_index_make_token(USER_DICTIONARY, 1);
 

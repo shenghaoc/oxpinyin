@@ -6,12 +6,12 @@
 //! [`zhuyin_unload_phrase_library`]. [`zhuyin_mask_out`] removes matching
 //! user data.
 
-use oxpinyin::dictionary::{PHRASE_INDEX_LIBRARY_COUNT, TSI_DICTIONARY};
+use oxpinyin::dictionary::PHRASE_INDEX_LIBRARY_COUNT;
 use std::os::raw::c_int;
 
 use crate::ffi::borrow_or_return;
 use crate::state::context_mut;
-use crate::types::{PinyinOptionT, ZhuyinContext};
+use crate::types::{PinyinOptionT, TSI_DICTIONARY, ZhuyinContext};
 
 // zhuyin_parser2.cpp:295, zhuyin.cpp:736.
 /// Set the zhuyin scheme.
