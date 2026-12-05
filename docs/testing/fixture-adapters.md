@@ -2,7 +2,7 @@
 
 Status: **current reference**
 
-These test doubles are internal test infrastructure, not a compatibility contract ([external interfaces: C only](../findings/compatibility-policy.md#external-interfaces-c-only)).
+These test doubles are internal test infrastructure, not a compatibility contract ([external interfaces](../findings/compatibility-policy.md#external-interfaces)).
 
 This page records the fixture doubles' data, provenance and limits.
 

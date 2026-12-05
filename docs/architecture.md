@@ -197,7 +197,7 @@ The engine is independent of frameworks. Configuration and backend handles come 
 Neither libpinyin nor the engine has a settings store or a configuration-file parser; engine weights and language-model order are never user configuration.
 Frontends handle key dispatch and preedit display through the C API ([native Rust policy](findings/compatibility-policy.md#native-rust-implementation)).
 
-The C APIs/ABIs and the pin-compatible tools are the only supported interfaces ([interface ruling](constitution.md#external-interfaces)).
+The supported interfaces are the C APIs/ABIs, the `oxpinyin` Rust API and the pin-compatible tools ([interface ruling](constitution.md#external-interfaces)).
 The ABI gate checks the exact export set and how a consumer releases each pointer that the C ABI returns ([allocator-pairing register](findings/abi-allocator-pairing.md)).
 
 ## Threat model
