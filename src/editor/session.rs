@@ -18,6 +18,7 @@ use crate::editor::flavor::{
 use crate::editor::instance::PublishedRow;
 use crate::editor::instance::{Instance, InstanceMut, InstanceRead};
 use crate::editor::predict::{PredictError, PredictedSource};
+use crate::editor::sort_options::SortOptions;
 use crate::input::corrections::{ChewingCorrections, PinyinCorrections};
 use crate::input::parser::PhoneticKey;
 use crate::input::{Column, InputPos};
@@ -597,7 +598,7 @@ impl Session<'_, Pinyin> {
     }
 
     /// Runs `pinyin_guess_candidates`: removes the candidates, then looks up the
-    /// candidates at the caller's `offset` under `sort_option` and adds their rows. Each
+    /// candidates at the caller's `offset` under `sort` and adds their rows. Each
     /// row has its span in the coordinates of `offset`.
     ///
     /// The offset can be one position past a run of `'` separators; the lookup then
@@ -632,7 +633,7 @@ impl Session<'_, Pinyin> {
     pub fn guess_candidates(
         &mut self,
         offset: Column,
-        sort_option: u32,
+        sort: SortOptions,
     ) -> Result<bool, CandidatesError> {
         // The pin frees the candidates before any check (`pinyin.cpp:2193`), so every
         // `false` below leaves an empty list.
@@ -645,7 +646,7 @@ impl Session<'_, Pinyin> {
         // it. The lookup below searches the live dictionary on every call and applies the
         // over-long-index gate, which the pin reaches only inside
         // `_prepend_longer_candidates` (`pinyin.cpp:2292-2293`).
-        if !self.begin_candidate_guess(sort_option) {
+        if !self.begin_candidate_guess(sort.bits()) {
             return Ok(false);
         }
         // `_check_offset` reads the column before the offset, unasserted
@@ -755,9 +756,9 @@ impl Session<'_, Pinyin> {
     }
 
     /// Whether the last candidate guess sorted without the sentence candidate: the
-    /// `sort_option` of [`Self::guess_candidates`] held
-    /// `SORT_WITHOUT_SENTENCE_CANDIDATE` (`pinyin.h:56`). The word stays until the next
-    /// guess that finds a key. While this is `true`, [`Self::choose_candidate`] trains only
+    /// `sort` of [`Self::guess_candidates`] held
+    /// [`SortOptions::WITHOUT_SENTENCE_CANDIDATE`] (`pinyin.h:56`). The options stay until
+    /// the next guess that finds a key. While this is `true`, [`Self::choose_candidate`] trains only
     /// the unigram of a row that is not a sentence or predicted row, and panics unless
     /// its `offset` is 0 (`pinyin.cpp:2566`).
     #[must_use]

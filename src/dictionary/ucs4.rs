@@ -112,9 +112,10 @@ impl PhraseText {
         Self(TextStorage::Stored(buffer.into_boxed_slice()))
     }
 
-    /// The ordinary NUL-free text, or None for stored words.
+    /// The text as a `str`. `None` when the phrase holds a word that is not a Unicode
+    /// scalar value, or a zero word: [`Self::text_bytes`] reads every phrase.
     #[must_use]
-    pub(crate) fn as_str(&self) -> Option<&str> {
+    pub fn as_str(&self) -> Option<&str> {
         match &self.0 {
             TextStorage::Scalar(text) => Some(text),
             TextStorage::Stored(_) => None,

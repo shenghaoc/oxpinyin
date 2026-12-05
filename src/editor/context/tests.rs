@@ -1552,7 +1552,14 @@ mod native {
         let mut session = context.session(&mut instance);
         assert_eq!(session.parse(PinyinInputMode::FullPinyin, b"dada"), Ok(4));
         // Without the sentence row, which would take the text of the user row.
-        assert!(session.guess_candidates(Column::new(0), 0x1).unwrap());
+        assert!(
+            session
+                .guess_candidates(
+                    Column::new(0),
+                    crate::editor::SortOptions::WITHOUT_SENTENCE_CANDIDATE
+                )
+                .unwrap()
+        );
         let key = session
             .candidates()
             .iter()

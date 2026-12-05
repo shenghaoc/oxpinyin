@@ -108,8 +108,10 @@ pub unsafe extern "C" fn pinyin_set_double_pinyin_scheme(
     // before the switch falls through to `return false` (`:614`), and the
     // wrapper ignores that `false` and answers `true`
     // (`pinyin.cpp:1155-1159`). The scheme stays.
-    let scheme = oxpinyin::input::DoublePinyinScheme::try_from(scheme).ok();
-    ctx.core.set_double_scheme(scheme);
+    match oxpinyin::input::DoublePinyinScheme::try_from(scheme) {
+        Ok(scheme) => ctx.core.set_double_scheme(scheme),
+        Err(_) => ctx.core.clear_double_fallback(),
+    }
     true
 }
 
