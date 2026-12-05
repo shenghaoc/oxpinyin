@@ -234,7 +234,7 @@ pub(crate) unsafe fn user_token(instance: *mut PinyinInstance, text: &str) -> Op
     // SAFETY: `instance` meets this function's `# Safety` contract; only this thread calls into it.
     unsafe { lookup(instance, text) }
         .into_iter()
-        .find(|&token| token >> 24 == u32::from(oxpinyin::dictionary::USER_DICTIONARY))
+        .find(|&token| token >> 24 == u32::from(oxpinyin::__internal::vocab::USER_DICTIONARY))
 }
 
 /// The stored user-bigram count of `word` after `prev` in the context of `instance`, read

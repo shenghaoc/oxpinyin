@@ -112,7 +112,7 @@ fn ngseg_uses_a_complete_bigram_record_before_a_partial_tail() {
     use oxpinyin::__internal::single_gram::encode_single_gram;
     use oxpinyin::__internal::store::{DefaultStore, WriteStore as _};
     use oxpinyin::__internal::vocab::SENTENCE_START;
-    use oxpinyin::dictionary::phrase_index_make_token;
+    use oxpinyin::__internal::vocab::phrase_index_make_token;
     use oxpinyin_tool_support::data::encode_tokens;
 
     let (_directory, data) = data_dir();

@@ -13,8 +13,7 @@ use oxpinyin::__internal::single_gram::{checked_get_freq, get_total_freq};
 use oxpinyin::__internal::store::StoreError;
 
 use crate::segment::phrase::PhraseSearch;
-use oxpinyin::__internal::vocab::SENTENCE_START;
-use oxpinyin::dictionary::NULL_TOKEN;
+use oxpinyin::__internal::vocab::{NULL_TOKEN, SENTENCE_START};
 
 /// One `lookup_value_t` (`lookup.h:36-53`).
 #[derive(Clone, Copy, Debug)]

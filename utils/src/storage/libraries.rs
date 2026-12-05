@@ -18,9 +18,8 @@ use oxpinyin::__internal::data::FileType;
 use oxpinyin::__internal::data::TableConf;
 use oxpinyin::__internal::data::chunk_format::chunk_checksum;
 use oxpinyin::__internal::data::phrase_library::{PhraseItemView, PhraseLibrary, build_chunk};
-use oxpinyin::dictionary::PHRASE_MASK;
+use oxpinyin::__internal::vocab::{PHRASE_MASK, phrase_index_library_index};
 
-use oxpinyin::__internal::vocab::phrase_index_library_index;
 use oxpinyin_tool_support::input as tool;
 
 use crate::storage::name_c_string;

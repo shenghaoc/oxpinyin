@@ -26,7 +26,6 @@ fn run(data: &[u8]) {
         DoublePinyinScheme::Abc,
         DoublePinyinScheme::Pyjj,
         DoublePinyinScheme::Xhe,
-        DoublePinyinScheme::Customized,
     ];
     for scheme in schemes {
         let parser = DoublePinyinParser::with_scheme(scheme);

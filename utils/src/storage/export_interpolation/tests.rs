@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use oxpinyin::__internal::data::phrase_library::ChunkItem;
-use oxpinyin::dictionary::phrase_index_make_token;
+use oxpinyin::__internal::vocab::phrase_index_make_token;
 
 use super::walked_items;
 use crate::storage::Library;

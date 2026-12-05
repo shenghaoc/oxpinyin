@@ -16,9 +16,8 @@ use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, OsString, c_int};
 
 use oxpinyin::__internal::graph::SegmentGraph;
-use oxpinyin::dictionary::{
-    MAX_PHRASE_LENGTH, PHRASE_INDEX_LIBRARY_COUNT, PHRASE_MASK, phrase_index_make_token,
-};
+use oxpinyin::__internal::vocab::{MAX_PHRASE_LENGTH, PHRASE_MASK, phrase_index_make_token};
+use oxpinyin::dictionary::PHRASE_INDEX_LIBRARY_COUNT;
 use oxpinyin::input::ChewingKey;
 use oxpinyin::input::OptionBits;
 use oxpinyin_tool_support::data::exact_compare2;
