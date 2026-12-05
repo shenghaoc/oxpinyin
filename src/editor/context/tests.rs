@@ -1545,7 +1545,7 @@ mod native {
             .unwrap()
             .unwrap();
         assert!(context.has_complete_user_phrase(token));
-        let system = crate::dictionary::phrase_index_make_token(1, 1);
+        let system = crate::dictionary::vocab::phrase_index_make_token(1, 1);
         assert!(!context.has_complete_user_phrase(system));
         let mut instance = Instance::<Pinyin>::default();
         let mut session = context.session(&mut instance);

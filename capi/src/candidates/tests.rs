@@ -878,7 +878,7 @@ fn chosen_addon_candidate_is_promoted_into_default_nibble_5(
             .expect("promoted candidate carries a token");
         assert_eq!(
             oxpinyin::__internal::vocab::phrase_index_library_index(token),
-            oxpinyin::dictionary::ADDON_DICTIONARY,
+            oxpinyin::__internal::vocab::ADDON_DICTIONARY,
             "promoted token lives in default nibble 5"
         );
         token
@@ -1065,7 +1065,7 @@ fn choosing_an_addon_without_sub_index_5_skips_promotion() {
         // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
         unsafe { lookup(instance, &text) }.iter().all(|&found| {
             oxpinyin::__internal::vocab::phrase_index_library_index(found)
-                != oxpinyin::dictionary::ADDON_DICTIONARY
+                != oxpinyin::__internal::vocab::ADDON_DICTIONARY
         }),
         "no token under nibble 5"
     );
@@ -1368,7 +1368,7 @@ fn a_promoted_addon_item_keeps_every_toned_reading() {
     let (context, instance, promoted) = choose_addon_row(&system, &user.path, "erhuang");
     assert_eq!(
         oxpinyin::__internal::vocab::phrase_index_library_index(promoted),
-        oxpinyin::dictionary::ADDON_DICTIONARY
+        oxpinyin::__internal::vocab::ADDON_DICTIONARY
     );
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
     assert_eq!(unsafe { looked_up_tokens(instance, "二簧") }, [promoted]);

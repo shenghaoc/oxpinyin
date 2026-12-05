@@ -1,6 +1,6 @@
 //! Handles, keys, candidate types, scalar aliases, and dictionary constants for `pinyin.h`.
 
-use std::os::raw::{c_char, c_uint};
+use std::os::raw::{c_char, c_int, c_uint};
 
 // ── Opaque handle types ──────────────────────────────────────────────
 //
@@ -163,17 +163,16 @@ pub type GUint = c_uint;
 /// `gchar` — `GLib` char (= `c_char`).
 pub type GChar = c_char;
 
-// Header phrase-index literals must stay byte-identical to the canonical
-// `oxpinyin` token layout. `PinyinKey` / `PinyinKeyPos` are C-only
-// typedefs in the checked-in `pinyin.h`, so they do not collide
-// with `oxpinyin::dictionary::PinyinKey` (`u16`).
-const _: () = {
-    assert!(oxpinyin::dictionary::USER_DICTIONARY == 7);
-    assert!(oxpinyin::dictionary::PHRASE_MASK == 0x00FF_FFFF);
-    assert!(oxpinyin::dictionary::PHRASE_INDEX_LIBRARY_MASK == 0x0F00_0000);
-};
+// ── Header literals ──────────────────────────────────────────────────
 
-/// The network phrase dictionary index from `novel_types.h`.
-pub use oxpinyin::dictionary::NETWORK_DICTIONARY;
-/// The user phrase dictionary index from `novel_types.h`.
-pub use oxpinyin::dictionary::USER_DICTIONARY;
+/// `null_token` (`novel_types.h:121`): the token that names no phrase.
+pub(crate) const NULL_TOKEN: PhraseTokenT = 0;
+
+/// `GBK_DICTIONARY` (`novel_types.h:156`): the one library that
+/// `pinyin_unload_phrase_library` unloads (`pinyin.cpp:468-470`).
+pub(crate) const GBK_DICTIONARY: u8 = 2;
+
+/// `DOUBLE_PINYIN_CUSTOMIZED` (`pinyin_custom2.h:108-117`): no compiled
+/// scheme; `pinyin_set_double_pinyin_scheme` aborts on it
+/// (`pinyin_parser2.cpp:611`).
+pub(crate) const DOUBLE_PINYIN_CUSTOMIZED: c_int = 30;

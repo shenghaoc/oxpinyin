@@ -8,7 +8,8 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use oxpinyin::dictionary::{PHRASE_INDEX_LIBRARY_COUNT, PHRASE_MASK, phrase_index_make_token};
+use oxpinyin::__internal::vocab::{PHRASE_MASK, phrase_index_make_token};
+use oxpinyin::dictionary::PHRASE_INDEX_LIBRARY_COUNT;
 use oxpinyin_tool_support::data::decode_single_gram;
 use oxpinyin_tool_support::input as tool;
 use oxpinyin_tool_support::input::OutputStream;

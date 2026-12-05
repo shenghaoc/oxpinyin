@@ -20,8 +20,7 @@ use oxpinyin::__internal::data::row_format::pinyin_index::{
     PinyinIndexItem, decode_items, encode_complete_key, encode_incomplete_key, encode_item,
 };
 use oxpinyin::__internal::data::{FileType, PhoneticType, TableRow};
-use oxpinyin::__internal::vocab::phrase_index_library_index;
-use oxpinyin::dictionary::PHRASE_MASK;
+use oxpinyin::__internal::vocab::{PHRASE_MASK, phrase_index_library_index};
 use oxpinyin_tool_support::data::encode_tokens;
 use oxpinyin_tool_support::data::exact_compare2;
 use oxpinyin_tool_support::input as tool;
@@ -170,7 +169,7 @@ fn add_index_space(
     };
     // `add_index_internal(phrase_length, ...)`'s switch has cases 1..=16
     // and `abort()` elsewhere.
-    if keys.is_empty() || keys.len() > oxpinyin::dictionary::MAX_PHRASE_LENGTH {
+    if keys.is_empty() || keys.len() > oxpinyin::__internal::vocab::MAX_PHRASE_LENGTH {
         tool::abort();
     }
     let phrase_length = key.len() / 2;
