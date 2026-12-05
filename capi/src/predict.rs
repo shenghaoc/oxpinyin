@@ -28,11 +28,11 @@ pub(crate) fn clear_borrowed_prefix(
     prefix: *const c_char,
 ) -> bool {
     let borrowed = !prefix.is_null()
-        && inst
-            .core
-            .candidates()
-            .iter()
-            .any(|candidate| std::ptr::eq(candidate.text_c_str().as_ptr(), prefix));
+        && inst.core.candidates().iter().any(|candidate| {
+            candidate
+                .text_c_str()
+                .is_some_and(|text| std::ptr::eq(text.as_ptr(), prefix))
+        });
     if borrowed {
         // The no-prefix prediction empties both and adds no row.
         let outcome = inst.core.guess_predicted(None);

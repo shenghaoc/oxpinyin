@@ -68,14 +68,6 @@ impl<
             .take(self.parsed_len)
             .any(|byte| *byte != b'\'')
     }
-
-    /// The original zhuyin offset of the session offset `offset`, or `None` when the
-    /// active parse is not a zhuyin keyboard parse.
-    #[must_use]
-    pub(crate) fn zhuyin_original_offset(&self, offset: usize) -> Option<usize> {
-        self.zhuyin_parse()
-            .map(|parse| zhuyin_original_offset(parse, offset))
-    }
 }
 
 impl<

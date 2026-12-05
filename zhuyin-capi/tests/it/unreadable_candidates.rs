@@ -39,7 +39,10 @@ fn check_row(case: fixture::Case, before_cursor: bool) {
     }
     let mut count = 0;
     assert!(unsafe { zhuyin_get_n_candidate(instance, &raw mut count) });
-    assert_eq!(count, u32::from(matches!(case, fixture::Case::Mixed)));
+    assert_eq!(
+        count,
+        u32::from(matches!(case, fixture::Case::Single | fixture::Case::Mixed))
+    );
     if count == 1 {
         let mut row = ptr::null_mut();
         assert!(unsafe { zhuyin_get_candidate(instance, 0, &raw mut row) });
@@ -56,7 +59,7 @@ fn check_row(case: fixture::Case, before_cursor: bool) {
         assert_eq!(row_type as i32, if before_cursor { 3 } else { 2 });
         let mut string = c"sentinel".as_ptr();
         assert!(unsafe { zhuyin_get_candidate_string(instance, row, &raw mut string) });
-        assert!(!string.is_null());
+        assert_eq!(string.is_null(), matches!(case, fixture::Case::Single));
     }
     unsafe { zhuyin_free_instance(instance.cast()) };
     unsafe { zhuyin_fini(context) };
@@ -68,9 +71,11 @@ mod chunk_fixture;
 #[path = "../../../tests/support/unreadable_fixture.rs"]
 mod fixture;
 
-/// both cursor paths omit an item removed by a journal.
+/// On both cursor paths, the sole row of an item removed by a journal is listed with a
+/// NULL string: the failed read is ignored and one row reaches no `strcmp`
+/// (`zhuyin.cpp:90`, `:1096-1105`, `:1335-1338`, `:1365-1390` at 074a2219).
 #[test]
-fn a_journal_remove_omits_the_row_on_both_cursor_paths() {
+fn a_journal_remove_leaves_a_sole_null_row_on_both_cursor_paths() {
     use crate::support::{
         init_on, libraries_system, modify_header, plant_log, system_dir, zhuyin_get_candidate_type,
         zhuyin_parse_more_full_pinyins,
@@ -127,16 +132,7 @@ fn a_journal_remove_omits_the_row_on_both_cursor_paths() {
             }
             let mut count = 0;
             assert!(unsafe { zhuyin_get_n_candidate(instance, &raw mut count) });
-            assert_eq!(
-                count,
-                u32::from(!removed),
-                "removed {removed}, before {before_cursor}"
-            );
-            if removed {
-                unsafe { zhuyin_free_instance(instance) };
-                unsafe { zhuyin_fini(context) };
-                continue;
-            }
+            assert_eq!(count, 1, "removed {removed}, before {before_cursor}");
             let mut row = ptr::null_mut();
             assert!(unsafe { zhuyin_get_candidate(instance, 0, &raw mut row) });
             let mut row_type = std::mem::MaybeUninit::uninit();
@@ -146,12 +142,18 @@ fn a_journal_remove_omits_the_row_on_both_cursor_paths() {
             assert_eq!(row_type as i32, if before_cursor { 3 } else { 2 });
             let mut string = c"sentinel".as_ptr();
             assert!(unsafe { zhuyin_get_candidate_string(instance, row, &raw mut string) });
-            assert!(!string.is_null());
-            // SAFETY: the successful getter wrote a live, NUL-terminated string.
-            let text = unsafe { std::ffi::CStr::from_ptr(string) }
-                .to_str()
-                .unwrap();
-            assert_eq!(text, "甲");
+            // SAFETY: a non-null string from the successful getter is live and
+            // NUL-terminated.
+            let text = (!string.is_null()).then(|| {
+                unsafe { std::ffi::CStr::from_ptr(string) }
+                    .to_str()
+                    .unwrap()
+            });
+            assert_eq!(
+                text,
+                (!removed).then_some("甲"),
+                "removed {removed}, before {before_cursor}"
+            );
             unsafe { zhuyin_free_instance(instance) };
             unsafe { zhuyin_fini(context) };
         }
@@ -159,12 +161,12 @@ fn a_journal_remove_omits_the_row_on_both_cursor_paths() {
 }
 
 #[test]
-fn a_sole_unreadable_after_cursor_row_is_omitted() {
+fn a_sole_unreadable_after_cursor_row_has_a_null_string() {
     check_row(fixture::Case::Single, false);
 }
 
 #[test]
-fn a_sole_unreadable_before_cursor_row_is_omitted() {
+fn a_sole_unreadable_before_cursor_row_has_a_null_string() {
     check_row(fixture::Case::Single, true);
 }
 
@@ -227,10 +229,11 @@ use crate::support::zhuyin_unload_phrase_library;
 /// (`chewing_large_table2_tkrzwdb.cpp:146-152`,
 /// `chewing_large_table2_bdb.cpp:182-187`,
 /// `chewing_large_table2_kyotodb.cpp:160-166`). The malformed `ni'hao` row
-/// is never read.
+/// is never read. Unloaded, the GBK token is hidden; loaded, it is the sole
+/// row with a NULL string.
 #[test]
 fn a_library_mask_does_not_read_extension_rows() {
-    for unload in [false, true] {
+    for (unload, expected) in [(false, 1), (true, 0)] {
         let (system, user) = fixture::dirs(fixture::Case::MaskedExtension);
         let user_path = CString::new(user.path().as_os_str().as_encoded_bytes()).unwrap();
         let path = CString::new(system.path().as_os_str().as_encoded_bytes()).unwrap();
@@ -255,7 +258,14 @@ fn a_library_mask_does_not_read_extension_rows() {
         );
         let mut count = u32::MAX;
         assert!(unsafe { zhuyin_get_n_candidate(instance, &raw mut count) });
-        assert_eq!(count, 0, "unload {unload}");
+        assert_eq!(count, expected, "unload {unload}");
+        if count == 1 {
+            let mut row = ptr::null_mut();
+            assert!(unsafe { zhuyin_get_candidate(instance, 0, &raw mut row) });
+            let mut string = c"sentinel".as_ptr();
+            assert!(unsafe { zhuyin_get_candidate_string(instance, row, &raw mut string) });
+            assert!(string.is_null());
+        }
         // SAFETY: the C API instance is live and freed exactly once.
         unsafe { zhuyin_free_instance(instance.cast()) };
         unsafe { zhuyin_fini(context) };

@@ -4,7 +4,7 @@
 
 use rustc_hash::FxHashMap;
 
-use crate::dictionary::model::Dictionary;
+use crate::dictionary::model::{Dictionary, UnreadableRows};
 use crate::dictionary::user::UserStore;
 use crate::dictionary::vocab::{PhraseText, PhraseToken};
 use crate::editor::instance::{InstanceState, InstanceView};
@@ -32,8 +32,9 @@ pub(crate) enum PredictedSource {
 /// One predicted row, in its final order.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PredictedRow<'a> {
-    /// The text the row displays.
-    pub text: &'a PhraseText,
+    /// The text the row displays, or `None` for the sole row whose phrase item cannot be
+    /// read.
+    pub text: Option<&'a PhraseText>,
     /// The row's phrase token.
     pub token: u32,
     /// Where the row comes from.
@@ -90,9 +91,20 @@ pub(crate) fn compute_prefixes(dict: &RuntimeDict, prefix: Option<&PhraseText>) 
     tokens
 }
 
+/// One phrase-table suggestion and the phrase item it reads.
+#[derive(Debug)]
+pub(crate) struct Suggestion {
+    /// The suggestion's phrase token.
+    pub token: u32,
+    /// The length of the token's phrase item, or `None` where no item is found.
+    pub length: Option<usize>,
+    /// The item's text, or `None` where no item is found or its words do not convert.
+    pub text: Option<PhraseText>,
+}
+
 /// The system and user phrase-table suggestion tokens for `prefix`,
 /// merged in the order `_compute_predicted_prefix_candidates` receives
-/// them, keeping only suggestions with a readable phrase item.
+/// them, each with the length and text of its phrase item.
 ///
 /// The loaded-library mask applies to both tables. The tokens are grouped by
 /// library nibble ascending, and within a group they keep the UCS-4 walk order
@@ -102,7 +114,7 @@ pub(crate) fn merged_suggestions(
     dict: &RuntimeDict,
     user: &UserStore,
     prefix: &PhraseText,
-) -> Vec<(u32, PhraseText)> {
+) -> Vec<Suggestion> {
     let prefix: Vec<u32> = prefix.outward_words().collect();
     let system: Vec<u32> = dict
         .system()
@@ -119,10 +131,20 @@ pub(crate) fn merged_suggestions(
     }
     // Search visits raw keys; the candidate's text comes from its live item
     // (074a2219 pinyin.cpp:2391-2395, 2018-2022), including keys containing
-    // UCS-4 values that cannot be represented by a Rust String.
+    // UCS-4 values that cannot be represented by a Rust String. A token whose
+    // item is not found keeps its place with no length and no text.
     crate::editor::runtime::merge_suggestion_rows(&system, &user_rows)
         .into_iter()
-        .filter_map(|token| dict.token_text(token).map(|text| (token, text)))
+        .map(|token| {
+            let (length, text) = dict
+                .token_length_and_text(token)
+                .map_or((None, None), |(length, text)| (Some(length), text));
+            Suggestion {
+                token,
+                length,
+                text,
+            }
+        })
         .collect()
 }
 
@@ -206,26 +228,58 @@ fn append_predicted_bigrams(
     }
 }
 
+/// Appends the readable prefix suggestions, and returns the token of the sole
+/// suggestion with no text when it is the only row.
+///
+/// The pin reads each suggestion's item into one loop-wide `PhraseItem` and ignores
+/// a failed read (`pinyin.cpp:2389-2405` at 074a2219). A read succeeds where the item
+/// is found, without reading its words (`phrase_index.cpp:180-205`). The length gate
+/// then reads the last successful read's length, or the zero length of a fresh item
+/// (`phrase_index.h:81-84`): a suggestion whose item is not found passes or fails the
+/// gate on that length. A suggestion with no text, because its item is not found or
+/// its words do not convert, keeps a NULL string (`:110`, `:1627-1645`,
+/// `:2018-2022`). With one row before the duplicate removal, neither the sort nor the
+/// removal compares strings (`:2440-2451`), and the pin lists that row with a NULL
+/// string. With any other row, including a bigram row already in `into`, the
+/// removal's `strcmp` reads the NULL string (`:2053`, `:2082`): the suggestion with
+/// no text then adds no row. An
+/// unreadable bigram token never adds a row on its own: it passes the bigram length
+/// gate only on the length of a readable token that the same walk adds
+/// (`:2343-2368`).
 fn append_predicted_prefix(
     dict: &RuntimeDict,
     user: &UserStore,
     prefix: &PhraseText,
     into: &mut Vec<Predicted>,
-) {
+) -> Option<u32> {
     // `m_prefix_len`, the converted word count (`pinyin.cpp:2395`, `:2401`).
     let prefix_len = prefix.outward_words().count();
     if prefix_len == 0 {
-        return;
+        return None;
     }
     let limit = prefix_len.saturating_mul(2).saturating_add(1);
+    let mut last_read_length = 0;
+    let mut unreadable = UnreadableRows::default();
     // The merge reproduces reduce_tokens: library groups first,
     // then each DBM's UCS-4 byte cursor order. The stable length/score sort
     // preserves this collection order on ties, including user/system ties.
-    for (token, text) in merged_suggestions(dict, user, prefix) {
-        let phrase_length = text.phrase_length();
-        if phrase_length > limit {
+    for Suggestion {
+        token,
+        length,
+        text,
+    } in merged_suggestions(dict, user, prefix)
+    {
+        if let Some(length) = length {
+            last_read_length = length;
+        }
+        if last_read_length > limit {
             continue;
         }
+        let Some(text) = text else {
+            unreadable.push(token);
+            continue;
+        };
+        let phrase_length = text.phrase_length();
         // The prefix subtraction the pin applies twice (`pinyin.cpp:1976-1980`):
         // the display string is sliced from `m_begin` (`:2018-2023`) and the
         // phrase-length sort key subtracts it. Storing the sliced text here
@@ -243,6 +297,13 @@ fn append_predicted_prefix(
             token,
             source: PredictedSource::Prefix,
         });
+    }
+    match unreadable {
+        UnreadableRows {
+            count: 1,
+            first: Some(token),
+        } if into.is_empty() => Some(token),
+        _ => None,
     }
 }
 
@@ -320,7 +381,15 @@ impl<
 
         let mut items = Vec::new();
         append_predicted_bigrams(&self.dict, &successors, &mut items);
-        append_predicted_prefix(&self.dict, self.user, prefix, &mut items);
+        if let Some(token) = append_predicted_prefix(&self.dict, self.user, prefix, &mut items) {
+            // The only row: its score and length are never compared.
+            publish(PredictedRow {
+                text: None,
+                token,
+                source: PredictedSource::Prefix,
+            });
+            return Ok(true);
+        }
         score_predictions(
             &mut items,
             &self.dict,
@@ -345,7 +414,7 @@ impl<
                 continue;
             }
             publish(PredictedRow {
-                text: &item.text,
+                text: Some(&item.text),
                 token: item.token,
                 source: item.source,
             });

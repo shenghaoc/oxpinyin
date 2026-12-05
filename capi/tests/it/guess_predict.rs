@@ -216,21 +216,17 @@ fn a_unigram_add_on_another_item_reorders_two_candidates() {
     unsafe { close(context, instance) };
 }
 
-/// a removed item supplies no prefix suggestion.
+/// The sole prefix suggestion over an item a journal REMOVE took out is listed with a
+/// NULL string: the failed read is ignored, the fresh item's zero length passes the
+/// length gate, and one row reaches no `strcmp` (`pinyin.cpp:2389-2405`, `:2018-2022`,
+/// `:2440-2451`; `phrase_index.h:81-84` at 074a2219). Behind a readable suggestion
+/// longer than the gate, the removed one keeps that length and is skipped. Beside
+/// another row, the `strcmp` would read the NULL string (`:2053`, `:2082`): the removed
+/// suggestion adds no row.
 #[test]
-fn a_sole_removed_prefix_item_is_omitted() {
+fn a_sole_removed_prefix_row_reads_null_through_the_getters() {
     let scratch = tempfile::tempdir().expect("scratch");
     let total = 1000_u32;
-    let system = crate::support::items_system(
-        &system_dir(),
-        scratch.path(),
-        &[
-            (&[0x7532], &[0x1081], 100),
-            (&[0x7532, 0x4e59], &[0x1081, 0x1081], 50),
-        ],
-        total,
-    );
-    craft_hash(&system.join("bigram.db"), &[]);
     // Token 0x01000002 as `items_system` stores it: the length and reading
     // count, the unigram, the text, the keys and the reading's count.
     let item = [
@@ -250,59 +246,101 @@ fn a_sole_removed_prefix_item_is_omitted() {
         &item,
     ]
     .concat();
-    // A live row's string is the phrase after the prefix (`:2018-2022`).
-    for removed in [false, true] {
-        let user = TempUserDir::new("removed-prefix-row");
-        write_user_conf(&user.path, &system);
-        if removed {
-            crate::support::write_log(
-                &user.path,
-                "gb_char.dbin",
-                &[
-                    crate::support::modify_header(0, total, total),
-                    remove.clone(),
-                ]
-                .concat(),
-            );
-        }
-        let context = init_at(&system, &user.path);
-        assert!(!context.is_null());
-        // SAFETY: `context` was opened above and is not yet freed; only this thread calls into it.
-        let instance = unsafe { alloc(context) };
-        assert!(unsafe {
-            crate::support::pinyin_guess_predicted_candidates(instance, c"甲".as_ptr())
-        });
-        // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
-        assert_eq!(
-            unsafe { n_candidate(instance) },
-            u32::from(!removed),
-            "removed {removed}"
-        );
-        if removed {
-            // SAFETY: both handles are live and closing them ends this test's use.
+    // The longer and beside suggestions sort before 甲乙 in the suggestion walk. The
+    // gate for the prefix 甲 is 2 * 1 + 1 characters. A live row's string is the
+    // phrase after the prefix (`:2018-2022`).
+    let longer: &[crate::support::SystemItem<'_>] = &[(
+        &[0x7532, 0x4e19, 0x4e01, 0x620a],
+        &[0x1081, 0x1081, 0x1081, 0x1081],
+        40,
+    )];
+    let beside: &[crate::support::SystemItem<'_>] = &[(&[0x7532, 0x4e19], &[0x1081, 0x1081], 40)];
+    // A found item of four words whose second word does not convert. It sorts after
+    // 甲乙 in the walk. Its read succeeds without reading the words
+    // (`phrase_index.cpp:180-205`), so the gate skips it on its own length, after the
+    // REMOVE too.
+    let unconverted: &[crate::support::SystemItem<'_>] = &[(
+        &[0x7532, 0x8000_00ff, 0x4e01, 0x620a],
+        &[0x1081, 0x1081, 0x1081, 0x1081],
+        40,
+    )];
+    // The third suggestion, then the rows listed live and after the REMOVE.
+    type Case<'a> = (
+        &'a [crate::support::SystemItem<'a>],
+        &'a [Option<&'a str>],
+        &'a [Option<&'a str>],
+    );
+    let cases: [Case<'_>; 4] = [
+        (&[], &[Some("乙")], &[None]),
+        (longer, &[Some("乙")], &[]),
+        (beside, &[Some("乙"), Some("丙")], &[Some("丙")]),
+        (unconverted, &[Some("乙")], &[None]),
+    ];
+    for (index, (third, live, after_remove)) in cases.into_iter().enumerate() {
+        let mut items: Vec<crate::support::SystemItem<'_>> = vec![
+            (&[0x7532], &[0x1081], 100),
+            (&[0x7532, 0x4e59], &[0x1081, 0x1081], 50),
+        ];
+        items.extend_from_slice(third);
+        let parent = scratch.path().join(index.to_string());
+        std::fs::create_dir_all(&parent).expect("case dir");
+        let system = crate::support::items_system(&system_dir(), &parent, &items, total);
+        craft_hash(&system.join("bigram.db"), &[]);
+        for (removed, texts) in [(false, live), (true, after_remove)] {
+            let user = TempUserDir::new("removed-prefix-row");
+            write_user_conf(&user.path, &system);
+            if removed {
+                crate::support::write_log(
+                    &user.path,
+                    "gb_char.dbin",
+                    &[
+                        crate::support::modify_header(0, total, total),
+                        remove.clone(),
+                    ]
+                    .concat(),
+                );
+            }
+            let context = init_at(&system, &user.path);
+            assert!(!context.is_null());
+            // SAFETY: `context` was opened above and is not yet freed; only this thread calls
+            // into it.
+            let instance = unsafe { alloc(context) };
+            assert!(unsafe {
+                crate::support::pinyin_guess_predicted_candidates(instance, c"甲".as_ptr())
+            });
+            // SAFETY: `instance` was opened above and is not yet freed; only this thread calls
+            // into it.
+            let count = unsafe { n_candidate(instance) };
+            let found: Vec<Option<String>> = (0..count as usize)
+                .map(|nth| {
+                    // SAFETY: `instance` is live and `nth` is below its row count.
+                    let row = unsafe { candidate_at(instance, nth) };
+                    let mut kind = lookup_candidate_type_t::ZOMBIE_CANDIDATE;
+                    assert!(unsafe { pinyin_get_candidate_type(instance, row, &raw mut kind) });
+                    assert_eq!(kind, PREDICTED_PREFIX);
+                    assert!(!unsafe { pinyin_is_user_candidate(instance, row) });
+                    let mut string = c"seed".as_ptr();
+                    assert!(unsafe {
+                        crate::support::pinyin_get_candidate_string(instance, row, &raw mut string)
+                    });
+                    // SAFETY: a non-NULL answer is the row's own NUL-terminated string, live
+                    // with the list.
+                    (!string.is_null()).then(|| {
+                        unsafe { std::ffi::CStr::from_ptr(string) }
+                            .to_str()
+                            .expect("UTF-8")
+                            .to_owned()
+                    })
+                })
+                .collect();
+            let expected: Vec<Option<String>> =
+                texts.iter().map(|text| text.map(str::to_owned)).collect();
+            assert_eq!(found, expected, "case {index}, removed {removed}");
+            // SAFETY: `context` was opened above and is not yet freed; `instance` was opened
+            // above and is not yet freed; nothing uses either handle after this call; only
+            // this thread calls into them.
             unsafe { close(context, instance) };
-            continue;
         }
-        // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
-        let row = unsafe { candidate_at(instance, 0) };
-        let mut kind = lookup_candidate_type_t::ZOMBIE_CANDIDATE;
-        assert!(unsafe { pinyin_get_candidate_type(instance, row, &raw mut kind) });
-        assert_eq!(kind, PREDICTED_PREFIX);
-        let mut string = c"seed".as_ptr();
-        assert!(unsafe {
-            crate::support::pinyin_get_candidate_string(instance, row, &raw mut string)
-        });
-        assert!(!string.is_null());
-        // SAFETY: the successful getter wrote a live, NUL-terminated string.
-        let found = unsafe { std::ffi::CStr::from_ptr(string) }
-            .to_str()
-            .expect("UTF-8");
-        assert_eq!(found, "乙");
-        assert!(!unsafe { pinyin_is_user_candidate(instance, row) });
-        // SAFETY: `context` was opened above and is not yet freed; `instance` was opened above and
-        // is not yet freed; nothing uses either handle after this call; only this thread calls into
-        // them.
-        unsafe { close(context, instance) };
     }
 }
 

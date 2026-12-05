@@ -78,9 +78,7 @@ impl CandidateRow for CapiCandidate {
 
     #[cfg(test)]
     fn text_str(&self) -> Result<&str, std::str::Utf8Error> {
-        // SAFETY: the row's pointer addresses its NUL-terminated string
-        // inside the owning list's buffer, which outlives the row.
-        self.text_c_str().to_str()
+        self.text_c_str().map_or(Ok(""), core::ffi::CStr::to_str)
     }
 }
 

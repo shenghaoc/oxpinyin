@@ -7,7 +7,8 @@
 )]
 
 use oxpinyin_capi::candidates::{
-    pinyin_get_candidate, pinyin_get_candidate_string, pinyin_get_n_candidate,
+    pinyin_choose_candidate, pinyin_clear_constraint, pinyin_get_candidate,
+    pinyin_get_candidate_string, pinyin_get_n_candidate,
 };
 use oxpinyin_capi::config::pinyin_unload_phrase_library;
 use oxpinyin_capi::context::{pinyin_fini, pinyin_init};
@@ -139,7 +140,10 @@ fn check_row(case: fixture::Case, sort: u32) {
     assert!(unsafe { pinyin_guess_candidates(instance, 0, sort) });
     let mut count = 0;
     assert!(unsafe { pinyin_get_n_candidate(instance, &raw mut count) });
-    assert_eq!(count, u32::from(matches!(case, fixture::Case::Mixed)));
+    assert_eq!(
+        count,
+        u32::from(matches!(case, fixture::Case::Single | fixture::Case::Mixed))
+    );
     if count == 1 {
         let mut row = ptr::null_mut();
         assert!(unsafe { pinyin_get_candidate(instance, 0, &raw mut row) });
@@ -156,16 +160,31 @@ fn check_row(case: fixture::Case, sort: u32) {
         assert_eq!(row_type as i32, 2);
         let mut string = c"sentinel".as_ptr();
         assert!(unsafe { pinyin_get_candidate_string(instance, row, &raw mut string) });
-        assert!(!string.is_null());
+        if matches!(case, fixture::Case::Mixed) {
+            assert!(!string.is_null());
+        } else {
+            assert!(string.is_null());
+            assert_eq!(
+                unsafe { pinyin_choose_candidate(instance, 0, row) },
+                if sort & 1 == 1 { 1 } else { 2 }
+            );
+            if sort & 1 == 0 {
+                assert!(!unsafe { pinyin_clear_constraint(instance, 0) });
+            }
+        }
     }
     unsafe { pinyin_free_instance(instance) };
     unsafe { pinyin_fini(context) };
 }
 
-/// omit an unreadable item even when it is the only match.
+/// The sole searched row over an unreadable item is listed with a NULL string: the
+/// failed read is ignored and one row reaches no `strcmp` (`pinyin.cpp:110`,
+/// `:1627-1645`, `:1995-2039`, `:2059-2075` at 074a2219). Choosing it reports its span
+/// and leaves no constraint to clear.
 #[test]
-fn a_sole_unreadable_after_cursor_row_is_omitted() {
+fn a_sole_unreadable_after_cursor_row_has_a_null_string() {
     check_row(fixture::Case::Single, 0x1f);
+    check_row(fixture::Case::Single, 0x1e);
 }
 
 #[test]
@@ -185,10 +204,11 @@ fn a_readable_candidate_displaces_an_unreadable_candidate() {
 /// `chewing_large_table2_kyotodb.cpp:160-166` at 074a2219); the mask only
 /// drops a token at `convert`'s NULL range (`chewing_large_table2.h:107-111`).
 /// For `ni` alone the guess searches only `ni` (`pinyin.cpp:2229-2280`), so
-/// the malformed `ni'hao` row is never read. The GBK token has no readable item.
+/// the malformed `ni'hao` row is never read. Unloaded, the GBK token is
+/// hidden; loaded, it is the sole row with a NULL string.
 #[test]
 fn a_library_mask_does_not_read_extension_rows() {
-    for unload in [false, true] {
+    for (unload, expected) in [(false, 1), (true, 0)] {
         let (system, user) = fixture::dirs(fixture::Case::MaskedExtension);
         let user_path = CString::new(user.path().as_os_str().as_encoded_bytes()).unwrap();
         let path = CString::new(system.path().as_os_str().as_encoded_bytes()).unwrap();
@@ -209,7 +229,14 @@ fn a_library_mask_does_not_read_extension_rows() {
         );
         let mut count = u32::MAX;
         assert!(unsafe { pinyin_get_n_candidate(instance, &raw mut count) });
-        assert_eq!(count, 0, "unload {unload}");
+        assert_eq!(count, expected, "unload {unload}");
+        if count == 1 {
+            let mut row = ptr::null_mut();
+            assert!(unsafe { pinyin_get_candidate(instance, 0, &raw mut row) });
+            let mut string = c"sentinel".as_ptr();
+            assert!(unsafe { pinyin_get_candidate_string(instance, row, &raw mut string) });
+            assert!(string.is_null());
+        }
         unsafe { pinyin_free_instance(instance) };
         unsafe { pinyin_fini(context) };
     }

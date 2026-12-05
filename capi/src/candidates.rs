@@ -120,7 +120,9 @@ pub unsafe extern "C" fn pinyin_get_candidate_type(
 ///                                  const gchar ** utf8_str);
 /// ```
 ///
-/// Out-param `utf8_str` is instance-borrowed (never freed by caller).
+/// Out-param `utf8_str` is instance-borrowed (never freed by caller). It is NULL for the
+/// sole row whose phrase item cannot be read, as the pin's row keeps its initial NULL
+/// string (`pinyin.cpp:110` at 074a2219).
 ///
 /// # Safety
 ///
@@ -135,7 +137,11 @@ pub unsafe extern "C" fn pinyin_get_candidate_string(
 ) -> bool {
     // The pin never reads `instance` (`pinyin.cpp:2873-2878`).
     let cand = borrow_or_return!(candidate, candidate_ref, false);
-    write_if_nonnull!(utf8_str, cand.text_c_str().as_ptr());
+    write_if_nonnull!(
+        utf8_str,
+        cand.text_c_str()
+            .map_or(std::ptr::null(), core::ffi::CStr::as_ptr)
+    );
     true
 }
 

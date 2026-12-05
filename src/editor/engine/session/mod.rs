@@ -387,9 +387,9 @@ include!("split_tables.rs");
 /// The window scan's borrowed scratch: the session-owned buffers one scan
 /// reuses, grouped so the scan takes a single argument.
 struct ScanScratch<'a> {
-    /// Set when a lookup of this scan met a token of a loaded library whose
-    /// item cannot be read.
-    unreadable: &'a mut usize,
+    /// The tokens of a loaded library whose item cannot be read, which the
+    /// lookups of this scan met.
+    unreadable: &'a mut crate::conversion::candidate::UnreadableCandidates,
     path: &'a mut SmallVec<[SyllableKey; 16]>,
     entries: &'a mut Vec<PhraseEntry>,
     row: &'a mut Vec<u8>,
@@ -397,6 +397,8 @@ struct ScanScratch<'a> {
 }
 
 struct ScanBuf<'a> {
+    /// Where the rows of this search start, in the window's coordinates.
+    span_start: usize,
     span_base: usize,
     path: &'a mut SmallVec<[SyllableKey; 16]>,
     /// The typed tone of each key on `path`, in step with it.
@@ -405,7 +407,7 @@ struct ScanBuf<'a> {
     addon: &'a mut Vec<Candidate>,
     continued: &'a mut bool,
     /// As [`ScanScratch::unreadable`].
-    unreadable: &'a mut usize,
+    unreadable: &'a mut crate::conversion::candidate::UnreadableCandidates,
     entries: &'a mut Vec<PhraseEntry>,
     row: &'a mut Vec<u8>,
 }
