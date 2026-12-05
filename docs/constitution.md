@@ -45,27 +45,20 @@ The [roadmap](../ROADMAP.md) records the stages and their status.
 
 ## External interfaces
 
-Rust interfaces are not a compatibility boundary.
-The tools are also drop-in replacements for the pin's utilities within the [platform scope](source-policy.md#platform-scope-of-pinned-behaviour).
+oxpinyin has three supported external interfaces: the libpinyin-compatible and libzhuyin-compatible C APIs and ABIs, the Rust API of the `oxpinyin` crate, and the tools.
+
+> The C APIs and ABIs stay bug-for-bug compatible with the pin, libpinyin 2.11.92 at commit `074a2219`. Their observable behavior, ownership and lifetime rules, required diagnostics, and compatible persistent data are governed by the pinned-compatibility policy. Safety, determinism, portability, and performance requirements apply.
+>
+> The Rust API is a supported product in its own right, not a facade over the C APIs. It is the public modules of the `oxpinyin` crate: `editor`, `input` and `dictionary`. It moves toward a stable API, as libchewing's Rust API does. Before 1.0, a 0.x minor release can make breaking changes.
+>
+> The hidden `__internal` module is not part of the Rust API. It serves the repository's tools, tests and fuzz targets, and it can change in any release. Shipped code of the C crates uses only the public modules.
+
+The tools are drop-in replacements for the pin's utilities within the [platform scope](source-policy.md#platform-scope-of-pinned-behaviour).
 They preserve the pin's binary names, options, help, messages, inputs and outputs.
 Their K-mixture working model uses the pin's backend DBM through `oxpinyin`.
 The `scripts2/` Python build generators are outside this tool scope.
 
-> The only supported external library interfaces are the libpinyin-compatible and libzhuyin-compatible C APIs and ABIs.
->
-> All native Rust interfaces are implementation details. No external Rust consumers are expected or supported, and there is currently no intention to stabilize a native Rust API.
->
-> Rust interfaces may be changed incompatibly as required by the implementation. Such changes require no deprecation period, backwards-compatible adapter, preservation of object safety, or accommodation of hypothetical downstream Rust implementations. All affected in-tree callers must be updated in the same change.
->
-> The C APIs and ABIs, their observable behavior, ownership and lifetime rules, required diagnostics, and compatible persistent data are governed by the pinned-compatibility policy. Safety, determinism, portability, and performance requirements apply.
-
 A Rust interface change updates all affected in-tree callers in the same change: crates, tools, tests, benches, examples and fuzz targets.
-A change to a Rust public item is ordinary internal work and needs no interface-change approval.
-This includes changes to traits, associated types, generic parameters, object safety, error types, visibility and module layout.
-
-Rust public visibility, published crate names and doc comments create no stability obligation.
-No wrapper, old constructor, defaulted trait method, object-safe shape or `dyn` boundary is retained solely for Rust signature compatibility.
-A stable native Rust API requires a separate explicit maintainer ruling.
 
 Oracle inputs, goldens, coefficients, data formats and the C compatibility contract follow the pin; a change to them goes through the [goldens and pins](runbooks/goldens-and-pins.md) procedure.
 The SPECs and fixtures bind supported external behaviour and approved compatibility decisions, not Rust signatures, implementation designs or authored test scenarios.
