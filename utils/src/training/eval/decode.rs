@@ -28,8 +28,8 @@
 //! difference (0.52 vs 0.88 on a 25-sentence corpus).
 
 use oxpinyin::__internal::data::PhraseLibraries;
-use oxpinyin::__internal::vocab::{PhraseEntry, SENTENCE_START};
-use oxpinyin::dictionary::{MAX_PHRASE_LENGTH, NULL_TOKEN, PhraseToken};
+use oxpinyin::__internal::vocab::{MAX_PHRASE_LENGTH, NULL_TOKEN, PhraseEntry, SENTENCE_START};
+use oxpinyin::dictionary::PhraseToken;
 use oxpinyin::input::ChewingKey;
 use rustc_hash::FxHashMap;
 

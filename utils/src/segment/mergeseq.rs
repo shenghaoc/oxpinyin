@@ -20,8 +20,7 @@ use crate::segment::phrase::PhraseSearch;
 use crate::segment::{abort_on_pin_assert, c_string};
 use crate::training::parse_segmented_line;
 use crate::utils_helper::tag_token_text;
-use oxpinyin::__internal::vocab::phrase_index_library_index;
-use oxpinyin::dictionary::{MAX_PHRASE_LENGTH, NULL_TOKEN};
+use oxpinyin::__internal::vocab::{MAX_PHRASE_LENGTH, NULL_TOKEN, phrase_index_library_index};
 
 /// A queued token and its length in characters (`TokenInfo`).
 #[derive(Clone, Copy)]

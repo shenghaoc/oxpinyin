@@ -196,7 +196,7 @@ pub unsafe extern "C" fn pinyin_get_candidate_nbest_index(
 /// The type and library-index test (`docs/design/dictionary.md#tokens-and-libraries`): only a normal or longer row can be a
 /// user candidate (`NORMAL_CANDIDATE != type && LONGER_CANDIDATE != type`
 /// returns false, `pinyin.cpp:3712-3715`), and its token must live in the
-/// [`USER_DICTIONARY`](crate::types::USER_DICTIONARY) sub-index. Network (nibble 6) is not "user" —
+/// `USER_DICTIONARY` sub-index. Network (nibble 6) is not "user" —
 /// `if (USER_DICTIONARY != index) return false` (`:3720-3721`). Predicted rows
 /// and sentence-level/fallback rows carry no user status even when a
 /// predicted prefix token names the user library.

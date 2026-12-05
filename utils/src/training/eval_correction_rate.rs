@@ -21,8 +21,8 @@ use std::path::Path;
 
 use oxpinyin::__internal::data::PhraseLibraries;
 use oxpinyin::__internal::model::PhraseList;
-use oxpinyin::__internal::vocab::{PhraseEntry, phrase_index_library_index};
-use oxpinyin::dictionary::{NULL_TOKEN, PhraseToken};
+use oxpinyin::__internal::vocab::{NULL_TOKEN, PhraseEntry, phrase_index_library_index};
+use oxpinyin::dictionary::PhraseToken;
 use oxpinyin::input::ChewingKey;
 use oxpinyin_tool_support::data::PinyinIndexTable;
 use oxpinyin_tool_support::input as tool;

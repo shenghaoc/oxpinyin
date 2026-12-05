@@ -141,5 +141,14 @@ pub type GUint = c_uint;
 /// `gchar` — `GLib` char (= `c_char`).
 pub type GChar = c_char;
 
+// ── Header literals ──────────────────────────────────────────────────
+
+/// `null_token` (`novel_types.h:121`): the token that names no phrase.
+pub(crate) const NULL_TOKEN: PhraseTokenT = 0;
+
+/// `TSI_DICTIONARY` (`novel_types.h:155`): the one library that
+/// `zhuyin_unload_phrase_library` refuses (`zhuyin.cpp:383-385`).
+pub(crate) const TSI_DICTIONARY: u8 = 1;
+
 #[cfg(test)]
 mod tests;
