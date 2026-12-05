@@ -110,7 +110,7 @@ default-members = [".", "capi", "zhuyin-capi", "utils", "repl", "tool-support"]
 
 [workspace.package]
 # Lockstep 0.x while pre-1.0. The beta precedes the first 0.1.0 release.
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/shenghaoc/oxpinyin"
@@ -170,7 +170,7 @@ num_enum = { version = "0.7.6", default-features = false }
 # dependency toward the store. Cargo unifies
 # features, so one forwarding edge per crate reaches the store; every crate
 # that is built on its own keeps its `default` and peer features.
-oxpinyin = { path = ".", version = "=0.1.0-beta.1", default-features = false }
+oxpinyin = { path = ".", version = "=0.1.0-beta.2", default-features = false }
 bindgen = { version = "0.73.2", default-features = false, features = ["logging", "runtime"] }
 # The parser option word (oxpinyin OptionBits); no dependencies of its own.
 bitflags = "2.13"
