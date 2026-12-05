@@ -36,7 +36,7 @@ pub struct LookupCandidate;
 /// vendored `chewing_key.h` allocates exactly these 2 bytes and may copy
 /// keys through the pointer, so this must write and read what upstream
 /// writes and reads — the packed-word contract. The renderers decode the word
-/// through [`oxpinyin::input::ChewingKey`].
+/// through [`oxpinyin::input::PhoneticKey`].
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChewingKey {
@@ -57,7 +57,7 @@ impl ChewingKey {
 
     /// Packs the core elements into the ABI word.
     #[must_use]
-    pub(crate) const fn from_core(key: oxpinyin::input::ChewingKey) -> Self {
+    pub(crate) const fn from_core(key: oxpinyin::input::PhoneticKey) -> Self {
         Self {
             packed: key.to_packed(),
         }
@@ -65,8 +65,8 @@ impl ChewingKey {
 
     /// Decodes the word for the renderers.
     #[must_use]
-    pub(crate) const fn to_core(self) -> oxpinyin::input::ChewingKey {
-        oxpinyin::input::ChewingKey::from_packed(self.packed)
+    pub(crate) const fn to_core(self) -> oxpinyin::input::PhoneticKey {
+        oxpinyin::input::PhoneticKey::from_packed(self.packed)
     }
 }
 

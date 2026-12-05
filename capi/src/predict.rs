@@ -88,7 +88,7 @@ pub(crate) fn prediction_answer(outcome: Result<bool, PredictError>) -> bool {
         Ok(answer) => answer,
         Err(fault) => {
             match fault {
-                PredictError::PartialBigramTail => crate::ffi::log_warning(
+                PredictError::PartialBigram => crate::ffi::log_warning(
                     "pinyin_guess_predicted_candidates: a user bigram value has a partial \
                      item tail (upstream reads past it, ngram.cpp:143)",
                 ),

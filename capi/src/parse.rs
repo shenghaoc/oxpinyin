@@ -109,7 +109,7 @@ pub unsafe extern "C" fn pinyin_parse_more_chewings(
         unsafe { crate::ffi::borrow_c_string(chewings) }
         .map_or(&[][..], std::ffi::CStr::to_bytes);
     inst.core
-        .parse(oxpinyin::editor::PinyinInputMode::Chewing, keys)
+        .parse(oxpinyin::editor::PinyinInputMode::Zhuyin, keys)
         // Keys too long for the segment graph parse nothing: the pin's 0.
         .unwrap_or(0)
 }

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use crate::dictionary::data::phrase_library::{ChunkItem, encode_phrase_item};
 use crate::dictionary::data::user_files::{LogRecord, SystemVersions};
 use crate::dictionary::model::UserModel;
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 
 use super::super::{export_state, packed_to_pinyin_keys};
 use crate::dictionary::user::store::UserStore;
@@ -23,15 +23,15 @@ fn versions() -> SystemVersions {
 
 fn tone(syllable: &str, tone: u8) -> Vec<u16> {
     vec![
-        ChewingKey::from_pinyin(syllable)
+        PhoneticKey::from_pinyin(syllable)
             .expect("syllable")
             .with_tone(tone)
             .to_packed(),
     ]
 }
 
-fn key(syllable: &str, tone_: u8) -> ChewingKey {
-    ChewingKey::from_pinyin(syllable)
+fn key(syllable: &str, tone_: u8) -> PhoneticKey {
+    PhoneticKey::from_pinyin(syllable)
         .expect("syllable")
         .with_tone(tone_)
 }
@@ -188,7 +188,7 @@ fn exported(store: &UserStore, base: &SystemOriginals, slot: u32) -> Vec<u32> {
         .collect()
 }
 
-fn train(store: &mut UserStore, slot: u32, reading: ChewingKey, paths: usize) {
+fn train(store: &mut UserStore, slot: u32, reading: PhoneticKey, paths: usize) {
     let readings = vec![vec![reading]; paths];
     UserModel::observe_with_keys(store, None, &(LIBRARY | slot), &mut readings.iter())
         .expect("train");

@@ -23,7 +23,7 @@ use oxpinyin::__internal::model::PhraseList;
 use oxpinyin::__internal::single_gram::encode_single_gram;
 use oxpinyin::__internal::vocab::PhraseEntry;
 use oxpinyin::dictionary::PhraseToken;
-use oxpinyin::input::ChewingKey;
+use oxpinyin::input::PhoneticKey;
 
 const VOCAB: &str = "\
 token=16777226\tkeys=zhong\ttext=中\tunigram=100
@@ -125,9 +125,9 @@ impl FixtureDictionary {
 }
 
 impl PhraseList for FixtureDictionary {
-    type Syllable = ChewingKey;
+    type Syllable = PhoneticKey;
 
-    fn lookup(&self, keys: &[ChewingKey]) -> Vec<PhraseEntry> {
+    fn lookup(&self, keys: &[PhoneticKey]) -> Vec<PhraseEntry> {
         self.0.lookup(
             &keys
                 .iter()
@@ -137,7 +137,7 @@ impl PhraseList for FixtureDictionary {
         )
     }
 
-    fn phrase_prefix_exists(&self, keys: &[ChewingKey]) -> bool {
+    fn phrase_prefix_exists(&self, keys: &[PhoneticKey]) -> bool {
         self.0.phrase_prefix_exists(
             &keys
                 .iter()

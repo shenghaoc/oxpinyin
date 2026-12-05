@@ -10,10 +10,10 @@
 //! (`novel_types.h:44`), which is below 16. An index of 16 or more names no
 //! slot: a read of one finds nothing and a write of one stores nothing.
 
-use crate::dictionary::vocab::PHRASE_INDEX_LIBRARY_COUNT;
+use crate::dictionary::vocab::PHRASE_LIBRARY_COUNT;
 
 /// The library indexes that have a slot, so that a walk can lend each one.
-static LIBRARIES: [u8; PHRASE_INDEX_LIBRARY_COUNT as usize] =
+static LIBRARIES: [u8; PHRASE_LIBRARY_COUNT as usize] =
     [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
 /// One optional `T` per phrase library, walked in ascending library order.
@@ -22,7 +22,7 @@ static LIBRARIES: [u8; PHRASE_INDEX_LIBRARY_COUNT as usize] =
 /// the session's tables pass by value through the context open.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LibraryTable<T> {
-    slots: Box<[Option<T>; PHRASE_INDEX_LIBRARY_COUNT as usize]>,
+    slots: Box<[Option<T>; PHRASE_LIBRARY_COUNT as usize]>,
 }
 
 impl<T> Default for LibraryTable<T> {
@@ -36,7 +36,7 @@ impl<T> LibraryTable<T> {
     #[must_use]
     pub(crate) fn new() -> Self {
         Self {
-            slots: Box::new([const { None }; PHRASE_INDEX_LIBRARY_COUNT as usize]),
+            slots: Box::new([const { None }; PHRASE_LIBRARY_COUNT as usize]),
         }
     }
 
@@ -234,8 +234,8 @@ impl<'a, T> IntoIterator for &'a mut LibraryTable<T> {
 /// The owned walk of a [`LibraryTable`], in ascending library order.
 pub struct IntoIter<T>(
     std::iter::Zip<
-        std::array::IntoIter<u8, { PHRASE_INDEX_LIBRARY_COUNT as usize }>,
-        std::array::IntoIter<Option<T>, { PHRASE_INDEX_LIBRARY_COUNT as usize }>,
+        std::array::IntoIter<u8, { PHRASE_LIBRARY_COUNT as usize }>,
+        std::array::IntoIter<Option<T>, { PHRASE_LIBRARY_COUNT as usize }>,
     >,
 );
 

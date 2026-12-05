@@ -140,7 +140,7 @@ fn the_walk_is_the_pins_state_machine() {
         )
     );
     assert_eq!(walk.has_next(), Ok(false));
-    assert_eq!(walk.get_next(), BigramStep::Undefined);
+    assert_eq!(walk.get_next(), BigramStep::NoPinyinLeft);
 }
 
 // 074a2219 pinyin.cpp:822,830 loads the next pair after the caller drops the phrase.
@@ -224,7 +224,7 @@ use super::{ExportRow, PhraseExportCursor};
 use crate::dictionary::user::toned_key;
 use crate::dictionary::vocab::{SyllableKey, USER_DICTIONARY};
 use crate::editor::{Context, Pinyin};
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 
 /// A transient context over the committed mini tables of whichever
 /// backend this build carries (a NULL user directory: imports work, the
@@ -331,7 +331,7 @@ fn export_phrases_render_the_pinned_triples() {
             .add_phrase(&text.into(), &keys, count)
             .unwrap();
     }
-    let mut cursor = context.phrase_export_cursor(u32::from(USER_DICTIONARY));
+    let mut cursor = context.phrase_export_cursor(USER_DICTIONARY);
     let (first, nth) = cursor.next_reading().expect("a probed token");
     assert_eq!(nth, 0);
     assert!(the_next_read_finds_its_reading(&mut context, &cursor));
@@ -372,7 +372,7 @@ fn the_next_read_finds_its_reading(
             .token_nth_pronunciation(token, nth, &mut keys)
             .is_some_and(|reading| reading.found)
         && keys.iter().all(|&bits| {
-            let key = ChewingKey::from_packed(bits);
+            let key = PhoneticKey::from_packed(bits);
             key.tone_in_dims() && key.elements_in_dims()
         })
 }
@@ -392,7 +392,7 @@ fn the_next_reading_check_answers_a_removed_item() {
         .user_store_mut()
         .add_phrase(&"你好".into(), &keys, None)
         .unwrap();
-    let mut cursor = context.phrase_export_cursor(u32::from(USER_DICTIONARY));
+    let mut cursor = context.phrase_export_cursor(USER_DICTIONARY);
     assert_eq!(cursor.next_reading(), Some((token, 0)));
     assert!(the_next_read_finds_its_reading(&mut context, &cursor));
     assert!(context.user_store_mut().remove_user_phrase(token).unwrap());
@@ -401,24 +401,21 @@ fn the_next_reading_check_answers_a_removed_item() {
     cursor.get_next_with(&context, |_| ());
 }
 
-// 074a2219 pinyin.cpp:670–685 probes the narrowed library index.
+// 074a2219 pinyin.cpp:670–685 probes the library index.
 #[test]
-fn begin_probes_one_token_and_the_guint8_alias_drains_like_library_1() {
+fn begin_probes_one_token_of_the_library() {
     let ctx = open();
-    let mut cursor = ctx.phrase_export_cursor(257);
+    let mut cursor = ctx.phrase_export_cursor(1);
     assert!(cursor.has_next());
-    assert_eq!(cursor.next_token >> 24, 1, "the guint8 alias of library 1");
+    assert_eq!(cursor.next_token >> 24, 1);
     assert_eq!(cursor.next_pronunciation, 0);
-    let all = drain(&ctx, &mut cursor).expect("every row");
-    assert!(!all.is_empty());
-    let mut library = ctx.phrase_export_cursor(1);
-    assert_eq!(all, drain(&ctx, &mut library).expect("every row"));
+    assert!(!drain(&ctx, &mut cursor).expect("every row").is_empty());
 }
 
 // 074a2219 pinyin.cpp:670–767 distinguishes unused and invalid library indices.
 #[rstest::rstest]
 #[should_panic(expected = "the pin asserts at pinyin.cpp:709")]
-fn an_unused_nibble_and_the_pins_asserts_are_reported(#[values(0, 8, 15, 16, 255)] index: u32) {
+fn an_unused_nibble_and_the_pins_asserts_are_reported(#[values(0, 8, 15, 16, 255)] index: u8) {
     let ctx = open();
     assert!(!PhraseExportCursor::default().has_next());
     let mut cursor = ctx.phrase_export_cursor(index);
@@ -514,7 +511,7 @@ fn the_re_probe_reads_a_reading_imported_under_the_next_system_token() {
                 .expect("reading")
                 .keys
                 .iter()
-                .map(|bits| ChewingKey::from_packed(bits).pinyin_spelling())
+                .map(|bits| PhoneticKey::from_packed(bits).pinyin_spelling())
                 .collect();
             let stored: Vec<_> = item
                 .pronunciations()
@@ -522,7 +519,7 @@ fn the_re_probe_reads_a_reading_imported_under_the_next_system_token() {
                     let words: Vec<_> = pronunciation
                         .keys
                         .iter()
-                        .map(|bits| ChewingKey::from_packed(bits).pinyin_spelling())
+                        .map(|bits| PhoneticKey::from_packed(bits).pinyin_spelling())
                         .collect();
                     (words.join("'"), u64::from(pronunciation.frequency))
                 })
@@ -572,7 +569,7 @@ fn a_user_library_import_after_begin_is_exported() {
             Some(5),
         )
         .expect("first");
-    let mut cursor = ctx.phrase_export_cursor(u32::from(USER_DICTIONARY));
+    let mut cursor = ctx.phrase_export_cursor(USER_DICTIONARY);
     assert!(cursor.has_next());
     let store = ctx.runtime.user_store_mut();
     store

@@ -24,7 +24,7 @@ use oxpinyin::__internal::model::{LanguageModel, PhraseList};
 use oxpinyin::__internal::parser::Completeness;
 use oxpinyin::__internal::vocab::PhraseEntry;
 use oxpinyin::dictionary::{PhraseText, PhraseToken};
-use oxpinyin::input::ChewingKey;
+use oxpinyin::input::PhoneticKey;
 
 /// Why a fixture could not be read.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -203,13 +203,13 @@ pub(crate) struct FixtureDictionary {
     entries: BTreeMap<Vec<SyllableKey>, Vec<PhraseEntry>>,
     /// Each token's phrase item: one pronunciation per record that spells
     /// it, toneless, with frequency 1.
-    items: BTreeMap<PhraseToken, Vec<(Vec<ChewingKey>, u32)>>,
+    items: BTreeMap<PhraseToken, Vec<(Vec<PhoneticKey>, u32)>>,
 }
 
 /// The `PhraseItem` bytes `rows` stand for (074a2219 `phrase_index.h:56`):
 /// a placeholder text as long as the readings, then each reading's packed
 /// keys and frequency.
-fn item_bytes(rows: &[(Vec<ChewingKey>, u32)]) -> Vec<u8> {
+fn item_bytes(rows: &[(Vec<PhoneticKey>, u32)]) -> Vec<u8> {
     let length = rows.first().map_or(0, |(keys, _)| keys.len());
     assert!(
         rows.iter().all(|(keys, _)| keys.len() == length),
@@ -241,7 +241,7 @@ impl FixtureDictionary {
     pub(crate) fn parse(text: &str) -> Result<Self, FixtureError> {
         let records = parse_vocab(text)?;
         let mut entries: BTreeMap<Vec<SyllableKey>, Vec<PhraseEntry>> = BTreeMap::new();
-        let mut items: BTreeMap<PhraseToken, Vec<(Vec<ChewingKey>, u32)>> = BTreeMap::new();
+        let mut items: BTreeMap<PhraseToken, Vec<(Vec<PhoneticKey>, u32)>> = BTreeMap::new();
 
         for record in records {
             items
@@ -290,7 +290,7 @@ impl PhraseList for FixtureDictionary {
             keys.len() >= syllables.len()
                 && syllables.iter().zip(keys).all(|(query, stored)| {
                     let query = query.chewing_key();
-                    let initial = ChewingKey {
+                    let initial = PhoneticKey {
                         initial: query.initial,
                         middle: 0,
                         final_: 0,
@@ -346,7 +346,7 @@ fn has_incomplete(syllables: &[SyllableKey]) -> bool {
 /// `pinyin_compare_with_tones` decides (`pinyin_phrase3.h:68-144` at 074a2219):
 /// the initials match; the middles and finals match unless one key has both at
 /// zero; the tones match unless one of them is zero.
-const fn key_matches_with_tones(query: ChewingKey, stored: ChewingKey) -> bool {
+const fn key_matches_with_tones(query: PhoneticKey, stored: PhoneticKey) -> bool {
     query.initial == stored.initial
         && ((query.middle == stored.middle && query.final_ == stored.final_)
             || (query.middle == 0 && query.final_ == 0)

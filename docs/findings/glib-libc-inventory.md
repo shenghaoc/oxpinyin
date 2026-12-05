@@ -347,7 +347,7 @@ The matrix-empty branch writes an allocated `""` and returns `false`
 (`:3385-3388`, `:3444-3447`, `:3522-3525`). Every other answer is `true`
 plus one caller-owned allocation from the pin's `g_strdup`/`g_strconcat`.
 Only `pinyin_get_chewing_auxiliary_text` reaches `split_zhuyin`, through
-`SharedMatrix::chewing` and `chewing_aux_text`.
+`SharedMatrix::chewing` and `zhuyin_aux_text`.
 
 #### G3 path joining
 
@@ -733,7 +733,7 @@ Two class (b) refusals remain:
 
 - A missing `source table format:` line reads the pin's uninitialised
   `char str[256]` (`table_info.cpp:228-229`;
-  `TableConfError::UninitialisedSourceFormat`). oxpinyin refuses it
+  `TableConfError::MissingSourceTableFormat`). oxpinyin refuses it
   deterministically.
 - A five-word row merged with the next row's first word can make the pin
   read a NULL item and SIGSEGV (`table_info.cpp:254-287`). oxpinyin answers
@@ -1087,7 +1087,7 @@ Buckets:
 | 5 | `phrase.rs` (both facades), invalid UTF-8: the pin's `g_return_if_fail_warning(NULL, "bool pinyin_phrase_segment(pinyin_instance_t*, const char*)", "num_of_chars == ucs4_len")` and the zhuyin twin | `pinyin.cpp:1454`; `zhuyin.cpp:973` | Rust implementation | The [no-critical exception](#the-no-critical-exception): the call answers `false` and keeps the earlier result, with no log call. [Phrase segmentation writes no invalid-UTF-8 critical](upstream-divergences.md#phrase-segmentation-writes-no-invalid-utf-8-critical). |
 | 6 | `SubPhraseIndex::load`'s four `g_return_val_if_fail` checks | `phrase_index.cpp:354-356,361` | Rust implementation | The [no-critical exception](#the-no-critical-exception). `LayoutFault` keeps only `total_freq`, which the load, reload and save use for the pin's empty sub-index and totals. [Phrase-library layout faults write no critical](upstream-divergences.md#phrase-library-layout-faults-write-no-critical). |
 | 7 | `oxpinyin::dictionary::io` `config.rs`, `native.rs` (`setlocale`, `fopen`, `fscanf`, `feof`, `atoi`, `fprintf`, `fclose` through `libc`); the facades' locale calls | `table_info.cpp:197,208-291,328,338-359,372-394` | Boundary | External I/O. The [`LC_NUMERIC` ruling](compatibility-policy.md#lc_numeric-after-init-row-39) stands. |
-| 8 | `capi/src/types.rs` `GArray`, `GUint`, `GChar`; `oxpinyin` packed `ChewingKey`; the casts at exported parameters (`cursor.rs`, `iterators.rs`, `user_data.rs`) | `pinyin.h`, `zhuyin.h`; `chewing_key.h:111-113` | Boundary | The exported signatures prescribe the widths. |
+| 8 | `capi/src/types.rs` `GArray`, `GUint`, `GChar`; `oxpinyin` packed `PhoneticKey`; the casts at exported parameters (`cursor.rs`, `iterators.rs`, `user_data.rs`) | `pinyin.h`, `zhuyin.h`; `chewing_key.h:111-113` | Boundary | The exported signatures prescribe the widths. |
 | 9 | The `ffi.rs` of each C crate `utf8_to_ucs4`, `filename`; `oxpinyin` `editor::parse` `utf8_prefix`, and the direct zhuyin reading of `Context::plan_import_zhuyin`; `ucs4.rs` `decode`, `prefix_text`; `phrase_text.rs` `phrase_text_bytes`, `encode_words`, `encode_word` | `g_utf8_to_ucs4` / `g_ucs4_to_utf8` at the C string entries (`pinyin.cpp:568-571,1450-1454`) | Boundary | ABI-prescribed encodings. |
 | 10 | `oxpinyin` `PhraseText`; `oxpinyin` `phrase_item` `phrase_text`, `phrase_codes`; `row_format` `punct_text` | `lookup.cpp:39-60`; `pinyin.cpp:1627-1645` | Behaviour | Stored code points; the outward cut is row 9. |
 | 11 | `oxpinyin` `nbest.rs` `select_top`, `tail_merge`, `Node::keep` | `phonetic_lookup_heap.h:56-81,108-122`; `phonetic_lookup.h:141-172,331-337,770-771` | Behaviour | The selection rule and slot semantics, as std selection and sort (item B; S3). `binary_heap_top` is a test-only comparison. |

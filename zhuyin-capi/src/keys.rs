@@ -87,7 +87,7 @@ pub unsafe extern "C" fn zhuyin_parse_chewing(
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(onechewing) }
         .map_or(&[][..], std::ffi::CStr::to_bytes);
-    inst.core.parse_one_chewing(text).is_some_and(|key| {
+    inst.core.parse_one_zhuyin(text).is_some_and(|key| {
         // SAFETY: Null-checked above.
         unsafe { *onekey = ChewingKey::from_core(key) };
         true
@@ -125,7 +125,7 @@ pub unsafe extern "C" fn zhuyin_get_zhuyin_string(
     // SAFETY: The entry point guarantees Out-parameters and Borrowed objects: a non-NULL output is
     // aligned and writable, and a non-NULL key is valid for reads. Access must not conflict
     // with live borrows.
-    unsafe { display_string_getter(key, utf8_str, oxpinyin::input::ChewingKey::zhuyin_text) }
+    unsafe { display_string_getter(key, utf8_str, oxpinyin::input::PhoneticKey::zhuyin_text) }
 }
 
 // zhuyin.cpp:1743-1766.
@@ -162,7 +162,7 @@ pub unsafe extern "C" fn zhuyin_get_pinyin_string(
     }
     // The scheme lives in the context, read through the session; pass it into
     // the closure so the shared getter can dispatch.
-    let render = |core: oxpinyin::input::ChewingKey| {
+    let render = |core: oxpinyin::input::PhoneticKey| {
         // SAFETY: Handles guarantees the NULL-checked instance is live.
         // Serial calls excludes mutation; no other view is held while
         // this closure reads the scheme.
@@ -194,7 +194,7 @@ pub unsafe extern "C" fn zhuyin_get_pinyin_string(
 unsafe fn display_string_getter(
     key: *mut ChewingKey,
     utf8_str: *mut *mut GChar,
-    render: impl FnOnce(oxpinyin::input::ChewingKey) -> oxpinyin::input::KeyText,
+    render: impl FnOnce(oxpinyin::input::PhoneticKey) -> oxpinyin::input::KeyText,
 ) -> bool {
     // Guard both pointers before the first output write (row 41).
     if key.is_null() || utf8_str.is_null() {
@@ -211,7 +211,7 @@ unsafe fn display_string_getter(
         core.elements_in_dims(),
         "the pin asserts at chewing_key.cpp:30-32"
     );
-    if core.table_index() == 0 {
+    if !core.has_spelling() {
         return false;
     }
     assert!(core.tone_in_dims(), "the pin asserts at chewing_key.cpp:40");

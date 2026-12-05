@@ -148,10 +148,10 @@ Pin sources: libpinyin `074a2219`; GLib 2.84.4 `gstrfuncs.c`, `garray.c`, `gutf8
 
 | Export | Pin call | oxpinyin call |
 | --- | --- | --- |
-| `pinyin_get_pinyin_string`, `zhuyin_get_pinyin_string` (HANYU) | `g_strdup` at tone 0, else `g_strdup_printf("%s%d", …)` (`storage/chewing_key.cpp:53-57`) | `ffi::key_text(ChewingKey::pinyin_text())`: the same branch and call |
-| `pinyin_get_zhuyin_string`, `zhuyin_get_zhuyin_string` | `g_strdup` at tone 0 or 1, else `g_strdup_printf("%s%s", …, chewing_tone_table[tone])` (`:80-88`) | `ffi::key_text(ChewingKey::zhuyin_text())` |
-| `pinyin_get_luoma_pinyin_string`, `zhuyin_get_pinyin_string` (LUOMA) | `g_strdup` / `g_strdup_printf("%s%d", …)` (`:97-101`) | `ffi::key_text(ChewingKey::luoma_pinyin_text())` |
-| `pinyin_get_secondary_zhuyin_string`, `zhuyin_get_pinyin_string` (SECONDARY_ZHUYIN) | `g_strdup` / `g_strdup_printf("%s%d", …)` (`:110-114`) | `ffi::key_text(ChewingKey::secondary_zhuyin_text())` |
+| `pinyin_get_pinyin_string`, `zhuyin_get_pinyin_string` (HANYU) | `g_strdup` at tone 0, else `g_strdup_printf("%s%d", …)` (`storage/chewing_key.cpp:53-57`) | `ffi::key_text(PhoneticKey::pinyin_text())`: the same branch and call |
+| `pinyin_get_zhuyin_string`, `zhuyin_get_zhuyin_string` | `g_strdup` at tone 0 or 1, else `g_strdup_printf("%s%s", …, chewing_tone_table[tone])` (`:80-88`) | `ffi::key_text(PhoneticKey::zhuyin_text())` |
+| `pinyin_get_luoma_pinyin_string`, `zhuyin_get_pinyin_string` (LUOMA) | `g_strdup` / `g_strdup_printf("%s%d", …)` (`:97-101`) | `ffi::key_text(PhoneticKey::luoma_pinyin_text())` |
+| `pinyin_get_secondary_zhuyin_string`, `zhuyin_get_pinyin_string` (SECONDARY_ZHUYIN) | `g_strdup` / `g_strdup_printf("%s%d", …)` (`:110-114`) | `ffi::key_text(PhoneticKey::secondary_zhuyin_text())` |
 | `pinyin_get_pinyin_strings` | `g_strdup` per requested half (`:64`, `:71`; `pinyin.cpp:2759-2762`) | `ffi::strdup` per half, written at once, with no deferred cleanup |
 | `pinyin_get_{full,double,chewing}_pinyin_auxiliary_text` | `g_strdup("")` for an empty matrix (`pinyin.cpp:3386`, `:3445`, `:3523`); else `g_strconcat(prefix, middle, postfix, NULL)` (`:3431`, `:3509`, `:3569`) | one `g_strdup` (`ffi::strdup_raw`) of the instance's reused buffer, into which the renderer wrote the prefix, the middle and the postfix; the buffer is empty for an empty matrix (`write_aux`, `capi/src/text.rs`) |
 | `pinyin_in_chewing_keyboard`, `zhuyin_in_chewing_keyboard` | `g_ptr_array_new`, `g_strdup` + `g_ptr_array_add` per symbol, NULL, `g_ptr_array_free(array, FALSE)`; no symbol: `g_ptr_array_free(array, TRUE)` (`storage/zhuyin_parser2.cpp:301-332`, `:496-544`, `:798-851`) | `ffi::symbol_vector` with the same calls |

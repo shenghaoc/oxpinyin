@@ -8,13 +8,13 @@ use core::ops::Range;
 
 use oxpinyin::__internal::input::SyllableKey;
 use oxpinyin::__internal::parser::FullPinyinParser;
-use oxpinyin::input::ChewingKey;
+use oxpinyin::input::PhoneticKey;
 
 /// A key and its `ChewingKeyRest`, retained together so their counts agree.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Key {
     /// Parsed key, including tone.
-    pub key: ChewingKey,
+    pub key: PhoneticKey,
     /// Byte offsets before the pin's `guint16` outward conversion.
     pub span: Range<usize>,
 }
@@ -35,7 +35,7 @@ impl Key {
     pub fn from_syllable(key: SyllableKey, tone: u8, span: Range<usize>) -> Self {
         Self {
             // Every SyllableKey names a row in the same chewing inventory.
-            key: ChewingKey {
+            key: PhoneticKey {
                 tone,
                 ..oxpinyin::__internal::chewing_key_from_pinyin(key.text())
                     .expect("SyllableKey names a chewing content row")
@@ -76,7 +76,7 @@ pub fn parse_direct(
                     options,
                 )?;
                 oxpinyin::__internal::chewing_key_from_pinyin(key.text())
-                    .map(|key| ChewingKey { tone, ..key })
+                    .map(|key| PhoneticKey { tone, ..key })
             } else {
                 FullPinyinParser::parse_one_key(options, core::str::from_utf8(segment).ok()?)
             }
@@ -111,9 +111,9 @@ pub fn fuzzy_alternatives(
 /// admitted initial alternative, even when the resulting final has no spelling row.
 #[must_use]
 fn fuzzy_chewing_alternatives(
-    key: ChewingKey,
+    key: PhoneticKey,
     options: oxpinyin::input::OptionBits,
-) -> Vec<ChewingKey> {
+) -> Vec<PhoneticKey> {
     let initials = oxpinyin::__internal::fuzzy_chewing_initials(key, options);
     let mut out = initials.clone();
     for source in std::iter::once(key).chain(initials) {

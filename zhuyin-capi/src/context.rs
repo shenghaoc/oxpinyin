@@ -92,7 +92,7 @@ fn init_failed(error: &oxpinyin::editor::OpenError, system_path: &std::path::Pat
             cause: TableConfError::Unopenable | TableConfError::Header,
         } => crate::ffi::stderr_load_failed(path),
         OpenError::TableConf {
-            cause: TableConfError::UninitialisedSourceFormat,
+            cause: TableConfError::MissingSourceTableFormat,
             ..
         } => crate::ffi::log_warning(
             "SystemTableInfo2::load: source table format line missing in table.conf",

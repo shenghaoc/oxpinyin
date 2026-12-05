@@ -22,7 +22,7 @@ use crate::{
         TrellisItem,
     },
     dictionary::vocab::{PhraseText, PhraseToken, SyllableKey},
-    input::parser::ChewingKey,
+    input::parser::PhoneticKey,
 };
 use smallvec::SmallVec;
 
@@ -1000,8 +1000,8 @@ impl GenerationView<'_> {
         start: usize,
         end: usize,
         length: usize,
-        keys: &mut SmallVec<[ChewingKey; 16]>,
-        leaf: &mut impl FnMut(&[ChewingKey]) -> Result<f32, EngineError>,
+        keys: &mut SmallVec<[PhoneticKey; 16]>,
+        leaf: &mut impl FnMut(&[PhoneticKey]) -> Result<f32, EngineError>,
     ) -> Result<f32, EngineError> {
         if start > end || keys.len() > length {
             return Ok(0.0);
@@ -1283,12 +1283,12 @@ impl<'a> ConstraintSpelling<'a> {
 /// equal (`:68-71`); middle and final equal, or either side the
 /// incomplete `(ZERO_MIDDLE, ZERO_FINAL)` pair (`:73-94`, the incomplete
 /// test at `:80-86`); tones equal, or either side zero (`:96-105`).
-pub(crate) fn reading_matches(query: &[ChewingKey], stored: &[u8]) -> bool {
+pub(crate) fn reading_matches(query: &[PhoneticKey], stored: &[u8]) -> bool {
     let stored = stored.as_chunks::<CHEWING_KEY_SIZE>();
     query.len() == stored.0.len()
         && stored.1.is_empty()
         && query.iter().zip(stored.0).all(|(q, bits)| {
-            let s = ChewingKey::from_packed(u16::from_le_bytes(*bits));
+            let s = PhoneticKey::from_packed(u16::from_le_bytes(*bits));
             q.initial == s.initial
                 && ((q.middle == s.middle && q.final_ == s.final_)
                     || (q.middle == 0 && q.final_ == 0)

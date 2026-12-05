@@ -92,7 +92,7 @@ use crate::dictionary::data::phrase_library::{ChunkItem, build_chunk};
 use crate::dictionary::user::toned_key;
 use crate::dictionary::vocab::{PhraseText, SyllableKey};
 #[cfg(unix)]
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 
 const GB: u8 = 1;
 const GBK: u8 = 2;
@@ -402,7 +402,7 @@ fn a_reload_maps_a_system_row_that_names_no_user_file() {
         phrase: vec![0x4f60],
         unigram: 7,
         prons: vec![(
-            vec![ChewingKey::from_pinyin("ni").expect("key").to_packed()],
+            vec![PhoneticKey::from_pinyin("ni").expect("key").to_packed()],
             7,
         )],
     };
@@ -1616,7 +1616,7 @@ mod native {
         use crate::dictionary::data::phrase_library::{ChunkItem, build_chunk};
         let system = TempSystemDir::new("oversized-journal-record");
         let user = TempUserDir::new("oversized-journal-record");
-        let ni = crate::input::parser::ChewingKey::from_pinyin("ni")
+        let ni = crate::input::parser::PhoneticKey::from_pinyin("ni")
             .unwrap()
             .to_packed();
         let chunk = build_chunk(&[(

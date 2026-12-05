@@ -142,7 +142,7 @@ Unsafe code is confined by module:
 ### Facades
 
 Both C crates use the context and instance types of `editor` ([C glue](design/editor.md#c-glue)).
-`ChewingKey` and its renderers are in `input`; the C crates' `keys.rs` holds only the exports and the failure shapes.
+`PhoneticKey` and its renderers are in `input`; the C crates' `keys.rs` holds only the exports and the failure shapes.
 The zhuyin cut follows the pin's boundary: a facade crate, a version script and a configure flag, not a split inside the engine.
 `ENABLE_LIBZHUYIN` does not remove chewing from `libpinyin.so`, and `libpinyin.ver` always exports `pinyin_parse_chewing` and `pinyin_get_zhuyin_string`.
 No symbol is feature-gated, so a bopomofo-only facade would be a new crate with no export moved.

@@ -81,7 +81,7 @@ fn the_import_parser_skips_separator_runs_and_refuses_a_leading_one() {
             // SAFETY: the array is this test's own and is not used again.
             unsafe { glib_sys::g_array_free(keys, 1) };
             let key = |spelling: &str| {
-                oxpinyin::input::ChewingKey {
+                oxpinyin::input::PhoneticKey {
                     tone: 3,
                     ..oxpinyin::__internal::chewing_key_from_pinyin(spelling).expect("a syllable")
                 }

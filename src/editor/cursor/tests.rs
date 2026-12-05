@@ -97,20 +97,20 @@ fn separated_nihao() -> (
 #[test]
 fn column_keys_list_every_key_of_a_column_and_nothing_past_the_matrix() {
     use crate::editor::KeySpan;
-    use crate::input::{ChewingKey, Column, InputPos};
+    use crate::input::{Column, InputPos, PhoneticKey};
     let (mut context, mut instance) = separated_nihao();
     let session = context.session(&mut instance);
     assert_eq!(session.column_count(), 8);
     let keys = |column| session.column_keys(Column::new(column)).collect::<Vec<_>>();
     let zero = |begin| KeySpan {
-        key: ChewingKey::default(),
+        key: PhoneticKey::default(),
         begin: InputPos::new(begin),
         end: InputPos::new(begin + 1),
     };
     assert_eq!(keys(0), [], "a leading separator holds no zero key");
     let ni = keys(1);
     assert!(!ni.is_empty());
-    assert!(ni.iter().all(|key| key.key != ChewingKey::default()
+    assert!(ni.iter().all(|key| key.key != PhoneticKey::default()
         && key.begin == InputPos::new(1)
         && key.end == InputPos::new(3)));
     assert_eq!(keys(2), [], "no key starts inside a key");
@@ -118,7 +118,7 @@ fn column_keys_list_every_key_of_a_column_and_nothing_past_the_matrix() {
     assert!(
         keys(4)
             .iter()
-            .any(|key| key.key != ChewingKey::default() && key.end == InputPos::new(7))
+            .any(|key| key.key != PhoneticKey::default() && key.end == InputPos::new(7))
     );
     assert_eq!(keys(7), [zero(7)], "the reserved column");
     assert_eq!(keys(8), [], "past the matrix");
@@ -143,7 +143,7 @@ fn column_keys_list_every_key_of_a_column_and_nothing_past_the_matrix() {
 // reads its zero key.
 #[test]
 fn key_at_a_trailing_separator_reads_the_reserved_zero_key() {
-    use crate::input::{ChewingKey, Column};
+    use crate::input::{Column, PhoneticKey};
     let mut context = open_context(crate::input::OptionBits::from_bits_retain(0x18a));
     let mut instance = crate::editor::Instance::<crate::editor::Pinyin>::default();
     let mut session = context.session(&mut instance);
@@ -153,7 +153,7 @@ fn key_at_a_trailing_separator_reads_the_reserved_zero_key() {
     );
     assert_eq!(session.column_count(), 4);
     let separator: Vec<_> = session.column_keys(Column::new(2)).collect();
-    assert!(matches!(separator[..], [only] if only.key == ChewingKey::default()));
+    assert!(matches!(separator[..], [only] if only.key == PhoneticKey::default()));
     let reserved = session.column_keys(Column::new(3)).next();
     assert_eq!(session.key_at(Column::new(2)), reserved);
     assert_eq!(session.key_at(Column::new(3)), None);
@@ -167,7 +167,7 @@ fn the_right_move_asserts_after_the_lone_zero_key_column_keys_shows() {
     let (mut context, mut instance) = separated_nihao();
     let session = context.session(&mut instance);
     let before: Vec<_> = session.column_keys(crate::input::Column::new(3)).collect();
-    assert!(matches!(before[..], [only] if only.key == crate::input::ChewingKey::default()));
+    assert!(matches!(before[..], [only] if only.key == crate::input::PhoneticKey::default()));
     let _ = session.right_offset(crate::input::Column::new(4));
 }
 
