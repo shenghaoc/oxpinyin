@@ -25,7 +25,7 @@ fn prediction_reads_imports_after_its_first_query() {
         .add_phrase(&PhraseText::from("龘龘"), &[key, key], Some(7))
         .unwrap();
     let rows = merged_suggestions(&ctx.runtime.dict(), ctx.runtime.user_store(), &prefix);
-    assert!(rows.iter().any(|(found, _)| *found == token), "{rows:?}");
+    assert!(rows.iter().any(|row| row.token == token), "{rows:?}");
 }
 
 mod native {

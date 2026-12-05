@@ -593,7 +593,7 @@ fn choosing_from_a_reanchored_window_uses_the_anchored_span(
             inst.core
                 .candidates()
                 .iter()
-                .position(|row| row.text_c_str().to_bytes() == "你".as_bytes())
+                .position(|row| row.text_c_str().unwrap().to_bytes() == "你".as_bytes())
                 .expect("你 candidate")
         };
         assert!(unsafe {
@@ -617,7 +617,7 @@ fn choosing_from_a_reanchored_window_uses_the_anchored_span(
             .core
             .candidates()
             .iter()
-            .position(|cd| cd.text_c_str().to_bytes() == "号".as_bytes())
+            .position(|cd| cd.text_c_str().unwrap().to_bytes() == "号".as_bytes())
             .expect("号 is offered at offset 2");
         let mut cand: *mut LookupCandidate = ptr::null_mut();
         assert!(unsafe {

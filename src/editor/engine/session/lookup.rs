@@ -1,16 +1,18 @@
 //! Candidate lookup: the expanding-window scan at the composition offset or any lookup offset, the backward-anchored before-cursor window, the n-best prepend, and the DP that pools phrases into sentences.
 
+use crate::conversion::candidate::UnreadableCandidates;
 use crate::dictionary::vocab::{MAX_PHRASE_LENGTH, phrase_index_library_index};
 
 use super::*;
 
-/// An unreadable item contributes no Rust row, but the pin still enters
+/// An unreadable item contributes no ranked row, but the pin still enters
 /// its scorer. Any short merged-gram header asserts before its zero total.
-fn abort_unreadable_ranking(gram: Option<&MergedGram>) -> Result<(), EngineError> {
-    if let Some(row) = gram {
-        row.total().map_err(EngineError::lookup_gram)?;
+/// Returns that header's error, or aborts: it never returns without an error.
+fn abort_unreadable_ranking(gram: Option<&MergedGram>) -> EngineError {
+    if let Some(Err(error)) = gram.map(|row| row.total()) {
+        return EngineError::lookup_gram(error);
     }
-    // Not reached: the caller's assert at this row's scorer (`pinyin.cpp:1859`).
+    // The assert at this row's scorer (`pinyin.cpp:1859`).
     std::process::abort();
 }
 
@@ -495,6 +497,7 @@ where
             let start = into.len();
             {
                 let mut buf = ScanBuf {
+                    span_start: 0,
                     span_base: anchor,
                     path: scratch.path,
                     tones: SmallVec::new(),
@@ -578,6 +581,7 @@ where
     /// the user overlay.
     pub(super) fn search_scan_path(&self, buf: &mut ScanBuf<'_>, end: usize) {
         let ScanBuf {
+            span_start,
             span_base,
             path,
             tones,
@@ -599,7 +603,7 @@ where
         let (failed_item, extends) = self
             .dictionary
             .candidate_search_into(path, tones, entries, row);
-        **unreadable += failed_item.count;
+        unreadable.append(failed_item, *span_start, end);
         **continued |= extends;
         append_scan_entries(entries.drain(..), end, CandidateKind::Phrase, system);
         **continued |= self.dictionary.search_addon_into(path, entries, row);
@@ -631,7 +635,7 @@ where
         anchor: usize,
         out: &mut Vec<Candidate>,
         abort_on_rank: bool,
-    ) -> Result<(), EngineError> {
+    ) -> Result<UnreadableCandidates, EngineError> {
         out.clear();
         if anchor >= self.input.len() {
             // A fully-consumed (or past-end) anchor still carries its
@@ -643,7 +647,7 @@ where
             // finds nothing but the prepends still run.
             self.prepend_longer_row(out)?;
             self.prepend_nbest_rows(out);
-            return Ok(());
+            return Ok(UnreadableCandidates::default());
         }
 
         self.with_scan_scratch(|session, scratch| {
@@ -677,7 +681,7 @@ where
         out: &mut Vec<Candidate>,
         abort_on_rank: bool,
         scratch: &mut Scratch,
-    ) -> Result<(), EngineError> {
+    ) -> Result<UnreadableCandidates, EngineError> {
         let Scratch {
             entries,
             row,
@@ -702,8 +706,8 @@ where
         // user grams are merged once, for the whole guess. Indexing that
         // row per candidate is Gate 3.
         let gram = self.dynamic_adjust_gram(anchor)?;
-        {
-            let mut unreadable = 0;
+        let unreadable = {
+            let mut unreadable = UnreadableCandidates::default();
             let mut scratch = ScanScratch {
                 unreadable: &mut unreadable,
                 path,
@@ -712,10 +716,11 @@ where
                 window_addon,
             };
             self.collect_window_scan(remaining, collected, &mut scratch)?;
-            if abort_on_rank && unreadable != 0 {
-                return abort_unreadable_ranking(gram.as_ref());
+            if abort_on_rank && unreadable.count() != 0 {
+                return Err(abort_unreadable_ranking(gram.as_ref()));
             }
-        }
+            unreadable
+        };
         // The scan's result stands even when it found nothing. Tokens the
         // table lacks rank as zero rather than falling back.
         self.candidate_frequencies(collected, gram.as_ref(), abort_on_rank, frequencies)?;
@@ -783,7 +788,7 @@ where
         // string (`pinyin.cpp:2290-2298`, `2058-2126`).
         self.prepend_nbest_rows(collected);
 
-        Ok(())
+        Ok(unreadable)
     }
 
     // Rebuilds the candidate window anchored at a caller lookup `offset`,
@@ -841,24 +846,25 @@ where
                 // prepends (`pinyin.cpp:2292–2296`).
                 session.prepend_longer_row(items)?;
                 session.prepend_nbest_rows(items);
-                return Ok(());
+                return Ok(UnreadableCandidates::default());
             }
-            session.scan_window(offset, items, abort_on_rank)?;
-            Ok(())
+            session.scan_window(offset, items, abort_on_rank)
         })
     }
 
     fn build_window(
         &mut self,
-        build: impl FnOnce(&mut Self, &mut Vec<Candidate>) -> Result<(), EngineError>,
+        build: impl FnOnce(&mut Self, &mut Vec<Candidate>) -> Result<UnreadableCandidates, EngineError>,
     ) -> Result<CandidateList, EngineError> {
         let mut items = core::mem::take(&mut self.scratch.window_items);
-        if let Err(error) = build(self, &mut items) {
-            items.clear();
-            self.scratch.window_items = items;
-            return Err(error);
+        match build(self, &mut items) {
+            Ok(unreadable) => Ok(CandidateList::from_vec(items).with_unreadable(unreadable)),
+            Err(error) => {
+                items.clear();
+                self.scratch.window_items = items;
+                Err(error)
+            }
         }
-        Ok(CandidateList::from_vec(items))
     }
 
     // Builds the candidate window over spans ENDING at byte `offset` in the
@@ -910,7 +916,7 @@ where
             // The start and apostrophe separators have no ending span.
             if offset == 0 || session.input.as_bytes().get(offset - 1) == Some(&b'\'') {
                 session.prepend_nbest_rows(items);
-                return Ok(());
+                return Ok(UnreadableCandidates::default());
             }
             session.scan_window_ending(offset, items, abort_on_rank)
         })
@@ -928,7 +934,7 @@ where
         offset: usize,
         out: &mut Vec<Candidate>,
         abort_on_rank: bool,
-    ) -> Result<(), EngineError> {
+    ) -> Result<UnreadableCandidates, EngineError> {
         out.clear();
         self.with_scan_scratch(|session, scratch| {
             session.scan_window_ending_with_scratch(offset, out, abort_on_rank, scratch)
@@ -941,7 +947,7 @@ where
         out: &mut Vec<Candidate>,
         abort_on_rank: bool,
         scratch: &mut Scratch,
-    ) -> Result<(), EngineError> {
+    ) -> Result<UnreadableCandidates, EngineError> {
         let rank_word = self.rank_word();
         let Scratch {
             entries,
@@ -960,7 +966,7 @@ where
         // `rank_keys[i].0` is `out[i]`'s key: each slice appends its rows'
         // keys as it appends the rows.
         rank_keys.clear();
-        let mut unreadable = 0;
+        let mut unreadable = UnreadableCandidates::default();
 
         for start in 0..bound {
             // The pin ranks each `len` slice on its own, with the previous
@@ -975,10 +981,11 @@ where
                 continue;
             }
             let mut continued = false;
-            let prior_unreadable = unreadable;
+            let prior_unreadable = unreadable.count();
             group.clear();
             {
                 let mut buf = ScanBuf {
+                    span_start: start,
                     span_base: 0,
                     path,
                     tones: SmallVec::new(),
@@ -991,8 +998,8 @@ where
                 };
                 self.scan_parsed_paths(matrix, start, offset, &mut buf)?;
             }
-            if abort_on_rank && unreadable != prior_unreadable {
-                abort_unreadable_ranking(gram.as_ref())?;
+            if abort_on_rank && unreadable.count() != prior_unreadable {
+                return Err(abort_unreadable_ranking(gram.as_ref()));
             }
             order_window_tail(&mut group, 0);
             flush_window_batch(window_addon, &mut group);
@@ -1035,7 +1042,7 @@ where
         dedup_ranked_by_text(out, rank_keys);
 
         self.prepend_nbest_rows(out);
-        Ok(())
+        Ok(unreadable)
     }
 
     /// Prepends the stored n-best rows onto `collected`, head first, then

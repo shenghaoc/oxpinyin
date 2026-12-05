@@ -54,11 +54,16 @@ impl<F: Flavor> CandidateRewrite<F> {
     }
 }
 
+/// The length of a row with no text. `push` refuses it: the NUL after such a text would
+/// pass the 32-bit offsets.
+const NO_TEXT: u32 = u32::MAX;
+
 /// One row of the candidate list.
 pub struct Candidate<F: Flavor> {
     /// The byte offset of the text in the buffer of the list.
     start: u32,
-    /// The byte length of the text, without its NUL.
+    /// The byte length of the text, without its NUL, or [`NO_TEXT`] for a row with no
+    /// text.
     len: u32,
     /// The address of the text. The C interface reads the string from the row alone,
     /// with no instance (`pinyin.cpp:2873-2878`, `zhuyin.cpp:1865-1870`). The list
@@ -107,10 +112,14 @@ impl<F: Flavor> Candidate<F> {
         self.token.set(Some(rewrite.token));
     }
 
-    /// The text of the row, when its bytes are UTF-8.
+    /// The text of the row, when the row has text and its bytes are UTF-8.
+    ///
+    /// A row has no text when its phrase item could not be read and it is the only row
+    /// of the list. The pin lists that row with a NULL string (`pinyin.cpp:110`,
+    /// `:1627-1645`, `:1995-2039` at 074a2219).
     #[must_use]
     pub fn text(&self) -> Option<&str> {
-        core::str::from_utf8(self.text_c_str().to_bytes()).ok()
+        core::str::from_utf8(self.text_c_str()?.to_bytes()).ok()
     }
 }
 
@@ -218,6 +227,23 @@ impl<F: Flavor> Candidates<F> {
             nbest_index: key.nbest_index,
         });
         true
+    }
+
+    /// Adds one row with no text: the sole row whose phrase item cannot be read. The row
+    /// has the length [`NO_TEXT`], which `push` never stores, so `repoint` needs no check
+    /// for it.
+    pub(crate) fn push_textless(&mut self, kind: F::CandidateKind, key: CandidateKey) {
+        self.rows.push(Candidate {
+            start: 0,
+            len: NO_TEXT,
+            text_ptr: self.text.as_ptr(),
+            token: Cell::new(key.token),
+            // The pin's `guint16` fields (`pinyin.cpp:103-104`, `zhuyin.cpp:83-84`).
+            begin: key.begin.get() as u16,
+            end: key.end.get() as u16,
+            kind: Cell::new(kind),
+            nbest_index: key.nbest_index,
+        });
     }
 
     /// Moves the last `count` rows to the front, in their order: the result of the

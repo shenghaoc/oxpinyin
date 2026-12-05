@@ -51,6 +51,26 @@ impl UserCountDelta {
 pub struct UnreadableRows {
     /// Number of unreadable rows encountered.
     pub(crate) count: usize,
+    /// The first unreadable token. A sole unreadable row is published with no text.
+    pub(crate) first: Option<PhraseToken>,
+}
+
+impl UnreadableRows {
+    /// Counts one unreadable `token`, and keeps it when it is the first.
+    pub(crate) fn push(&mut self, token: PhraseToken) {
+        self.append(Self {
+            count: 1,
+            first: Some(token),
+        });
+    }
+
+    /// Counts the rows of `rows`, and keeps their first token when they are the first.
+    pub(crate) fn append(&mut self, rows: Self) {
+        if self.count == 0 {
+            self.first = rows.first;
+        }
+        self.count += rows.count;
+    }
 }
 
 /// Read-only seam the engine reads dictionaries through.
@@ -343,6 +363,7 @@ pub trait PhraseList {
         let failed = self.lookup_into_flagged(syllables, out);
         let unreadable = UnreadableRows {
             count: usize::from(failed),
+            first: None,
         };
         (unreadable, self.phrase_prefix_exists(syllables))
     }

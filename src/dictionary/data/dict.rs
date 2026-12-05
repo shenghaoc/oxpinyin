@@ -273,7 +273,7 @@ impl SystemDictionary<'_> {
             if let Some(entry) = entry {
                 out.push(entry);
             } else if library_loaded(self.libraries(), self.user_libraries, token) {
-                unreadable.count += 1;
+                unreadable.push(token);
             }
         });
         (unreadable, present)

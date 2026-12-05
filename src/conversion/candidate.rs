@@ -225,15 +225,75 @@ impl Candidate {
     }
 }
 
+/// The searched rows of one window whose phrase item cannot be read: their count, and
+/// the first one's token and span.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct UnreadableCandidates {
+    rows: crate::dictionary::model::UnreadableRows,
+    /// The first row's span start and span end, as a row of the window has them.
+    span: (usize, usize),
+}
+
+impl UnreadableCandidates {
+    /// Adds the unreadable rows of one key-path search, whose span is `[start, end)`.
+    pub(crate) fn append(
+        &mut self,
+        rows: crate::dictionary::model::UnreadableRows,
+        start: usize,
+        end: usize,
+    ) {
+        if self.rows.count == 0 {
+            self.span = (start, end);
+        }
+        self.rows.append(rows);
+    }
+
+    /// The number of unreadable rows.
+    pub(crate) const fn count(&self) -> usize {
+        self.rows.count
+    }
+}
+
 /// An ordered, deterministic candidate list.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct CandidateList {
     items: Vec<Candidate>,
+    unreadable: UnreadableCandidates,
 }
 
 impl CandidateList {
     pub(crate) const fn from_vec(items: Vec<Candidate>) -> Self {
-        Self { items }
+        Self {
+            items,
+            unreadable: UnreadableCandidates {
+                rows: crate::dictionary::model::UnreadableRows {
+                    count: 0,
+                    first: None,
+                },
+                span: (0, 0),
+            },
+        }
+    }
+
+    /// Records the unreadable rows that the window's search met.
+    pub(crate) const fn with_unreadable(mut self, unreadable: UnreadableCandidates) -> Self {
+        self.unreadable = unreadable;
+        self
+    }
+
+    /// The window's one unreadable row, as a phrase row with empty text, when the search
+    /// met exactly one. The pin lists it with a NULL string when no other row is listed:
+    /// with one row, neither the sort nor the duplicate removal compares strings
+    /// (`pinyin.cpp:110`, `:1627-1645`, `:1995-2039`, `:2059-2075` at 074a2219).
+    pub(crate) fn sole_unreadable_candidate(&self) -> Option<Candidate> {
+        if self.unreadable.rows.count != 1 {
+            return None;
+        }
+        let token = self.unreadable.rows.first?;
+        let (start, end) = self.unreadable.span;
+        let mut candidate = Candidate::new("", CandidateKind::Phrase, end, Some(token), None);
+        candidate.set_span_start(start);
+        Some(candidate)
     }
 
     /// The rows, for their storage to be reused.

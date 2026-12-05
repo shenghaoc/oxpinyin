@@ -114,7 +114,7 @@ impl CandidateRow for CapiCandidate {
 
     #[cfg(test)]
     fn text_str(&self) -> Result<&str, std::str::Utf8Error> {
-        std::str::from_utf8(self.text_c_str().to_bytes())
+        std::str::from_utf8(self.text_c_str().map_or(&[][..], core::ffi::CStr::to_bytes))
     }
 }
 

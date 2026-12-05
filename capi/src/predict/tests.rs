@@ -344,7 +344,7 @@ fn tier_c_overlay_delta_flips_predicted_order_on_fixture_scale() {
         .core
         .candidates()
         .iter()
-        .map(|row| String::from_utf8_lossy(row.text_c_str().to_bytes()).into_owned())
+        .map(|row| String::from_utf8_lossy(row.text_c_str().unwrap().to_bytes()).into_owned())
         .collect();
     let leader_before = before[0].clone();
     let trailing_token = inst
@@ -369,7 +369,7 @@ fn tier_c_overlay_delta_flips_predicted_order_on_fixture_scale() {
         .core
         .candidates()
         .iter()
-        .map(|row| String::from_utf8_lossy(row.text_c_str().to_bytes()).into_owned())
+        .map(|row| String::from_utf8_lossy(row.text_c_str().unwrap().to_bytes()).into_owned())
         .collect();
     assert_ne!(
         after[0], leader_before,

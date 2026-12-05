@@ -236,7 +236,7 @@ impl<'a> RuntimeDict<'a> {
                 }
                 let text = self.token_text(token);
                 if text.is_none() {
-                    unreadable.count += 1;
+                    unreadable.push(token);
                 }
                 text
             });
@@ -614,6 +614,17 @@ impl<'a> RuntimeDict<'a> {
     #[must_use]
     pub(crate) fn token_text(&self, token: u32) -> Option<PhraseText> {
         self.read_text_item(token, |item| item.phrase_text())
+    }
+
+    /// The length and text of the item [`Self::token_text`] reads, for the prefix
+    /// prediction's length gate. `get_phrase_item` succeeds without reading the words
+    /// (074a2219 `phrase_index.cpp:180-205`), so the length is known when the text does
+    /// not convert. `None` where there is no such item.
+    #[must_use]
+    pub(crate) fn token_length_and_text(&self, token: u32) -> Option<(usize, Option<PhraseText>)> {
+        self.read_text_item(token, |item| {
+            Some((item.phrase_length(), item.phrase_text()))
+        })
     }
 
     /// Reads the item [`Self::token_text`] takes its text from: a system
