@@ -143,6 +143,33 @@ impl SentencePhrase {
         }
     }
 
+    /// The [`Self::text_len`] bytes, or `None` where the conversion answers NULL. For
+    /// text, the bytes are those of [`PhraseText::text_bytes`], borrowed for ordinary text.
+    #[must_use]
+    pub fn text_bytes(&self) -> Option<Cow<'_, [u8]>> {
+        match &self.0 {
+            Phrase::Words(words) => {
+                let len = stored_words_text_len(words.iter().copied().map(Some))?;
+                let mut bytes = Vec::with_capacity(len);
+                for_each_stored_word_bytes(words.iter().copied().map(Some), |word| {
+                    bytes.extend_from_slice(word);
+                });
+                Some(Cow::Owned(bytes))
+            }
+            Phrase::Text(text) => Some(phrase_text_bytes(text)),
+        }
+    }
+
+    /// The [`Self::text_bytes`] as a `str`, or `None` where they are not UTF-8: a word
+    /// that is not a Unicode scalar value, or a conversion that answers NULL.
+    #[must_use]
+    pub fn text_str(&self) -> Option<Cow<'_, str>> {
+        match self.text_bytes()? {
+            Cow::Borrowed(bytes) => core::str::from_utf8(bytes).ok().map(Cow::Borrowed),
+            Cow::Owned(bytes) => String::from_utf8(bytes).ok().map(Cow::Owned),
+        }
+    }
+
     /// The phrase as text, `None` where its conversion answers NULL.
     #[must_use]
     #[cfg(test)]
