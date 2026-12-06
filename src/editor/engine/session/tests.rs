@@ -1754,6 +1754,10 @@ fn a_shorter_reparse_keeps_the_guessed_store_for_a_differing_row_write() {
         session.constraints.cell(0),
         Some(crate::conversion::constraint::Cell::OneStep { end: 3, .. })
     ));
+    // The row spans past the two bytes of input; the record stops at their end, and a
+    // further parse reads the record's prefix of the input.
+    assert_eq!(session.record.consumed(), 2);
+    session.replace_raw("nihao").expect("a further parse");
     assert!(
         session.clear_constraint(0),
         "the differing phrase's write lands after a shorter reparse"

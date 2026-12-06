@@ -63,6 +63,11 @@
 //!   sentence rows longer than the array. The row byte selects one whose
 //!   choose is the pin's assert, the case of `capi/tests/it/sentence.rs`,
 //!   and the harness skips it.
+//! - `stale-nbest-reparse`: `FF`, `01 05 "eeeee"`, `02`, `01 04 "ee[e"`,
+//!   `03 02 00 65`, `01 05 "nihao"`. The shorter parse keeps the results of
+//!   "eeeee" (`pinyin.cpp:1497-1525`), so the guess lists their n-best rows,
+//!   and the row byte chooses one that spans past the four bytes of input.
+//!   The last parse reads the selection record's prefix of the input.
 //!
 //! # Findings and the pin's asserts
 //!

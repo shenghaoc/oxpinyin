@@ -405,6 +405,7 @@ where
         };
         let constraint_end = chosen.span;
         let SessionState {
+            input,
             sentence,
             record,
             constraints,
@@ -431,7 +432,7 @@ where
         if let Some(best) = rows.first() {
             constraints.diff_result(&best.spans, &chosen.spans, chosen.span);
         }
-        record.set_consumed(constraint_end);
+        record.set_consumed(constraint_end, input.len());
         self.selection_outcome()
     }
 
