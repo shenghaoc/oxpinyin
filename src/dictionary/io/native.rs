@@ -109,7 +109,7 @@ impl ReadChunk {
     pub(crate) fn open(path: &std::path::Path) -> std::io::Result<Self> {
         #[cfg(unix)]
         let fd = {
-            let path = crate::dictionary::io::c_string(path.as_os_str());
+            let path = crate::dictionary::io::path::c_string(path.as_os_str());
             // SAFETY: path is NUL-terminated and lives through open; without
             // O_CREAT its variadic mode argument is not read.
             unsafe { libc::open(path.as_ptr(), libc::O_RDONLY) }
@@ -684,17 +684,8 @@ pub(crate) fn save_chunk(path: &std::path::Path, bytes: &[u8]) -> std::io::Resul
     let split = bytes.len().min(8);
     let (header, payload) = bytes.split_at(split);
     let (length, checksum) = header.split_at(header.len().min(4));
-    for word in [length, checksum] {
-        // SAFETY: fd is open; word holds the header bytes for this write.
-        let written = unsafe {
-            clear_crt_os_error();
-            libc::write(fd, word.as_ptr().cast(), word.len() as u32)
-        };
-        assert!(
-            written as isize == word.len() as isize,
-            "the pin asserts at memory_chunk.h:536-537"
-        );
-    }
+    write_chunk_word(fd, length);
+    write_chunk_word(fd, checksum);
     // SAFETY: fd is open; payload is live for the modulo-2^32 count the
     // Windows C call accepts. Compare with the original length as the pin does.
     let written = unsafe {
@@ -713,6 +704,21 @@ pub(crate) fn save_chunk(path: &std::path::Path, bytes: &[u8]) -> std::io::Resul
         let _ = libc::commit(fd);
     }
     Ok(())
+}
+
+/// `write(fd, word, sizeof(word))` for one header word, through the CRT.
+#[cfg(windows)]
+fn write_chunk_word(fd: c_int, word: &[u8]) {
+    // SAFETY: fd is the open descriptor from `save_chunk`; word holds the
+    // header bytes for this write.
+    let written = unsafe {
+        clear_crt_os_error();
+        libc::write(fd, word.as_ptr().cast(), word.len() as u32)
+    };
+    assert!(
+        written as isize == word.len() as isize,
+        "the pin asserts at memory_chunk.h:536-537"
+    );
 }
 
 #[cfg(all(test, windows))]

@@ -51,6 +51,20 @@ fn ffi_output_helpers_preserve_ownership_and_bytes() {
     log_warning("a\0b"); // Interior NUL is dropped before GLib sees it.
 }
 
+// Windows filename decoding keeps NULL and empty names and replaces invalid UTF-8.
+#[cfg(windows)]
+#[test]
+fn filenames_keep_null_empty_and_lossy_utf8_handling() {
+    use std::path::PathBuf;
+    for (input, expected) in [
+        (None, None),
+        (Some(c""), Some(PathBuf::new())),
+        (Some(c"\xff"), Some(PathBuf::from("\u{fffd}"))),
+    ] {
+        assert_eq!(crate::ffi::filename(input), expected);
+    }
+}
+
 // The NULL-prefix ruling and 074a2219 pinyin.cpp:1397–1398 admit only nonempty decoded prefixes.
 #[test]
 fn prefix_text_is_none_where_no_prefix_is_added() {
