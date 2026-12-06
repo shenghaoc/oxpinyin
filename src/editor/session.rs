@@ -1,7 +1,7 @@
 //! One operation's borrow of a context and an instance.
 
 use crate::dictionary::user::UserStoreError;
-use crate::dictionary::vocab::PhraseText;
+use crate::dictionary::vocab::{PhraseText, PhraseToken};
 use crate::editor::candidates::{CandidateKey, CandidateRewrite, Candidates};
 use crate::editor::choose::{PinyinChoice, PinyinChosen, ZhuyinChoice};
 use crate::editor::context::Context;
@@ -18,8 +18,9 @@ use crate::editor::flavor::{
 use crate::editor::instance::PublishedRow;
 use crate::editor::instance::{Instance, InstanceMut, InstanceRead};
 use crate::editor::predict::{PredictError, PredictedSource};
+use crate::editor::sort_options::SortOptions;
 use crate::input::corrections::{ChewingCorrections, PinyinCorrections};
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 use crate::input::{Column, InputPos};
 
 /// A context and one of its instances, borrowed together for one operation. Every
@@ -61,12 +62,12 @@ impl<F: Flavor> Session<'_, F> {
 
     /// Removes every candidate, as the pin's `_free_candidates` does at the start of a
     /// guess (`pinyin.cpp:1335-1344`).
-    pub fn clear_candidates(&mut self) {
+    pub(crate) fn clear_candidates(&mut self) {
         self.instance.candidates.clear();
     }
 
     /// Appends the phrase-table tokens stored for `phrase` to `out`, in library order.
-    pub fn phrase_tokens(&self, phrase: &PhraseText, out: &mut impl Extend<u32>) {
+    pub fn phrase_tokens(&self, phrase: &PhraseText, out: &mut impl Extend<PhraseToken>) {
         self.read().phrase_tokens(phrase, out);
     }
 
@@ -83,7 +84,7 @@ impl<F: Flavor> Session<'_, F> {
     /// Returns `None` when no item answers.
     pub fn token_phrase(
         &self,
-        token: u32,
+        token: PhraseToken,
         out: &mut impl Extend<u8>,
     ) -> Option<crate::editor::runtime::TokenPhraseInfo> {
         self.read().token_phrase(token, out)
@@ -91,7 +92,7 @@ impl<F: Flavor> Session<'_, F> {
 
     /// The stored pronunciation count of `token`.
     #[must_use]
-    pub fn token_pronunciation_count(&self, token: u32) -> Option<u32> {
+    pub fn token_pronunciation_count(&self, token: PhraseToken) -> Option<u32> {
         self.read().token_pronunciation_count(token)
     }
 
@@ -99,7 +100,7 @@ impl<F: Flavor> Session<'_, F> {
     /// to `out`, for an item that has the reading. Returns `None` when no item answers.
     pub fn token_nth_pronunciation(
         &self,
-        token: u32,
+        token: PhraseToken,
         nth: usize,
         out: &mut impl Extend<u16>,
     ) -> Option<crate::editor::runtime::TokenPronunciation> {
@@ -133,7 +134,7 @@ impl<F: Flavor> Session<'_, F> {
 
     /// The phrase-segment result's token at `index`, if the result has one.
     #[must_use]
-    pub fn phrase_token(&self, index: usize) -> Option<u32> {
+    pub fn phrase_token(&self, index: usize) -> Option<PhraseToken> {
         self.read().phrase_token(index)
     }
 
@@ -178,7 +179,7 @@ impl<F: Flavor> Session<'_, F> {
     /// The default facade item's live unigram. Missing sub-indices and slots
     /// answer `None` (074a2219 `phrase_index.h:646-652`, `pinyin.cpp:2821-2834`).
     #[must_use]
-    pub fn token_unigram_frequency(&self, token: u32) -> Option<u64> {
+    pub fn token_unigram_frequency(&self, token: PhraseToken) -> Option<u64> {
         self.read().token_unigram_frequency(token)
     }
 
@@ -332,7 +333,7 @@ impl<F: Flavor> Session<'_, F> {
     /// keys:
     ///
     /// - A column *follows a lone zero key* when the column before it holds exactly one
-    ///   key and that key is the zero key, [`ChewingKey::default()`]. Column 0 follows
+    ///   key and that key is the zero key, [`PhoneticKey::default()`]. Column 0 follows
     ///   none.
     /// - A *toned initial-only key* is a key with a zero middle and final and a non-zero
     ///   tone; the sentence and candidate lookups panic where a searched path starts with
@@ -404,7 +405,7 @@ impl<F: Flavor> Session<'_, F> {
             "the pin asserts at phonetic_key_matrix.h:103"
         );
         view.abi_key_at(offset.get(), F::LAW).map(|item| KeySpan {
-            key: ChewingKey::from_packed(item.packed),
+            key: PhoneticKey::from_packed(item.packed),
             begin: InputPos::new(item.begin),
             end: InputPos::new(item.end),
         })
@@ -482,7 +483,7 @@ impl Session<'_, Pinyin> {
     ///   split and fuzzy expansion (`pinyin.cpp:1514-1520` at 074a2219).
     /// - [`PinyinInputMode::DoublePinyin`]: the context's double-pinyin scheme under the
     ///   full option word.
-    /// - [`PinyinInputMode::Chewing`]: the context's zhuyin scheme with the zhuyin
+    /// - [`PinyinInputMode::Zhuyin`]: the context's zhuyin scheme with the zhuyin
     ///   corrections masked.
     ///
     /// # Errors
@@ -498,7 +499,7 @@ impl Session<'_, Pinyin> {
                 self.bind().parse_full_more(text)
             }
             PinyinInputMode::DoublePinyin => self.bind().parse_double_more(text),
-            PinyinInputMode::Chewing => self
+            PinyinInputMode::Zhuyin => self
                 .bind()
                 .parse_chewing_more(text, ChewingCorrections::Masked),
         }
@@ -513,7 +514,7 @@ impl Session<'_, Pinyin> {
     /// Panics for a key that holds an apostrophe: the pin's `parse_one_key` asserts
     /// (`pinyin_parser2.cpp:170`).
     #[must_use]
-    pub fn parse_one_full_pinyin(&self, key: &[u8]) -> Option<ChewingKey> {
+    pub fn parse_one_full_pinyin(&self, key: &[u8]) -> Option<PhoneticKey> {
         assert!(
             !key.contains(&b'\''),
             "the pin asserts at pinyin_parser2.cpp:170"
@@ -525,16 +526,16 @@ impl Session<'_, Pinyin> {
     /// The one-key double-pinyin probe (`pinyin_parse_double_pinyin`), over the context's
     /// double scheme and the raw option word. `None` is the pin's `false`.
     #[must_use]
-    pub fn parse_one_double_pinyin(&self, key: &[u8]) -> Option<ChewingKey> {
+    pub fn parse_one_double_pinyin(&self, key: &[u8]) -> Option<PhoneticKey> {
         self.read().parse_one_double_pinyin(scalar_key(key))
     }
 
     /// The one-key chewing probe (`pinyin_parse_chewing`) with the context's zhuyin
     /// scheme and the zhuyin corrections masked. `None` is the pin's `false`.
     #[must_use]
-    pub fn parse_one_chewing(&self, key: &[u8]) -> Option<ChewingKey> {
+    pub fn parse_one_zhuyin(&self, key: &[u8]) -> Option<PhoneticKey> {
         self.read()
-            .parse_one_chewing(scalar_key(key), ChewingCorrections::Masked)
+            .parse_one_zhuyin(scalar_key(key), ChewingCorrections::Masked)
     }
 
     // pinyin_guess_sentence, pinyin.cpp:1372-1387.
@@ -597,7 +598,7 @@ impl Session<'_, Pinyin> {
     }
 
     /// Runs `pinyin_guess_candidates`: removes the candidates, then looks up the
-    /// candidates at the caller's `offset` under `sort_option` and adds their rows. Each
+    /// candidates at the caller's `offset` under `sort` and adds their rows. Each
     /// row has its span in the coordinates of `offset`.
     ///
     /// The offset can be one position past a run of `'` separators; the lookup then
@@ -632,7 +633,7 @@ impl Session<'_, Pinyin> {
     pub fn guess_candidates(
         &mut self,
         offset: Column,
-        sort_option: u32,
+        sort: SortOptions,
     ) -> Result<bool, CandidatesError> {
         // The pin frees the candidates before any check (`pinyin.cpp:2193`), so every
         // `false` below leaves an empty list.
@@ -645,7 +646,7 @@ impl Session<'_, Pinyin> {
         // it. The lookup below searches the live dictionary on every call and applies the
         // over-long-index gate, which the pin reaches only inside
         // `_prepend_longer_candidates` (`pinyin.cpp:2292-2293`).
-        if !self.begin_candidate_guess(sort_option) {
+        if !self.begin_candidate_guess(sort.bits()) {
             return Ok(false);
         }
         // `_check_offset` reads the column before the offset, unasserted
@@ -755,9 +756,9 @@ impl Session<'_, Pinyin> {
     }
 
     /// Whether the last candidate guess sorted without the sentence candidate: the
-    /// `sort_option` of [`Self::guess_candidates`] held
-    /// `SORT_WITHOUT_SENTENCE_CANDIDATE` (`pinyin.h:56`). The word stays until the next
-    /// guess that finds a key. While this is `true`, [`Self::choose_candidate`] trains only
+    /// `sort` of [`Self::guess_candidates`] held
+    /// [`SortOptions::WITHOUT_SENTENCE_CANDIDATE`] (`pinyin.h:56`). The options stay until
+    /// the next guess that finds a key. While this is `true`, [`Self::choose_candidate`] trains only
     /// the unigram of a row that is not a sentence or predicted row, and panics unless
     /// its `offset` is 0 (`pinyin.cpp:2566`).
     #[must_use]
@@ -1108,12 +1109,12 @@ impl Session<'_, Pinyin> {
     /// `end` of a key, so [`Self::column_keys`] rules this out before the call where
     /// column 0 and each column below [`Self::column_count`] that a key ends at hold a
     /// key.
-    pub fn chewing_aux_text(
+    pub fn zhuyin_aux_text(
         &self,
         cursor: InputPos,
         out: &mut impl core::fmt::Write,
     ) -> Result<bool, core::fmt::Error> {
-        self.read().chewing_aux_text(cursor.get(), out)
+        self.read().zhuyin_aux_text(cursor.get(), out)
     }
 
     /// Remembers `phrase` for each matching path through the current parse
@@ -1173,7 +1174,7 @@ impl Session<'_, Zhuyin> {
     ///
     /// - [`ZhuyinInputMode::FullPinyin`]: the parse-time matrix applies fuzzy expansion
     ///   after the fill (`zhuyin.cpp:1036-1038` at 074a2219).
-    /// - [`ZhuyinInputMode::Chewing`]: the context's zhuyin scheme with the corrections
+    /// - [`ZhuyinInputMode::Zhuyin`]: the context's zhuyin scheme with the corrections
     ///   of the option word.
     ///
     /// # Errors
@@ -1184,7 +1185,7 @@ impl Session<'_, Zhuyin> {
         let text = crate::editor::parse::utf8_prefix(keys);
         match mode {
             ZhuyinInputMode::FullPinyin => self.bind().parse_full_more_zhuyin(text),
-            ZhuyinInputMode::Chewing => self
+            ZhuyinInputMode::Zhuyin => self
                 .bind()
                 .parse_chewing_more(text, ChewingCorrections::FromOptions),
         }
@@ -1198,7 +1199,7 @@ impl Session<'_, Zhuyin> {
     /// Panics for a key that holds an apostrophe: the pin's `parse_one_key` asserts
     /// (`pinyin_parser2.cpp:170`).
     #[must_use]
-    pub fn parse_one_full_pinyin(&self, key: &[u8]) -> Option<ChewingKey> {
+    pub fn parse_one_full_pinyin(&self, key: &[u8]) -> Option<PhoneticKey> {
         assert!(
             !key.contains(&b'\''),
             "the pin asserts at pinyin_parser2.cpp:170"
@@ -1210,9 +1211,9 @@ impl Session<'_, Zhuyin> {
     /// The one-key chewing probe (`zhuyin_parse_chewing`) with the context's zhuyin
     /// scheme and the corrections of the option word. `None` is the pin's `false`.
     #[must_use]
-    pub fn parse_one_chewing(&self, key: &[u8]) -> Option<ChewingKey> {
+    pub fn parse_one_zhuyin(&self, key: &[u8]) -> Option<PhoneticKey> {
         self.read()
-            .parse_one_chewing(scalar_key(key), ChewingCorrections::FromOptions)
+            .parse_one_zhuyin(scalar_key(key), ChewingCorrections::FromOptions)
     }
 
     // zhuyin_guess_sentence, zhuyin.cpp:895-910.

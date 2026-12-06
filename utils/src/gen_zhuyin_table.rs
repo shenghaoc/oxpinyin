@@ -3,15 +3,15 @@
 //! numbering are shared with `gen_pinyin_table` (:90-98, :197-237, :241-334).
 use crate::gen_pinyin_table::{Table, entries};
 use oxpinyin::__internal::parser::parse_zhuyin_direct;
-use oxpinyin::input::ChewingKey;
 use oxpinyin::input::OptionBits;
+use oxpinyin::input::PhoneticKey;
 use oxpinyin_tool_support::input::gen_pinyin_table as common;
 use oxpinyin_tool_support::input::gen_zhuyin_table as edge;
 use oxpinyin_tool_support::input::{self as tool, LineReader, OutputStream};
 use std::ffi::{CString, OsString};
 
 /// `ZhuyinDirectParser2::parse` (:187-188; zhuyin_parser2.cpp:858-958).
-fn parse_keys(bytes: &[u8]) -> Vec<ChewingKey> {
+fn parse_keys(bytes: &[u8]) -> Vec<PhoneticKey> {
     // The direct parser stops at the first unparseable segment. Keep a valid
     // prefix before malformed UTF-8; never replace bytes with U+FFFD.
     let text = match std::str::from_utf8(bytes) {
@@ -28,7 +28,7 @@ fn parse_keys(bytes: &[u8]) -> Vec<ChewingKey> {
         .into_iter()
         .filter_map(|(key, tone)| {
             oxpinyin::__internal::chewing_key_from_pinyin(key.text())
-                .map(|key| ChewingKey { tone, ..key })
+                .map(|key| PhoneticKey { tone, ..key })
         })
         .collect()
 }
@@ -75,7 +75,7 @@ pub fn main(args: impl IntoIterator<Item = OsString>) {
     sorted.write_with(
         &output,
         phrase_index,
-        |key: ChewingKey| key.zhuyin_text().to_string(),
+        |key: PhoneticKey| key.zhuyin_text().to_string(),
         edge::unconverted_phrase,
     );
     output.close();

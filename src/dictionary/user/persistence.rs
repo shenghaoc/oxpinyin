@@ -18,7 +18,7 @@ use crate::dictionary::data::row_format::pinyin_index::PinyinIndexItem;
 #[cfg(test)]
 use crate::dictionary::user::UserState;
 #[cfg(test)]
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 
 use std::collections::BTreeMap;
 #[cfg(test)]
@@ -779,7 +779,7 @@ fn chewing_rows_inner(state: &UserState, originals: &SystemOriginals) -> Vec<Pin
                     token,
                     keys: packed
                         .iter()
-                        .map(|&bits| ChewingKey::from_packed(bits))
+                        .map(|&bits| PhoneticKey::from_packed(bits))
                         .collect(),
                 });
             }
@@ -805,7 +805,7 @@ fn chewing_rows_inner(state: &UserState, originals: &SystemOriginals) -> Vec<Pin
                         token,
                         keys: packed
                             .iter()
-                            .map(|&bits| ChewingKey::from_packed(bits))
+                            .map(|&bits| PhoneticKey::from_packed(bits))
                             .collect(),
                     });
                 }
@@ -832,7 +832,7 @@ fn chewing_rows_inner(state: &UserState, originals: &SystemOriginals) -> Vec<Pin
             token: *token,
             keys: packed
                 .iter()
-                .map(|&bits| ChewingKey::from_packed(bits))
+                .map(|&bits| PhoneticKey::from_packed(bits))
                 .collect(),
         });
     }

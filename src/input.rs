@@ -23,6 +23,6 @@ pub(crate) mod syllables;
 pub(crate) mod zhuyin_map;
 
 pub use options::OptionBits;
-pub use parser::{ChewingKey, DoublePinyinScheme, FullPinyinScheme, KeyText, ZhuyinScheme};
+pub use parser::{DoublePinyinScheme, FullPinyinScheme, KeyText, PhoneticKey, ZhuyinScheme};
 pub use position::{Column, InputPos};
 pub use scheme::SchemeError;

@@ -73,7 +73,7 @@ pub unsafe extern "C" fn zhuyin_parse_more_chewings(
     // The pin preserves candidate rows and strings across parsing; only a
     // candidate guess, reset or instance destruction invalidates them.
     inst.core
-        .parse(oxpinyin::editor::ZhuyinInputMode::Chewing, keys)
+        .parse(oxpinyin::editor::ZhuyinInputMode::Zhuyin, keys)
         // Keys too long for the segment graph parse nothing: the pin's 0.
         .unwrap_or(0)
 }

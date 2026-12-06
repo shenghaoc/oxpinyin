@@ -23,7 +23,7 @@ use crate::input::chewing_key_data::{
 /// append a digit for tones one through five. Zhuyin leaves tones zero and one
 /// bare and appends a tone mark for tones two through five.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ChewingKey {
+pub struct PhoneticKey {
     // ChewingInitial, m_initial.
     /// Initial consonant index.
     pub initial: u8,
@@ -38,7 +38,7 @@ pub struct ChewingKey {
     pub tone: u8,
 }
 
-impl ChewingKey {
+impl PhoneticKey {
     /// The zero key: every element `CHEWING_ZERO_*`.
     #[cfg(test)]
     pub(crate) const ZERO: Self = Self {
@@ -97,12 +97,20 @@ impl ChewingKey {
         self.tone < 6
     }
 
+    /// Reports whether the initial, middle and final have a spelling row. The zero key,
+    /// a combination without a row and a field outside the table dimensions have none,
+    /// and every spelling of such a key is empty.
+    #[must_use]
+    pub fn has_spelling(self) -> bool {
+        self.table_index() != 0
+    }
+
     // _ChewingKey::get_table_index, chewing_key.cpp:27-35.
     /// Returns the content-table index for the initial, middle, and final.
     /// Returns zero for the zero key, a combination without a spelling row,
     /// or a field outside the table dimensions.
     #[must_use]
-    pub fn table_index(self) -> usize {
+    pub(crate) fn table_index(self) -> usize {
         let initial = usize::from(self.initial);
         let middle = usize::from(self.middle);
         let final_ = usize::from(self.final_);
@@ -151,7 +159,7 @@ impl ChewingKey {
             | (((self.tone as u16) & 0x7) << 12)
     }
 
-    /// Unpacks [`ChewingKey::to_packed`] form; the padding bit is dropped.
+    /// Unpacks [`PhoneticKey::to_packed`] form; the padding bit is dropped.
     #[must_use]
     pub const fn from_packed(bits: u16) -> Self {
         Self {
@@ -186,14 +194,14 @@ impl ChewingKey {
     /// `_ChewingKey::get_shengmu_string` (`chewing_key.cpp:60-65`): the
     /// initial column; no tone.
     #[must_use]
-    pub fn shengmu_string(self) -> &'static str {
+    pub fn shengmu_text(self) -> &'static str {
         self.content_string(1)
     }
 
     /// `_ChewingKey::get_yunmu_string` (`chewing_key.cpp:67-72`): the
     /// middle+final column; no tone.
     #[must_use]
-    pub fn yunmu_string(self) -> &'static str {
+    pub fn yunmu_text(self) -> &'static str {
         self.content_string(2)
     }
 

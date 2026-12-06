@@ -394,7 +394,7 @@ pub(crate) fn right_word_offset_over_spans(
 /// substring), so the syllable start is the value that matches.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct MatrixKey {
-    key: crate::input::parser::ChewingKey,
+    key: crate::input::parser::PhoneticKey,
     syllable_start: usize,
     end: usize,
 }
@@ -411,7 +411,7 @@ impl MatrixKey {
     /// Retains the parser key and its original span.
     #[must_use]
     pub(crate) const fn from_chewing(
-        key: crate::input::parser::ChewingKey,
+        key: crate::input::parser::PhoneticKey,
         syllable_start: usize,
         end: usize,
     ) -> Self {
@@ -424,7 +424,7 @@ impl MatrixKey {
 
     /// The syllable this key matched.
     #[must_use]
-    pub(crate) const fn key(self) -> crate::input::parser::ChewingKey {
+    pub(crate) const fn key(self) -> crate::input::parser::PhoneticKey {
         self.key
     }
 

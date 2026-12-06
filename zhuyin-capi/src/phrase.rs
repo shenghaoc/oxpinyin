@@ -8,7 +8,7 @@ use std::os::raw::c_char;
 
 use crate::ffi::{borrow_or_return, write_if_nonnull};
 use crate::state::{instance_mut, instance_ref};
-use crate::types::{GUint, PhraseTokenT, ZhuyinInstance};
+use crate::types::{GUint, NULL_TOKEN, PhraseTokenT, ZhuyinInstance};
 
 // zhuyin.cpp:973.
 /// Segment an arbitrary sentence string into phrase tokens.
@@ -131,7 +131,7 @@ pub unsafe extern "C" fn zhuyin_get_phrase_token(
     token: *mut PhraseTokenT,
 ) -> bool {
     let inst = borrow_or_return!(instance, instance_ref, false);
-    write_if_nonnull!(token, oxpinyin::dictionary::NULL_TOKEN);
+    write_if_nonnull!(token, NULL_TOKEN);
     let Some(value) = inst.core.phrase_token(index as usize) else {
         return false;
     };

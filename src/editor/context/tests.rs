@@ -19,7 +19,8 @@ fn directory_chunk_diagnostic(#[case] readable: bool) {
     });
     let probes = crate::dictionary::io::chunk::opens_directories();
     assert_eq!(calls, usize::from(probes));
-    assert_eq!(writes, probes && !readable);
+    // Where the loader cannot open a directory, the open fails and the line is written.
+    assert_eq!(writes, !probes || !readable);
 }
 
 use crate::editor::PINYIN_DEFAULT_OPTION_WORD as WORD;
@@ -92,7 +93,7 @@ use crate::dictionary::data::phrase_library::{ChunkItem, build_chunk};
 use crate::dictionary::user::toned_key;
 use crate::dictionary::vocab::{PhraseText, SyllableKey};
 #[cfg(unix)]
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 
 const GB: u8 = 1;
 const GBK: u8 = 2;
@@ -402,7 +403,7 @@ fn a_reload_maps_a_system_row_that_names_no_user_file() {
         phrase: vec![0x4f60],
         unigram: 7,
         prons: vec![(
-            vec![ChewingKey::from_pinyin("ni").expect("key").to_packed()],
+            vec![PhoneticKey::from_pinyin("ni").expect("key").to_packed()],
             7,
         )],
     };
@@ -1545,13 +1546,20 @@ mod native {
             .unwrap()
             .unwrap();
         assert!(context.has_complete_user_phrase(token));
-        let system = crate::dictionary::phrase_index_make_token(1, 1);
+        let system = crate::dictionary::vocab::phrase_index_make_token(1, 1);
         assert!(!context.has_complete_user_phrase(system));
         let mut instance = Instance::<Pinyin>::default();
         let mut session = context.session(&mut instance);
         assert_eq!(session.parse(PinyinInputMode::FullPinyin, b"dada"), Ok(4));
         // Without the sentence row, which would take the text of the user row.
-        assert!(session.guess_candidates(Column::new(0), 0x1).unwrap());
+        assert!(
+            session
+                .guess_candidates(
+                    Column::new(0),
+                    crate::editor::SortOptions::WITHOUT_SENTENCE_CANDIDATE
+                )
+                .unwrap()
+        );
         let key = session
             .candidates()
             .iter()
@@ -1616,7 +1624,7 @@ mod native {
         use crate::dictionary::data::phrase_library::{ChunkItem, build_chunk};
         let system = TempSystemDir::new("oversized-journal-record");
         let user = TempUserDir::new("oversized-journal-record");
-        let ni = crate::input::parser::ChewingKey::from_pinyin("ni")
+        let ni = crate::input::parser::PhoneticKey::from_pinyin("ni")
             .unwrap()
             .to_packed();
         let chunk = build_chunk(&[(

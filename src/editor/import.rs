@@ -10,11 +10,12 @@ use crate::editor::context::Context;
 use crate::editor::flavor::Flavor;
 
 /// Why an import did not reach its add.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum ImportError {
     // The Rust boundary emits one warning and returns false for this failure. There is no
     // corresponding pin lookup failure.
     /// The phrase-table probe failed before an add could be planned.
+    #[error("the phrase-table probe failed")]
     LookupFailed,
 }
 

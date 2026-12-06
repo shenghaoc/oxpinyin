@@ -143,7 +143,7 @@ pub unsafe extern "C" fn pinyin_parse_chewing(
         // The borrow ends in this statement.
         unsafe { crate::ffi::borrow_c_string(onechewing) }
         .map_or(&[][..], std::ffi::CStr::to_bytes);
-    inst.core.parse_one_chewing(text).is_some_and(|key| {
+    inst.core.parse_one_zhuyin(text).is_some_and(|key| {
         // SAFETY: Null-checked above.
         unsafe { *onekey = ChewingKey::from_core(key) };
         true
@@ -188,7 +188,7 @@ pub unsafe extern "C" fn pinyin_get_luoma_pinyin_string(
         display_string_getter(
             key,
             utf8_str,
-            oxpinyin::input::ChewingKey::luoma_pinyin_text,
+            oxpinyin::input::PhoneticKey::luoma_pinyin_text,
         )
     }
 }
@@ -229,7 +229,7 @@ pub unsafe extern "C" fn pinyin_get_secondary_zhuyin_string(
         display_string_getter(
             key,
             utf8_str,
-            oxpinyin::input::ChewingKey::secondary_zhuyin_text,
+            oxpinyin::input::PhoneticKey::secondary_zhuyin_text,
         )
     }
 }
@@ -247,7 +247,7 @@ pub unsafe extern "C" fn pinyin_get_secondary_zhuyin_string(
 unsafe fn display_string_getter(
     key: *mut ChewingKey,
     utf8_str: *mut *mut GChar,
-    render: impl FnOnce(oxpinyin::input::ChewingKey) -> oxpinyin::input::KeyText,
+    render: impl FnOnce(oxpinyin::input::PhoneticKey) -> oxpinyin::input::KeyText,
 ) -> bool {
     // The pin never reads `instance` (`pinyin.cpp:2729-2749`); it writes
     // `*utf8_str` before any check, so a NULL out stays guarded (row 41).
@@ -265,7 +265,7 @@ unsafe fn display_string_getter(
         core.elements_in_dims(),
         "the pin asserts at chewing_key.cpp:30-32"
     );
-    if core.table_index() == 0 {
+    if !core.has_spelling() {
         return false;
     }
     assert!(core.tone_in_dims(), "the pin asserts at chewing_key.cpp:40");

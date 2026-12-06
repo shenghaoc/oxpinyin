@@ -5,7 +5,7 @@
 //! the user store both keep library sets, so the type lives here, below
 //! both.
 
-use crate::dictionary::vocab::PHRASE_INDEX_LIBRARY_COUNT;
+use crate::dictionary::vocab::PHRASE_LIBRARY_COUNT;
 
 /// A set of phrase libraries, walked in ascending order: one bit per
 /// library. An index of 16 or more is never in the set.
@@ -20,7 +20,7 @@ impl LibrarySet {
     }
 
     const fn bit(library: u8) -> u16 {
-        if library < PHRASE_INDEX_LIBRARY_COUNT {
+        if library < PHRASE_LIBRARY_COUNT {
             1 << library
         } else {
             0
@@ -71,7 +71,7 @@ impl LibrarySet {
     #[cfg(test)]
     #[must_use]
     pub(crate) fn iter(&self) -> impl DoubleEndedIterator<Item = u8> + use<'_> {
-        (0..PHRASE_INDEX_LIBRARY_COUNT).filter(|library| self.contains(library))
+        (0..PHRASE_LIBRARY_COUNT).filter(|library| self.contains(library))
     }
 }
 

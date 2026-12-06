@@ -14,8 +14,7 @@ pub struct Live {
     pub(crate) options: OptionBits,
     /// The full-pinyin scheme.
     pub(crate) full_scheme: FullPinyinScheme,
-    /// The double-pinyin scheme. Never [`DoublePinyinScheme::Customized`]: the pin
-    /// aborts there.
+    /// The double-pinyin scheme.
     pub(crate) double_scheme: DoublePinyinScheme,
     /// Whether the double scheme's fallback table is suppressed — the pin's
     /// half-mutation (`pinyin_parser2.cpp:580` + `:614`): the out-of-enum setter arm
@@ -80,7 +79,7 @@ pub enum PinyinInputMode {
     /// `pinyin_parse_more_double_pinyins`.
     DoublePinyin,
     /// `pinyin_parse_more_chewings`.
-    Chewing,
+    Zhuyin,
 }
 
 /// The parse entry points of libzhuyin.
@@ -89,7 +88,7 @@ pub enum ZhuyinInputMode {
     /// `zhuyin_parse_more_full_pinyins`.
     FullPinyin,
     /// `zhuyin_parse_more_chewings`.
-    Chewing,
+    Zhuyin,
 }
 
 /// The schemes of a libpinyin context. A new context has the header defaults: Hanyu

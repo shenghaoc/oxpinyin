@@ -258,13 +258,13 @@ impl UserStore {
             .add(&words, token)
             .map_err(|_| UserStoreError::Persistence)?;
         for reading in view.pronunciations() {
-            let keys: Vec<crate::input::parser::ChewingKey> = reading
+            let keys: Vec<crate::input::parser::PhoneticKey> = reading
                 .keys
                 .as_chunks::<2>()
                 .0
                 .iter()
                 .map(|pair| {
-                    crate::input::parser::ChewingKey::from_packed(u16::from_le_bytes(*pair))
+                    crate::input::parser::PhoneticKey::from_packed(u16::from_le_bytes(*pair))
                 })
                 .collect();
             phrases.index.add(&keys, token);
@@ -488,10 +488,10 @@ impl UserStore {
                 .phrase_table
                 .add(words, token)
                 .map_err(|_| UserStoreError::Persistence)?;
-            let chewing: Vec<crate::input::parser::ChewingKey> = packed
+            let chewing: Vec<crate::input::parser::PhoneticKey> = packed
                 .iter()
                 .copied()
-                .map(crate::input::parser::ChewingKey::from_packed)
+                .map(crate::input::parser::PhoneticKey::from_packed)
                 .collect();
             phrases.index.add(&chewing, token);
         }
@@ -561,10 +561,10 @@ impl UserStore {
             .phrase_table
             .add(words, token)
             .map_err(|_| UserStoreError::Persistence)?;
-        let chewing: Vec<crate::input::parser::ChewingKey> = packed
+        let chewing: Vec<crate::input::parser::PhoneticKey> = packed
             .iter()
             .copied()
-            .map(crate::input::parser::ChewingKey::from_packed)
+            .map(crate::input::parser::PhoneticKey::from_packed)
             .collect();
         phrases.index.add(&chewing, token);
         drop(phrases);
@@ -660,10 +660,10 @@ impl UserStore {
             .remove(&item.phrase, token)
             .map_err(|_| UserStoreError::Persistence)?;
         for (packed, _) in &item.prons {
-            let keys: Vec<crate::input::parser::ChewingKey> = packed
+            let keys: Vec<crate::input::parser::PhoneticKey> = packed
                 .iter()
                 .copied()
-                .map(crate::input::parser::ChewingKey::from_packed)
+                .map(crate::input::parser::PhoneticKey::from_packed)
                 .collect();
             if !phrases.index.remove(&keys, token) {
                 return Err(UserStoreError::UserReadingRemoval);
@@ -705,7 +705,7 @@ impl UserStore {
             packed
                 .iter()
                 .copied()
-                .map(crate::input::parser::ChewingKey::from_packed)
+                .map(crate::input::parser::PhoneticKey::from_packed)
                 .collect()
         });
         if !phrases.index.can_remove(readings, token) {

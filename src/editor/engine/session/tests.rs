@@ -517,7 +517,7 @@ fn training_refuses_a_stale_forced_token_at_a_later_span() {
 fn a_stored_phrase_trains_with_its_stored_length() {
     use crate::conversion::constraint::PhraseSpan;
 
-    struct Readings(Vec<Vec<crate::input::parser::ChewingKey>>);
+    struct Readings(Vec<Vec<crate::input::parser::PhoneticKey>>);
     impl UserModel for Readings {
         type Error = EngineError;
 
@@ -1754,6 +1754,10 @@ fn a_shorter_reparse_keeps_the_guessed_store_for_a_differing_row_write() {
         session.constraints.cell(0),
         Some(crate::conversion::constraint::Cell::OneStep { end: 3, .. })
     ));
+    // The row spans past the two bytes of input; the record stops at their end, and a
+    // further parse reads the record's prefix of the input.
+    assert_eq!(session.record.consumed(), 2);
+    session.replace_raw("nihao").expect("a further parse");
     assert!(
         session.clear_constraint(0),
         "the differing phrase's write lands after a shorter reparse"
@@ -2627,12 +2631,12 @@ impl PhraseList for ItemDictionary {
 
 /// A phrase item's readings in stored order: each one's keys, tones
 /// included, and its frequency.
-type Rows = Vec<(Vec<crate::input::parser::ChewingKey>, u32)>;
+type Rows = Vec<(Vec<crate::input::parser::PhoneticKey>, u32)>;
 
 /// The `PhraseItem` bytes `rows` stand for (074a2219 `phrase_index.h:56`):
 /// a placeholder text as long as the readings, then each reading's packed
 /// keys and frequency.
-fn item_bytes(rows: &[(Vec<crate::input::parser::ChewingKey>, u32)]) -> Vec<u8> {
+fn item_bytes(rows: &[(Vec<crate::input::parser::PhoneticKey>, u32)]) -> Vec<u8> {
     let length = rows.first().map_or(0, |(keys, _)| keys.len());
     assert!(
         rows.iter().all(|(keys, _)| keys.len() == length),
@@ -2658,11 +2662,11 @@ fn item_bytes(rows: &[(Vec<crate::input::parser::ChewingKey>, u32)]) -> Vec<u8> 
 /// 中华人民 and 种花人民 as one item: `zhong1 hua2 ren2 min2` (frequency 50)
 /// and `zhong3 hua1 ren2 min2` (frequency 1).
 fn wide_abbreviation_item() -> Rows {
-    let reading = |spellings: [(&str, u8); 4]| -> Vec<crate::input::parser::ChewingKey> {
+    let reading = |spellings: [(&str, u8); 4]| -> Vec<crate::input::parser::PhoneticKey> {
         spellings
             .into_iter()
             .map(|(spelling, tone)| {
-                crate::input::parser::ChewingKey::from_pinyin(spelling)
+                crate::input::parser::PhoneticKey::from_pinyin(spelling)
                     .expect("a pinyin spelling")
                     .with_tone(tone)
             })
@@ -2721,7 +2725,7 @@ fn a_forcing_over_a_wide_abbreviation_survives_the_next_guess() {
 #[test]
 fn a_forcing_the_stored_pronunciations_do_not_spell_is_dropped() {
     let chao = |tone| {
-        crate::input::parser::ChewingKey::from_pinyin("chao")
+        crate::input::parser::PhoneticKey::from_pinyin("chao")
             .expect("chao")
             .with_tone(tone)
     };
@@ -2860,7 +2864,7 @@ fn longer_unigram_ties_follow_library_order_before_matrix_path_order() {
 #[test]
 fn matrix_appends_keep_multiplicity_and_column_wide_fuzzy_order() {
     use crate::input::OptionBits;
-    use crate::input::parser::ChewingKey;
+    use crate::input::parser::PhoneticKey;
     let options =
         OptionBits::PINYIN_AMB_L_N | OptionBits::PINYIN_AMB_L_R | OptionBits::PINYIN_AMB_AN_ANG;
     let lan = SyllableKey::from_text("lan").unwrap();
@@ -2902,7 +2906,7 @@ fn matrix_appends_keep_multiplicity_and_column_wide_fuzzy_order() {
     assert!(!placed.zeros[0]);
     assert_eq!(
         parsed[0].key(),
-        ChewingKey::from_pinyin("lan").unwrap().with_tone(2)
+        PhoneticKey::from_pinyin("lan").unwrap().with_tone(2)
     );
 }
 
@@ -2910,12 +2914,12 @@ fn matrix_appends_keep_multiplicity_and_column_wide_fuzzy_order() {
 #[test]
 fn a_packed_fuzzy_final_without_a_syllable_row_stays_in_both_matrices() {
     use crate::input::OptionBits;
-    use crate::input::parser::ChewingKey;
+    use crate::input::parser::PhoneticKey;
     let shun = SyllableKey::from_text("shun").unwrap();
     let options = OptionBits::PINYIN_AMB_EN_ENG;
     let graph = SegmentGraph::build_exact(b"shun", &[ExactSegment::new(0, 4, shun, 3)]).unwrap();
     let scan = super::build_scan_matrix(&graph, options, false);
-    let alternate = ChewingKey {
+    let alternate = PhoneticKey {
         final_: 10,
         ..shun.chewing_key().with_tone(3)
     };
@@ -2954,7 +2958,7 @@ fn a_packed_fuzzy_final_without_a_syllable_row_stays_in_both_matrices() {
 // Basis: phonetic_lookup.cpp:142–163 and phonetic_key_matrix.cpp:534–600 at 074a2219.
 #[test]
 fn constraint_spelling_sums_duplicate_paths_at_the_f32_boundary() {
-    use crate::input::parser::ChewingKey;
+    use crate::input::parser::PhoneticKey;
     let ni = SyllableKey::from_text("ni").unwrap();
     let edge = ScanKey {
         key: ni,
@@ -2983,7 +2987,7 @@ fn constraint_spelling_sums_duplicate_paths_at_the_f32_boundary() {
                 1,
                 vec![
                     (vec![ni.chewing_key()], 1),
-                    (vec![ChewingKey::from_pinyin("hao").unwrap()], total - 1),
+                    (vec![PhoneticKey::from_pinyin("hao").unwrap()], total - 1),
                 ],
             )]
             .into(),

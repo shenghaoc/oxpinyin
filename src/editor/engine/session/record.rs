@@ -38,9 +38,11 @@ impl SelectionRecord {
     }
 
     /// Advances the composition offset, including a fallback n-best row
-    /// that matched no stored row.
-    pub(super) const fn set_consumed(&mut self, consumed: usize) {
-        self.consumed = consumed;
+    /// that matched no stored row. The offset stops at the end of the
+    /// `raw_len` bytes of input: an n-best row from results that a shorter
+    /// parse kept (`pinyin.cpp:1497-1525` leaves them) can span past it.
+    pub(super) fn set_consumed(&mut self, consumed: usize, raw_len: usize) {
+        self.consumed = consumed.min(raw_len);
     }
 
     /// Rebuilds the offset and history from the surviving forcings, in

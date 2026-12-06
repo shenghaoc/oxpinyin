@@ -138,7 +138,7 @@ fn originals() -> SystemOriginals {
         item(
             &[0x4f60],
             100,
-            &[(vec![ChewingKey::new(23, 0, 1, 0).to_packed()], 100)],
+            &[(vec![PhoneticKey::new(23, 0, 1, 0).to_packed()], 100)],
         ),
     );
     merged.insert(
@@ -146,7 +146,7 @@ fn originals() -> SystemOriginals {
         item(
             &[0x597d],
             50,
-            &[(vec![ChewingKey::new(7, 0, 13, 0).to_packed()], 50)],
+            &[(vec![PhoneticKey::new(7, 0, 13, 0).to_packed()], 50)],
         ),
     );
     crate::dictionary::user::LibraryTable::from([(
@@ -175,8 +175,8 @@ fn state() -> UserState {
         15,
         &[(
             vec![
-                ChewingKey::new(23, 0, 1, 0).to_packed(),
-                ChewingKey::new(7, 0, 13, 0).to_packed(),
+                PhoneticKey::new(23, 0, 1, 0).to_packed(),
+                PhoneticKey::new(7, 0, 13, 0).to_packed(),
             ],
             15,
         )],
@@ -195,7 +195,7 @@ fn state() -> UserState {
                 Some(item(
                     &[0x4f60],
                     100 + 69 * 7,
-                    &[(vec![ChewingKey::new(23, 0, 1, 0).to_packed()], 100 + 69)],
+                    &[(vec![PhoneticKey::new(23, 0, 1, 0).to_packed()], 100 + 69)],
                 )),
             )]),
         )]),
@@ -1178,7 +1178,7 @@ fn save_journals_empty_and_max_count_items_from_the_changed_baseline() {
         max_readings.extend((u32::from(key) + 1).to_le_bytes());
     }
     let mut live_item = vec![1, 1, 100, 0, 0, 0, 0x60, 0x4f, 0, 0];
-    live_item.extend(ChewingKey::new(23, 0, 1, 0).to_packed().to_le_bytes());
+    live_item.extend(PhoneticKey::new(23, 0, 1, 0).to_packed().to_le_bytes());
     live_item.extend([100, 0, 0, 0]);
 
     let journal = std::fs::read(dir.path().join("gb_char.dbin")).unwrap();
@@ -1942,7 +1942,7 @@ fn the_saved_records_are_backend_independent() {
 
 /// A fixed user state in which every table of the file set is non-empty.
 fn cross_backend_state() -> (UserState, SystemOriginals) {
-    let k = |i: u8, m: u8, f: u8| ChewingKey::new(i, m, f, 0).to_packed();
+    let k = |i: u8, m: u8, f: u8| PhoneticKey::new(i, m, f, 0).to_packed();
     let mut libraries = crate::dictionary::user::LibraryTable::new();
     libraries.insert(
         7_u8,

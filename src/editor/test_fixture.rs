@@ -231,7 +231,7 @@ pub(crate) fn choose<F: Flavor>(
 
 pub(crate) fn export_native<F: Flavor>(
     context: &Context<F>,
-    library: u32,
+    library: u8,
 ) -> Vec<(String, String, u64)> {
     let mut cursor = context.phrase_export_cursor(library);
     let mut result = Vec::new();

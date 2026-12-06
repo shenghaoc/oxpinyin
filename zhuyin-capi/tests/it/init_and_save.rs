@@ -32,7 +32,7 @@ use crate::support::zhuyin_parse_more_chewings;
 #[cfg(unix)]
 use crate::support::zhuyin_train;
 
-use oxpinyin::dictionary::USER_DICTIONARY;
+use oxpinyin::__internal::vocab::USER_DICTIONARY;
 
 use std::path::Path;
 

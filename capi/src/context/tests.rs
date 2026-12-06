@@ -3,7 +3,6 @@
     reason = "each call passes handles and buffers from this test's own fixture, under the contract in the function's # Safety section"
 )]
 
-#[cfg(unix)]
 use crate::candidates::{pinyin_choose_candidate, pinyin_train};
 use crate::test_support::token_of;
 #[cfg(unix)]

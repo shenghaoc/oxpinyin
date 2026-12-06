@@ -28,9 +28,9 @@
 //! difference (0.52 vs 0.88 on a 25-sentence corpus).
 
 use oxpinyin::__internal::data::PhraseLibraries;
-use oxpinyin::__internal::vocab::{PhraseEntry, SENTENCE_START};
-use oxpinyin::dictionary::{MAX_PHRASE_LENGTH, NULL_TOKEN, PhraseToken};
-use oxpinyin::input::ChewingKey;
+use oxpinyin::__internal::vocab::{MAX_PHRASE_LENGTH, NULL_TOKEN, PhraseEntry, SENTENCE_START};
+use oxpinyin::dictionary::PhraseToken;
+use oxpinyin::input::PhoneticKey;
 use rustc_hash::FxHashMap;
 
 use oxpinyin::__internal::model::PhraseList;
@@ -48,7 +48,7 @@ pub struct LibraryPhraseSource<'a> {
 }
 
 impl LibraryPhraseSource<'_> {
-    fn best_keys(&self, token: PhraseToken) -> Option<Vec<ChewingKey>> {
+    fn best_keys(&self, token: PhraseToken) -> Option<Vec<PhoneticKey>> {
         // All stored readings compete, including partial and unspellable
         // keys. Strict improvement keeps the first tie and index 0 at zero
         // (`eval_correction_rate.cpp:47-60`). Convert only the winner.
@@ -64,7 +64,7 @@ impl LibraryPhraseSource<'_> {
                 .as_chunks::<2>()
                 .0
                 .iter()
-                .map(|pair| ChewingKey::from_packed(u16::from_le_bytes(*pair)))
+                .map(|pair| PhoneticKey::from_packed(u16::from_le_bytes(*pair)))
                 .collect(),
         )
     }
@@ -72,7 +72,7 @@ impl LibraryPhraseSource<'_> {
     fn text(&self, token: PhraseToken) -> Option<String> {
         self.libraries
             .phrase_text(token)
-            .and_then(|text| oxpinyin::__internal::phrase_text_as_str(&text).map(ToOwned::to_owned))
+            .and_then(|text| text.as_str().map(ToOwned::to_owned))
     }
 }
 
@@ -103,7 +103,7 @@ pub fn correction_rate<D>(
     sentences: &[Vec<PhraseToken>],
 ) -> Option<EvalReport>
 where
-    D: PhraseList<Syllable = ChewingKey>,
+    D: PhraseList<Syllable = PhoneticKey>,
 {
     let mut tested = 0;
     let mut passed = 0;
@@ -143,7 +143,7 @@ where
 fn sentence_keys(
     phrases: &LibraryPhraseSource<'_>,
     sentence: &[PhraseToken],
-) -> Option<Vec<ChewingKey>> {
+) -> Option<Vec<PhoneticKey>> {
     let mut keys = Vec::new();
     for &token in sentence {
         keys.extend(phrases.best_keys(token)?);
@@ -222,10 +222,10 @@ struct ScoreCtx<'a, 'tables> {
 fn get_nbest_match<D>(
     dictionary: &D,
     model: &EvalLanguageModel,
-    keys: &[ChewingKey],
+    keys: &[PhoneticKey],
 ) -> Option<Vec<PhraseToken>>
 where
-    D: PhraseList<Syllable = ChewingKey>,
+    D: PhraseList<Syllable = PhoneticKey>,
 {
     if keys.is_empty() {
         return Some(Vec::new());
@@ -257,7 +257,7 @@ where
         for m in i + 1..nstep {
             // search_matrix skips zero cells and limits the collected keys
             // (`phonetic_key_matrix.cpp:362-369,389-393`).
-            phrase_keys += usize::from(keys[m - 1] != ChewingKey::default());
+            phrase_keys += usize::from(keys[m - 1] != PhoneticKey::default());
             if phrase_keys > MAX_PHRASE_LENGTH {
                 break;
             }
@@ -280,9 +280,9 @@ where
 
 /// `search_matrix` for one key span: the phrases the span spells exactly, in
 /// token order, each priced with its pronunciation possibility.
-fn priced_entries<D>(dictionary: &D, span: &[ChewingKey]) -> Vec<PhraseEntry>
+fn priced_entries<D>(dictionary: &D, span: &[PhoneticKey]) -> Vec<PhraseEntry>
 where
-    D: PhraseList<Syllable = ChewingKey>,
+    D: PhraseList<Syllable = PhoneticKey>,
 {
     let mut entries = dictionary.lookup(span);
     // Library-then-token order (`prepare_ranges` walk): token ascending, so

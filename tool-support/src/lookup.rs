@@ -4,8 +4,8 @@ use crate::parser::{Key, Parse};
 use oxpinyin::__internal::graph::Edge;
 use oxpinyin::__internal::graph::SegmentGraph;
 use oxpinyin::__internal::input::SyllableKey;
-use oxpinyin::input::ChewingKey;
 use oxpinyin::input::OptionBits;
+use oxpinyin::input::PhoneticKey;
 
 /// Converts a selected path into the consumed byte prefix and key spans.
 #[must_use]
@@ -52,7 +52,7 @@ impl PreparedLookup {
         };
         (0..columns).flat_map(|position| {
             let zero = self.matrix.has_zero(position).then(|| Key {
-                key: oxpinyin::input::ChewingKey::default(),
+                key: oxpinyin::input::PhoneticKey::default(),
                 span: position..position + 1,
             });
             let keys = self
@@ -61,7 +61,7 @@ impl PreparedLookup {
                 .unwrap_or_default()
                 .iter()
                 .map(|key| Key {
-                    key: ChewingKey {
+                    key: PhoneticKey {
                         tone: key.tone,
                         ..key.key.chewing_key()
                     },

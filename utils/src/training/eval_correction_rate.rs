@@ -21,9 +21,9 @@ use std::path::Path;
 
 use oxpinyin::__internal::data::PhraseLibraries;
 use oxpinyin::__internal::model::PhraseList;
-use oxpinyin::__internal::vocab::{PhraseEntry, phrase_index_library_index};
-use oxpinyin::dictionary::{NULL_TOKEN, PhraseToken};
-use oxpinyin::input::ChewingKey;
+use oxpinyin::__internal::vocab::{NULL_TOKEN, PhraseEntry, phrase_index_library_index};
+use oxpinyin::dictionary::PhraseToken;
+use oxpinyin::input::PhoneticKey;
 use oxpinyin_tool_support::data::PinyinIndexTable;
 use oxpinyin_tool_support::input as tool;
 use oxpinyin_tool_support::input::LineReader;
@@ -175,9 +175,9 @@ struct EvalDictionary<'a> {
 }
 
 impl PhraseList for EvalDictionary<'_> {
-    type Syllable = ChewingKey;
+    type Syllable = PhoneticKey;
 
-    fn lookup(&self, keys: &[ChewingKey]) -> Vec<PhraseEntry> {
+    fn lookup(&self, keys: &[PhoneticKey]) -> Vec<PhraseEntry> {
         let Some(pinyin) = self.pinyin else {
             return Vec::new();
         };
@@ -210,7 +210,7 @@ impl PhraseList for EvalDictionary<'_> {
     }
 
     /// `SEARCH_CONTINUED`: the query's index key exists in the DBM.
-    fn phrase_prefix_exists(&self, keys: &[ChewingKey]) -> bool {
+    fn phrase_prefix_exists(&self, keys: &[PhoneticKey]) -> bool {
         let Some(pinyin) = self.pinyin else {
             return false;
         };
@@ -224,12 +224,12 @@ impl PhraseList for EvalDictionary<'_> {
 
 // fill_matrix retains zero cells; search_matrix and pronunciation pricing
 // skip them (`phonetic_key_matrix.cpp:389-393,567-574` at 074a2219).
-fn matrix_keys(keys: &[ChewingKey]) -> Cow<'_, [ChewingKey]> {
-    if keys.contains(&ChewingKey::default()) {
+fn matrix_keys(keys: &[PhoneticKey]) -> Cow<'_, [PhoneticKey]> {
+    if keys.contains(&PhoneticKey::default()) {
         Cow::Owned(
             keys.iter()
                 .copied()
-                .filter(|key| *key != ChewingKey::default())
+                .filter(|key| *key != PhoneticKey::default())
                 .collect(),
         )
     } else {

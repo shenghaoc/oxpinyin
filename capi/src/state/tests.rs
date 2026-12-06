@@ -32,7 +32,7 @@ fn handles_retain_context_and_borrow_the_live_backing() {
         // A write through the mutable view of the instance is what the next
         // shared view reads.
         assert!(!instance_ref(instance).core.candidates().is_empty());
-        instance_mut(instance).core.clear_candidates();
+        oxpinyin::__internal::clear_candidates(&mut instance_mut(instance).core);
         assert!(instance_ref(instance).core.candidates().is_empty());
         let owner = Rc::clone(instance_ref(instance).owner);
         assert!(!oxpinyin::__internal::is_modified(&owner_ref(&owner).core));

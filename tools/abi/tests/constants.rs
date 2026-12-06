@@ -1,7 +1,7 @@
 //! Compare both headers with oxpinyin constants and the pin's keyboard scheme values.
 
 use super::bindings::{pinyin, zhuyin};
-use oxpinyin::dictionary;
+use oxpinyin::__internal::vocab;
 use oxpinyin::input::OptionBits;
 
 macro_rules! check {
@@ -53,20 +53,14 @@ fn header_constants_match_rust_and_pinned_schemes() {
     check!(DOUBLE_PINYIN_MS, 2);
     check!(ZHUYIN_DEFAULT, 1);
     check!(ZHUYIN_STANDARD, 1);
-    check!(PHRASE_MASK, dictionary::PHRASE_MASK);
-    check!(
-        PHRASE_INDEX_LIBRARY_MASK,
-        dictionary::PHRASE_INDEX_LIBRARY_MASK
-    );
-    check!(ADDON_DICTIONARY, u32::from(dictionary::ADDON_DICTIONARY));
-    check!(
-        NETWORK_DICTIONARY,
-        u32::from(dictionary::NETWORK_DICTIONARY)
-    );
-    check!(USER_DICTIONARY, u32::from(dictionary::USER_DICTIONARY));
-    check!(null_token, dictionary::NULL_TOKEN);
+    check!(PHRASE_MASK, vocab::PHRASE_MASK);
+    check!(PHRASE_INDEX_LIBRARY_MASK, vocab::PHRASE_INDEX_LIBRARY_MASK);
+    check!(ADDON_DICTIONARY, u32::from(vocab::ADDON_DICTIONARY));
+    check!(NETWORK_DICTIONARY, u32::from(vocab::NETWORK_DICTIONARY));
+    check!(USER_DICTIONARY, u32::from(vocab::USER_DICTIONARY));
+    check!(null_token, vocab::NULL_TOKEN);
     check!(
         OXPINYIN_USER_TOKEN,
-        dictionary::phrase_index_make_token(dictionary::USER_DICTIONARY, dictionary::NULL_TOKEN)
+        vocab::phrase_index_make_token(vocab::USER_DICTIONARY, vocab::NULL_TOKEN)
     );
 }

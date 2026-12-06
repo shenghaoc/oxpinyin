@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use crate::dictionary::data::phrase_library::PhraseLibrary;
 use crate::dictionary::data::phrase_library::{ChunkItem, build_chunk, encode_phrase_item};
 use crate::dictionary::data::user_files::{LogRecord, SystemVersions, encode_log_records};
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 
 use crate::dictionary::user::store::UserStore;
 use crate::dictionary::user::test_session::tempdir;
@@ -22,7 +22,7 @@ fn item(code: u32, unigram: u32) -> ChunkItem {
         phrase: vec![code],
         unigram,
         prons: vec![(
-            vec![ChewingKey::from_pinyin("ni").expect("key").to_packed()],
+            vec![PhoneticKey::from_pinyin("ni").expect("key").to_packed()],
             unigram,
         )],
     }
@@ -118,9 +118,10 @@ pub(super) fn header(old_total: u32, new_total: u32) -> LogRecord {
 fn a_journal_add_into_a_mapped_hole_is_readable() {
     let original = item(0x4e94, 10);
     let mut grown = original.clone();
-    grown
-        .prons
-        .push((vec![ChewingKey::from_pinyin("wu").unwrap().to_packed()], 11));
+    grown.prons.push((
+        vec![PhoneticKey::from_pinyin("wu").unwrap().to_packed()],
+        11,
+    ));
     let profile = Profile::records(
         "add-into-hole",
         &[

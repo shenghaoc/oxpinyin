@@ -1,5 +1,5 @@
 use super::{PhraseEntry, SYLLABLE_KEY_COUNT, SyllableKey};
-use crate::input::parser::{ChewingKey, Completeness};
+use crate::input::parser::{Completeness, PhoneticKey};
 
 // Rust dense IDs cover the frozen inventory; 074a2219 chewing_key.cpp:27–35 resolves each row's fields.
 #[test]
@@ -9,12 +9,12 @@ fn every_frozen_key_round_trips_through_its_id() {
         assert_eq!(key.index(), index);
         assert_eq!(SyllableKey::from_canonical_text(key.text()), Some(key));
         assert!(!key.text().is_empty());
-        let chewing = ChewingKey::from_pinyin(key.text()).expect("content row");
+        let chewing = PhoneticKey::from_pinyin(key.text()).expect("content row");
         assert_eq!(SyllableKey::from_chewing_key(chewing), Some(key));
         assert_eq!(key.chewing_key(), chewing);
     }
     assert_eq!(SyllableKey::from_index(SYLLABLE_KEY_COUNT), None);
-    assert_eq!(SyllableKey::from_chewing_key(ChewingKey::ZERO), None);
+    assert_eq!(SyllableKey::from_chewing_key(PhoneticKey::ZERO), None);
 }
 
 // Rust dense-ID contract makes 405..428 incomplete; canonical-only tiers stay off the raw pinyin surface.

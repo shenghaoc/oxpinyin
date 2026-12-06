@@ -142,7 +142,7 @@ Unsafe code is confined by module:
 ### Facades
 
 Both C crates use the context and instance types of `editor` ([C glue](design/editor.md#c-glue)).
-`ChewingKey` and its renderers are in `input`; the C crates' `keys.rs` holds only the exports and the failure shapes.
+`PhoneticKey` and its renderers are in `input`; the C crates' `keys.rs` holds only the exports and the failure shapes.
 The zhuyin cut follows the pin's boundary: a facade crate, a version script and a configure flag, not a split inside the engine.
 `ENABLE_LIBZHUYIN` does not remove chewing from `libpinyin.so`, and `libpinyin.ver` always exports `pinyin_parse_chewing` and `pinyin_get_zhuyin_string`.
 No symbol is feature-gated, so a bopomofo-only facade would be a new crate with no export moved.
@@ -197,7 +197,7 @@ The engine is independent of frameworks. Configuration and backend handles come 
 Neither libpinyin nor the engine has a settings store or a configuration-file parser; engine weights and language-model order are never user configuration.
 Frontends handle key dispatch and preedit display through the C API ([native Rust policy](findings/compatibility-policy.md#native-rust-implementation)).
 
-The C APIs/ABIs and the pin-compatible tools are the only supported interfaces ([interface ruling](constitution.md#external-interfaces)).
+The supported interfaces are the C APIs/ABIs, the `oxpinyin` Rust API and the pin-compatible tools ([interface ruling](constitution.md#external-interfaces)).
 The ABI gate checks the exact export set and how a consumer releases each pointer that the C ABI returns ([allocator-pairing register](findings/abi-allocator-pairing.md)).
 
 ## Threat model

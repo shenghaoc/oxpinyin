@@ -63,7 +63,7 @@ pub enum ChooseError {
 }
 
 /// Why a predicted choose did not train.
-#[derive(Debug, thiserror::Error)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum ChoosePredictedError {
     /// A user bigram value has a partial item tail that the pin reads past
     /// (`ngram.cpp:190`, `:241`).
@@ -75,7 +75,7 @@ pub enum ChoosePredictedError {
 }
 
 /// Why a user candidate was not removed.
-#[derive(Debug, thiserror::Error)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum RemoveError {
     /// The row has no token.
     #[error("the row has no token")]

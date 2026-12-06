@@ -103,7 +103,11 @@ pub mod user {
     };
 }
 pub mod vocab {
-    pub use crate::dictionary::vocab::{PhraseEntry, SENTENCE_START, phrase_index_library_index};
+    pub use crate::dictionary::vocab::{
+        ADDON_DICTIONARY, MAX_PHRASE_LENGTH, NETWORK_DICTIONARY, NULL_TOKEN,
+        PHRASE_INDEX_LIBRARY_MASK, PHRASE_MASK, PhraseEntry, SENTENCE_START, USER_DICTIONARY,
+        phrase_index_library_index, phrase_index_make_token,
+    };
 }
 
 /// File extension for [`crate::dictionary::store::DefaultStore`]'s native tables: the
@@ -113,8 +117,8 @@ pub const DEFAULT_STORE_EXT: &str = crate::dictionary::store::DefaultStore::FILE
 /// The key of a canonical pinyin spelling, tone zero, for the tools and the test
 /// fixtures that build stored keys from their spelling.
 #[must_use]
-pub fn chewing_key_from_pinyin(text: &str) -> Option<crate::input::ChewingKey> {
-    crate::input::ChewingKey::from_pinyin(text)
+pub fn chewing_key_from_pinyin(text: &str) -> Option<crate::input::PhoneticKey> {
+    crate::input::PhoneticKey::from_pinyin(text)
 }
 
 /// The code points of `text` before the first zero, in either representation, for the
@@ -142,13 +146,6 @@ pub fn sentence_phrase_from_text(
     crate::editor::SentencePhrase::from_text(text)
 }
 
-/// The ordinary NUL-free text of `text`, or `None` for stored words, for the tools that
-/// print a phrase.
-#[must_use]
-pub fn phrase_text_as_str(text: &crate::dictionary::PhraseText) -> Option<&str> {
-    text.as_str()
-}
-
 /// Whether an import of `phrase` with the full-pinyin reading `pinyin` into library
 /// `index` panics at one of the pin's asserts. Reads only. For the C crate's fuzz probe,
 /// which skips such a call.
@@ -170,6 +167,12 @@ pub fn import_pinyin_asserts(
 #[must_use]
 pub fn is_modified<F: crate::editor::Flavor>(context: &crate::editor::Context<F>) -> bool {
     context.runtime.user_store().is_modified()
+}
+
+/// Removes every candidate of the session's instance, as a guess does first. For the C
+/// crates' tests that check a write through a mutable instance view.
+pub fn clear_candidates<F: crate::editor::Flavor>(session: &mut crate::editor::Session<'_, F>) {
+    session.clear_candidates();
 }
 
 /// Types that the interfaces above return or accept.

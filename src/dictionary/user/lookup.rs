@@ -57,14 +57,14 @@ impl<'a> UserLookup<'a> {
 
     /// The trellis's with-tones query over the same stored records.
     #[must_use]
-    pub(crate) fn search_toned(&self, keys: &[crate::input::parser::ChewingKey]) -> Vec<u32> {
+    pub(crate) fn search_toned(&self, keys: &[crate::input::parser::PhoneticKey]) -> Vec<u32> {
         self.with_index(|index| index.search(keys))
     }
 
     /// Append the matching live entries in stored token order.
     pub(crate) fn lookup_into(
         &self,
-        keys: &[crate::input::parser::ChewingKey],
+        keys: &[crate::input::parser::PhoneticKey],
         out: &mut Vec<PhraseEntry>,
     ) {
         self.lookup_resolving_missing(keys, out, |_| None);
@@ -73,7 +73,7 @@ impl<'a> UserLookup<'a> {
     /// Appends live matches and calls the fallback for tokens without a live item.
     pub(crate) fn lookup_resolving_missing(
         &self,
-        keys: &[crate::input::parser::ChewingKey],
+        keys: &[crate::input::parser::PhoneticKey],
         out: &mut Vec<PhraseEntry>,
         mut missing: impl FnMut(u32) -> Option<PhraseText>,
     ) {

@@ -405,7 +405,7 @@ impl<
     /// pin's `reduce_tokens` appends from (`phrase_large_table3.h:79-95`).
     #[must_use]
     pub(crate) fn enabled_phrase_table_count(&self) -> usize {
-        (0..crate::dictionary::vocab::PHRASE_INDEX_LIBRARY_COUNT)
+        (0..crate::dictionary::vocab::PHRASE_LIBRARY_COUNT)
             .filter(|&library| {
                 self.dict.phrase_table_token_enabled(
                     crate::dictionary::vocab::phrase_index_make_token(library, 0),
