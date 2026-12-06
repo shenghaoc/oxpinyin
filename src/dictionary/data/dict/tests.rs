@@ -22,7 +22,10 @@ pub(crate) fn open_dictionary_parts(
     Ok((tables, libraries))
 }
 
-// 074a2219 pinyin.cpp:477-494 reaches the missing system filename at 284-290.
+// 074a2219 pinyin.cpp:477-494 reaches the missing system filename at 284-290. An absent
+// directory fails the `open` on every platform (memory_chunk.h:481-483), so the pin writes
+// its line. On Windows an existing directory fails the `open` too; on Unix the filesystem
+// decides (`a_fatal_row_is_judged_after_the_rows_before_it` in the library loop tests).
 #[test]
 fn addon_without_chunk_reports_null_chunk_name() {
     use crate::dictionary::data::phrase_library::LibraryError;
@@ -33,6 +36,14 @@ fn addon_without_chunk_reports_null_chunk_name() {
         addon.load_reporting(4, Path::new("unused")),
         Err(LibraryError::NullChunk)
     ));
+    #[cfg(windows)]
+    {
+        let dir = tempfile::tempdir().expect("scratch directory");
+        assert!(matches!(
+            addon.load_reporting(4, dir.path()),
+            Err(LibraryError::NullChunk)
+        ));
+    }
 }
 
 mod system_dictionary {

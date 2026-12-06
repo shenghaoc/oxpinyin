@@ -68,8 +68,9 @@ pub enum MaskOutError {
 /// Why [`Context::load_addon_phrase_library`] did not load.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum AddonLoadError {
-    /// The addon row names no chunk, and the directory in its place does not read as a
-    /// chunk header. The pin dies of SIGSEGV on the empty chunk there.
+    /// The addon row names no chunk, and the directory in its place cannot be opened
+    /// (Windows) or does not read as a chunk header. The pin dies of SIGSEGV on the
+    /// empty chunk there.
     #[error("the addon row names no chunk")]
     NullChunk,
 }
@@ -739,7 +740,7 @@ impl Context<Pinyin> {
     /// # Errors
     ///
     /// [`AddonLoadError::NullChunk`] when the addon row names no chunk and the directory
-    /// in its place does not read as a chunk header.
+    /// in its place cannot be opened or does not read as a chunk header.
     ///
     /// # Panics
     ///

@@ -19,7 +19,8 @@ fn directory_chunk_diagnostic(#[case] readable: bool) {
     });
     let probes = crate::dictionary::io::chunk::opens_directories();
     assert_eq!(calls, usize::from(probes));
-    assert_eq!(writes, probes && !readable);
+    // Where the loader cannot open a directory, the open fails and the line is written.
+    assert_eq!(writes, !probes || !readable);
 }
 
 use crate::editor::PINYIN_DEFAULT_OPTION_WORD as WORD;

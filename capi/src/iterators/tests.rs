@@ -5,7 +5,6 @@
 
 use crate::context::pinyin_save;
 use crate::test_support::drain_phrases;
-#[cfg(unix)]
 use crate::test_support::is_modified;
 #[cfg(unix)]
 use crate::test_support::take_exported_row;

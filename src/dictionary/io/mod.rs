@@ -1,7 +1,7 @@
 //! Native I/O for the library. This module owns configuration
 //! reads and writes, diagnostics, [`chunk`] mappings and writes, and path operations.
 //!
-//! [`c_string`] converts the prefix of a path that ends at its first NUL.
+//! [`path::c_string`] converts the prefix of a path that ends at its first NUL.
 
 // The external I/O boundary is described in docs/findings/external-io-boundary.md.
 
@@ -13,8 +13,8 @@ pub(crate) mod config;
 )]
 pub(crate) mod native;
 pub(crate) mod path;
-pub(crate) use path::{c_string, rename, unlink};
 pub use path::{path_from_bytes, path_to_bytes};
+pub(crate) use path::{rename, unlink};
 
 use std::ffi::CString;
 use std::path::Path;
