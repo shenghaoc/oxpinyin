@@ -68,7 +68,7 @@ End a borrow before you call a visitor or callback that can reach the same cell.
 ## Enums and matches
 
 `#[non_exhaustive]` is for public APIs that other teams use (Google Rust style guide).
-oxpinyin has no such API, because its Rust interfaces are internal ([interface ruling](constitution.md#external-interfaces)), so no enum or struct is marked `#[non_exhaustive]`.
+oxpinyin's Rust API is pre-1.0, and a 0.x minor release can add a variant or field as a breaking change ([interface ruling](constitution.md#external-interfaces)), so no enum or struct is marked `#[non_exhaustive]`.
 
 A match on an oxpinyin enum lists every variant and has no wildcard arm.
 Then the compiler flags every in-tree match when a variant is added.
@@ -104,8 +104,8 @@ The checksum is verified before use.
 
 ## Internal API simplicity
 
-The Rust interfaces are internal ([interface ruling](constitution.md#external-interfaces)).
-Each interface is written for its callers in the tree.
+The Rust API is pre-1.0 ([interface ruling](constitution.md#external-interfaces)).
+Each interface is written for what its callers need.
 
 The code uses concrete types, borrowed parameters and direct implementations.
 A generic parameter, a trait, a wrapper, a macro or a configurable builder exists only in one of these conditions:

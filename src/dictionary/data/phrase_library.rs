@@ -216,13 +216,17 @@ fn map_chunk(
 /// (`memory_chunk.h:486-489`), the pin writes `mmap %s failed!` naming `dir`
 /// and then dies of SIGSEGV on the empty chunk (`phrase_index.cpp:354`). The
 /// answer and warning stay the abort site's either way. The boundary says
-/// whether this platform lets the chunk loader open a directory; where it
-/// does not, the pin reaches neither branch.
+/// whether this platform lets the chunk loader open a directory. Where it
+/// does not (Windows), the `open` fails, `MemoryChunk::mmap` and
+/// `MemoryChunk::load` answer false before any header read
+/// (`memory_chunk.h:420-422`, `:481-483`), and the pin writes its line and
+/// goes on with the empty chunk, as for a directory that does not read as a
+/// chunk.
 pub(crate) fn writes_null_chunk_line(
     dir: &Path,
     reads_as_a_chunk: impl FnOnce(&Path) -> bool,
 ) -> bool {
-    crate::dictionary::io::chunk::opens_directories() && !reads_as_a_chunk(dir)
+    !crate::dictionary::io::chunk::opens_directories() || !reads_as_a_chunk(dir)
 }
 
 pub(crate) fn null_chunk_writes_mmap_line(dir: &Path) -> bool {

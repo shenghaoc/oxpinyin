@@ -309,10 +309,10 @@ pub unsafe extern "C" fn pinyin_guess_candidates(
     // Each row of the re-anchored window has its own span. A later
     // `pinyin_choose_candidate` selects the row's span, as the pin's reads
     // `m_begin` and `m_end` off the row.
-    match inst
-        .core
-        .guess_candidates(oxpinyin::input::Column::new(offset), sort_option)
-    {
+    match inst.core.guess_candidates(
+        oxpinyin::input::Column::new(offset),
+        oxpinyin::editor::SortOptions::from_bits_retain(sort_option),
+    ) {
         Ok(answer) => answer,
         // Register row 98: the DYNAMIC_ADJUST merge or read of the previous
         // token's grams reads past a partial value (class (b), one warning;

@@ -26,7 +26,7 @@ pub struct LookupCandidate;
 /// Byte-identical to the pinyin facade's `ChewingKey` (upstream declares one
 /// `_ChewingKey` shared by both facades, `zhuyin.h:21`). The representation is
 /// upstream's packed 16-bit word; the renderers decode it through
-/// [`oxpinyin::input::ChewingKey`].
+/// [`oxpinyin::input::PhoneticKey`].
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChewingKey {
@@ -46,7 +46,7 @@ impl ChewingKey {
 
     /// Packs the core elements into the ABI word.
     #[must_use]
-    pub(crate) const fn from_core(key: oxpinyin::input::ChewingKey) -> Self {
+    pub(crate) const fn from_core(key: oxpinyin::input::PhoneticKey) -> Self {
         Self {
             packed: key.to_packed(),
         }
@@ -54,8 +54,8 @@ impl ChewingKey {
 
     /// Decodes the word for the renderers.
     #[must_use]
-    pub(crate) const fn to_core(self) -> oxpinyin::input::ChewingKey {
-        oxpinyin::input::ChewingKey::from_packed(self.packed)
+    pub(crate) const fn to_core(self) -> oxpinyin::input::PhoneticKey {
+        oxpinyin::input::PhoneticKey::from_packed(self.packed)
     }
 }
 
@@ -140,6 +140,15 @@ pub type GUint = c_uint;
 
 /// `gchar` — `GLib` char (= `c_char`).
 pub type GChar = c_char;
+
+// ── Header literals ──────────────────────────────────────────────────
+
+/// `null_token` (`novel_types.h:121`): the token that names no phrase.
+pub(crate) const NULL_TOKEN: PhraseTokenT = 0;
+
+/// `TSI_DICTIONARY` (`novel_types.h:155`): the one library that
+/// `zhuyin_unload_phrase_library` refuses (`zhuyin.cpp:383-385`).
+pub(crate) const TSI_DICTIONARY: u8 = 1;
 
 #[cfg(test)]
 mod tests;

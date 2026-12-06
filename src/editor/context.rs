@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::dictionary::user::MaskStop;
 use crate::dictionary::user::{MaskLogs, UserStoreError};
+use crate::dictionary::vocab::PhraseToken;
 use crate::editor::flavor::{Flavor, Live, Pinyin};
 use crate::editor::instance::{Instance, InstanceMut, InstanceRead};
 use crate::editor::runtime::{FileType, OpenError, RemapStep, Runtime};
@@ -68,8 +69,9 @@ pub enum MaskOutError {
 /// Why [`Context::load_addon_phrase_library`] did not load.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum AddonLoadError {
-    /// The addon row names no chunk, and the directory in its place does not read as a
-    /// chunk header. The pin dies of SIGSEGV on the empty chunk there.
+    /// The addon row names no chunk, and the directory in its place cannot be opened
+    /// (Windows) or does not read as a chunk header. The pin dies of SIGSEGV on the
+    /// empty chunk there.
     #[error("the addon row names no chunk")]
     NullChunk,
 }
@@ -207,7 +209,7 @@ impl<F: Flavor> Context<F> {
     }
 
     /// Adds `delta` to the live unigram of `token`. Returns false on a failed update.
-    pub fn add_unigram_frequency(&mut self, token: u32, delta: u32) -> bool {
+    pub fn add_unigram_frequency(&mut self, token: PhraseToken, delta: u32) -> bool {
         self.runtime.add_unigram_delta(token, delta)
     }
 
@@ -249,7 +251,7 @@ impl<F: Flavor> Context<F> {
     /// are in memory: it says nothing of the stored-data panics of the user bigram mask
     /// that the removal also lists.
     #[must_use]
-    pub fn has_complete_user_phrase(&self, token: u32) -> bool {
+    pub fn has_complete_user_phrase(&self, token: PhraseToken) -> bool {
         crate::dictionary::is_user_token(token)
             && self.runtime.user_store().holds_complete_phrase(token)
     }
@@ -647,7 +649,7 @@ impl<F: Flavor> Context<F> {
     #[must_use]
     pub fn unload_phrase_library(&mut self, index: u8) -> bool {
         assert!(
-            index < crate::dictionary::PHRASE_INDEX_LIBRARY_COUNT,
+            index < crate::dictionary::PHRASE_LIBRARY_COUNT,
             "the pin asserts at pinyin.cpp:466, zhuyin.cpp:381"
         );
         let runtime = &self.runtime;
@@ -725,7 +727,7 @@ impl Context<Pinyin> {
     /// (`pinyin.cpp:499`).
     pub fn unload_system_addon(&mut self, index: u8) -> bool {
         assert!(
-            index < crate::dictionary::PHRASE_INDEX_LIBRARY_COUNT,
+            index < crate::dictionary::PHRASE_LIBRARY_COUNT,
             "the pin asserts at pinyin.cpp:499"
         );
         self.runtime.unload_system_addon(index)
@@ -739,7 +741,7 @@ impl Context<Pinyin> {
     /// # Errors
     ///
     /// [`AddonLoadError::NullChunk`] when the addon row names no chunk and the directory
-    /// in its place does not read as a chunk header.
+    /// in its place cannot be opened or does not read as a chunk header.
     ///
     /// # Panics
     ///
@@ -778,17 +780,19 @@ impl Context<Pinyin> {
 
     // pinyin_set_double_pinyin_scheme, pinyin.cpp:1155-1159; DoublePinyinParser2::set_scheme,
     // pinyin_parser2.cpp:578-615.
-    /// Selects the double-pinyin scheme, as the pin's parser does. A scheme brings its
-    /// fallback table back. `None`, for a value that names no scheme, keeps the scheme and
-    /// clears its fallback table (`pinyin_parser2.cpp:580`, `:614`). libzhuyin has no
-    /// double pinyin.
-    pub fn set_double_scheme(&mut self, scheme: Option<DoublePinyinScheme>) {
-        match scheme {
-            Some(scheme) => {
-                self.schemes.double = scheme;
-                self.schemes.double_fallback_cleared = false;
-            }
-            None => self.schemes.double_fallback_cleared = true,
-        }
+    /// Selects the double-pinyin scheme, as the pin's parser does, with its fallback
+    /// spellings: the key pairs that ZRM, PYJJ and XHE give syllables without an initial
+    /// (ZRM `aa` for `a`). libzhuyin has no double pinyin.
+    pub fn set_double_scheme(&mut self, scheme: DoublePinyinScheme) {
+        self.schemes.double = scheme;
+        self.schemes.double_fallback_cleared = false;
+    }
+
+    // DoublePinyinParser2::set_scheme, pinyin_parser2.cpp:580, :614.
+    /// Turns off the fallback spellings of the double-pinyin scheme and keeps the scheme:
+    /// what the pin's parser does for a value that names no scheme. The next
+    /// [`Self::set_double_scheme`] turns them back on.
+    pub fn clear_double_fallback(&mut self) {
+        self.schemes.double_fallback_cleared = true;
     }
 }

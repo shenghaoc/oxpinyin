@@ -22,7 +22,10 @@ pub(crate) fn open_dictionary_parts(
     Ok((tables, libraries))
 }
 
-// 074a2219 pinyin.cpp:477-494 reaches the missing system filename at 284-290.
+// 074a2219 pinyin.cpp:477-494 reaches the missing system filename at 284-290. An absent
+// directory fails the `open` on every platform (memory_chunk.h:481-483), so the pin writes
+// its line. On Windows an existing directory fails the `open` too; on Unix the filesystem
+// decides (`a_fatal_row_is_judged_after_the_rows_before_it` in the library loop tests).
 #[test]
 fn addon_without_chunk_reports_null_chunk_name() {
     use crate::dictionary::data::phrase_library::LibraryError;
@@ -33,14 +36,22 @@ fn addon_without_chunk_reports_null_chunk_name() {
         addon.load_reporting(4, Path::new("unused")),
         Err(LibraryError::NullChunk)
     ));
+    #[cfg(windows)]
+    {
+        let dir = tempfile::tempdir().expect("scratch directory");
+        assert!(matches!(
+            addon.load_reporting(4, dir.path()),
+            Err(LibraryError::NullChunk)
+        ));
+    }
 }
 
 mod system_dictionary {
-    use crate::dictionary::vocab::PHRASE_INDEX_LIBRARY_COUNT;
+    use crate::dictionary::vocab::PHRASE_LIBRARY_COUNT;
     use crate::{
         dictionary::model::{Dictionary, PhraseIndexRanges},
         dictionary::vocab::SyllableKey,
-        input::parser::ChewingKey,
+        input::parser::PhoneticKey,
     };
 
     use crate::dictionary::data::row_format::pinyin_index::{
@@ -86,11 +97,11 @@ mod system_dictionary {
         tempfile::Builder::new().prefix(prefix).tempdir().unwrap()
     }
 
-    fn key(spelling: &str) -> ChewingKey {
-        ChewingKey::from_pinyin(spelling).unwrap()
+    fn key(spelling: &str) -> PhoneticKey {
+        PhoneticKey::from_pinyin(spelling).unwrap()
     }
 
-    fn encode_items(entries: &[(u32, &[ChewingKey])]) -> Vec<u8> {
+    fn encode_items(entries: &[(u32, &[PhoneticKey])]) -> Vec<u8> {
         let mut buf = Vec::new();
         for (token, keys) in entries {
             buf.extend_from_slice(&encode_item(*token, keys));
@@ -120,8 +131,8 @@ mod system_dictionary {
         let ni2 = key("ni").with_tone(2);
         let hao3 = key("hao").with_tone(3);
 
-        let pron1 = |key: ChewingKey, freq: u32| (key.to_packed().to_le_bytes().to_vec(), freq);
-        let pron2 = |a: ChewingKey, b: ChewingKey| {
+        let pron1 = |key: PhoneticKey, freq: u32| (key.to_packed().to_le_bytes().to_vec(), freq);
+        let pron2 = |a: PhoneticKey, b: PhoneticKey| {
             let mut keys = a.to_packed().to_le_bytes().to_vec();
             keys.extend_from_slice(&b.to_packed().to_le_bytes());
             vec![(keys, 5_u32)]
@@ -217,7 +228,7 @@ mod system_dictionary {
             (0x0100_0012, &[ni3][..]),
             (0x0100_0013, &[ni3][..]),
         ]);
-        let n_key = ChewingKey::new(ni.initial, 0, 0, 0);
+        let n_key = PhoneticKey::new(ni.initial, 0, 0, 0);
         write_raw_rows::<DefaultStore>(
             &dir.path().join(SystemDbm::PinyinIndex.file_name()),
             &[
@@ -227,7 +238,7 @@ mod system_dictionary {
             ],
         );
         write_raw_rows::<DefaultStore>(&dir.path().join(SystemDbm::PhraseIndex.file_name()), &[]);
-        let pron = |key: ChewingKey| vec![(key.to_packed().to_le_bytes().to_vec(), 5_u32)];
+        let pron = |key: PhoneticKey| vec![(key.to_packed().to_le_bytes().to_vec(), 5_u32)];
         let mut builder = ChunkBuilder::new(20);
         builder.add(0x10, 5, "你", pron(ni3));
         builder.add(0x11, 5, "拟", pron(ni3));
@@ -242,7 +253,7 @@ mod system_dictionary {
     fn convert_ranges(dict: &SystemDictionary<'_>, tones: &[u8]) -> (Spans, Vec<String>) {
         let mut ranges = PhraseIndexRanges::new();
         dict.trellis_ranges(&syls("ni"), tones, &mut ranges);
-        let spans = (0..usize::from(PHRASE_INDEX_LIBRARY_COUNT))
+        let spans = (0..usize::from(PHRASE_LIBRARY_COUNT))
             .map(|library| {
                 ranges
                     .ranges(library)

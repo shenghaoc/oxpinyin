@@ -11,7 +11,7 @@ use crate::dict::zhuyin_token_get_phrase;
 
 use crate::test_support::{TempUserDir, close, cstr, open_with_user, take_sentence, tokens_of};
 
-use oxpinyin::dictionary::USER_DICTIONARY;
+use oxpinyin::__internal::vocab::USER_DICTIONARY;
 
 /// libzhuyin's import parses the reading with `ZhuyinDirectParser2` under
 /// `USE_TONE | FORCE_TONE` (`zhuyin.cpp:515-523` at 074a2219). The parser splits on `' '` and
@@ -81,7 +81,7 @@ fn the_import_parser_skips_separator_runs_and_refuses_a_leading_one() {
             // SAFETY: the array is this test's own and is not used again.
             unsafe { glib_sys::g_array_free(keys, 1) };
             let key = |spelling: &str| {
-                oxpinyin::input::ChewingKey {
+                oxpinyin::input::PhoneticKey {
                     tone: 3,
                     ..oxpinyin::__internal::chewing_key_from_pinyin(spelling).expect("a syllable")
                 }

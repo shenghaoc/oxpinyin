@@ -17,7 +17,7 @@ pub const PHRASE_INDEX_LIBRARY_MASK: u32 = 0x0F00_0000;
 
 // PHRASE_INDEX_LIBRARY_COUNT, novel_types.h:43.
 /// Number of addressable phrase libraries.
-pub const PHRASE_INDEX_LIBRARY_COUNT: u8 = 16;
+pub const PHRASE_LIBRARY_COUNT: u8 = 16;
 
 // MAX_PHRASE_LENGTH, novel_types.h:119; pinyin.cpp:639–644,3678.
 /// Maximum number of keys in a phrase lookup. Import accepts fewer than this many UCS-4
@@ -31,14 +31,6 @@ pub const NULL_TOKEN: u32 = 0;
 // sentence_start, novel_types.h:122.
 /// Predecessor token of the first phrase in a sentence.
 pub const SENTENCE_START: u32 = 1;
-
-// TSI_DICTIONARY, novel_types.h:155.
-/// Default Zhuyin phrase library.
-pub const TSI_DICTIONARY: u8 = 1;
-
-// GBK_DICTIONARY, novel_types.h:156.
-/// Library for the GBK dictionary.
-pub const GBK_DICTIONARY: u8 = 2;
 
 // ADDON_DICTIONARY, novel_types.h:159; addon.bin is a USER_FILE entry. See
 // docs/design/conversion.md#window-scan and docs/design/conversion.md#addon-promotion.

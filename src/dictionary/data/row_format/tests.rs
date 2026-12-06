@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 
 // Rust encode_token_key writes a little-endian u32.
 #[test]
@@ -20,15 +20,15 @@ fn item2_stride_matches_upstream_sizeof() {
 #[test]
 fn index_keys_encode_the_selected_keyspace() {
     use pinyin_index::{encode_complete_key, encode_incomplete_key};
-    let keys = [ChewingKey::new(1, 0, 2, 3), ChewingKey::new(3, 1, 4, 0)];
+    let keys = [PhoneticKey::new(1, 0, 2, 3), PhoneticKey::new(3, 1, 4, 0)];
     for (encoded, expected) in [
         (
             encode_complete_key(&keys),
-            [ChewingKey::new(1, 0, 2, 0), ChewingKey::new(3, 1, 4, 0)],
+            [PhoneticKey::new(1, 0, 2, 0), PhoneticKey::new(3, 1, 4, 0)],
         ),
         (
             encode_incomplete_key(&keys),
-            [ChewingKey::new(1, 0, 0, 0), ChewingKey::new(3, 0, 0, 0)],
+            [PhoneticKey::new(1, 0, 0, 0), PhoneticKey::new(3, 0, 0, 0)],
         ),
     ] {
         assert_eq!(
@@ -45,8 +45,8 @@ fn round_trip_multi_key_item_and_multi_record_value() {
     let ni_hao = PinyinIndexItem {
         token: 0x0100_0099,
         keys: vec![
-            ChewingKey::new(14, 0, 7, 3), // ni3
-            ChewingKey::new(8, 0, 2, 3),  // hao3
+            PhoneticKey::new(14, 0, 7, 3), // ni3
+            PhoneticKey::new(8, 0, 2, 3),  // hao3
         ],
     };
     let encoded = encode_items(std::slice::from_ref(&ni_hao));
@@ -56,11 +56,11 @@ fn round_trip_multi_key_item_and_multi_record_value() {
     let items = vec![
         PinyinIndexItem {
             token: 0x0100_0001,
-            keys: vec![ChewingKey::new(1, 0, 2, 1)],
+            keys: vec![PhoneticKey::new(1, 0, 2, 1)],
         },
         PinyinIndexItem {
             token: 0x0100_0002,
-            keys: vec![ChewingKey::new(1, 0, 2, 3)],
+            keys: vec![PhoneticKey::new(1, 0, 2, 3)],
         },
     ];
     let encoded = encode_items(&items);
@@ -72,8 +72,8 @@ fn round_trip_multi_key_item_and_multi_record_value() {
 #[test]
 fn item_bytes_are_the_little_endian_token_then_the_packed_keys() {
     use pinyin_index::encode_item;
-    let ni3 = ChewingKey::new(14, 0, 7, 3);
-    let hao3 = ChewingKey::new(8, 0, 2, 3);
+    let ni3 = PhoneticKey::new(14, 0, 7, 3);
+    let hao3 = PhoneticKey::new(8, 0, 2, 3);
     assert_eq!(
         encode_item(0x0100_0042, &[ni3]),
         [0x42, 0x00, 0x00, 0x01, 0x8E, 0x33, 0x00, 0x00]
@@ -88,7 +88,7 @@ fn item_bytes_are_the_little_endian_token_then_the_packed_keys() {
 #[test]
 fn decode_items_drops_a_partial_record_and_rejects_zero_length() {
     use pinyin_index::{decode_items, encode_item};
-    let ni3 = ChewingKey::new(1, 0, 2, 3);
+    let ni3 = PhoneticKey::new(1, 0, 2, 3);
     for keys in [vec![ni3], vec![ni3; 3]] {
         let mut row = encode_item(0x0100_0001, &keys);
         row.extend_from_slice(&encode_item(0x0100_0002, &keys)[..4]);

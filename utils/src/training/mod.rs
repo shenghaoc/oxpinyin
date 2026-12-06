@@ -14,7 +14,7 @@
 #![cfg_attr(not(test), deny(clippy::expect_used))]
 #![cfg_attr(not(test), deny(clippy::panic))]
 
-use oxpinyin::dictionary::NULL_TOKEN;
+use oxpinyin::__internal::vocab::NULL_TOKEN;
 use std::ffi::{CStr, CString};
 
 use oxpinyin::__internal::data::FileType;

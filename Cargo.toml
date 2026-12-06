@@ -101,7 +101,7 @@ kyotocabinet = ["dep:cc", "dep:cxx", "dep:cxx-build", "dep:system-deps"]
 bdb = ["dep:bindgen", "dep:system-deps"]
 
 [target.'cfg(windows)'.dev-dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation"] }
+windows-sys = { workspace = true, features = ["Win32_Foundation"] }
 
 [workspace]
 resolver = "3"
@@ -110,7 +110,7 @@ default-members = [".", "capi", "zhuyin-capi", "utils", "repl", "tool-support"]
 
 [workspace.package]
 # Lockstep 0.x while pre-1.0. The beta precedes the first 0.1.0 release.
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/shenghaoc/oxpinyin"
@@ -170,7 +170,7 @@ num_enum = { version = "0.7.6", default-features = false }
 # dependency toward the store. Cargo unifies
 # features, so one forwarding edge per crate reaches the store; every crate
 # that is built on its own keeps its `default` and peer features.
-oxpinyin = { path = ".", version = "=0.1.0-beta.1", default-features = false }
+oxpinyin = { path = ".", version = "=0.1.0-beta.2", default-features = false }
 bindgen = { version = "0.73.2", default-features = false, features = ["logging", "runtime"] }
 # The parser option word (oxpinyin OptionBits); no dependencies of its own.
 bitflags = "2.13"
@@ -190,6 +190,8 @@ memmap2 = { version = "0.9.11", default-features = false }
 # Test-only: collision-free, self-cleaning temp dirs for test harnesses.
 # Never a dependency of a shipping crate's normal or build graph.
 tempfile = "3.27"
+# Windows only. No features here: each crate names the Win32 modules it uses.
+windows-sys = "0.101.0"
 
 # Keep workspace file and line numbers in panic backtraces. The test
 # profile inherits dev; differential cells use dev at opt-level 1.

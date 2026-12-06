@@ -62,7 +62,7 @@ fn append_u32_le(buf: &mut Vec<u8>, words: impl Iterator<Item = u32>) {
 /// `docs/design/dictionary.md#pinyin-index`,
 /// `chewing_large_table2_tkrzwdb.cpp:133-296`.
 pub(crate) mod pinyin_index {
-    use crate::input::parser::ChewingKey;
+    use crate::input::parser::PhoneticKey;
 
     use crate::dictionary::data::phrase_library::CHEWING_KEY_SIZE;
 
@@ -83,7 +83,7 @@ pub(crate) mod pinyin_index {
     }
 
     /// The packed two-byte little-endian form of one key.
-    const fn pack(key: ChewingKey) -> [u8; CHEWING_KEY_SIZE] {
+    const fn pack(key: PhoneticKey) -> [u8; CHEWING_KEY_SIZE] {
         key.to_packed().to_le_bytes()
     }
 
@@ -94,10 +94,10 @@ pub(crate) mod pinyin_index {
     /// `chewing_large_table2_tkrzwdb.cpp:221-232` (`search`) zeroes every
     /// key's tone, then encodes the array as the lookup key.
     #[must_use]
-    pub fn encode_complete_key(keys: &[ChewingKey]) -> Vec<u8> {
+    pub fn encode_complete_key(keys: &[PhoneticKey]) -> Vec<u8> {
         let mut buf = Vec::with_capacity(keys.len() * CHEWING_KEY_SIZE);
         for key in keys {
-            buf.extend_from_slice(&pack(ChewingKey::new(
+            buf.extend_from_slice(&pack(PhoneticKey::new(
                 key.initial,
                 key.middle,
                 key.final_,
@@ -115,10 +115,10 @@ pub(crate) mod pinyin_index {
     /// two key spaces coexist in one DBM; the incomplete key space uses
     /// only the initial bits.
     #[must_use]
-    pub fn encode_incomplete_key(keys: &[ChewingKey]) -> Vec<u8> {
+    pub fn encode_incomplete_key(keys: &[PhoneticKey]) -> Vec<u8> {
         let mut buf = Vec::with_capacity(keys.len() * CHEWING_KEY_SIZE);
         for key in keys {
-            buf.extend_from_slice(&pack(ChewingKey::new(key.initial, 0, 0, 0)));
+            buf.extend_from_slice(&pack(PhoneticKey::new(key.initial, 0, 0, 0)));
         }
         buf
     }
@@ -130,7 +130,7 @@ pub(crate) mod pinyin_index {
         /// The row's `phrase_token_t`.
         pub token: u32,
         /// The stored pronunciation keys, with their tones.
-        pub keys: Vec<ChewingKey>,
+        pub keys: Vec<PhoneticKey>,
     }
 
     /// One validated record, borrowing its packed pronunciation from the row.
@@ -140,12 +140,12 @@ pub(crate) mod pinyin_index {
     }
 
     impl PinyinIndexItemView<'_> {
-        pub(crate) fn keys(&self) -> impl ExactSizeIterator<Item = ChewingKey> + '_ {
+        pub(crate) fn keys(&self) -> impl ExactSizeIterator<Item = PhoneticKey> + '_ {
             self.keys
                 .as_chunks::<2>()
                 .0
                 .iter()
-                .map(|bytes| ChewingKey::from_packed(u16::from_le_bytes(*bytes)))
+                .map(|bytes| PhoneticKey::from_packed(u16::from_le_bytes(*bytes)))
         }
     }
 
@@ -178,7 +178,7 @@ pub(crate) mod pinyin_index {
     /// Supply at least one key. Use the same key count for every record in a DBM value and
     /// pass that count to [`decode_items`].
     #[must_use]
-    pub fn encode_item(token: u32, keys: &[ChewingKey]) -> Vec<u8> {
+    pub fn encode_item(token: u32, keys: &[PhoneticKey]) -> Vec<u8> {
         let mut buf = vec![0_u8; item2_stride(keys.len())];
         buf[..4].copy_from_slice(&token.to_le_bytes());
         let (words, _) = buf[4..].as_chunks_mut::<CHEWING_KEY_SIZE>();

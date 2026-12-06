@@ -9,6 +9,8 @@ use std::collections::hash_map::Entry;
 
 use smallvec::SmallVec;
 
+use crate::editor::SortOptions;
+
 use crate::input::graph::{Edge, ExactSegment, SegmentGraph};
 use crate::{
     dictionary::model::{Dictionary, LanguageModel, MergedGram, UserModel},
@@ -564,8 +566,8 @@ fn matrix_resplit_pass(
                     continue;
                 }
                 if let Some((_, _, left, right)) = RESPLIT_TABLE.iter().find(|(a, b, _, _)| {
-                    crate::input::parser::ChewingKey::from_pinyin(a) == Some(key.key())
-                        && crate::input::parser::ChewingKey::from_pinyin(b) == Some(next.key())
+                    crate::input::parser::PhoneticKey::from_pinyin(a) == Some(key.key())
+                        && crate::input::parser::PhoneticKey::from_pinyin(b) == Some(next.key())
                 }) {
                     append_matrix_split(columns, key, next.end(), left, right);
                 }
@@ -584,7 +586,7 @@ fn matrix_divided_pass(columns: &mut [Vec<crate::editor::engine::cursor::MatrixK
                 continue;
             }
             if let Some((_, left, right)) = DIVIDED_TABLE.iter().find(|(a, _, _)| {
-                crate::input::parser::ChewingKey::from_pinyin(a) == Some(key.key())
+                crate::input::parser::PhoneticKey::from_pinyin(a) == Some(key.key())
             }) {
                 append_matrix_split(columns, key, key.end(), left, right);
             }
@@ -625,8 +627,8 @@ fn append_matrix_split(
     right: &str,
 ) {
     let (Some(left_key), Some(right_key)) = (
-        crate::input::parser::ChewingKey::from_pinyin(left),
-        crate::input::parser::ChewingKey::from_pinyin(right),
+        crate::input::parser::PhoneticKey::from_pinyin(left),
+        crate::input::parser::PhoneticKey::from_pinyin(right),
     ) else {
         return;
     };
@@ -868,18 +870,19 @@ struct RankKey {
 }
 
 /// `sort_option_t::SORT_BY_PHRASE_LENGTH` (`pinyin.h`).
-const SORT_BY_PHRASE_LENGTH: u32 = 0x4;
+const SORT_BY_PHRASE_LENGTH: u32 = SortOptions::BY_PHRASE_LENGTH.bits();
 /// `sort_option_t::SORT_BY_PINYIN_LENGTH` (`pinyin.h`).
-const SORT_BY_PINYIN_LENGTH: u32 = 0x8;
+const SORT_BY_PINYIN_LENGTH: u32 = SortOptions::BY_PINYIN_LENGTH.bits();
 /// `sort_option_t::SORT_BY_FREQUENCY` (`pinyin.h`).
-const SORT_BY_FREQUENCY: u32 = 0x10;
+const SORT_BY_FREQUENCY: u32 = SortOptions::BY_FREQUENCY.bits();
 /// `sort_option_t::SORT_WITHOUT_SENTENCE_CANDIDATE` (`pinyin.h:56`): set →
 /// the n-best rows are not prepended (`pinyin.cpp:2295-2296`), so the
 /// phrase-string dedup after it never sees them (`:2298-2300`).
-pub(crate) const SORT_WITHOUT_SENTENCE_CANDIDATE: u32 = 0x1;
+pub(crate) const SORT_WITHOUT_SENTENCE_CANDIDATE: u32 =
+    SortOptions::WITHOUT_SENTENCE_CANDIDATE.bits();
 /// `sort_option_t::SORT_WITHOUT_LONGER_CANDIDATE` (`pinyin.h`): set →
 /// the LONGER row is suppressed (`pinyin.cpp:2292-2293`).
-const SORT_WITHOUT_LONGER_CANDIDATE: u32 = 0x2;
+const SORT_WITHOUT_LONGER_CANDIDATE: u32 = SortOptions::WITHOUT_LONGER_CANDIDATE.bits();
 
 /// Stably rank candidates by enabled phrase length and pinyin span, descending,
 /// then guarded wrapping frequency. The pin's stable-sort contract is preserved

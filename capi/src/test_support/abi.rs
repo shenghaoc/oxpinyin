@@ -234,7 +234,7 @@ pub(crate) unsafe fn user_token(instance: *mut PinyinInstance, text: &str) -> Op
     // SAFETY: `instance` meets this function's `# Safety` contract; only this thread calls into it.
     unsafe { lookup(instance, text) }
         .into_iter()
-        .find(|&token| token >> 24 == u32::from(oxpinyin::dictionary::USER_DICTIONARY))
+        .find(|&token| token >> 24 == u32::from(oxpinyin::__internal::vocab::USER_DICTIONARY))
 }
 
 /// The stored user-bigram count of `word` after `prev` in the context of `instance`, read
@@ -798,7 +798,7 @@ pub(crate) unsafe fn take_exported_row(
 
 /// The packed key of `spelling` at `tone`, as an addon item stores it.
 pub(crate) fn packed_key(spelling: &str, tone: u8) -> u16 {
-    oxpinyin::input::ChewingKey {
+    oxpinyin::input::PhoneticKey {
         tone,
         ..oxpinyin::__internal::chewing_key_from_pinyin(spelling).expect("frozen syllable")
     }

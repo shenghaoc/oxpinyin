@@ -6,14 +6,14 @@
 
 use std::ffi::CStr;
 
-use oxpinyin::input::ChewingKey;
+use oxpinyin::input::PhoneticKey;
 
 /// `PinyinDirectParser2::parse` with `USE_TONE`
 /// (`src/storage/pinyin_parser2.cpp:623-715`): the keys it appended before
 /// the first failing syllable. Each syllable resolves through
 /// `pinyin_index` (`:618-621,655`), not the wider `content_table`.
 #[must_use]
-pub(crate) fn parse(pinyin: &CStr) -> Vec<ChewingKey> {
+pub(crate) fn parse(pinyin: &CStr) -> Vec<PhoneticKey> {
     oxpinyin_tool_support::parser::parse_direct(
         pinyin.to_bytes(),
         oxpinyin::input::OptionBits::USE_TONE,
@@ -29,7 +29,7 @@ pub(crate) fn parse(pinyin: &CStr) -> Vec<ChewingKey> {
 /// (`utils/storage/gen_binary_files.cpp:136-141`): the same segment walk,
 /// the tone defaulting to 1.
 #[must_use]
-pub(crate) fn parse_zhuyin(pinyin: &CStr) -> Vec<ChewingKey> {
+pub(crate) fn parse_zhuyin(pinyin: &CStr) -> Vec<PhoneticKey> {
     let Ok(text) = std::str::from_utf8(pinyin.to_bytes()) else {
         return Vec::new();
     };
@@ -40,7 +40,7 @@ pub(crate) fn parse_zhuyin(pinyin: &CStr) -> Vec<ChewingKey> {
     .into_iter()
     .filter_map(|(key, tone)| {
         oxpinyin::__internal::chewing_key_from_pinyin(key.text())
-            .map(|key| ChewingKey { tone, ..key })
+            .map(|key| PhoneticKey { tone, ..key })
     })
     .collect()
 }
@@ -48,7 +48,7 @@ pub(crate) fn parse_zhuyin(pinyin: &CStr) -> Vec<ChewingKey> {
 /// The packed `ChewingKey` bytes of one pronunciation, as a phrase item
 /// stores them (`sizeof(ChewingKey) == 2`).
 #[must_use]
-pub(crate) fn packed(keys: &[ChewingKey]) -> Vec<u16> {
+pub(crate) fn packed(keys: &[PhoneticKey]) -> Vec<u16> {
     keys.iter().map(|key| key.to_packed()).collect()
 }
 

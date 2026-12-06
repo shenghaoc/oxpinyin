@@ -21,8 +21,7 @@
 //! `can't open file: %s.\n` and `error:%s.\n` and exits with the saved
 //! `errno` (`:352-358`).
 
-use oxpinyin::__internal::vocab::SENTENCE_START;
-use oxpinyin::dictionary::NULL_TOKEN;
+use oxpinyin::__internal::vocab::{NULL_TOKEN, SENTENCE_START};
 use std::ffi::CStr;
 
 use oxpinyin_tool_support::input::{

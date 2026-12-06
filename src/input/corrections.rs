@@ -44,9 +44,7 @@ pub(crate) enum PinyinCorrections {
 #[cfg(test)]
 #[must_use]
 pub(crate) fn double_scheme(value: i32) -> Option<DoublePinyinScheme> {
-    DoublePinyinScheme::try_from(value)
-        .ok()
-        .filter(|scheme| *scheme != DoublePinyinScheme::Customized)
+    DoublePinyinScheme::try_from(value).ok()
 }
 
 #[cfg(test)]

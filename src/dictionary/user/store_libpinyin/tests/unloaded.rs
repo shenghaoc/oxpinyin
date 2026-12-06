@@ -4,7 +4,7 @@
 
 use super::mapped_replay::{LIBRARY, Profile, header};
 use crate::dictionary::user::store::{UserStore, UserStoreError};
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 
 /// A store whose library 1, a mapped chunk of four items, is unloaded.
 fn unloaded(name: &str) -> (Profile, UserStore) {
@@ -15,7 +15,7 @@ fn unloaded(name: &str) -> (Profile, UserStore) {
 }
 
 fn keys(syllable: &str) -> Vec<crate::dictionary::user::PinyinKey> {
-    super::super::packed_to_pinyin_keys(&[ChewingKey::from_pinyin(syllable)
+    super::super::packed_to_pinyin_keys(&[PhoneticKey::from_pinyin(syllable)
         .expect("key")
         .to_packed()])
     .expect("keys")

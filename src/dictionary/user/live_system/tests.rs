@@ -190,10 +190,10 @@ fn live_items_distinguish_found_absent_and_unloaded() {
     };
     use crate::dictionary::user::{DictionaryLaw, SystemLibrary, SystemOriginals};
     use crate::dictionary::user::{ItemOrigin, SystemItem};
-    use crate::input::parser::ChewingKey;
+    use crate::input::parser::PhoneticKey;
     use std::collections::BTreeMap;
 
-    let ni = ChewingKey::new(23, 0, 1, 0).to_packed();
+    let ni = PhoneticKey::new(23, 0, 1, 0).to_packed();
     let item = |word: u32, unigram: u32, frequency: u32| ChunkItem {
         phrase: vec![word],
         unigram,

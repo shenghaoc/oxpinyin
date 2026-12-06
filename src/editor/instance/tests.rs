@@ -318,7 +318,7 @@ mod native {
     #[test]
     fn a_reparse_after_a_guess_ignores_an_overlong_index_key() {
         let user = TempUserDir::new("overlong-reparse");
-        let first = crate::input::parser::ChewingKey::from_pinyin("ni")
+        let first = crate::input::parser::PhoneticKey::from_pinyin("ni")
             .unwrap()
             .to_packed()
             .to_le_bytes();
@@ -588,11 +588,11 @@ mod native {
     }
 
     /// A session over `nihao` with the sentence and the candidates at 0
-    /// guessed under `sort_option`, and the key of the first row of `kind`
+    /// guessed under `sort`, and the key of the first row of `kind`
     /// whose text is `text`, or of any text when `text` is `None`.
     fn guessed_nihao(
         tag: &str,
-        sort_option: u32,
+        sort: crate::editor::SortOptions,
         kind: crate::editor::PinyinCandidateKind,
         text: Option<&str>,
     ) -> (
@@ -610,7 +610,7 @@ mod native {
         assert!(session.guess_sentence().unwrap());
         assert!(
             session
-                .guess_candidates(crate::input::Column::new(0), sort_option)
+                .guess_candidates(crate::input::Column::new(0), sort)
                 .unwrap()
         );
         let key = session
@@ -630,8 +630,12 @@ mod native {
     fn the_nbest_check_answers_a_kept_row_that_no_longer_fits() {
         use crate::editor::{PinyinCandidateKind, PinyinInputMode};
         use crate::input::Column;
-        let (_user, mut context, mut instance, _) =
-            guessed_nihao("nbest-check", 0, PinyinCandidateKind::NbestMatch, None);
+        let (_user, mut context, mut instance, _) = guessed_nihao(
+            "nbest-check",
+            crate::editor::SortOptions::empty(),
+            PinyinCandidateKind::NbestMatch,
+            None,
+        );
         let mut session = context.session(&mut instance);
         assert!(session.can_choose_nbest(0));
         assert!(!session.can_choose_nbest(9) && !session.has_nbest_rank(9));
@@ -656,8 +660,12 @@ mod native {
     fn the_sort_word_check_answers_the_offset_assert() {
         use crate::editor::PinyinCandidateKind;
         use crate::input::Column;
-        let (_user, mut context, mut instance, key) =
-            guessed_nihao("sort-check", 0x1, PinyinCandidateKind::Normal, None);
+        let (_user, mut context, mut instance, key) = guessed_nihao(
+            "sort-check",
+            crate::editor::SortOptions::WITHOUT_SENTENCE_CANDIDATE,
+            PinyinCandidateKind::Normal,
+            None,
+        );
         let mut session = context.session(&mut instance);
         assert!(session.sorts_without_sentence_candidate());
         // The word stays through a full reset, as the pin's `m_sort_option` does.
@@ -681,13 +689,21 @@ mod native {
         use crate::editor::{CandidateKey, PinyinCandidateKind};
         use crate::input::Column;
         let (normal, sentence) = (PinyinCandidateKind::Normal, PinyinCandidateKind::NbestMatch);
-        let (user, mut context, mut instance, other) =
-            guessed_nihao(tag, 0, sentence, Some("你号"));
+        let (user, mut context, mut instance, other) = guessed_nihao(
+            tag,
+            crate::editor::SortOptions::empty(),
+            sentence,
+            Some("你号"),
+        );
         let mut session = context.session(&mut instance);
         assert!(session.constraints_intact());
         let _ = session.choose_candidate(Column::new(0), other, sentence);
         assert!(session.guess_sentence().unwrap());
-        assert!(session.guess_candidates(Column::new(0), 0).unwrap());
+        assert!(
+            session
+                .guess_candidates(Column::new(0), crate::editor::SortOptions::empty())
+                .unwrap()
+        );
         let row = |text: &str| {
             session
                 .candidates()
@@ -741,7 +757,10 @@ mod native {
         assert!(session.guess_sentence().unwrap());
         assert!(
             session
-                .guess_candidates(crate::input::Column::new(0), 0)
+                .guess_candidates(
+                    crate::input::Column::new(0),
+                    crate::editor::SortOptions::empty()
+                )
                 .unwrap()
         );
         session

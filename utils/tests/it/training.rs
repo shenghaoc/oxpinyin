@@ -401,7 +401,7 @@ mod frozen {
         use crate::support::{inventory, mask_glib_prefix, snapshot_inputs};
         use assert_cmd::cargo::cargo_bin_cmd;
         use assert_fs::{TempDir, prelude::*};
-        use oxpinyin::input::ChewingKey;
+        use oxpinyin::input::PhoneticKey;
         use rstest::rstest;
 
         use super::bigram_db_not_berkeley_db;
@@ -463,9 +463,9 @@ mod frozen {
         // deliberately absent from some index rows: the decoded probe text
         // identifies the winning key without calling a private helper.
         fn readings_fixture(
-            readings: &[(oxpinyin::input::ChewingKey, u32)],
-            other_key: oxpinyin::input::ChewingKey,
-            index: &[(u32, oxpinyin::input::ChewingKey)],
+            readings: &[(oxpinyin::input::PhoneticKey, u32)],
+            other_key: oxpinyin::input::PhoneticKey,
+            index: &[(u32, oxpinyin::input::PhoneticKey)],
         ) -> TempDir {
             use oxpinyin::__internal::data::phrase_library::{ChunkItem, build_chunk};
             use oxpinyin::__internal::data::row_format::pinyin_index::{
@@ -658,47 +658,47 @@ mod frozen {
         // LibraryPhraseSource::best_keys. Fold the packed-reading partitions
         // into that same real-evaluator test (pin eval_correction_rate.cpp:47-60).
         #[case::partial_winner(
-            readings_fixture(&[(ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1), (oxpinyin::__internal::chewing_key_from_pinyin("n").unwrap(), 2)], oxpinyin::__internal::chewing_key_from_pinyin("n").unwrap(), &[(0x0100_0004, oxpinyin::__internal::chewing_key_from_pinyin("n").unwrap())]),
+            readings_fixture(&[(PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1), (oxpinyin::__internal::chewing_key_from_pinyin("n").unwrap(), 2)], oxpinyin::__internal::chewing_key_from_pinyin("n").unwrap(), &[(0x0100_0004, oxpinyin::__internal::chewing_key_from_pinyin("n").unwrap())]),
             &[], b"", &[("evals2.text", "16777219 你\n".as_bytes())],
             Run { status: Exit(0), stdout: Exact(b"correction rate:0.000000\n"), stderr: "test sentence:你\nguessed sentence:尼\nthe result mis-matches.\n".as_bytes(), files: &[] },
         )]
         #[case::unspellable_winner(
-            readings_fixture(&[(ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1), (ChewingKey { initial: 1, middle: 3, final_: 31, tone: 4 }, 2)], ChewingKey { initial: 1, middle: 3, final_: 31, tone: 4 }, &[(0x0100_0004, ChewingKey { initial: 1, middle: 3, final_: 31, tone: 4 })]),
+            readings_fixture(&[(PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1), (PhoneticKey { initial: 1, middle: 3, final_: 31, tone: 4 }, 2)], PhoneticKey { initial: 1, middle: 3, final_: 31, tone: 4 }, &[(0x0100_0004, PhoneticKey { initial: 1, middle: 3, final_: 31, tone: 4 })]),
             &[], b"", &[("evals2.text", "16777219 你\n".as_bytes())],
             Run { status: Exit(0), stdout: Exact(b"correction rate:0.000000\n"), stderr: "test sentence:你\nguessed sentence:尼\nthe result mis-matches.\n".as_bytes(), files: &[] },
         )]
         #[case::first_reading_on_tie(
-            readings_fixture(&[(oxpinyin::__internal::chewing_key_from_pinyin("n").unwrap(), 2), (ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 2)], oxpinyin::__internal::chewing_key_from_pinyin("n").unwrap(), &[(0x0100_0004, oxpinyin::__internal::chewing_key_from_pinyin("n").unwrap())]),
+            readings_fixture(&[(oxpinyin::__internal::chewing_key_from_pinyin("n").unwrap(), 2), (PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 2)], oxpinyin::__internal::chewing_key_from_pinyin("n").unwrap(), &[(0x0100_0004, oxpinyin::__internal::chewing_key_from_pinyin("n").unwrap())]),
             &[], b"", &[("evals2.text", "16777219 你\n".as_bytes())],
             Run { status: Exit(0), stdout: Exact(b"correction rate:0.000000\n"), stderr: "test sentence:你\nguessed sentence:尼\nthe result mis-matches.\n".as_bytes(), files: &[] },
         )]
         #[case::index_zero_when_frequencies_are_zero(
-            readings_fixture(&[(ChewingKey { initial: 1, middle: 3, final_: 31, tone: 4 }, 0), (ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 0)], ChewingKey { initial: 1, middle: 3, final_: 31, tone: 4 }, &[(0x0100_0004, ChewingKey { initial: 1, middle: 3, final_: 31, tone: 4 })]),
+            readings_fixture(&[(PhoneticKey { initial: 1, middle: 3, final_: 31, tone: 4 }, 0), (PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 0)], PhoneticKey { initial: 1, middle: 3, final_: 31, tone: 4 }, &[(0x0100_0004, PhoneticKey { initial: 1, middle: 3, final_: 31, tone: 4 })]),
             &[], b"", &[("evals2.text", "16777219 你\n".as_bytes())],
             Run { status: Exit(0), stdout: Exact(b"correction rate:0.000000\n"), stderr: "test sentence:你\nguessed sentence:尼\nthe result mis-matches.\n".as_bytes(), files: &[] },
         )]
         #[case::later_valid_winner(
-            readings_fixture(&[(oxpinyin::__internal::chewing_key_from_pinyin("n").unwrap(), 1), (ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 2)], ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, &[(0x0100_0004, ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() })]),
+            readings_fixture(&[(oxpinyin::__internal::chewing_key_from_pinyin("n").unwrap(), 1), (PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 2)], PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, &[(0x0100_0004, PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() })]),
             &[], b"", &[("evals2.text", "16777219 你\n".as_bytes())],
             Run { status: Exit(0), stdout: Exact(b"correction rate:0.000000\n"), stderr: "test sentence:你\nguessed sentence:尼\nthe result mis-matches.\n".as_bytes(), files: &[] },
         )]
         #[case::zero_winner(
-            readings_fixture(&[(ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1), (ChewingKey::default(), 2)], ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, &[(0x0100_0004, ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() })]),
+            readings_fixture(&[(PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1), (PhoneticKey::default(), 2)], PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, &[(0x0100_0004, PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() })]),
             &[], b"", &[("evals2.text", "16777219 你\n".as_bytes())],
             Run { status: Signal(6), stdout: Exact(b""), stderr: b"", files: &[] },
         )]
         #[case::eng_winner(
-            readings_fixture(&[(ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1), (oxpinyin::__internal::chewing_key_from_pinyin("eng").unwrap(), 2)], oxpinyin::__internal::chewing_key_from_pinyin("eng").unwrap(), &[(0x0100_0004, oxpinyin::__internal::chewing_key_from_pinyin("eng").unwrap())]),
+            readings_fixture(&[(PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1), (oxpinyin::__internal::chewing_key_from_pinyin("eng").unwrap(), 2)], oxpinyin::__internal::chewing_key_from_pinyin("eng").unwrap(), &[(0x0100_0004, oxpinyin::__internal::chewing_key_from_pinyin("eng").unwrap())]),
             &[], b"", &[("evals2.text", "16777219 你\n".as_bytes())],
             Run { status: Exit(0), stdout: Exact(b"correction rate:0.000000\n"), stderr: "test sentence:你\nguessed sentence:尼\nthe result mis-matches.\n".as_bytes(), files: &[] },
         )]
         #[case::nun_winner(
-            readings_fixture(&[(ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1), (oxpinyin::__internal::chewing_key_from_pinyin("nun").unwrap(), 2)], oxpinyin::__internal::chewing_key_from_pinyin("nun").unwrap(), &[(0x0100_0004, oxpinyin::__internal::chewing_key_from_pinyin("nun").unwrap())]),
+            readings_fixture(&[(PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1), (oxpinyin::__internal::chewing_key_from_pinyin("nun").unwrap(), 2)], oxpinyin::__internal::chewing_key_from_pinyin("nun").unwrap(), &[(0x0100_0004, oxpinyin::__internal::chewing_key_from_pinyin("nun").unwrap())]),
             &[], b"", &[("evals2.text", "16777219 你\n".as_bytes())],
             Run { status: Exit(0), stdout: Exact(b"correction rate:0.000000\n"), stderr: "test sentence:你\nguessed sentence:尼\nthe result mis-matches.\n".as_bytes(), files: &[] },
         )]
         #[case::den_winner(
-            readings_fixture(&[(ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1), (oxpinyin::__internal::chewing_key_from_pinyin("den").unwrap(), 2)], oxpinyin::__internal::chewing_key_from_pinyin("den").unwrap(), &[(0x0100_0004, oxpinyin::__internal::chewing_key_from_pinyin("den").unwrap())]),
+            readings_fixture(&[(PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1), (oxpinyin::__internal::chewing_key_from_pinyin("den").unwrap(), 2)], oxpinyin::__internal::chewing_key_from_pinyin("den").unwrap(), &[(0x0100_0004, oxpinyin::__internal::chewing_key_from_pinyin("den").unwrap())]),
             &[], b"", &[("evals2.text", "16777219 你\n".as_bytes())],
             Run { status: Exit(0), stdout: Exact(b"correction rate:0.000000\n"), stderr: "test sentence:你\nguessed sentence:尼\nthe result mis-matches.\n".as_bytes(), files: &[] },
         )]
@@ -706,7 +706,7 @@ mod frozen {
         // the much more frequent wrong-tone item (chewing_large_table2.h:102-104,
         // phrase_index.h:149 at 074a2219).
         #[case::stored_tone_filters_index(
-            readings_fixture(&[(ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1)], ChewingKey { tone: 2, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, &[(0x0100_0003, ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }), (0x0100_0004, ChewingKey { tone: 2, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() })]),
+            readings_fixture(&[(PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1)], PhoneticKey { tone: 2, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, &[(0x0100_0003, PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }), (0x0100_0004, PhoneticKey { tone: 2, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() })]),
             &[], b"", &[("evals2.text", "16777219 你\n".as_bytes())],
             Run { status: Exit(0), stdout: Exact(CORRECTION_RATE_ONE), stderr: b"", files: &[] },
         )]
@@ -714,19 +714,19 @@ mod frozen {
         // the much more frequent wrong-tone item (chewing_large_table2.h:102-104,
         // phrase_index.h:149 at 074a2219).
         #[case::stored_tone_prices_readings(
-            readings_fixture(&[(ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1)], ChewingKey { tone: 2, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, &[(0x0100_0003, ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }), (0x0100_0004, ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() })]),
+            readings_fixture(&[(PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1)], PhoneticKey { tone: 2, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, &[(0x0100_0003, PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }), (0x0100_0004, PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() })]),
             &[], b"", &[("evals2.text", "16777219 你\n".as_bytes())],
             Run { status: Exit(0), stdout: Exact(CORRECTION_RATE_ONE), stderr: b"", files: &[] },
         )]
         // Preserve the zero-cell mismatch, the 16 nonzero-key bound and
         // the all-zero no-cover refusal (phonetic_key_matrix.cpp:389-393,567-574).
         #[case::zero_cells_extend_past_sixteen_raw_cells(
-            readings_fixture(&[(ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1)], ChewingKey { tone: 2, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, &[(0x0100_0003, ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() })]),
+            readings_fixture(&[(PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1)], PhoneticKey { tone: 2, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, &[(0x0100_0003, PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() })]),
             &[], b"", &[("evals2.text", "16777219 你\n16777221 你\n16777221 你\n16777221 你\n16777221 你\n16777221 你\n16777221 你\n16777221 你\n16777221 你\n16777221 你\n16777221 你\n16777221 你\n16777221 你\n16777221 你\n16777221 你\n16777221 你\n16777221 你\n16777221 你\n".as_bytes())],
             Run { status: Exit(0), stdout: Exact(b"correction rate:0.000000\n"), stderr: "test sentence:你你你你你你你你你你你你你你你你你你\nguessed sentence:你\nthe result mis-matches.\n".as_bytes(), files: &[] },
         )]
         #[case::all_zero_keys_have_no_phrase_cover(
-            readings_fixture(&[(ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1)], ChewingKey { tone: 2, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, &[(0x0100_0003, ChewingKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() })]),
+            readings_fixture(&[(PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, 1)], PhoneticKey { tone: 2, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() }, &[(0x0100_0003, PhoneticKey { tone: 3, ..oxpinyin::__internal::chewing_key_from_pinyin("ni").unwrap() })]),
             &[], b"", &[("evals2.text", "16777221 你\n".as_bytes())],
             Run { status: Signal(6), stdout: Exact(b""), stderr: b"", files: &[] },
         )]

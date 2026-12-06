@@ -212,7 +212,7 @@ fn header_misses_are_the_ordinary_false_or_the_uninitialised_read() {
         (
             "source table format:pinyin\n",
             "",
-            Stop::Refused(TableConfError::UninitialisedSourceFormat),
+            Stop::Refused(TableConfError::MissingSourceTableFormat),
         ),
         (
             "database format:BerkeleyDB\n",

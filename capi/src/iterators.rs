@@ -291,6 +291,8 @@ pub unsafe extern "C" fn pinyin_begin_get_phrases(
     let ctx = borrow_or_return!(context, context_ref, ptr::null_mut());
     // The pin's begin cannot fail: its sub-index is in memory, and so are
     // the session's phrases (policy row 62).
+    // The pin stores the index in a `guint8` field (`pinyin.cpp:126`, `:666`).
+    let [index, ..] = index.to_le_bytes();
     let cursor = ctx.core.phrase_export_cursor(index);
     // SAFETY: the public context is live for this serialized constructor call.
     let owner = unsafe { context_owner(context) };
@@ -567,7 +569,7 @@ pub unsafe extern "C" fn pinyin_bigram_iterator_get_next_phrase(
     let more = match step {
         BigramStep::Row((), more) => more,
         // Class (b): the pin reads past its pinyin array.
-        BigramStep::Undefined => return false,
+        BigramStep::NoPinyinLeft => return false,
     };
     // The `has_next` the pin's `get_next` returns (`pinyin.cpp:910`), after
     // the row's out-params were written (`:904-906`); it converts the pair

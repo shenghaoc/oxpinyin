@@ -596,7 +596,7 @@ fn sparse_unigram_edits_emit_only_changed_items_and_replay_the_native_journal() 
 fn a_loaded_item_keeps_reading_order_when_training_matches_the_first() {
     use crate::dictionary::data::PhraseLibraries;
 
-    fn possibility(item: &ChunkItem, key: crate::input::parser::ChewingKey) -> (u64, u64) {
+    fn possibility(item: &ChunkItem, key: crate::input::parser::PhoneticKey) -> (u64, u64) {
         let frame = crate::dictionary::data::phrase_library::build_chunk(&[(1, item)]).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("gb_char.bin");
@@ -606,8 +606,8 @@ fn a_loaded_item_keeps_reading_order_when_training_matches_the_first() {
         libraries.pronunciation_possibility(1, &[key]).unwrap()
     }
 
-    let cheng = crate::input::parser::ChewingKey::from_pinyin("cheng").unwrap();
-    let shang = crate::input::parser::ChewingKey::from_pinyin("shang").unwrap();
+    let cheng = crate::input::parser::PhoneticKey::from_pinyin("cheng").unwrap();
+    let shang = crate::input::parser::PhoneticKey::from_pinyin("shang").unwrap();
     let stored = item(
         &[2],
         0,
@@ -647,13 +647,13 @@ fn a_loaded_item_keeps_reading_order_when_training_matches_the_first() {
 /// Basis: `phonetic_lookup.h:868-929` (`train_result3`: a running `guint32` total per reading walk).
 #[test]
 fn training_in_the_buffer_follows_the_running_total() {
-    use crate::input::parser::ChewingKey;
-    let ni = ChewingKey::new(23, 0, 1, 0);
-    let hao = ChewingKey::new(11, 3, 2, 0);
+    use crate::input::parser::PhoneticKey;
+    let ni = PhoneticKey::new(23, 0, 1, 0);
+    let hao = PhoneticKey::new(11, 3, 2, 0);
     let (ni_bits, hao_bits) = (ni.to_packed(), hao.to_packed());
     let max = u32::MAX;
     type Prons = Vec<(Vec<u16>, u32)>;
-    let cases: [(Prons, Vec<Vec<ChewingKey>>, u32, Prons); 4] = [
+    let cases: [(Prons, Vec<Vec<PhoneticKey>>, u32, Prons); 4] = [
         // The overflow: 100 + 483 takes the delta; the total then reaches
         // max - 367 and cannot take 483, so the last reading keeps 50.
         (
@@ -709,13 +709,13 @@ fn training_in_the_buffer_follows_the_running_total() {
 /// Basis: `phonetic_lookup.h:868-929` (no item, no reading walk).
 #[test]
 fn training_leaves_an_absent_slot_alone_and_does_not_consume_the_readings() {
-    use crate::input::parser::ChewingKey;
+    use crate::input::parser::PhoneticKey;
     let library = library();
     let mut buffer = ReplayedLibrary::pristine(library.view());
     let mut consumed = false;
     let readings = std::iter::from_fn(|| {
         consumed = true;
-        None::<Vec<ChewingKey>>
+        None::<Vec<PhoneticKey>>
     });
     let end = buffer.range_end();
     assert!(!buffer.train(9, &mut crate::dictionary::model::lent(readings), 5));

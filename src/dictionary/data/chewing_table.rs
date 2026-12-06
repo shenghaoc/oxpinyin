@@ -18,7 +18,7 @@
 
 use crate::dictionary::data::phrase_library::CHEWING_KEY_SIZE;
 use crate::dictionary::vocab::MAX_PHRASE_LENGTH;
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 
 use crate::dictionary::data::DictError;
 // The key and record layouts this reader shares with
@@ -300,7 +300,7 @@ impl ChewingTable {
     /// * key absent → `SEARCH_NONE`; present → `SEARCH_CONTINUED`;
     /// * a non-empty value's `PinyinIndexItem2` records are kept when
     ///   `pinyin_compare_with_tones(query, stored) == 0`
-    ///   ([`ChewingKey::matches_with_tones`]): initials equal, middle/final equal unless
+    ///   ([`PhoneticKey::matches_with_tones`]): initials equal, middle/final equal unless
     ///   either side is incomplete, tones equal unless either side is
     ///   zero — so a tone-less query accepts every tone and an incomplete
     ///   syllable accepts every final;
@@ -309,7 +309,7 @@ impl ChewingTable {
     ///   record's library to be loaded; the dictionary layer applies that
     ///   when it resolves tokens.
     #[must_use]
-    pub fn search(&self, keys: &[ChewingKey]) -> Vec<u32> {
+    pub fn search(&self, keys: &[PhoneticKey]) -> Vec<u32> {
         self.search_continued(keys, &mut Vec::new()).1
     }
 
@@ -323,7 +323,7 @@ impl ChewingTable {
     /// read is a miss and sets nothing.
     pub(crate) fn search_into(
         &self,
-        keys: &[ChewingKey],
+        keys: &[PhoneticKey],
         value: &mut Vec<u8>,
         visit: impl FnMut(u32),
     ) -> bool {
@@ -338,7 +338,7 @@ impl ChewingTable {
     /// `value`, and whether its index key exists, an empty marker included
     /// (`SEARCH_CONTINUED`). The caller reads the row's matching records with
     /// [`matching_items`]. An empty query reads nothing and answers `false`.
-    pub(crate) fn read_row(&self, keys: &[ChewingKey], value: &mut Vec<u8>) -> bool {
+    pub(crate) fn read_row(&self, keys: &[PhoneticKey], value: &mut Vec<u8>) -> bool {
         if keys.is_empty() {
             return false;
         }
@@ -352,7 +352,7 @@ impl ChewingTable {
     ///
     /// The value is read into `value`, the caller's buffer, which the
     /// decode loop passes to every search of a guess.
-    pub fn search_continued(&self, keys: &[ChewingKey], value: &mut Vec<u8>) -> (bool, Vec<u32>) {
+    pub fn search_continued(&self, keys: &[PhoneticKey], value: &mut Vec<u8>) -> (bool, Vec<u32>) {
         let mut tokens = Vec::new();
         let present = self.search_into(keys, value, |token| tokens.push(token));
         (present, tokens)
@@ -361,7 +361,7 @@ impl ChewingTable {
     /// Whether the query's index key exists at all — `SEARCH_CONTINUED`
     /// without the record decode or a value copy, for the widen probe.
     #[must_use]
-    pub fn key_exists(&self, keys: &[ChewingKey]) -> bool {
+    pub fn key_exists(&self, keys: &[PhoneticKey]) -> bool {
         !keys.is_empty() && self.dbm.contains(&index_key(keys))
     }
 
@@ -375,7 +375,7 @@ impl ChewingTable {
     /// (`chewing_large_table2_bdb.cpp:282`). Only the keys are read, never
     /// the values, and the scan stops at the first such key.
     #[cfg(test)]
-    pub(crate) fn has_overlong_extension(&self, keys: &[ChewingKey]) -> bool {
+    pub(crate) fn has_overlong_extension(&self, keys: &[PhoneticKey]) -> bool {
         if keys.is_empty() {
             return false;
         }
@@ -397,7 +397,7 @@ impl ChewingTable {
     /// Returns `true` at the pin's overlong-key abort, stopping the store scan.
     pub(crate) fn walk_suggestions(
         &self,
-        keys: &[ChewingKey],
+        keys: &[PhoneticKey],
         mut visit: impl FnMut(usize, &mut dyn Iterator<Item = PinyinIndexItemView<'_>>) -> bool,
     ) -> bool {
         if !self.key_exists(keys) {
@@ -425,7 +425,7 @@ impl ChewingTable {
 /// `contains_incomplete_pinyin` (`pinyin_phrase3.h:146`): a syllable with
 /// neither middle nor final is an initial-only (incomplete) key.
 #[must_use]
-pub(crate) fn contains_incomplete(keys: &[ChewingKey]) -> bool {
+pub(crate) fn contains_incomplete(keys: &[PhoneticKey]) -> bool {
     keys.iter().any(|key| key.middle == 0 && key.final_ == 0)
 }
 
@@ -433,7 +433,7 @@ pub(crate) fn contains_incomplete(keys: &[ChewingKey]) -> bool {
 /// Encodes a query as a DBM key. If any input key is initial-only, every key in the
 /// sequence is reduced to its initial. Otherwise the complete-key encoding is used.
 #[must_use]
-pub fn index_key(keys: &[ChewingKey]) -> Vec<u8> {
+pub fn index_key(keys: &[PhoneticKey]) -> Vec<u8> {
     if contains_incomplete(keys) {
         encode_incomplete_key(keys)
     } else {
@@ -445,7 +445,7 @@ pub fn index_key(keys: &[ChewingKey]) -> Vec<u8> {
 /// keeps its index in a `ChewingKey[MAX_PHRASE_LENGTH]` array
 /// (`chewing_large_table2.cpp:161-172` at 074a2219); a longer query, which
 /// that search never takes, is encoded on the heap.
-fn with_index_key<R>(keys: &[ChewingKey], read: impl FnOnce(&[u8]) -> R) -> R {
+fn with_index_key<R>(keys: &[PhoneticKey], read: impl FnOnce(&[u8]) -> R) -> R {
     if keys.len() > MAX_PHRASE_LENGTH {
         return read(&index_key(keys));
     }
@@ -454,9 +454,9 @@ fn with_index_key<R>(keys: &[ChewingKey], read: impl FnOnce(&[u8]) -> R) -> R {
     let (words, _) = buf.as_chunks_mut::<CHEWING_KEY_SIZE>();
     for (word, key) in words.iter_mut().zip(keys) {
         let indexed = if incomplete {
-            ChewingKey::new(key.initial, 0, 0, 0)
+            PhoneticKey::new(key.initial, 0, 0, 0)
         } else {
-            ChewingKey::new(key.initial, key.middle, key.final_, 0)
+            PhoneticKey::new(key.initial, key.middle, key.final_, 0)
         };
         *word = indexed.to_packed().to_le_bytes();
     }
@@ -464,15 +464,15 @@ fn with_index_key<R>(keys: &[ChewingKey], read: impl FnOnce(&[u8]) -> R) -> R {
 }
 
 /// `pinyin_compare_with_tones(query, stored, len) == 0`
-/// (`pinyin_phrase3.h:108-144`, [`ChewingKey::matches_with_tones`] at every
+/// (`pinyin_phrase3.h:108-144`, [`PhoneticKey::matches_with_tones`] at every
 /// position) over the first `query.len()` syllables of `stored` —
 /// `prefix_compare_with_tones` (`PrefixLessThanWithTones`,
 /// `chewing_large_table2.h`), the comparison the suggestion path applies
 /// to longer records. `stored` is a record's keys, read in place.
 #[must_use]
 pub(crate) fn prefix_keys_match(
-    query: &[ChewingKey],
-    stored: impl ExactSizeIterator<Item = ChewingKey>,
+    query: &[PhoneticKey],
+    stored: impl ExactSizeIterator<Item = PhoneticKey>,
 ) -> bool {
     if stored.len() < query.len() {
         return false;
@@ -484,7 +484,7 @@ pub(crate) fn prefix_keys_match(
 }
 
 /// Visits matching token records in stored order.
-pub fn visit_matching_items(keys: &[ChewingKey], value: &[u8], visit: impl FnMut(u32)) {
+pub fn visit_matching_items(keys: &[PhoneticKey], value: &[u8], visit: impl FnMut(u32)) {
     matching_items(keys, value).for_each(visit);
 }
 
@@ -492,7 +492,7 @@ pub fn visit_matching_items(keys: &[ChewingKey], value: &[u8], visit: impl FnMut
 /// the pass `ChewingTableEntry::convert` makes over a row (074a2219
 /// `chewing_large_table2.h:101-105`). An empty value has no records.
 pub(crate) fn matching_items<'v>(
-    keys: &'v [ChewingKey],
+    keys: &'v [PhoneticKey],
     value: &'v [u8],
 ) -> impl Iterator<Item = u32> + 'v {
     crate::dictionary::data::row_format::pinyin_index::item_views(value, keys.len()).filter_map(

@@ -91,11 +91,11 @@ use oxpinyin::__internal::user::{
     CEILING_SEED, DictionaryLaw, INITIAL_SEED, LibraryLoopRows, PinyinKey, SystemOriginals,
     UserStore, UserStoreError,
 };
-use oxpinyin::__internal::vocab::phrase_index_library_index;
-use oxpinyin::dictionary::{
-    NETWORK_DICTIONARY, PHRASE_INDEX_LIBRARY_MASK, PHRASE_MASK, PhraseText, USER_DICTIONARY,
-    phrase_index_make_token,
+use oxpinyin::__internal::vocab::{
+    NETWORK_DICTIONARY, PHRASE_INDEX_LIBRARY_MASK, PHRASE_MASK, USER_DICTIONARY,
+    phrase_index_library_index, phrase_index_make_token,
 };
+use oxpinyin::dictionary::PhraseText;
 
 const FIRST_USER_TOKEN: u32 = phrase_index_make_token(USER_DICTIONARY, 1);
 
@@ -428,7 +428,7 @@ fn check_phrase_index(store: &UserStore, freshest: Option<u32>) {
             // words have no `&str` form to look up.
             if let Some(text) = phrase
                 .phrase_text()
-                .and_then(|text| oxpinyin::__internal::phrase_text_as_str(&text).map(str::to_owned))
+                .and_then(|text| text.as_str().map(str::to_owned))
             {
                 assert_eq!(
                     store.token_for_phrase(&text).expect("text lookup"),
@@ -441,7 +441,7 @@ fn check_phrase_index(store: &UserStore, freshest: Option<u32>) {
         && let Some(row) = store.phrase(token)
         && let Some(text) = row
             .phrase_text()
-            .and_then(|text| oxpinyin::__internal::phrase_text_as_str(&text).map(str::to_owned))
+            .and_then(|text| text.as_str().map(str::to_owned))
     {
         assert_eq!(
             store.token_for_phrase(&text).expect("text lookup"),
@@ -544,9 +544,7 @@ fn run(data: &[u8]) {
                 let text = token
                     .and_then(|token| store.phrase(token))
                     .and_then(|row| row.phrase_text())
-                    .and_then(|text| {
-                        oxpinyin::__internal::phrase_text_as_str(&text).map(str::to_owned)
-                    });
+                    .and_then(|text| text.as_str().map(str::to_owned));
                 let length = text.as_ref().map_or(0, |text| text.chars().count());
                 let keys: Vec<PinyinKey> = (0..length).map(|_| input.key()).collect();
                 let count = input.optional_count();

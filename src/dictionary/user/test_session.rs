@@ -553,7 +553,7 @@ pub(crate) fn native_exports(store: &UserStore, library: u8) -> Vec<(String, Str
                                     text.clone(),
                                     keys.iter()
                                         .map(|&key| {
-                                            crate::input::parser::ChewingKey::from_packed(key)
+                                            crate::input::parser::PhoneticKey::from_packed(key)
                                                 .pinyin_text()
                                                 .to_string()
                                         })

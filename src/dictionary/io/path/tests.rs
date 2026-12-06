@@ -82,27 +82,11 @@ fn paths_round_trip() {
     assert_eq!(path_from_bytes(path_to_bytes(path)), path.to_path_buf());
 }
 
-// Rust Windows filename decoding keeps NULL and empty names and replaces invalid UTF-8.
-#[cfg(windows)]
-#[test]
-fn filenames_keep_null_empty_and_lossy_utf8_handling() {
-    for (input, expected) in [
-        (None, None),
-        (Some(c""), Some(PathBuf::new())),
-        (Some(c"\xff"), Some(PathBuf::from("\u{fffd}"))),
-    ] {
-        assert_eq!(filename(input), expected);
-    }
-}
-
 // 074a2219 pinyin.cpp:338 writes the filename with %s.
 #[test]
 fn a_name_is_written_up_to_its_first_nul() {
     for (name, prefix) in [("/a/b", b"/a/b".as_slice()), ("/a\0b", b"/a")] {
-        assert_eq!(
-            crate::dictionary::io::c_string(std::ffi::OsStr::new(name)).as_bytes(),
-            prefix
-        );
+        assert_eq!(c_string(std::ffi::OsStr::new(name)).as_bytes(), prefix);
     }
 }
 

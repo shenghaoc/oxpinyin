@@ -12,7 +12,7 @@
 
 use crate::input::chewing_key::CHEWING_ZERO_TONE;
 use crate::input::options::OptionBits;
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 use crate::input::syllable_key::SyllableKey;
 use crate::input::zhuyin_map::VALID_ZHUYIN_TONES;
 
@@ -90,9 +90,7 @@ impl SchemeError {
 // FullPinyinScheme, pinyin_custom2.h:98–104. FullPinyinParser2 selects Hanyu at
 // construction and changes its index in set_scheme, pinyin_parser2.cpp:158–165,383–401.
 /// Selects the spelling system for full-pinyin input.
-#[derive(
-    Clone, Copy, Debug, Default, Eq, PartialEq, num_enum::TryFromPrimitive, num_enum::IntoPrimitive,
-)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, num_enum::TryFromPrimitive)]
 #[num_enum(error_type(name = SchemeError, constructor = SchemeError::new))]
 #[repr(i32)]
 pub enum FullPinyinScheme {
@@ -122,9 +120,7 @@ impl FullPinyinScheme {
 
 // DoublePinyinScheme, pinyin_custom2.h:108–117.
 /// Selects the two-key keyboard mapping for double-pinyin input.
-#[derive(
-    Clone, Copy, Debug, Default, Eq, PartialEq, num_enum::TryFromPrimitive, num_enum::IntoPrimitive,
-)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, num_enum::TryFromPrimitive)]
 #[num_enum(error_type(name = SchemeError, constructor = SchemeError::new))]
 #[repr(i32)]
 pub enum DoublePinyinScheme {
@@ -141,8 +137,6 @@ pub enum DoublePinyinScheme {
     Pyjj = 5,
     /// Xiaohe.
     Xhe = 6,
-    /// User's keyboard; not a compiled table.
-    Customized = 30,
 }
 
 /// Shengmu/yunmu tables are indexed by `a..z` then `;` (`charid` 0..26).
@@ -163,41 +157,39 @@ struct SchemeTables {
 }
 
 impl DoublePinyinScheme {
-    /// The compiled source tables for this scheme, or `None` for
-    /// `Customized`.
-    const fn tables(self) -> Option<SchemeTables> {
+    /// The compiled source tables for this scheme.
+    const fn tables(self) -> SchemeTables {
         match self {
-            Self::Zrm => Some(SchemeTables {
+            Self::Zrm => SchemeTables {
                 shengmu: &ZRM_SHENG,
                 yunmu: &ZRM_YUN,
                 fallback: Some(ZRM_FALLBACK),
-            }),
-            Self::Ms => Some(SchemeTables {
+            },
+            Self::Ms => SchemeTables {
                 shengmu: &MS_SHENG,
                 yunmu: &MS_YUN,
                 fallback: None,
-            }),
-            Self::Ziguang => Some(SchemeTables {
+            },
+            Self::Ziguang => SchemeTables {
                 shengmu: &ZG_SHENG,
                 yunmu: &ZG_YUN,
                 fallback: None,
-            }),
-            Self::Abc => Some(SchemeTables {
+            },
+            Self::Abc => SchemeTables {
                 shengmu: &ABC_SHENG,
                 yunmu: &ABC_YUN,
                 fallback: None,
-            }),
-            Self::Pyjj => Some(SchemeTables {
+            },
+            Self::Pyjj => SchemeTables {
                 shengmu: &PYJJ_SHENG,
                 yunmu: &PYJJ_YUN,
                 fallback: Some(PYJJ_FALLBACK),
-            }),
-            Self::Xhe => Some(SchemeTables {
+            },
+            Self::Xhe => SchemeTables {
                 shengmu: &XHE_SHENG,
                 yunmu: &XHE_YUN,
                 fallback: Some(XHE_FALLBACK),
-            }),
-            Self::Customized => None,
+            },
         }
     }
 }
@@ -293,9 +285,7 @@ impl DoublePinyinParser {
     /// The returned spans and consumed length count bytes of the original input.
     #[must_use]
     pub fn parse_with_options(&self, input: &[u8], options: OptionBits) -> DoublePinyinParse {
-        let Some(tables) = self.tables() else {
-            return DoublePinyinParse::default();
-        };
+        let tables = self.tables();
 
         // The probe window is option-blind, exactly upstream: tone digits
         // extend it even without USE_TONE (`:538-545`).
@@ -340,19 +330,19 @@ impl DoublePinyinParser {
     /// bytes. The two-letter lookup supplies its own spelling corrections and ignores the
     /// caller's pinyin correction and ambiguity bits.
     #[must_use]
-    pub(crate) fn parse_one_key(&self, options: OptionBits, input: &[u8]) -> Option<ChewingKey> {
+    pub(crate) fn parse_one_key(&self, options: OptionBits, input: &[u8]) -> Option<PhoneticKey> {
         let options = options - (OptionBits::PINYIN_CORRECT_ALL | OptionBits::PINYIN_AMB_ALL);
-        let (syllable, tone) = probe_one_key(input, options, self.tables()?)?;
-        Some(ChewingKey::from_pinyin(syllable.text())?.with_tone(tone))
+        let (syllable, tone) = probe_one_key(input, options, self.tables())?;
+        Some(PhoneticKey::from_pinyin(syllable.text())?.with_tone(tone))
     }
 
     /// The scheme's tables, without the fallback row when it is suppressed.
-    fn tables(&self) -> Option<SchemeTables> {
-        let mut tables = self.scheme.tables()?;
+    fn tables(&self) -> SchemeTables {
+        let mut tables = self.scheme.tables();
         if self.suppress_fallback {
             tables.fallback = None;
         }
-        Some(tables)
+        tables
     }
 }
 
@@ -449,9 +439,7 @@ fn parse_fallback(input: &[u8], tables: SchemeTables) -> Option<SyllableKey> {
 // ZhuyinScheme, pinyin_custom2.h:122–133. StandardDvorak has no mapping in the pin
 // (zhuyin_parser2.cpp:291–295, compatibility-policy row 5c).
 /// Selects a Zhuyin keyboard. The default is [`Self::Standard`].
-#[derive(
-    Clone, Copy, Debug, Default, Eq, PartialEq, num_enum::TryFromPrimitive, num_enum::IntoPrimitive,
-)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, num_enum::TryFromPrimitive)]
 #[num_enum(error_type(name = SchemeError, constructor = SchemeError::new))]
 #[repr(i32)]
 pub enum ZhuyinScheme {
@@ -513,7 +501,7 @@ impl ZhuyinKey {
 
     // _ChewingKey::get_zhuyin_string, chewing_key.cpp:74–89.
     /// Renders the canonical Zhuyin spelling. Tones zero and one have no mark. See
-    /// [`ChewingKey::zhuyin_text`].
+    /// [`PhoneticKey::zhuyin_text`].
     #[must_use]
     pub(crate) fn display_text(&self) -> crate::input::chewing_key::KeyText {
         self.key.chewing_key().with_tone(self.tone).zhuyin_text()
@@ -1079,7 +1067,7 @@ impl ZhuyinParser {
     /// with [`OptionBits::USE_TONE`]. The discrete keyboards require a tone whenever forced
     /// tone is set.
     #[must_use]
-    pub(crate) fn parse_one_key(&self, options: OptionBits, input: &[u8]) -> Option<ChewingKey> {
+    pub(crate) fn parse_one_key(&self, options: OptionBits, input: &[u8]) -> Option<PhoneticKey> {
         // The probe takes this path's own option word, not the batch parse's.
         let options = options - OptionBits::PINYIN_AMB_ALL;
         let probe = KeyProbe {
@@ -1089,7 +1077,7 @@ impl ZhuyinParser {
             options,
         };
         let (syllable, tone) = probe.parse_one_key(input)?;
-        Some(ChewingKey::from_pinyin(syllable.text())?.with_tone(tone))
+        Some(PhoneticKey::from_pinyin(syllable.text())?.with_tone(tone))
     }
 }
 

@@ -5,9 +5,9 @@
 //! types cross this boundary.
 
 use crate::dictionary::user::{MAX_KEY_TONE, UserPronunciation, UserStore};
-use crate::dictionary::vocab::{NULL_TOKEN, PhraseText, SENTENCE_START};
+use crate::dictionary::vocab::{NULL_TOKEN, PhraseText, PhraseToken, SENTENCE_START};
 use crate::editor::runtime::{PhraseItemView, RuntimeDict};
-use crate::input::parser::ChewingKey;
+use crate::input::parser::PhoneticKey;
 #[cfg(test)]
 use crate::marshal::phrase_text_bytes;
 use crate::marshal::{for_each_stored_word_bytes, stored_words_text_len};
@@ -34,7 +34,7 @@ use crate::editor::flavor::Flavor;
 #[derive(Default)]
 pub struct PhraseExportCursor {
     index: u8,
-    next_token: u32,
+    next_token: PhraseToken,
     next_pronunciation: usize,
     memo: Memo,
 }
@@ -86,15 +86,15 @@ pub struct ExportRow<'a> {
     /// The item: a system library's own or a session arena's, its phrase
     /// stored as `ucs4_t` code points.
     item: PhraseItemView<'a>,
-    /// The pronunciation as packed `ChewingKey` bytes.
+    /// The pronunciation as packed `PhoneticKey` bytes.
     keys: &'a [u8],
     /// The pronunciation's count.
     count: u32,
 }
 
-/// `ChewingKey::get_pinyin_string` without the allocation: the spelling
+/// `PhoneticKey::get_pinyin_string` without the allocation: the spelling
 /// and the digit of a non-zero tone.
-fn chewing_syllable(key: ChewingKey) -> (&'static str, Option<u8>) {
+fn chewing_syllable(key: PhoneticKey) -> (&'static str, Option<u8>) {
     let digit = match key.tone {
         0 => None,
         tone @ 1..=9 => Some(b'0' + tone),
@@ -104,11 +104,11 @@ fn chewing_syllable(key: ChewingKey) -> (&'static str, Option<u8>) {
 }
 
 /// The keys of one stored reading, from its packed little-endian words.
-fn packed_keys(keys: &[u8]) -> impl Iterator<Item = ChewingKey> + Clone + '_ {
+fn packed_keys(keys: &[u8]) -> impl Iterator<Item = PhoneticKey> + Clone + '_ {
     keys.as_chunks::<2>()
         .0
         .iter()
-        .map(|bytes| ChewingKey::from_packed(u16::from_le_bytes(*bytes)))
+        .map(|bytes| PhoneticKey::from_packed(u16::from_le_bytes(*bytes)))
 }
 
 /// The first `get_pinyin_string` assert the pin dies at while it renders
@@ -117,7 +117,7 @@ fn packed_keys(keys: &[u8]) -> impl Iterator<Item = ChewingKey> + Clone + '_ {
 /// its initial, middle and final (`:30-32`, from `:49`). The phrase export
 /// (`pinyin.cpp:726-728`) and the bigram export (`:846`, `:859`) render
 /// through the same call.
-fn reading_assert(mut keys: impl Iterator<Item = ChewingKey>) -> Option<&'static str> {
+fn reading_assert(mut keys: impl Iterator<Item = PhoneticKey>) -> Option<&'static str> {
     keys.find_map(|key| {
         if key.tone > MAX_KEY_TONE {
             Some(KEY_TONE_SITE)
@@ -179,7 +179,7 @@ impl ExportRow<'_> {
     /// spelling and the digit of a non-zero tone: the elements of the pin's
     /// `g_strjoinv("'", …)` (`:733`).
     /// Each syllable is a spelling and the tone digit
-    /// `ChewingKey::get_pinyin_string` appends to it (`chewing_key.cpp:47-57`
+    /// `PhoneticKey::get_pinyin_string` appends to it (`chewing_key.cpp:47-57`
     /// at 074a2219: the content table's pinyin, then `%d` of a non-zero tone).
     pub fn pinyin_strings(&self) -> impl Iterator<Item = (&'static str, Option<u8>)> + Clone + '_ {
         packed_keys(self.keys).map(chewing_syllable)
@@ -259,7 +259,7 @@ impl PhraseExportCursor {
     /// [`Self::has_next`] answers `false` where no token is probed, and the first
     /// condition holds. [`Self::next_reading`] names the token and the pronunciation the
     /// read takes; its documentation gives the check of all three before the call.
-    pub fn get_next_with<R, F: Flavor>(
+    pub fn get_next_with<F: Flavor, R>(
         &mut self,
         context: &Context<F>,
         read: impl FnOnce(&ExportRow<'_>) -> R,
@@ -286,13 +286,13 @@ impl PhraseExportCursor {
     /// [`token_pronunciation_count`](crate::editor::Session::token_pronunciation_count)
     /// answers a count above the index, and every key that
     /// [`token_nth_pronunciation`](crate::editor::Session::token_nth_pronunciation)
-    /// appends for the index, unpacked with [`ChewingKey::from_packed`], answers `true`
-    /// to [`ChewingKey::tone_in_dims`] and [`ChewingKey::elements_in_dims`]. The token
+    /// appends for the index, unpacked with [`PhoneticKey::from_packed`], answers `true`
+    /// to [`PhoneticKey::tone_in_dims`] and [`PhoneticKey::elements_in_dims`]. The token
     /// readers answer no item for a library that is unloaded since the cursor moved
     /// here, where the read still finds it, so the check errs on the side of the panic
     /// there.
     #[must_use]
-    pub fn next_reading(&self) -> Option<(u32, usize)> {
+    pub fn next_reading(&self) -> Option<(PhraseToken, usize)> {
         self.has_next()
             .then_some((self.next_token, self.next_pronunciation))
     }
@@ -455,8 +455,7 @@ impl<F: Flavor> Context<F> {
     /// sub-index `index`, probed to its first token with a pronunciation.
     /// The probe cannot fail, as the pin's in-memory one cannot.
     #[must_use]
-    pub fn phrase_export_cursor(&self, index: u32) -> PhraseExportCursor {
-        let [index, ..] = index.to_le_bytes();
+    pub fn phrase_export_cursor(&self, index: u8) -> PhraseExportCursor {
         let mut cursor = PhraseExportCursor {
             index,
             next_token: NULL_TOKEN,
@@ -619,7 +618,7 @@ impl ExportSource<'_> {
                     let sites = item
                         .pronunciations()
                         .map(|reading| {
-                            reading_assert(reading.keys.iter().map(ChewingKey::from_packed))
+                            reading_assert(reading.keys.iter().map(PhoneticKey::from_packed))
                         })
                         .collect();
                     let pinyins: Vec<String> = item
@@ -628,7 +627,7 @@ impl ExportSource<'_> {
                             let words: Vec<_> = reading
                                 .keys
                                 .iter()
-                                .map(|packed| ChewingKey::from_packed(packed).pinyin_spelling())
+                                .map(|packed| PhoneticKey::from_packed(packed).pinyin_spelling())
                                 .collect();
                             (!words.is_empty() && words.iter().all(|word| !word.is_empty()))
                                 .then(|| words.join("'"))
@@ -722,7 +721,7 @@ pub enum BigramStep<R = ExportedBigramRow> {
     Row(R, Result<bool, BigramExportError>),
     /// No pinyin at the current position: the pin reads past `m_pinyins`
     /// (`pinyin.cpp:905`), undefined behaviour.
-    Undefined,
+    NoPinyinLeft,
 }
 
 impl BigramExportWalk {
@@ -840,7 +839,7 @@ impl BigramExportWalk {
             "the pin asserts at pinyin.cpp:902"
         );
         let Some(pinyin) = self.pinyins.get(self.pinyin_index).cloned() else {
-            return BigramStep::Undefined;
+            return BigramStep::NoPinyinLeft;
         };
         let row = ExportedBigramRow {
             pinyin,

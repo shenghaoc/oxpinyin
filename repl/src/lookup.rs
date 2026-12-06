@@ -6,8 +6,8 @@ use oxpinyin::__internal::data::{BigramTables, PhraseLibraries, SystemTables, Ta
 use oxpinyin::__internal::input::SyllableKey;
 use oxpinyin::__internal::reachable::EngineError;
 use oxpinyin::dictionary::{PhraseText, PhraseToken};
-use oxpinyin::input::ChewingKey;
 use oxpinyin::input::OptionBits;
+use oxpinyin::input::PhoneticKey;
 use oxpinyin_tool_support::input::{self as tool, lookup_tests as output};
 use oxpinyin_tool_support::lookup::{
     LookupRow, PreparedLookup, lookup, phrase_lookup, prepare_lookup,
@@ -53,7 +53,7 @@ fn continued(data: &Lookup, matrix: &[Vec<Key>], start: usize, end: usize) -> bo
         matrix: &[Vec<Key>],
         start: usize,
         end: usize,
-        keys: &mut Vec<ChewingKey>,
+        keys: &mut Vec<PhoneticKey>,
         longest: &mut usize,
     ) -> bool {
         if start > end {
@@ -66,7 +66,7 @@ fn continued(data: &Lookup, matrix: &[Vec<Key>], start: usize, end: usize) -> bo
         check(!column.is_empty());
         let mut found = false;
         for key in column {
-            if key.key == ChewingKey::default() {
+            if key.key == PhoneticKey::default() {
                 check(column.len() == 1);
                 return recurse(data, matrix, key.span.end, end, keys, longest);
             }
@@ -209,7 +209,7 @@ fn physical_matrix(parsed: &Parse, options: OptionBits) -> Vec<Vec<Key>> {
         columns[key.span.start].push(key.clone());
     }
     columns[parsed.consumed].push(Key {
-        key: ChewingKey::default(),
+        key: PhoneticKey::default(),
         span: parsed.consumed..parsed.consumed + 1,
     });
     for (i, key) in parsed.keys.iter().enumerate() {
@@ -219,7 +219,7 @@ fn physical_matrix(parsed: &Parse, options: OptionBits) -> Vec<Vec<Key>> {
             .map_or(parsed.consumed, |key| key.span.start);
         for (fill, column) in columns.iter_mut().enumerate().take(next).skip(key.span.end) {
             column.push(Key {
-                key: ChewingKey::default(),
+                key: PhoneticKey::default(),
                 span: fill..fill + 1,
             });
         }
@@ -228,7 +228,7 @@ fn physical_matrix(parsed: &Parse, options: OptionBits) -> Vec<Vec<Key>> {
         let Some(origin) = column.first().cloned() else {
             continue;
         };
-        let spelling = ChewingKey {
+        let spelling = PhoneticKey {
             tone: 0,
             ..origin.key
         }
@@ -237,7 +237,7 @@ fn physical_matrix(parsed: &Parse, options: OptionBits) -> Vec<Vec<Key>> {
         if let Some(key) = SyllableKey::from_canonical_text(&spelling) {
             for alternate in oxpinyin_tool_support::parser::fuzzy_alternatives(key, options) {
                 column.push(Key {
-                    key: ChewingKey {
+                    key: PhoneticKey {
                         tone: origin.key.tone,
                         ..alternate.chewing_key()
                     },
@@ -306,7 +306,7 @@ impl Lookup {
     // The matrix driver reads SEARCH_CONTINUED and aborts on a failed table query.
     /// Reports whether the index has a continuation row for `keys`.
     #[must_use]
-    fn key_exists(&self, keys: &[ChewingKey]) -> bool {
+    fn key_exists(&self, keys: &[PhoneticKey]) -> bool {
         oxpinyin_tool_support::data::system_key_exists(&self.tables, keys)
     }
     /// Runs n-best lookup with no user overlay. Returns an empty result when

@@ -289,7 +289,7 @@ fn loaded_libraries() -> usize {
     use oxpinyin::__internal::data::{FileType, TableConf};
     let conf =
         TableConf::load_from_dir(&crate::test_support::system_dir()).expect("fixture table.conf");
-    (0..oxpinyin::dictionary::PHRASE_INDEX_LIBRARY_COUNT)
+    (0..oxpinyin::dictionary::PHRASE_LIBRARY_COUNT)
         .filter_map(|index| conf.default_row(index))
         .filter(|row| matches!(row.file_type, FileType::SystemFile | FileType::UserFile))
         .count()

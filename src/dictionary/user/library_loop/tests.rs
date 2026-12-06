@@ -176,9 +176,14 @@ fn a_fatal_row_is_judged_after_the_rows_before_it() {
 
         let reached = fixture.run(&rows);
         let mut expected = vec![fixture.system.join("b.bin")];
-        // A row that names no chunk asserts only where the directory reads as one.
+        // A row that names no chunk asserts only where the directory reads as one. Windows
+        // refuses to open a directory, so the pin writes its line there
+        // (memory_chunk.h:481-483, pinyin.cpp:253-256).
         if site == "memory_chunk.h:493"
-            && crate::dictionary::data::phrase_library::null_chunk_writes_mmap_line(&fixture.system)
+            && (cfg!(windows)
+                || crate::dictionary::data::phrase_library::null_chunk_writes_mmap_line(
+                    &fixture.system,
+                ))
         {
             assert!(
                 matches!(reached.stop, Ok(Err(LibraryError::NullChunk))),

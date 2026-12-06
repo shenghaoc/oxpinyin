@@ -16,11 +16,10 @@ use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, OsString, c_int};
 
 use oxpinyin::__internal::graph::SegmentGraph;
-use oxpinyin::dictionary::{
-    MAX_PHRASE_LENGTH, PHRASE_INDEX_LIBRARY_COUNT, PHRASE_MASK, phrase_index_make_token,
-};
-use oxpinyin::input::ChewingKey;
+use oxpinyin::__internal::vocab::{MAX_PHRASE_LENGTH, PHRASE_MASK, phrase_index_make_token};
+use oxpinyin::dictionary::PHRASE_LIBRARY_COUNT;
 use oxpinyin::input::OptionBits;
+use oxpinyin::input::PhoneticKey;
 use oxpinyin_tool_support::data::exact_compare2;
 use oxpinyin_tool_support::input::gen_pinyin_table::{self as edge, TableInput};
 use oxpinyin_tool_support::input::{
@@ -100,7 +99,7 @@ impl PartialOrd for PhraseItem {
 /// `chewing_and_freq_item` (`:63-67`); the key rests are never read.
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Reading {
-    keys: Vec<ChewingKey>,
+    keys: Vec<PhoneticKey>,
     freq: u32,
 }
 
@@ -113,7 +112,7 @@ pub struct Table {
 /// `FullPinyinParser2::parse` under `PINYIN_CORRECT_ALL | USE_TONE`
 /// (`:178-182`): the keys of the longest parsable prefix, fewest keys, as
 /// the import iterator parses (`pinyin.cpp:629-637`).
-fn parse_keys(pinyin: &[u8]) -> Vec<ChewingKey> {
+fn parse_keys(pinyin: &[u8]) -> Vec<PhoneticKey> {
     let options = OptionBits::PINYIN_CORRECT_ALL | OptionBits::USE_TONE;
     let Some(graph) = SegmentGraph::build_with_options(pinyin, options) else {
         return Vec::new();
@@ -122,9 +121,11 @@ fn parse_keys(pinyin: &[u8]) -> Vec<ChewingKey> {
         .fewest_keys(options)
         .iter()
         .map(|edge| {
-            oxpinyin::__internal::chewing_key_from_pinyin(edge.key().text()).map(|key| ChewingKey {
-                tone: edge.tone(),
-                ..key
+            oxpinyin::__internal::chewing_key_from_pinyin(edge.key().text()).map(|key| {
+                PhoneticKey {
+                    tone: edge.tone(),
+                    ..key
+                }
             })
         })
         .collect::<Option<Vec<_>>>()
@@ -152,7 +153,7 @@ impl Table {
         phrase: &CStr,
         pinyin: &CStr,
         freq: u32,
-        parse: fn(&[u8]) -> Vec<ChewingKey>,
+        parse: fn(&[u8]) -> Vec<PhoneticKey>,
     ) {
         let (uniphrase, _) = utf8_to_ucs4(phrase);
         let length = uniphrase.as_ref().map_or_else(
@@ -233,7 +234,7 @@ impl Sorted<'_> {
         self.write_with(
             output,
             phrase_index,
-            |key: ChewingKey| key.pinyin_text().to_string(),
+            |key: PhoneticKey| key.pinyin_text().to_string(),
             edge::report_unconverted_phrase,
         );
     }
@@ -244,10 +245,10 @@ impl Sorted<'_> {
         &self,
         output: &OutputStream,
         phrase_index: c_int,
-        render: fn(ChewingKey) -> String,
+        render: fn(PhoneticKey) -> String,
         refuse: fn(&CStr),
     ) {
-        let library = phrase_index.rem_euclid(c_int::from(PHRASE_INDEX_LIBRARY_COUNT)) as u8;
+        let library = phrase_index.rem_euclid(c_int::from(PHRASE_LIBRARY_COUNT)) as u8;
         let mut token: u32 = 1;
         for array in self.0.iter().skip(1) {
             for (item, readings) in array {

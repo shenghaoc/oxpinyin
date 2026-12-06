@@ -76,7 +76,7 @@ pub(crate) fn gen_punct_entry() -> OptionEntry {
 pub(crate) fn load_table_conf() -> TableConf {
     match TableConf::load(c"table.conf") {
         Ok(conf) => conf,
-        Err(TableConfError::UninitialisedSourceFormat) => tool::abort(),
+        Err(TableConfError::MissingSourceTableFormat) => tool::abort(),
         Err(TableConfError::Unopenable | TableConfError::Header) => {
             tool::storage::report_table_conf_failed();
             tool::exit(tool::ENOENT);
