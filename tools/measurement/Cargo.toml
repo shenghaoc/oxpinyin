@@ -36,7 +36,7 @@ rustix = { version = "1.1.5", features = ["fs"] }
 valgrind-requests = { version = "1.2.0", default-features = false, features = ["act"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = [
+windows-sys = { workspace = true, features = [
     "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Threading",
     "Win32_System_ProcessStatus", "Win32_System_LibraryLoader",
     "Win32_System_Performance", "Win32_System_SystemInformation",
