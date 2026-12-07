@@ -17,7 +17,7 @@ include = [
     "/zhuyin.h",
     "/zhuyin_custom2.h",
 ]
-description = "The libzhuyin C ABI implementation, with libzhuyin.so.15 release packages on Linux. The Rust interface is unstable."
+description = "The libzhuyin C ABI implementation, with libzhuyin.so.15 release packages on Linux."
 keywords = ["libzhuyin", "zhuyin", "bopomofo", "input-method", "ffi"]
 categories = ["text-processing", "internationalization"]
 

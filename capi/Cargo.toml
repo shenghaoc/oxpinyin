@@ -16,7 +16,7 @@ include = [
     "/pinyin.h",
     "/pinyin_custom2.h",
 ]
-description = "The libpinyin C ABI implementation, with libpinyin.so.15 release packages on Linux. The Rust interface is unstable."
+description = "The libpinyin C ABI implementation, with libpinyin.so.15 release packages on Linux."
 keywords = ["libpinyin", "pinyin", "chinese", "input-method", "ffi"]
 categories = ["text-processing", "internationalization"]
 

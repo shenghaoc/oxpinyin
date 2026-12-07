@@ -167,6 +167,8 @@ jobs:
       # pinned libpinyin-data package) are tkrzw-only, so this lane fetches no
       # contract data. The nightly macOS and Windows jobs run them.
       - run: cargo nextest run --locked --profile ci --status-level skip --workspace --no-default-features --features kyotocabinet
+      # nextest skips doc tests; see docs/testing/README.md.
+      - run: cargo test --locked --doc -p oxpinyin --no-default-features --features kyotocabinet
       - name: Build Cargo packages from their archives
         run: |
           set -euo pipefail

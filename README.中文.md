@@ -38,7 +38,7 @@ cargo add oxpinyin
 ```
 
 要选择其他后端，请在 `cargo add` 中加上后端参数。
-Rust 接口尚不稳定。
+API 文档见 [docs.rs](https://docs.rs/oxpinyin)。
 
 ### libpinyin C 库：`oxpinyin-capi`
 

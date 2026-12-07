@@ -14,30 +14,23 @@
 //! [`Instance`](editor::Instance) holds one composition, and
 //! [`Context::session`](editor::Context::session) borrows both for each operation:
 //!
-//! ```rust,ignore
-//! use oxpinyin::editor::{Context, Event, Instance, Pinyin, PinyinCandidateKind, PinyinInputMode, SortOptions};
+//! ```rust,no_run
+//! use std::path::Path;
+//! use oxpinyin::editor::{Context, Event, Instance, Pinyin, PinyinInputMode, SortOptions};
 //! use oxpinyin::input::Column;
 //!
+//! # fn session(system_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
 //! let mut events = |event: Event<'_>| eprintln!("{event:?}");
-//! let mut context = Context::<Pinyin>::open(system_dir, Some(user_dir), &mut events)?;
+//! let mut context = Context::<Pinyin>::open(system_dir, None, &mut events)?;
 //! let mut instance = Instance::<Pinyin>::default();
 //! let mut session = context.session(&mut instance);
 //! session.parse(PinyinInputMode::FullPinyin, b"nihao")?;
 //! session.guess_candidates(Column::new(0), SortOptions::BY_PHRASE_LENGTH | SortOptions::BY_FREQUENCY)?;
-//! let first = session.candidates().first().map(|row| (row.key(), row.kind()));
-//! if let Some((key, kind)) = first
-//!     && (kind != PinyinCandidateKind::NbestMatch || session.can_choose_nbest(key.nbest_index))
-//! {
-//!     session.choose_candidate(Column::new(0), key, kind).choice?;
-//!     session.guess_sentence()?;
-//!     if session.can_train(0) {
-//!         session.train(0)?;
-//!     }
+//! for candidate in session.candidates().iter().take(5) {
+//!     println!("{:?}", candidate.text());
 //! }
-//! match context.save_user(&mut events) {
-//!     Ok(()) | Err(oxpinyin::editor::SaveError::NotModified) => {}
-//!     Err(error) => return Err(error.into()),
-//! }
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! An operation panics where libpinyin asserts and aborts where libpinyin aborts. The
@@ -45,10 +38,10 @@
 //! method lists its own under `# Panics` and `# Aborts`, with the check that rules out
 //! those its arguments and state decide, as
 //! [`Session::can_choose_nbest`](editor::Session::can_choose_nbest) and
-//! [`Session::can_train`](editor::Session::can_train) do above.
+//! [`Session::can_train`](editor::Session::can_train) do.
 //!
-//! The `pinyin_session` example in the repository runs this flow on a data directory
-//! given on its command line.
+//! The `pinyin_session` example in the repository runs this flow, then chooses a candidate,
+//! trains it and saves the profile, on a data directory given on its command line.
 //!
 //! ## Storage backend
 //!

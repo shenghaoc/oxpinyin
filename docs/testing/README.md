@@ -38,7 +38,7 @@ Every expected result has a basis: a frozen pin observation, cited pin lines, a 
 Tests prefer real input and environmental failures.
 A minimal non-shipping seam stays only where it is the sole adequate witness of a distinct production failure mechanism. No test bypasses an internal invariant to make a state that production cannot reach; specified handling of malformed external input stays testable.
 The REPL has one session per mode, plus tests of the decisions it makes itself.
-The crates have no doc tests (`doctest = false`). The development tools under `tools/` have no automated test suite, except `tools/abi`.
+Only `oxpinyin` has a doc test: the `no_run` example of its crate documentation, which compiles but does not run because a doc test has no system data. nextest does not run doc tests; the Linux `rust` job of CI runs `cargo test --doc -p oxpinyin`. The development tools under `tools/` have no automated test suite, except `tools/abi`.
 
 ## Test inputs
 
