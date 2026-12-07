@@ -38,7 +38,7 @@ cargo add oxpinyin
 ```
 
 To select another backend, add the backend flags to `cargo add`.
-The Rust interface is unstable.
+The API is documented on [docs.rs](https://docs.rs/oxpinyin).
 
 ### libpinyin C library: `oxpinyin-capi`
 

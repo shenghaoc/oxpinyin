@@ -12,12 +12,9 @@ include = [
     "/build.rs",
     "/codegen/**",
 ]
-description = "Pinyin and Zhuyin parsing, decoding, and model storage. The Rust interface is unstable."
+description = "Pinyin and Zhuyin parsing, decoding, and model storage, with a supported Rust API. Pre-releases make no compatibility promise."
 keywords = ["pinyin", "zhuyin", "bopomofo", "chinese", "input-method"]
 categories = ["text-processing", "internationalization"]
-
-[lib]
-doctest = false
 
 [lints]
 workspace = true
