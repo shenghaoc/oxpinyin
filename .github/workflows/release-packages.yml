@@ -46,8 +46,9 @@
 #             the packages with the distribution's driver, INSTALLS them
 #             over the distribution's own libpinyin in its container and
 #             runs the consumer gates against /usr
-#   attach   — collects every artifact, writes SHA256SUMS and resolves the
-#             release repository through gh, as the upload does
+#   attach   — collects every artifact, names each as GitHub serves it, writes
+#             SHA256SUMS and resolves the release repository through gh, as
+#             the upload does
 #   publish  — uploads the assets to the published release with the
 #             runner's gh CLI; release events only
 #
@@ -486,6 +487,20 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
+          # GitHub serves a release asset with each "~" of its name turned into
+          # ".": the Debian and Fedora pre-release versions (0.1.0~beta.2) carry
+          # one. Name each file as GitHub serves it before hashing and uploading,
+          # so every name in SHA256SUMS is the name a user downloads. Any other
+          # character outside this set is one whose rename is not known here.
+          shopt -s nullglob
+          for file in *~*; do
+            mv -- "$file" "${file//\~/.}"
+          done
+          for file in *; do
+            [[ "$file" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::asset name '$file' may be renamed by GitHub" >&2; exit 1; }
+          done
+          # The checksum line must still fail on an empty directory, as it did.
+          shopt -u nullglob
           ls -l
           sha256sum -- * > SHA256SUMS
       # gh ships on the hosted runner (this job is NOT containerized). The
