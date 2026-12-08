@@ -2,8 +2,9 @@
 //! iterator's length gate, the phrase-table search, the pin's assertions
 //! before a phrase is added, and the add calls.
 
+use crate::dictionary::ucs4::PhraseText;
 use crate::dictionary::user::{PinyinKey, UserStore};
-use crate::dictionary::vocab::{MAX_PHRASE_LENGTH, PhraseText};
+use crate::dictionary::vocab::MAX_PHRASE_LENGTH;
 use crate::editor::runtime::RuntimeDict;
 
 use crate::editor::context::Context;

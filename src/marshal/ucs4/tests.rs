@@ -15,7 +15,7 @@ fn accepts_scalars_and_surrogates() {
             &[0x7fff_ffff][..],
         ),
     ] {
-        let text = crate::dictionary::vocab::PhraseText::from_text_bytes(bytes).unwrap();
+        let text = crate::dictionary::ucs4::PhraseText::from_text_bytes(bytes).unwrap();
         assert_eq!(
             text.outward_words().collect::<Vec<_>>(),
             expected,

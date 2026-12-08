@@ -21,5 +21,6 @@ pub(crate) mod user;
 pub(crate) mod vocab;
 
 pub use data::{FileType, TableConfError};
+pub use ucs4::PhraseText;
 pub use user::is_user_token;
-pub use vocab::{PHRASE_LIBRARY_COUNT, PhraseText, PhraseToken};
+pub use vocab::{PHRASE_LIBRARY_COUNT, PhraseToken};

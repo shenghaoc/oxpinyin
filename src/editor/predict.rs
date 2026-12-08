@@ -5,8 +5,9 @@
 use rustc_hash::FxHashMap;
 
 use crate::dictionary::model::{Dictionary, UnreadableRows};
+use crate::dictionary::ucs4::PhraseText;
 use crate::dictionary::user::UserStore;
-use crate::dictionary::vocab::{PhraseText, PhraseToken};
+use crate::dictionary::vocab::PhraseToken;
 use crate::editor::instance::{InstanceState, InstanceView};
 use crate::editor::runtime::RuntimeDict;
 

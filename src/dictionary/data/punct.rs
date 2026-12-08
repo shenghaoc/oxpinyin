@@ -15,7 +15,7 @@
 
 use std::path::Path;
 
-use crate::dictionary::vocab::PhraseText;
+use crate::dictionary::ucs4::PhraseText;
 
 use crate::dictionary::data::DictError;
 use crate::dictionary::data::chewing_table::DefaultDbm;

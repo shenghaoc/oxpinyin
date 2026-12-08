@@ -50,8 +50,8 @@ mod system_dictionary {
     use crate::dictionary::vocab::PHRASE_LIBRARY_COUNT;
     use crate::{
         dictionary::model::{Dictionary, PhraseIndexRanges},
-        dictionary::vocab::SyllableKey,
         input::parser::PhoneticKey,
+        input::syllable_key::SyllableKey,
     };
 
     use crate::dictionary::data::row_format::pinyin_index::{

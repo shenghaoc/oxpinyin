@@ -1,11 +1,6 @@
 //! Phrase tokens and dictionary entries shared by the engine and its models.
-//! [`PhraseText`] retains phrase text as UTF-8 or stored UCS-4 words.
 
-pub use crate::dictionary::ucs4::PhraseText;
-#[cfg(test)]
-pub(crate) use crate::input::syllable_key::SYLLABLE_KEY_COUNT;
-pub(crate) use crate::input::syllable_key::{SyllableKey, fuzzy};
-pub(crate) use crate::input::syllable_key::{fuzzy_chewing_finals, fuzzy_chewing_initials};
+use crate::dictionary::ucs4::PhraseText;
 
 // PHRASE_MASK, novel_types.h:41.
 /// Mask for the low 24 bits that select a phrase slot in its library.

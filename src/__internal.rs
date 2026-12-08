@@ -17,11 +17,11 @@ pub use crate::dictionary::io::path::build_path;
 pub use crate::dictionary::single_gram::layout::is_complete;
 pub use crate::dictionary::user::persistence::journal_item_bytes;
 pub use crate::dictionary::user::replay::ReplayedLibrary;
-pub use crate::dictionary::vocab::fuzzy::{fuzzy_chewing_finals, fuzzy_chewing_initials};
 pub use crate::editor::engine::session::{apostrophe_extended, build_scan_matrix_over};
 pub use crate::input::direct::parse as scan_direct;
 pub use crate::input::matrix::{ParsedMatrix, ScanMatrix};
 pub use crate::input::scheme::parse_zhuyin_direct_key;
+pub use crate::input::syllable_key::fuzzy::{fuzzy_chewing_finals, fuzzy_chewing_initials};
 
 // The items of each module that the tools, the fuzz targets and the test fixtures
 // name, under the owning module's own path.
@@ -138,7 +138,7 @@ pub fn chewing_key_from_pinyin(text: &str) -> Option<crate::input::PhoneticKey> 
 /// The code points of `text` before the first zero, in either representation, for the
 /// tools that read a phrase as UCS-4 words.
 #[must_use]
-pub fn outward_words(text: &crate::dictionary::PhraseText) -> reachable::OutwardWords<'_> {
+pub fn outward_words(text: &crate::dictionary::ucs4::PhraseText) -> reachable::OutwardWords<'_> {
     text.outward_words()
 }
 
@@ -155,7 +155,7 @@ pub fn sentence_phrase_from_words(
 /// The sentence phrase of a text with no item behind it. For the same tests.
 #[must_use]
 pub fn sentence_phrase_from_text(
-    text: crate::dictionary::PhraseText,
+    text: crate::dictionary::ucs4::PhraseText,
 ) -> crate::editor::SentencePhrase {
     crate::editor::SentencePhrase::from_text(text)
 }

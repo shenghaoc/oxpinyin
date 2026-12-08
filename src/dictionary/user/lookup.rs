@@ -5,7 +5,9 @@
 
 use std::cell::RefCell;
 
-use crate::dictionary::vocab::{PhraseEntry, PhraseText, SyllableKey};
+use crate::dictionary::ucs4::PhraseText;
+use crate::dictionary::vocab::PhraseEntry;
+use crate::input::syllable_key::SyllableKey;
 
 use crate::dictionary::user::user_index::UserIndex;
 use crate::dictionary::user::user_library::SessionPhrases;

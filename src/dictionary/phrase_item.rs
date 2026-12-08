@@ -2,7 +2,7 @@
 //! header, UCS-4 text and pronunciations, read in place from its bytes.
 //! Every layer that reads an item borrows it through this view.
 
-use crate::dictionary::vocab::PhraseText;
+use crate::dictionary::ucs4::PhraseText;
 
 /// `phrase_item_header` (`phrase_index.h:56`): `{u8 phrase_length,
 /// u8 n_pronunciations, u32 unigram}` ahead of every item's UCS-4 text.

@@ -396,7 +396,7 @@ impl<
     /// backend failure.
     pub(crate) fn character_offset(
         &self,
-        phrase: &crate::dictionary::vocab::PhraseText,
+        phrase: &crate::dictionary::ucs4::PhraseText,
         offset: usize,
         law: Law,
     ) -> crate::editor::engine::CharacterOffset {

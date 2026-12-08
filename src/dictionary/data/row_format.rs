@@ -305,7 +305,7 @@ pub(crate) mod phrase_index {
 /// punctuation's UCS-4 code points followed by a `u32` zero terminator,
 /// successive punctuations concatenated.
 pub(crate) mod punct {
-    use crate::dictionary::vocab::PhraseText;
+    use crate::dictionary::ucs4::PhraseText;
 
     /// Decodes a punctuation value as the pin walks it: the stored words
     /// of each punctuation, which the C boundary encodes

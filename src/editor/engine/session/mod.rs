@@ -14,8 +14,10 @@ use crate::editor::SortOptions;
 use crate::input::graph::{Edge, ExactSegment, SegmentGraph};
 use crate::{
     dictionary::model::{Dictionary, LanguageModel, MergedGram, UserModel},
-    dictionary::vocab::{PhraseEntry, PhraseText, PhraseToken, SyllableKey},
+    dictionary::ucs4::PhraseText,
+    dictionary::vocab::{PhraseEntry, PhraseToken},
     input::OptionBits,
+    input::syllable_key::SyllableKey,
 };
 
 use crate::conversion::candidate::{Candidate, CandidateKind, CandidateList};
@@ -495,8 +497,8 @@ fn extend_matrix(columns: &mut [Vec<ScanKey>], options: OptionBits, divided: boo
     // read the grown column (phonetic_key_matrix.cpp:226-310).
     for column in columns {
         for swap in [
-            crate::dictionary::vocab::fuzzy_chewing_initials,
-            crate::dictionary::vocab::fuzzy_chewing_finals,
+            crate::input::syllable_key::fuzzy::fuzzy_chewing_initials,
+            crate::input::syllable_key::fuzzy::fuzzy_chewing_finals,
         ] {
             for slot in 0..column.len() {
                 let source = column[slot];
@@ -602,8 +604,8 @@ fn matrix_fuzzy_pass(
 ) {
     for column in columns {
         for swap in [
-            crate::dictionary::vocab::fuzzy_chewing_initials,
-            crate::dictionary::vocab::fuzzy_chewing_finals,
+            crate::input::syllable_key::fuzzy::fuzzy_chewing_initials,
+            crate::input::syllable_key::fuzzy::fuzzy_chewing_finals,
         ] {
             for slot in 0..column.len() {
                 let key = column[slot];

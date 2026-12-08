@@ -107,8 +107,9 @@ mod session {
     use crate::dictionary::user::{DictionaryLaw, SystemLibrary, SystemOriginals};
     use crate::dictionary::vocab::{
         ADDON_DICTIONARY, NETWORK_DICTIONARY, PHRASE_INDEX_LIBRARY_MASK, PHRASE_MASK,
-        SENTENCE_START, SyllableKey, USER_DICTIONARY, phrase_index_make_token,
+        SENTENCE_START, USER_DICTIONARY, phrase_index_make_token,
     };
+    use crate::input::syllable_key::SyllableKey;
     use std::collections::BTreeMap;
 
     fn versions() -> SystemVersions {
@@ -1113,7 +1114,7 @@ mod backend_files {
 
     use std::path::Path;
 
-    use crate::dictionary::vocab::SyllableKey;
+    use crate::input::syllable_key::SyllableKey;
 
     use crate::dictionary::data::user_files::{SystemVersions, UserFileLayout};
 
@@ -1163,7 +1164,7 @@ mod backend_files {
     fn bare_token(store: &mut UserStore, text: &str, reading: &str) -> PhraseToken {
         store
             .add_phrase(
-                &crate::dictionary::vocab::PhraseText::from(text),
+                &crate::dictionary::ucs4::PhraseText::from(text),
                 &keys(reading),
                 Some(0),
             )
@@ -1256,7 +1257,7 @@ mod backend_files {
             assert!(store.token_for_phrase(&text).unwrap().is_none());
             let token = store
                 .add_phrase(
-                    &crate::dictionary::vocab::PhraseText::from(&text),
+                    &crate::dictionary::ucs4::PhraseText::from(&text),
                     &reading,
                     None,
                 )
@@ -1295,14 +1296,14 @@ mod backend_files {
         let chong = keys("chong");
         let token = store
             .add_phrase(
-                &crate::dictionary::vocab::PhraseText::from(text),
+                &crate::dictionary::ucs4::PhraseText::from(text),
                 &zhong,
                 Some(7),
             )
             .unwrap();
         store
             .add_phrase(
-                &crate::dictionary::vocab::PhraseText::from(text),
+                &crate::dictionary::ucs4::PhraseText::from(text),
                 &chong,
                 Some(9),
             )
@@ -1313,7 +1314,7 @@ mod backend_files {
 
         store
             .add_phrase(
-                &crate::dictionary::vocab::PhraseText::from(text),
+                &crate::dictionary::ucs4::PhraseText::from(text),
                 &zhong,
                 Some(3),
             )
@@ -1340,7 +1341,7 @@ mod backend_files {
         let reading = [key("d")];
         let token = store
             .add_phrase(
-                &crate::dictionary::vocab::PhraseText::from("词"),
+                &crate::dictionary::ucs4::PhraseText::from("词"),
                 &reading,
                 Some(50),
             )
@@ -1410,7 +1411,7 @@ mod backend_files {
         let ok: String = "测".repeat(15);
         let token = store
             .add_phrase(
-                &crate::dictionary::vocab::PhraseText::from(&ok),
+                &crate::dictionary::ucs4::PhraseText::from(&ok),
                 &[key("ce"); 15],
                 None,
             )
@@ -1420,7 +1421,7 @@ mod backend_files {
         let too_long: String = "测".repeat(16);
         assert!(matches!(
             store.add_phrase(
-                &crate::dictionary::vocab::PhraseText::from(&too_long),
+                &crate::dictionary::ucs4::PhraseText::from(&too_long),
                 &[key("ce"); 16],
                 None
             ),

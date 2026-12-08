@@ -26,8 +26,10 @@ use std::path::Path;
 
 use crate::{
     dictionary::model::{Dictionary, PhraseIndexRanges, TokenPhrase, TrellisItem},
-    dictionary::vocab::{PhraseEntry, PhraseText, PhraseToken, SyllableKey},
+    dictionary::ucs4::PhraseText,
+    dictionary::vocab::{PhraseEntry, PhraseToken},
     input::parser::PhoneticKey,
+    input::syllable_key::SyllableKey,
 };
 
 use crate::dictionary::data::PhraseLibraries;

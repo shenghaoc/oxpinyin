@@ -3,7 +3,8 @@ use crate::dictionary::vocab::PhraseEntry;
 
 use crate::{
     dictionary::model::{LanguageModel, PhraseList},
-    dictionary::vocab::{PhraseToken, SyllableKey},
+    dictionary::vocab::PhraseToken,
+    input::syllable_key::SyllableKey,
 };
 
 /// A tiny dictionary: the text → tokens reverse map the span DP probes.

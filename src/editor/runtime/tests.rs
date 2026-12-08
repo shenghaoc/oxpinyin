@@ -275,7 +275,7 @@ mod backend_files {
     use crate::editor::runtime::{OpenError, Runtime, TableConfError};
     use crate::{
         dictionary::model::{Dictionary, LanguageModel},
-        dictionary::vocab::SyllableKey,
+        input::syllable_key::SyllableKey,
     };
     use std::path::Path;
 
@@ -339,13 +339,13 @@ mod backend_files {
             vec![0x8000_0000],
         ] {
             let text =
-                crate::dictionary::vocab::PhraseText::from_stored_parts(words.clone(), words.len());
+                crate::dictionary::ucs4::PhraseText::from_stored_parts(words.clone(), words.len());
             let token = runtime
                 .user_store_mut()
                 .add_phrase(&text, &vec![keys[0]; words.len()], Some(0))
                 .expect("stored user words");
             let actual = runtime.dict().token_text(token);
-            let expected = crate::dictionary::vocab::PhraseText::from_words(words);
+            let expected = crate::dictionary::ucs4::PhraseText::from_words(words);
             assert_eq!(actual, expected);
             if let (Some(actual), Some(expected)) = (actual, expected) {
                 assert_eq!(actual.phrase_length(), expected.phrase_length());
@@ -467,7 +467,7 @@ mod backend_files {
         let token = runtime
             .user_store_mut()
             .add_phrase(
-                &crate::dictionary::vocab::PhraseText::from(phrase),
+                &crate::dictionary::ucs4::PhraseText::from(phrase),
                 &keys,
                 None,
             )
@@ -843,7 +843,7 @@ mod backend_files {
         );
         std::fs::write(dir.join("table.conf"), conf).expect("write table.conf");
         let mut reported = Vec::new();
-        let opened = crate::conversion::error::pin_site_of(|| {
+        let opened = crate::util::pin_assert::pin_site_of(|| {
             Runtime::open_with_law_reporting(
                 &dir,
                 None,
@@ -890,7 +890,7 @@ mod backend_files {
         )
         .expect("opengram.dbin");
         let mut reported = Vec::new();
-        let opened = crate::conversion::error::pin_site_of(|| {
+        let opened = crate::util::pin_assert::pin_site_of(|| {
             Runtime::open_with_law_reporting(
                 &system,
                 Some(&user),
@@ -959,7 +959,7 @@ mod backend_files {
         let phrase = "你鎄";
         store
             .add_phrase(
-                &crate::dictionary::vocab::PhraseText::from(phrase),
+                &crate::dictionary::ucs4::PhraseText::from(phrase),
                 &keys,
                 None,
             )
@@ -1013,7 +1013,7 @@ mod pin_data {
 
     use crate::{
         dictionary::model::{Dictionary, LanguageModel},
-        dictionary::vocab::SyllableKey,
+        input::syllable_key::SyllableKey,
     };
 
     use crate::editor::runtime::Runtime;

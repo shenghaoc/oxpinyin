@@ -15,7 +15,7 @@
 use crate::dictionary::data::PhraseLibraries;
 use crate::dictionary::data::phrase_library::CHEWING_KEY_SIZE;
 use crate::dictionary::data::phrase_library::PhraseItemView;
-use crate::dictionary::vocab::PhraseText;
+use crate::dictionary::ucs4::PhraseText;
 
 use crate::dictionary::user::store::UserStore;
 use crate::dictionary::user::system_items::LiveItemFields;

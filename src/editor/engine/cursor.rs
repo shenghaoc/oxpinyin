@@ -58,7 +58,7 @@
 
 use std::ops::Range;
 
-use crate::dictionary::vocab::SyllableKey;
+use crate::input::syllable_key::SyllableKey;
 
 /// A parse's keys as `(syllable start, raw end)` spans, in input order:
 /// the starts never decrease, and keys sharing a start keep the order the

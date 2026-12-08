@@ -2,8 +2,9 @@
 use crate::dictionary::phrase_item::PhraseItemView;
 use crate::dictionary::single_gram;
 use crate::dictionary::single_gram::GramFault;
+use crate::dictionary::ucs4::PhraseText;
 use crate::dictionary::vocab::{
-    PHRASE_LIBRARY_COUNT, PhraseEntry, PhraseText, PhraseToken, phrase_index_library_index,
+    PHRASE_LIBRARY_COUNT, PhraseEntry, PhraseToken, phrase_index_library_index,
 };
 use crate::input::parser::PhoneticKey;
 

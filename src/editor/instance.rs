@@ -2,8 +2,9 @@
 //! constraints and the sentence rows. The internal view pairs it with a context's
 //! readers for one operation.
 
+use crate::dictionary::ucs4::PhraseText;
 use crate::dictionary::user::UserStore;
-use crate::dictionary::vocab::{PhraseText, PhraseToken};
+use crate::dictionary::vocab::PhraseToken;
 use crate::editor::engine::SentencePart;
 use crate::editor::engine::check_lookup_offset_range;
 use crate::editor::engine::normalize_lookup_offset;

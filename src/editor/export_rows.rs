@@ -4,8 +4,9 @@
 //! Pure Rust over the context's user store and optional runtime — no C
 //! types cross this boundary.
 
+use crate::dictionary::ucs4::PhraseText;
 use crate::dictionary::user::{MAX_KEY_TONE, UserPronunciation, UserStore};
-use crate::dictionary::vocab::{NULL_TOKEN, PhraseText, PhraseToken, SENTENCE_START};
+use crate::dictionary::vocab::{NULL_TOKEN, PhraseToken, SENTENCE_START};
 use crate::editor::runtime::{PhraseItemView, RuntimeDict};
 use crate::input::parser::PhoneticKey;
 #[cfg(test)]

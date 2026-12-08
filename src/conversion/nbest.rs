@@ -21,8 +21,10 @@ use crate::{
         Dictionary, LanguageModel, MergedGram, NbestSuccessors, PhraseIndexRanges, TokenPhrase,
         TrellisItem,
     },
-    dictionary::vocab::{PhraseText, PhraseToken, SyllableKey},
+    dictionary::ucs4::PhraseText,
+    dictionary::vocab::PhraseToken,
     input::parser::PhoneticKey,
+    input::syllable_key::SyllableKey,
 };
 use smallvec::SmallVec;
 

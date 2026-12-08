@@ -203,7 +203,7 @@ A choose returns a `Selection`: `Refused` (the retained span overruns the constr
 
 The input reaches the decoder byte for byte, with no character filter.
 
-The engine's vocabulary types are in `dictionary::vocab`: `SyllableKey`, a dense id over the 440-key inventory ([keys](input.md#keys)); `PhraseToken`, a `u32` as the pin's `phrase_token_t`; and `PhraseEntry`, a token with its text, pronunciation and unigram.
+The engine's vocabulary types are `SyllableKey` in `input::syllable_key`, a dense id over the 440-key inventory ([keys](input.md#keys)), and two types in `dictionary::vocab`: `PhraseToken`, a `u32` as the pin's `phrase_token_t`, and `PhraseEntry`, a token with its text, pronunciation and unigram.
 
 The engine receives everything as data.
 It has no key type and no key dispatch, no settings store, no path discovery, no `cfg(target_os)`, no clock, no locale and no environment reads.

@@ -2,7 +2,7 @@ use super::{
     SentencePhrase, for_each_stored_word_bytes, phrase_text_bytes, phrase_text_len,
     stored_words_text_len,
 };
-use crate::dictionary::vocab::PhraseText;
+use crate::dictionary::ucs4::PhraseText;
 
 // Rust encoding borrows scalar bytes and owns stored encoding, cutting at the first zero as lookup.cpp:39–68 does.
 #[test]

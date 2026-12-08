@@ -1,7 +1,8 @@
 //! One operation's borrow of a context and an instance.
 
+use crate::dictionary::ucs4::PhraseText;
 use crate::dictionary::user::UserStoreError;
-use crate::dictionary::vocab::{PhraseText, PhraseToken};
+use crate::dictionary::vocab::PhraseToken;
 use crate::editor::candidates::{CandidateKey, CandidateRewrite, Candidates};
 use crate::editor::choose::{PinyinChoice, PinyinChosen, ZhuyinChoice};
 use crate::editor::context::Context;
@@ -364,7 +365,7 @@ impl<F: Flavor> Session<'_, F> {
     /// no other. [`Self::phrase_tokens`] lists the tokens of each character.
     pub fn character_offset(
         &self,
-        phrase: &crate::dictionary::vocab::PhraseText,
+        phrase: &crate::dictionary::ucs4::PhraseText,
         offset: Column,
     ) -> Result<usize, CharacterOffsetError> {
         match self.read().character_offset(phrase, offset.get(), F::LAW) {

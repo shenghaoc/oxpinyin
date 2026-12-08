@@ -151,7 +151,7 @@ fn a_promotion_into_a_system_library_5_writes_that_sub_index() {
     let (libraries, mut store) = session_over_system_library(dir.path(), 5, "ADDON_DICTIONARY");
     let keys = ["er", "huang"].map(|pinyin| {
         crate::dictionary::user::toned_key(
-            crate::dictionary::vocab::SyllableKey::from_text(pinyin)
+            crate::input::syllable_key::SyllableKey::from_text(pinyin)
                 .unwrap()
                 .index(),
             0,

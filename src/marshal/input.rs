@@ -1,6 +1,6 @@
 //! Phrase text from the bytes of a C string.
 
-use crate::dictionary::vocab::PhraseText;
+use crate::dictionary::ucs4::PhraseText;
 
 impl PhraseText {
     /// The phrase text of `bytes`, as GLib's `g_utf8_to_ucs4` converts them: UTF-8, and

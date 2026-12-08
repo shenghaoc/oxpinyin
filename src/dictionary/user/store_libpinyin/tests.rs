@@ -663,7 +663,7 @@ fn failed_system_reload_keeps_the_unloaded_guard() {
     log[4..8].copy_from_slice(&1_u32.to_le_bytes());
     std::fs::write(dir.join("gb_char.dbin"), build_memory_chunk(&log).unwrap()).unwrap();
     assert_eq!(
-        crate::conversion::error::pin_site_of(|| store.load_system_libraries(originals())),
+        crate::util::pin_assert::pin_site_of(|| store.load_system_libraries(originals())),
         Err("phrase_index_logger.h:202".to_owned())
     );
     assert!(!store.add_system_unigram_frequency(0x0100_0001, 7));
@@ -1748,7 +1748,7 @@ fn mask_out_replays_the_log_it_reads_and_returns_its_faults() {
     ] {
         std::fs::write(&path, build_memory_chunk(&log).expect("frame")).expect("log");
         assert_eq!(
-            crate::conversion::error::pin_site_of(|| {
+            crate::util::pin_assert::pin_site_of(|| {
                 store.reload_system_libraries(original.fixture_copy(), 0x00ff_ffff, 0);
             }),
             Err(site.to_owned())
@@ -2307,7 +2307,7 @@ fn reloading_the_user_library_keeps_only_the_saved_chunk() {
     assert!(readings(&store).is_empty());
     store.load_user_library(crate::dictionary::vocab::USER_DICTIONARY);
     assert_eq!(readings(&store), [vec![true]]);
-    let ni_key = || crate::dictionary::vocab::SyllableKey::from_text("ni").expect("ni");
+    let ni_key = || crate::input::syllable_key::SyllableKey::from_text("ni").expect("ni");
     store.unload_user_library(crate::dictionary::vocab::USER_DICTIONARY);
     store.load_user_library(crate::dictionary::vocab::USER_DICTIONARY);
     let reused = store
@@ -2438,7 +2438,7 @@ fn a_save_skips_an_unloaded_user_library() {
 /// Basis: `pinyin_parser2.cpp:114,146`, `zhuyin_parser2.cpp:95`, `chewing_enum.h:92-99` (tones 0 to 5).
 #[test]
 fn every_pin_producible_key_decodes_and_renders() {
-    use crate::dictionary::vocab::{SYLLABLE_KEY_COUNT, SyllableKey};
+    use crate::input::syllable_key::{SYLLABLE_KEY_COUNT, SyllableKey};
     for index in 0..SYLLABLE_KEY_COUNT {
         let syllable = SyllableKey::from_index(index).expect("index");
         let chewing = PhoneticKey::from_pinyin(syllable.text()).expect("content row");
@@ -2915,13 +2915,13 @@ fn train_save_reopen_carries_the_learning() {
     let dir = tempdir("cycle");
     let keys = [
         u16::try_from(
-            crate::dictionary::vocab::SyllableKey::from_text("ni")
+            crate::input::syllable_key::SyllableKey::from_text("ni")
                 .expect("frozen syllable")
                 .index(),
         )
         .expect("id fits u16"),
         u16::try_from(
-            crate::dictionary::vocab::SyllableKey::from_text("hao")
+            crate::input::syllable_key::SyllableKey::from_text("hao")
                 .expect("frozen syllable")
                 .index(),
         )
@@ -3014,7 +3014,7 @@ fn masked_and_removed_phrases_preserve_raw_index_records() {
     let dir = tempdir("index-keys");
     let id = |text: &str| {
         u16::try_from(
-            crate::dictionary::vocab::SyllableKey::from_text(text)
+            crate::input::syllable_key::SyllableKey::from_text(text)
                 .expect("frozen syllable")
                 .index(),
         )
@@ -3151,7 +3151,7 @@ fn loaded_words_survive_lookup_and_native_save() {
                     .collect::<Vec<_>>();
                 assert_eq!(text.outward_words().collect::<Vec<_>>(), outward);
                 if expected.phrase[1] == 0 {
-                    let scalar = crate::dictionary::vocab::PhraseText::from("甲\0乙");
+                    let scalar = crate::dictionary::ucs4::PhraseText::from("甲\0乙");
                     assert_eq!(scalar.stored_words(), Some(expected.phrase.as_slice()));
                     assert_eq!(scalar.phrase_length(), 3);
                     assert_eq!(scalar, text);
@@ -3407,7 +3407,7 @@ fn choosing_a_predicted_word_of_an_unloaded_library_keeps_its_bigram() {
     let (tables, libraries) =
         crate::dictionary::data::dict_tests::open_dictionary_parts(&system).unwrap();
     let dict = tables.read(&libraries);
-    let ni_key = crate::dictionary::vocab::SyllableKey::from_text("ni").unwrap();
+    let ni_key = crate::input::syllable_key::SyllableKey::from_text("ni").unwrap();
     let gbk = dict
         .lookup(&[ni_key])
         .into_iter()
