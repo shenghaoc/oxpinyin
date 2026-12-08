@@ -3,7 +3,7 @@
 
 use crate::editor::engine::Law;
 
-use crate::editor::test_fixture::{open_context, pinyin_instance, zhuyin_instance};
+use crate::editor::tests::test_fixture::{open_context, pinyin_instance, zhuyin_instance};
 use crate::input::corrections::ChewingCorrections;
 
 // 074a2219 pinyin.cpp:2226 and zhuyin.cpp:1441–1456 differ at the reserved column.
@@ -24,7 +24,7 @@ fn candidate_offset_at_the_reserved_column(
 
 fn reserved_column<F: crate::editor::flavor::Flavor>(interior: usize, columns: usize) {
     let law = F::LAW;
-    let context = crate::editor::test_fixture::open_context::<F>(F::DEFAULT_OPTIONS);
+    let context = crate::editor::tests::test_fixture::open_context::<F>(F::DEFAULT_OPTIONS);
     let mut instance = crate::editor::Instance::<F>::default();
     let mut view = context.bind_instance(&mut instance);
     let consumed = if law == Law::Zhuyin {
@@ -224,7 +224,7 @@ fn cursor_laws_step_by_key_in_both_modes() {
 mod native {
     use crate::dictionary::user::DictionaryLaw;
     use crate::editor::engine::CandidateKind;
-    use crate::editor::test_fixture::{native_fixture::*, *};
+    use crate::editor::tests::test_fixture::{native_fixture::*, *};
     use crate::editor::{Context, Instance, Pinyin};
     use crate::input::OptionBits;
     use crate::input::corrections::ChewingCorrections;

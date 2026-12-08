@@ -843,7 +843,7 @@ mod backend_files {
         );
         std::fs::write(dir.join("table.conf"), conf).expect("write table.conf");
         let mut reported = Vec::new();
-        let opened = crate::util::pin_assert::pin_site_of(|| {
+        let opened = crate::util::tests::pin_site_of(|| {
             Runtime::open_with_law_reporting(
                 &dir,
                 None,
@@ -890,7 +890,7 @@ mod backend_files {
         )
         .expect("opengram.dbin");
         let mut reported = Vec::new();
-        let opened = crate::util::pin_assert::pin_site_of(|| {
+        let opened = crate::util::tests::pin_site_of(|| {
             Runtime::open_with_law_reporting(
                 &system,
                 Some(&user),

@@ -14,6 +14,8 @@ oxpinyin has two kinds of test.
 
 A module test checks the behaviour and invariants of its own crate, normally through the crate's production entries.
 It lives in the module's sibling `tests.rs`, declared as `#[cfg(test)] mod tests;`, and may use private items.
+A test-only file that the tests of several modules share is a child of the owning module's `tests.rs`: it lives under `tests/`, is declared in `tests.rs`, and is named `crate::…::tests::<file>`.
+The library's archive leaves out only `tests.rs` and `tests/`, so a test-only file with another name would ship in the `.crate`.
 It calls a private helper directly only when the production entry cannot reach the case, reaches it only at a high cost, or when it compares retained speed code with its plain path.
 The Pinyin C crate tests its output allocations in `ffi/tests.rs` with the production helpers and their matching deallocators.
 A separate test target stays only where a compilation boundary is needed.

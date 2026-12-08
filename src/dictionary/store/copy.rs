@@ -116,7 +116,7 @@ mod tests {
     // 074a2219 bdb_utils.h:67 and tkrzwdb_utils.h:72 assert after the last successful copy.
     #[test]
     fn source_walk_failure_aborts() {
-        let stderr = crate::dictionary::store::death_test::assert_aborts(
+        let stderr = crate::dictionary::store::tests::death_test::assert_aborts(
             "dictionary::store::copy::tests::source_walk_failure_aborts",
             || {
                 copy(
@@ -142,7 +142,7 @@ mod tests {
     // 074a2219 bdb_utils.h:61 and tkrzwdb_utils.h:65 assert at the failed write.
     #[test]
     fn destination_write_failure_aborts() {
-        let stderr = crate::dictionary::store::death_test::assert_aborts(
+        let stderr = crate::dictionary::store::tests::death_test::assert_aborts(
             "dictionary::store::copy::tests::destination_write_failure_aborts",
             || {
                 copy(

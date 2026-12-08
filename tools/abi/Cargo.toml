@@ -28,7 +28,7 @@ oxpinyin = { workspace = true, optional = true }
 [dev-dependencies]
 glib-sys.workspace = true
 tempfile.workspace = true
-libloading = "0.9.1"
+libloading.workspace = true
 
 [package.metadata.cargo-shear]
 ignored = [

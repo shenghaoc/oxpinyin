@@ -33,8 +33,11 @@ pub(crate) fn open_with<F: Flavor>(
     user: Option<&Path>,
     option_word: crate::input::OptionBits,
 ) -> Result<Context<F>, crate::editor::OpenError> {
-    let mut context =
-        Context::<F>::open(system, user, &mut crate::editor::test_fixture::print_event)?;
+    let mut context = Context::<F>::open(
+        system,
+        user,
+        &mut crate::editor::tests::test_fixture::print_event,
+    )?;
     context.set_options(option_word);
     Ok(context)
 }
@@ -63,7 +66,7 @@ pub(crate) fn native_context<F: Flavor>(system: &Path, user: &Path) -> Context<F
     Context::open(
         system,
         Some(user),
-        &mut crate::editor::test_fixture::print_event,
+        &mut crate::editor::tests::test_fixture::print_event,
     )
     .unwrap()
 }
@@ -262,7 +265,7 @@ pub(crate) fn saved_user_phrase(user: &std::path::Path) -> u32 {
     );
     let token = tokens(&context, "龘龘")[0];
     assert_eq!(
-        context.save_user(&mut crate::editor::test_fixture::print_event),
+        context.save_user(&mut crate::editor::tests::test_fixture::print_event),
         Ok(())
     );
     context.finish();
@@ -309,7 +312,8 @@ pub(crate) fn child(
     let scratch = tempfile::tempdir().unwrap();
     let user = scratch.path().join("user");
     std::fs::create_dir(&user).unwrap();
-    let output = crate::editor::test_child::run_exact(name, [(KEY, user.as_os_str())]);
+    let output =
+        crate::dictionary::user::tests::test_child::run_exact(name, [(KEY, user.as_os_str())]);
     assert!(output.status.success(), "{output:?}");
     Some((scratch, user, output))
 }

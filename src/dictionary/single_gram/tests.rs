@@ -194,3 +194,5 @@ fn dense_mask_subtracts_removed_frequencies_and_keeps_partial_tail() {
     expected.extend([0xaa, 0xbb]);
     assert_eq!(bytes, expected);
 }
+
+mod codec;

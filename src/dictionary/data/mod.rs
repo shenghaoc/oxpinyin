@@ -25,9 +25,9 @@ pub(crate) mod row_format;
 pub(crate) mod support;
 mod system_files;
 mod table;
-#[cfg(test)]
-mod table_entries;
 mod table_info;
+#[cfg(test)]
+mod tests;
 pub(crate) mod user_files;
 
 // The compiled-in backend's native-table extension and `database format:`
@@ -63,6 +63,6 @@ pub use table_info::{FileName, FileType, PhoneticType, TableConf, TableConfError
 #[cfg(test)]
 pub(crate) use system_files::SYSTEM_LIBRARY_FILES;
 #[cfg(test)]
-pub(crate) use table_entries::{phrase_index_entries, pinyin_index_entries};
+pub(crate) use tests::table_entries::{phrase_index_entries, pinyin_index_entries};
 
 pub(crate) use table_info::DefaultRowStep;

@@ -12,7 +12,7 @@ use crate::input::parser::PhoneticKey;
 
 use super::super::{export_state, packed_to_pinyin_keys};
 use crate::dictionary::user::store::UserStore;
-use crate::dictionary::user::test_session::tempdir;
+use crate::dictionary::user::tests::test_session::tempdir;
 use crate::dictionary::user::{DictionaryLaw, SystemLibrary, SystemOriginals};
 
 const LIBRARY: u32 = 0x0100_0000;
@@ -80,7 +80,7 @@ fn modify(slot: u32, old: &ChunkItem, new: &ChunkItem) -> LogRecord {
 }
 
 fn open(dir: &std::path::Path, base: &SystemOriginals) -> UserStore {
-    crate::dictionary::user::test_session::open(
+    crate::dictionary::user::tests::test_session::open(
         dir,
         base.fixture_copy(),
         versions(),
@@ -153,7 +153,7 @@ fn per_slot_seeding_keeps_mixed_restored_added_removed_and_header_counts() {
     assert_eq!(store.system_unigram(LIBRARY | 3), Some(25), "restored");
     assert_eq!(store.unigram_delta(LIBRARY | 5), 11);
     assert_eq!(
-        Some(crate::dictionary::user::test_session::library_total(
+        Some(crate::dictionary::user::tests::test_session::library_total(
             &store, 1
         )),
         Some(971)
@@ -395,7 +395,7 @@ fn a_mixed_profile_keeps_shipped_appended_and_user_state_apart() {
     // header's 230 already held. The session's adds and trainings then
     // raise it with the items: 1086 + 560 + 516 - (120 + 77 + 33).
     assert_eq!(
-        crate::dictionary::user::test_session::library_total(&store, 1),
+        crate::dictionary::user::tests::test_session::library_total(&store, 1),
         263 + 1932
     );
     store.mark_modified();
@@ -412,7 +412,7 @@ fn a_mixed_profile_keeps_shipped_appended_and_user_state_apart() {
     // the new one's 1086 (`:484-489`, `:233`, `:215`). The MODIFY of item 2
     // is in place (`:490-498`). The ADD of item 3 adds its 516 (`:446-451`).
     assert_eq!(
-        crate::dictionary::user::test_session::library_total(&store, 1),
+        crate::dictionary::user::tests::test_session::library_total(&store, 1),
         2162 - 100 + 1086 + 516
     );
     assert_eq!(
@@ -422,7 +422,7 @@ fn a_mixed_profile_keeps_shipped_appended_and_user_state_apart() {
         Some(kept)
     );
     assert_eq!(
-        crate::dictionary::user::test_session::stored_phrase_rows(
+        crate::dictionary::user::tests::test_session::stored_phrase_rows(
             &store,
             crate::dictionary::vocab::USER_DICTIONARY
         )
@@ -558,7 +558,7 @@ fn a_replayed_add_and_the_imports_live_only_in_the_buffer() {
     assert!(store.with_user_item(appended, |_| ()).is_some());
     assert_eq!(store.system_unigram(appended), Some(11));
     assert_eq!(
-        Some(crate::dictionary::user::test_session::library_total(
+        Some(crate::dictionary::user::tests::test_session::library_total(
             &store, 1
         )),
         Some(161)
@@ -572,7 +572,7 @@ fn a_replayed_add_and_the_imports_live_only_in_the_buffer() {
     assert!(!arena_library(&store));
     assert_eq!(store.system_unigram(new), Some(15));
     assert_eq!(
-        Some(crate::dictionary::user::test_session::library_total(
+        Some(crate::dictionary::user::tests::test_session::library_total(
             &store, 1
         )),
         Some(176)
@@ -593,7 +593,7 @@ fn a_replayed_add_and_the_imports_live_only_in_the_buffer() {
     assert_eq!(counts(&store, 6), [8]);
     assert!(!arena_library(&store));
     assert_eq!(
-        Some(crate::dictionary::user::test_session::library_total(
+        Some(crate::dictionary::user::tests::test_session::library_total(
             &store, 1
         )),
         Some(176)
@@ -638,7 +638,7 @@ fn live_appended_item_accepts_import_after_failed_mask() {
         store.mask_out(u32::MAX, 0),
         Err(crate::dictionary::user::UserStoreError::PartialUserBigramTail)
     ));
-    let before = Some(crate::dictionary::user::test_session::library_total(
+    let before = Some(crate::dictionary::user::tests::test_session::library_total(
         &store, 1,
     ));
     assert_eq!(
@@ -651,7 +651,7 @@ fn live_appended_item_accepts_import_after_failed_mask() {
     assert_eq!(counts(&store, 5), [54]);
     assert_eq!(store.system_unigram(token), Some(11));
     assert_eq!(
-        Some(crate::dictionary::user::test_session::library_total(
+        Some(crate::dictionary::user::tests::test_session::library_total(
             &store, 1
         )),
         before

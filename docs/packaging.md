@@ -517,6 +517,7 @@ A release is tagged when these conditions hold:
 
 The crates.io pre-release is a separate step. From the merged release commit, `cargo publish --dry-run -p oxpinyin -p oxpinyin-capi -p oxzhuyin-capi` runs first, then the same command without `--dry-run`.
 That commit is tagged, and a GitHub release is published for the tag, marked as a pre-release when the tag has a pre-release suffix.
+The three `.crate` archives omit the `#[cfg(test)]` files (negated `include` patterns in each manifest), and the `rust` job of CI builds each archive.
 
 To debug a lane locally, run it in its distribution's build image from a clean checkout, with the distribution's `cargo`, `git` and uv. The recipe step needs the network; the build does not. The recipe archives `HEAD`, so commit first.
 

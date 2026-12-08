@@ -8,7 +8,7 @@ use crate::dictionary::data::user_files::{LogRecord, SystemVersions, encode_log_
 use crate::input::parser::PhoneticKey;
 
 use crate::dictionary::user::store::UserStore;
-use crate::dictionary::user::test_session::tempdir;
+use crate::dictionary::user::tests::test_session::tempdir;
 use crate::dictionary::user::{DictionaryLaw, SystemLibrary, SystemOriginals};
 
 pub(super) const LIBRARY: u32 = 0x0100_0000;
@@ -87,7 +87,7 @@ impl Profile {
     }
 
     pub(super) fn open(&self) -> UserStore {
-        crate::dictionary::user::test_session::open(
+        crate::dictionary::user::tests::test_session::open(
             &self.dir,
             self.originals(),
             versions(),

@@ -2,9 +2,9 @@
 use super::*;
 use crate::dictionary::data::phrase_library::encode_phrase_item;
 use crate::dictionary::data::user_files::OPEN_COUNTER_LIMIT;
-use crate::dictionary::user::test_session::borrowed_items;
-use crate::dictionary::user::test_session::tempdir;
-use crate::dictionary::user::test_session::{
+use crate::dictionary::user::tests::test_session::borrowed_items;
+use crate::dictionary::user::tests::test_session::tempdir;
+use crate::dictionary::user::tests::test_session::{
     load, load_checked, load_profile, save_state as save_state_reporting,
 };
 
@@ -38,7 +38,7 @@ fn hard_save_stops_after_the_earlier_library(
     ])
     .into();
     let mut store =
-        crate::dictionary::user::test_session::open(dir.path(), libraries, versions(), law)
+        crate::dictionary::user::tests::test_session::open(dir.path(), libraries, versions(), law)
             .unwrap();
     store.mark_modified();
     std::fs::write(dir.path().join(USER_CONF), b"previous marker").unwrap();
@@ -56,7 +56,7 @@ fn hard_save_stops_after_the_earlier_library(
                 SaveBaseline::Keep
             }
         },
-        &mut crate::dictionary::user::test_session::print_rename_failed,
+        &mut crate::dictionary::user::tests::test_session::print_rename_failed,
     );
     let error = result.unwrap_err();
     assert_eq!(
@@ -98,7 +98,8 @@ fn soft_writes_allow_the_rest_of_the_save(
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
     let mut store =
-        crate::dictionary::user::test_session::open(dir, originals(), versions(), law).unwrap();
+        crate::dictionary::user::tests::test_session::open(dir, originals(), versions(), law)
+            .unwrap();
     let blocked = ["gb_char.dbin", "user_pinyin_index.bin"];
     for name in blocked {
         std::fs::write(dir.join(name), b"previous file").unwrap();
@@ -224,7 +225,7 @@ fn a_kept_index_key_is_saved_empty_and_loaded_back() {
     let mut saved = state();
     saved.phrase_table.insert(gone.clone(), Vec::new());
     let mut store =
-        crate::dictionary::user::test_session::seeded(&dir, &saved, &originals, &versions())
+        crate::dictionary::user::tests::test_session::seeded(&dir, &saved, &originals, &versions())
             .expect("session");
     store
         .session_target()
@@ -450,7 +451,7 @@ fn dir_snapshot(dir: &Path) -> Vec<(String, Vec<u8>)> {
 #[test]
 fn an_unknown_database_format_aborts_the_load() {
     let before = std::cell::RefCell::new(Vec::new());
-    crate::dictionary::store::death_test::assert_aborts_in_tempdir(
+    crate::dictionary::store::tests::death_test::assert_aborts_in_tempdir(
         "dictionary::user::persistence::tests::an_unknown_database_format_aborts_the_load",
         |dir| {
             let originals = originals();
@@ -1007,7 +1008,7 @@ fn a_zhuyin_wipe_keeps_the_non_conform_marker() {
 #[test]
 #[cfg(target_os = "linux")]
 fn reporting_save_aborts_at_a_chunk_header_write() {
-    crate::dictionary::store::death_test::assert_aborts_in_tempdir(
+    crate::dictionary::store::tests::death_test::assert_aborts_in_tempdir(
         "dictionary::user::persistence::tests::reporting_save_aborts_at_a_chunk_header_write",
         |dir| {
             let system = crate::dictionary::user::native_fixture::system_dir();
@@ -1018,7 +1019,7 @@ fn reporting_save_aborts_at_a_chunk_header_write() {
             std::os::unix::fs::symlink("/dev/full", dir.join("gb_char.dbin.tmp")).expect("symlink");
         },
         |dir| {
-            let mut store = crate::dictionary::user::test_session::open_w3(dir);
+            let mut store = crate::dictionary::user::tests::test_session::open_w3(dir);
             store.mark_modified();
             let _ = store.save_reporting();
         },
@@ -1144,7 +1145,7 @@ fn save_journals_empty_and_max_count_items_from_the_changed_baseline() {
         .collect();
     baseline.items.insert(4, item(&[0x7532], 13, &readings));
 
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         dir.path(),
         originals,
         versions(),
@@ -1163,7 +1164,7 @@ fn save_journals_empty_and_max_count_items_from_the_changed_baseline() {
                     SaveBaseline::Keep
                 }
             },
-            &mut crate::dictionary::user::test_session::print_rename_failed,
+            &mut crate::dictionary::user::tests::test_session::print_rename_failed,
         )
         .unwrap();
 
@@ -1586,7 +1587,7 @@ fn mask_log_cache_keeps_validated_payloads_and_failed_loads() {
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
 
-use crate::util::pin_assert::pin_site_of;
+use crate::util::tests::pin_site_of;
 
 /// The pin sites of a library log.
 const HEADER_TOKEN: &str = "phrase_index_logger.h:202";
@@ -2104,14 +2105,14 @@ mod save_semantics_929 {
         let chunks: Vec<(&str, Vec<_>)> =
             names.iter().map(|name| (name.as_str(), item())).collect();
         (
-            crate::dictionary::user::test_session::system_dir(&chunks),
+            crate::dictionary::user::tests::test_session::system_dir(&chunks),
             conf,
         )
     }
 
     fn open(dir: &Path, law: DictionaryLaw) -> UserStore {
         let (system, conf) = system();
-        crate::dictionary::user::test_session::open_with_conf(dir, &system, &conf, law)
+        crate::dictionary::user::tests::test_session::open_with_conf(dir, &system, &conf, law)
     }
 
     fn seed(dir: &Path, law: DictionaryLaw) -> UserStore {
@@ -2179,7 +2180,7 @@ mod save_semantics_929 {
                 }
             }
             store.mark_modified();
-            crate::dictionary::user::test_session::save_printing(&mut store)
+            crate::dictionary::user::tests::test_session::save_printing(&mut store)
                 .expect("rename and marker failures are soft");
             assert!(
                 !store.is_modified(),
@@ -2205,7 +2206,7 @@ mod save_semantics_929 {
             if law == DictionaryLaw::Zhuyin {
                 env.push((ZHUYIN, "1".into()));
             }
-            let output = crate::dictionary::user::test_child::run_exact(
+            let output = crate::dictionary::user::tests::test_child::run_exact(
                 "dictionary::user::persistence::tests::save_semantics_929::failed_renames_report_exact_order_and_preserve_destinations",
                 env,
             );
@@ -2214,9 +2215,9 @@ mod save_semantics_929 {
             let mut expected = Vec::new();
             for path in save_destinations(dir.path()) {
                 let tmp = staged_path(&path);
-                expected.push(crate::dictionary::user::test_session::rename_failed_line(
-                    &tmp, &path,
-                ));
+                expected.push(
+                    crate::dictionary::user::tests::test_session::rename_failed_line(&tmp, &path),
+                );
                 if !missing {
                     assert!(tmp.is_file(), "failed rename keeps the staged file");
                     assert_eq!(std::fs::read(path.join("keep")).unwrap(), b"previous data");
@@ -2318,7 +2319,8 @@ mod save_semantics_929 {
                 session.save_reporting().unwrap();
                 assert!(!session.is_modified());
             }
-            let phrases = crate::dictionary::user::test_session::stored_phrase_rows(&store, 7);
+            let phrases =
+                crate::dictionary::user::tests::test_session::stored_phrase_rows(&store, 7);
             let system_unigram = store.system_unigram(SYSTEM).expect("live system item");
             let unigram = store.user_unigram_frequency(USER);
             let gram = store.bigram_row(SYSTEM).unwrap();
@@ -2336,7 +2338,9 @@ mod save_semantics_929 {
                 (
                     session.phrases(),
                     [5, 6, 7].map(|library| {
-                        crate::dictionary::user::test_session::stored_phrase_rows(&session, library)
+                        crate::dictionary::user::tests::test_session::stored_phrase_rows(
+                            &session, library,
+                        )
                     }),
                     grams,
                     session.unigram_total(),
@@ -2354,7 +2358,7 @@ mod save_semantics_929 {
             );
             let reopened = open(dir.path(), law);
             assert_eq!(
-                crate::dictionary::user::test_session::stored_phrase_rows(&reopened, 7),
+                crate::dictionary::user::tests::test_session::stored_phrase_rows(&reopened, 7),
                 phrases
             );
             assert_eq!(reopened.system_unigram(SYSTEM), Some(system_unigram));
@@ -2422,7 +2426,7 @@ mod save_semantics_929 {
                         }
                         SaveBaseline::Keep
                     },
-                    &mut crate::dictionary::user::test_session::print_rename_failed,
+                    &mut crate::dictionary::user::tests::test_session::print_rename_failed,
                 )
                 .unwrap();
             panic!("the selected library boundary must be reached");
@@ -2455,7 +2459,7 @@ mod save_semantics_929 {
                 if law == DictionaryLaw::Zhuyin {
                     env.push(("OXPINYIN_929_ZHUYIN", "1".into()));
                 }
-                let output = crate::dictionary::user::test_child::run_exact(
+                let output = crate::dictionary::user::tests::test_child::run_exact(
                     "dictionary::user::persistence::tests::save_semantics_929::interrupted_save_preserves_the_facade_specific_committed_prefix",
                     env,
                 );
@@ -2538,7 +2542,7 @@ mod save_boundaries_929 {
     /// A `table.conf` whose late system row follows the two user libraries
     /// (`pinyin.cpp:927-938`, `zhuyin.cpp:560-571`, `table_info.cpp:145-156,266-286`).
     fn system() -> (std::path::PathBuf, TableConf) {
-        let dir = crate::dictionary::user::test_session::system_dir(&[(
+        let dir = crate::dictionary::user::tests::test_session::system_dir(&[(
             "late.bin",
             vec![(
                 1,
@@ -2555,7 +2559,7 @@ mod save_boundaries_929 {
          default ADDON_DICTIONARY NULL NULL addon.bin USER_FILE\n\
          default NETWORK_DICTIONARY NULL NULL network.bin USER_FILE\n\
          default USER_DICTIONARY late.table late.bin late.dbin SYSTEM_FILE\n",
-            crate::dictionary::user::test_session::versions().database_format
+            crate::dictionary::user::tests::test_session::versions().database_format
         );
         std::fs::write(dir.join("table.conf"), conf).unwrap();
         let conf = TableConf::load_from_dir(&dir).unwrap();
@@ -2564,7 +2568,7 @@ mod save_boundaries_929 {
 
     fn open(dir: &Path, law: DictionaryLaw) -> UserStore {
         let (system, conf) = system();
-        crate::dictionary::user::test_session::open_with_conf(dir, &system, &conf, law)
+        crate::dictionary::user::tests::test_session::open_with_conf(dir, &system, &conf, law)
     }
 
     fn change(store: &mut UserStore) {
@@ -2606,7 +2610,7 @@ mod save_boundaries_929 {
         } else {
             "zhuyin"
         };
-        let output = crate::dictionary::user::test_child::run_exact(
+        let output = crate::dictionary::user::tests::test_child::run_exact(
             test,
             [
                 (CHILD, dir.as_os_str()),
@@ -2644,7 +2648,7 @@ mod save_boundaries_929 {
                         assert_eq!(index, 7);
                         std::process::exit(73);
                     },
-                    &mut crate::dictionary::user::test_session::print_rename_failed,
+                    &mut crate::dictionary::user::tests::test_session::print_rename_failed,
                 )
                 .unwrap();
             panic!("late system remap boundary must be reached");
@@ -2751,7 +2755,7 @@ mod save_boundaries_929 {
 /// Basis: `074a2219 pinyin.cpp:1132-1147` (each save writes its session's whole profile).
 #[test]
 fn when_two_sessions_save_the_later_save_is_the_profile() {
-    use crate::dictionary::user::test_session::{native_exports, native_keys, open_w3};
+    use crate::dictionary::user::tests::test_session::{native_exports, native_keys, open_w3};
     {
         let user = tempfile::tempdir().unwrap();
         let mut first = open_w3(user.path());
@@ -2796,7 +2800,7 @@ fn hex_rows(rows: &[(Vec<u8>, Vec<u8>)]) -> Vec<(String, String)> {
 fn saved_user_indexes_hold_the_pins_records() {
     use crate::dictionary::user::native_fixture::TempUserDir;
     let user = TempUserDir::new("saved-index-format");
-    let mut store = crate::dictionary::user::test_session::open_w3(&user.path);
+    let mut store = crate::dictionary::user::tests::test_session::open_w3(&user.path);
     for (text, reading, count) in [
         ("龘龘", "da2'da2", 100),
         ("龘龘", "da4'da4", 100),
@@ -2806,7 +2810,7 @@ fn saved_user_indexes_hold_the_pins_records() {
             .add_phrase_in(
                 7,
                 &text.into(),
-                &crate::dictionary::user::test_session::native_keys(reading),
+                &crate::dictionary::user::tests::test_session::native_keys(reading),
                 Some(count),
             )
             .unwrap();
@@ -2845,7 +2849,7 @@ fn saved_user_indexes_hold_the_pins_records() {
             ("989f0000989f0000", "01000007"),
         ])
     );
-    let store = crate::dictionary::user::test_session::open_w3(&user.path);
+    let store = crate::dictionary::user::tests::test_session::open_w3(&user.path);
     assert_eq!(
         store.phrase_table_tokens_for_text("龘龘").unwrap(),
         [0x0700_0001]
@@ -2878,13 +2882,16 @@ fn an_absolute_user_file_lands_under_the_user_directory() {
         text.replace("user.bin USER_FILE", &format!("{nested}/u.bin USER_FILE")),
     )
     .unwrap();
-    let mut store =
-        crate::dictionary::user::test_session::open_native(&user, &system, DictionaryLaw::Pinyin);
+    let mut store = crate::dictionary::user::tests::test_session::open_native(
+        &user,
+        &system,
+        DictionaryLaw::Pinyin,
+    );
     store
         .add_phrase_in(
             7,
             &"你好".into(),
-            &crate::dictionary::user::test_session::native_keys("ni3'hao3"),
+            &crate::dictionary::user::tests::test_session::native_keys("ni3'hao3"),
             Some(1),
         )
         .unwrap();
@@ -2913,7 +2920,7 @@ fn init_survives_a_user_bigram_that_does_not_open() {
     std::fs::remove_file(&bigram).expect("unlink the user bigram");
     std::fs::create_dir(&bigram).expect("a directory in its place");
     crate::dictionary::store::fail_source_read_after(0);
-    let _store = crate::dictionary::user::test_session::open_w3(user);
+    let _store = crate::dictionary::user::tests::test_session::open_w3(user);
 }
 
 /// Basis: `tkrzwdb_utils.h:52-54`, `bdb_utils.h:49-52`, `ngram_tkrzwdb.cpp:58` (the copy's `false` is ignored).
@@ -2931,7 +2938,7 @@ fn init_survives_a_copy_whose_source_iterator_is_not_made() {
     );
     crate::dictionary::store::fail_iterator_creation_after(0);
     crate::dictionary::store::fail_source_read_after(0);
-    let _store = crate::dictionary::user::test_session::open_w3(user);
+    let _store = crate::dictionary::user::tests::test_session::open_w3(user);
 }
 
 /// The files of `dir` by name.
@@ -2967,8 +2974,8 @@ fn plant_two_grams(scratch: &Path) {
 fn save_with_a_failed_destination_write(scratch: &Path, law: DictionaryLaw) {
     let user = scratch.join("user");
     let system = crate::dictionary::user::native_fixture::system_dir();
-    let token = crate::dictionary::user::test_session::native_tokens(&system, "你好")[0];
-    let mut store = crate::dictionary::user::test_session::open_native(&user, &system, law);
+    let token = crate::dictionary::user::tests::test_session::native_tokens(&system, "你好")[0];
+    let mut store = crate::dictionary::user::tests::test_session::open_native(&user, &system, law);
     store.observe_selection(1, token).unwrap();
     store.save_reporting().unwrap();
     let before = scratch.join("before");
@@ -2990,7 +2997,7 @@ fn files_around_a_failed_destination_write(
     law: DictionaryLaw,
 ) -> [BTreeMap<String, Vec<u8>>; 2] {
     let mut files = None;
-    crate::dictionary::store::death_test::assert_aborts_in_tempdir(
+    crate::dictionary::store::tests::death_test::assert_aborts_in_tempdir(
         name,
         plant_two_grams,
         |scratch| save_with_a_failed_destination_write(scratch, law),
@@ -3087,7 +3094,7 @@ fn a_stale_index_tmp_directory_is_renamed_unless_a_live_file_holds_the_name() {
         let marker: &[u8] = b"unchanged temporary directory";
         let system = crate::dictionary::user::native_fixture::system_dir();
         // The first su3cl3 candidate is 你好, whose training arms each save.
-        let token = crate::dictionary::user::test_session::native_tokens(&system, "你好")[0];
+        let token = crate::dictionary::user::tests::test_session::native_tokens(&system, "你好")[0];
         for (round, (destination, moved)) in [
             ("absent", true),
             ("empty-directory", cfg!(not(windows))),
@@ -3098,7 +3105,7 @@ fn a_stale_index_tmp_directory_is_renamed_unless_a_live_file_holds_the_name() {
         {
             let user = root.join(format!("round-{round}"));
             std::fs::create_dir(&user).unwrap();
-            let mut store = crate::dictionary::user::test_session::open_native(
+            let mut store = crate::dictionary::user::tests::test_session::open_native(
                 &user,
                 &system,
                 DictionaryLaw::Zhuyin,
@@ -3116,7 +3123,7 @@ fn a_stale_index_tmp_directory_is_renamed_unless_a_live_file_holds_the_name() {
             let tmp = user.join("user_phrase_index.bin.tmp");
             std::fs::create_dir(&tmp).unwrap();
             std::fs::write(tmp.join("stale-marker"), marker).unwrap();
-            crate::dictionary::user::test_session::save_printing(&mut store).unwrap();
+            crate::dictionary::user::tests::test_session::save_printing(&mut store).unwrap();
             assert_eq!(tmp.exists(), !moved, "{destination}");
             assert_eq!(
                 std::fs::read(live.join("stale-marker")).ok().as_deref(),
@@ -3130,8 +3137,10 @@ fn a_stale_index_tmp_directory_is_renamed_unless_a_live_file_holds_the_name() {
         return;
     }
     let root = tempfile::tempdir().unwrap();
-    let output =
-        crate::dictionary::user::test_child::run_exact(NAME, [(ENV, root.path().as_os_str())]);
+    let output = crate::dictionary::user::tests::test_child::run_exact(
+        NAME,
+        [(ENV, root.path().as_os_str())],
+    );
     assert!(output.status.success(), "{output:?}");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(
@@ -3156,7 +3165,7 @@ fn a_journal_word_no_import_writes_is_kept() {
         200,
     );
     let user = TempUserDir::new("stored-words-surrogate");
-    let mut store = crate::dictionary::user::test_session::open_native(
+    let mut store = crate::dictionary::user::tests::test_session::open_native(
         &user.path,
         &system,
         DictionaryLaw::Pinyin,
@@ -3166,7 +3175,7 @@ fn a_journal_word_no_import_writes_is_kept() {
             1,
             None,
             &"甲戊乙".into(),
-            &crate::dictionary::user::test_session::native_keys("da1'da1'da1"),
+            &crate::dictionary::user::tests::test_session::native_keys("da1'da1'da1"),
             Some(1000),
         )
         .unwrap();
@@ -3195,7 +3204,7 @@ fn a_journal_word_no_import_writes_is_kept() {
     )
     .unwrap();
 
-    let mut store = crate::dictionary::user::test_session::open_native(
+    let mut store = crate::dictionary::user::tests::test_session::open_native(
         &user.path,
         &system,
         DictionaryLaw::Pinyin,

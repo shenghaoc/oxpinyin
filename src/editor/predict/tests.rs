@@ -13,7 +13,7 @@ fn prediction_reads_imports_after_its_first_query() {
     let mut ctx = Context::<Pinyin>::open(
         &system,
         Some(user.path()),
-        &mut crate::editor::test_fixture::print_event,
+        &mut crate::editor::tests::test_fixture::print_event,
     )
     .unwrap();
     let prefix = PhraseText::from("龘");
@@ -30,7 +30,7 @@ fn prediction_reads_imports_after_its_first_query() {
 
 mod native {
 
-    use crate::editor::test_fixture::{native_fixture::*, *};
+    use crate::editor::tests::test_fixture::{native_fixture::*, *};
     use crate::editor::{Context, Instance};
     use crate::input::OptionBits;
 

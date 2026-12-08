@@ -81,7 +81,7 @@ The library has no feature for the C crates and no C code.
 | `editor` | `flavor`, `context`, `instance`, `session`, `candidates`, `error`, `sort_options` | The core types ([editor](design/editor.md)). |
 | `editor` | `cursor`, `parse`, `offsets`, `lookup`, `publish`, `predict`, `choose`, `remember`, `aux_text`, `import`, `export_rows` | The operations behind the session and context methods. |
 | (private) | `marshal` | GLib's two phrase-text encodings, `g_utf8_to_ucs4` and `g_ucs4_to_utf8`. |
-| (private) | `util` | The stable sort and the generated string tables; in test builds, `pin_assert`, which reads the pin site of an assert that a test provokes. |
+| (private) | `util` | The stable sort and the generated string tables; in test builds, `tests::pin_site_of`, which reads the pin site of an assert that a test provokes. |
 
 ### Module dependencies
 

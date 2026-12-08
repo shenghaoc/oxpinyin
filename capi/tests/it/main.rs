@@ -25,7 +25,7 @@ mod pinned_data;
 mod pipeline;
 mod sentence;
 mod support;
-#[path = "../../../src/dictionary/user/test_child.rs"]
+#[path = "../../../src/dictionary/user/tests/test_child.rs"]
 mod test_child;
 mod token_getters;
 mod training;

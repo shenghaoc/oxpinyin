@@ -4,7 +4,7 @@ use crate::input::graph::SegmentGraph;
 use super::*;
 use crate::editor::engine::session::build_scan_matrix;
 use crate::input::matrix::ScanMatrix;
-use crate::util::pin_assert::pin_site_of;
+use crate::util::tests::pin_site_of;
 
 /// The parity word: `PINYIN_INCOMPLETE | USE_DIVIDED_TABLE |
 /// USE_RESPLIT_TABLE` plus the harness's `0x2` bit.

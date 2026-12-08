@@ -35,9 +35,10 @@ fn missing_system_dir_carries_the_runtime_error() {
         .tempdir()
         .expect("temp dir");
     let dir = root.path().join("system");
-    let failure = crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(&dir, None, WORD)
-        .err()
-        .expect("a missing system dir cannot open");
+    let failure =
+        crate::editor::tests::test_fixture::open_with::<crate::editor::Pinyin>(&dir, None, WORD)
+            .err()
+            .expect("a missing system dir cannot open");
     let error = &failure;
     assert!(
         matches!(
@@ -104,7 +105,7 @@ const GBK: u8 = 2;
 fn open(user: &Path) -> Context<Pinyin> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/w3");
     let extension = crate::__internal::DEFAULT_STORE_EXT;
-    crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
+    crate::editor::tests::test_fixture::open_with::<crate::editor::Pinyin>(
         &root.join(extension),
         Some(user),
         WORD,
@@ -170,9 +171,12 @@ fn mask_out_preserves_the_first_fault_and_its_effects() {
     .unwrap();
     let user = scratch.path().join("user");
     std::fs::create_dir(&user).unwrap();
-    let mut ctx =
-        crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(&system, Some(&user), WORD)
-            .unwrap();
+    let mut ctx = crate::editor::tests::test_fixture::open_with::<crate::editor::Pinyin>(
+        &system,
+        Some(&user),
+        WORD,
+    )
+    .unwrap();
     let mut payload = 4_u32.to_le_bytes().to_vec();
     payload.extend_from_slice(&0x0100_0001_u32.to_le_bytes());
     payload.extend_from_slice(&[4, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -194,8 +198,8 @@ fn mask_out_preserves_the_first_fault_and_its_effects() {
         merged.seek(SeekFrom::Start(4)).unwrap();
         merged.write_all(&checksum.map(|byte| !byte)).unwrap();
     }
-    let result = crate::util::pin_assert::pin_site_of(|| {
-        ctx.mask_out(0, 0, &mut crate::editor::test_fixture::print_event)
+    let result = crate::util::tests::pin_site_of(|| {
+        ctx.mask_out(0, 0, &mut crate::editor::tests::test_fixture::print_event)
     });
     assert_eq!(result, Err("phrase_index_logger.h:202".to_owned()));
 }
@@ -210,7 +214,7 @@ fn unload_then_save_leaves_the_unloaded_librarys_log_alone() {
     import(&mut ctx, GB, gb, &gb_text, 1);
     import(&mut ctx, GBK, gbk, &gbk_text, 1);
     assert_eq!(
-        ctx.save_user(&mut crate::editor::test_fixture::print_event),
+        ctx.save_user(&mut crate::editor::tests::test_fixture::print_event),
         Ok(())
     );
     let gb_log = user.path().join("gb_char.dbin");
@@ -223,7 +227,7 @@ fn unload_then_save_leaves_the_unloaded_librarys_log_alone() {
     assert!(ctx.unload_phrase_library(GBK));
     assert_eq!(readings(&ctx, gbk), 0, "unload drops the sub-index");
     assert_eq!(
-        ctx.save_user(&mut crate::editor::test_fixture::print_event),
+        ctx.save_user(&mut crate::editor::tests::test_fixture::print_event),
         Ok(())
     );
     assert_eq!(
@@ -236,9 +240,9 @@ fn unload_then_save_leaves_the_unloaded_librarys_log_alone() {
         saved_gb,
         "the loaded library is saved"
     );
-    assert!(ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
+    assert!(ctx.load_phrase_library(GBK, &mut crate::editor::tests::test_fixture::print_event));
     assert_eq!(readings(&ctx, gbk), with_unsaved - 1);
-    assert!(!ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
+    assert!(!ctx.load_phrase_library(GBK, &mut crate::editor::tests::test_fixture::print_event));
 }
 
 // 074a2219 pinyin.cpp:448-457: the load answers `false` past the sixteen
@@ -257,9 +261,9 @@ fn the_library_file_type_answers_the_load_assert() {
         "a row table.conf does not name"
     );
     assert_eq!(ctx.phrase_library_file_type(16), None);
-    assert!(!ctx.load_phrase_library(16, &mut crate::editor::test_fixture::print_event));
+    assert!(!ctx.load_phrase_library(16, &mut crate::editor::tests::test_fixture::print_event));
     assert!(ctx.unload_phrase_library(GBK));
-    assert!(ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
+    assert!(ctx.load_phrase_library(GBK, &mut crate::editor::tests::test_fixture::print_event));
 }
 
 #[test]
@@ -267,7 +271,7 @@ fn the_library_file_type_answers_the_load_assert() {
 fn a_load_of_an_unused_row_asserts() {
     let user = tempfile::tempdir().expect("user dir");
     let mut ctx = open(user.path());
-    let _ = ctx.load_phrase_library(0, &mut crate::editor::test_fixture::print_event);
+    let _ = ctx.load_phrase_library(0, &mut crate::editor::tests::test_fixture::print_event);
 }
 
 // 074a2219 phrase_index.h:628-635 and pinyin.cpp:1859: an accepted increment
@@ -318,7 +322,7 @@ fn unload_then_reload_restores_the_saved_library() {
     let (gbk, text) = first_item(&ctx, GBK);
     import(&mut ctx, GBK, gbk, &text, 1);
     assert_eq!(
-        ctx.save_user(&mut crate::editor::test_fixture::print_event),
+        ctx.save_user(&mut crate::editor::tests::test_fixture::print_event),
         Ok(())
     );
     let saved = readings(&ctx, gbk);
@@ -330,7 +334,7 @@ fn unload_then_reload_restores_the_saved_library() {
     for _ in 0..2 {
         assert!(ctx.unload_phrase_library(GBK));
         assert!(!ctx.runtime.dict().library_visible(GBK));
-        assert!(ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
+        assert!(ctx.load_phrase_library(GBK, &mut crate::editor::tests::test_fixture::print_event));
         assert_eq!(readings(&ctx, gbk), saved);
     }
 }
@@ -344,7 +348,7 @@ fn reload_after_an_unreadable_log_loads_the_system_chunk_alone() {
     let original_readings = readings(&ctx, gbk);
     import(&mut ctx, GBK, gbk, &text, 1);
     assert_eq!(
-        ctx.save_user(&mut crate::editor::test_fixture::print_event),
+        ctx.save_user(&mut crate::editor::tests::test_fixture::print_event),
         Ok(())
     );
     assert!(readings(&ctx, gbk) > original_readings);
@@ -355,7 +359,7 @@ fn reload_after_an_unreadable_log_loads_the_system_chunk_alone() {
             None => std::fs::remove_file(&log).expect("remove log"),
             Some(bytes) => std::fs::write(&log, bytes).expect("short log"),
         }
-        assert!(ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
+        assert!(ctx.load_phrase_library(GBK, &mut crate::editor::tests::test_fixture::print_event));
         assert_eq!(
             readings(&ctx, gbk),
             original_readings,
@@ -395,7 +399,7 @@ fn a_reload_maps_a_system_row_that_names_no_user_file() {
     let scratch = tempfile::tempdir().expect("scratch");
     let system = system_with_gbk_naming_no_user_file(scratch.path());
     let mut ctx =
-        crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(&system, None, WORD)
+        crate::editor::tests::test_fixture::open_with::<crate::editor::Pinyin>(&system, None, WORD)
             .expect("opens");
     let visible = |ctx: &Context<Pinyin>| ctx.runtime.dict().library_visible(GBK);
     let mapped_total = |ctx: &Context<Pinyin>| {
@@ -424,7 +428,7 @@ fn a_reload_maps_a_system_row_that_names_no_user_file() {
 
     let chunk = system.join("gbk_char.bin");
     std::fs::remove_file(&chunk).expect("remove the system file");
-    assert!(ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
+    assert!(ctx.load_phrase_library(GBK, &mut crate::editor::tests::test_fixture::print_event));
     assert!(!visible(&ctx), "the remap mapped nothing, so nothing shows");
     assert_eq!(mapped_total(&ctx), Some(shipped));
 
@@ -437,7 +441,7 @@ fn a_reload_maps_a_system_row_that_names_no_user_file() {
         )],
     };
     std::fs::write(&chunk, build_chunk(&[(1, &item)]).expect("chunk")).expect("repair");
-    assert!(ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
+    assert!(ctx.load_phrase_library(GBK, &mut crate::editor::tests::test_fixture::print_event));
     assert!(visible(&ctx));
     assert_eq!(mapped_total(&ctx), Some(7), "the repaired chunk was mapped");
 }
@@ -449,7 +453,7 @@ mod failed_attachment_fini {
     use crate::dictionary::model::Dictionary as _;
 
     use crate::editor::PINYIN_DEFAULT_OPTION_WORD;
-    use crate::editor::test_fixture::fixture_dir;
+    use crate::editor::tests::test_fixture::fixture_dir;
 
     // Rust contract: finish closes attached tables after partial initialization.
     #[rstest::rstest]
@@ -467,7 +471,7 @@ mod failed_attachment_fini {
                 std::fs::copy(entry.path(), dir.path().join(entry.file_name())).expect("copy");
             }
         }
-        let mut context = crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
+        let mut context = crate::editor::tests::test_fixture::open_with::<crate::editor::Pinyin>(
             dir.path(),
             None,
             PINYIN_DEFAULT_OPTION_WORD,
@@ -511,7 +515,7 @@ mod library_directory {
 
     use std::path::{Path, PathBuf};
 
-    use crate::editor::test_fixture::fixture_dir;
+    use crate::editor::tests::test_fixture::fixture_dir;
     use crate::editor::{PINYIN_DEFAULT_OPTION_WORD, ZHUYIN_DEFAULT_OPTION_WORD};
 
     use crate::{dictionary::data::user_files::SystemVersions, dictionary::user::DictionaryLaw};
@@ -613,13 +617,13 @@ mod library_directory {
     #[test]
     fn init_aborts_where_its_library_loop_maps_the_directory() {
         const NAME: &str = "editor::context::tests::library_directory::init_aborts_where_its_library_loop_maps_the_directory";
-        if !crate::dictionary::store::death_test::is_child(NAME) {
+        if !crate::dictionary::store::tests::death_test::is_child(NAME) {
             let probe = scratch("init-header-probe");
             if !reaches_the_assert(&probe) {
                 return;
             }
         }
-        crate::dictionary::store::death_test::assert_aborts_in_tempdir(
+        crate::dictionary::store::tests::death_test::assert_aborts_in_tempdir(
             NAME,
             |root| {
                 let system = root.join("system");
@@ -633,7 +637,7 @@ mod library_directory {
             |root| {
                 let system = root.join("system");
                 let user = root.join("user");
-                let _ = crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
+                let _ = crate::editor::tests::test_fixture::open_with::<crate::editor::Pinyin>(
                     &system,
                     Some(&user),
                     PINYIN_DEFAULT_OPTION_WORD,
@@ -688,7 +692,7 @@ mod library_directory {
         let name = format!(
             "editor::context::tests::library_directory::save_aborts_at_directory_header_read::{case}"
         );
-        if !crate::dictionary::store::death_test::is_child(&name)
+        if !crate::dictionary::store::tests::death_test::is_child(&name)
             && !reaches_the_assert(&scratch(case))
         {
             return;
@@ -701,7 +705,7 @@ mod library_directory {
 
     fn save_header_abort<F: crate::editor::flavor::Flavor>(name: &str) {
         let law = F::DICTIONARY_LAW;
-        crate::dictionary::store::death_test::assert_aborts_in_tempdir(
+        crate::dictionary::store::tests::death_test::assert_aborts_in_tempdir(
             name,
             |root| {
                 let system = root.join("system");
@@ -713,7 +717,7 @@ mod library_directory {
             |root| {
                 let system = root.join("system");
                 let user = root.join("user");
-                let mut context = crate::editor::test_fixture::open_with::<F>(
+                let mut context = crate::editor::tests::test_fixture::open_with::<F>(
                     &system,
                     Some(&user),
                     if law == DictionaryLaw::Pinyin {
@@ -725,7 +729,7 @@ mod library_directory {
                 .expect("open");
                 context.runtime.user_store_mut().mark_modified();
                 make_directory(&system, "merged.bin");
-                let _ = context.save_user(&mut crate::editor::test_fixture::print_event);
+                let _ = context.save_user(&mut crate::editor::tests::test_fixture::print_event);
             },
             |root| {
                 let user = root.join("user");
@@ -756,18 +760,18 @@ mod library_directory {
             let system = private_system("mask");
             let user = scratch("mask-user");
             let reaches = reaches_the_assert(&system);
-            let mut context = crate::editor::test_fixture::open_with::<F>(
+            let mut context = crate::editor::tests::test_fixture::open_with::<F>(
                 &system,
                 Some(&user),
                 PINYIN_DEFAULT_OPTION_WORD,
             )
             .expect("open");
             make_directory(&system, "merged.bin");
-            let outcome = crate::util::pin_assert::pin_site_of(|| {
+            let outcome = crate::util::tests::pin_site_of(|| {
                 context.mask_out(
                     0xff00_0000,
                     0x0400_0000,
-                    &mut crate::editor::test_fixture::print_event,
+                    &mut crate::editor::tests::test_fixture::print_event,
                 )
             });
             if reaches {
@@ -791,7 +795,7 @@ mod library_totals {
 
     use std::path::{Path, PathBuf};
 
-    use crate::editor::test_fixture::fixture_dir;
+    use crate::editor::tests::test_fixture::fixture_dir;
     use crate::editor::{Context, PINYIN_DEFAULT_OPTION_WORD, Pinyin};
 
     const GBK: u8 = 2;
@@ -809,7 +813,7 @@ mod library_totals {
     }
 
     fn open(system: &Path, user: &Path) -> Context<Pinyin> {
-        crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
+        crate::editor::tests::test_fixture::open_with::<crate::editor::Pinyin>(
             system,
             Some(user),
             PINYIN_DEFAULT_OPTION_WORD,
@@ -865,7 +869,7 @@ mod library_totals {
             context.mask_out(
                 0xFFFF_FFFF,
                 0,
-                &mut crate::editor::test_fixture::print_event
+                &mut crate::editor::tests::test_fixture::print_event
             ),
             Ok(true)
         );
@@ -877,7 +881,7 @@ mod library_totals {
 mod native {
 
     use crate::editor::import::ImportPlan;
-    use crate::editor::test_fixture::{native_fixture::*, *};
+    use crate::editor::tests::test_fixture::{native_fixture::*, *};
     use crate::editor::{Context, Pinyin, SaveError};
     use crate::input::OptionBits;
     use std::path::Path;
@@ -951,9 +955,10 @@ mod native {
         ) else {
             return;
         };
-        let line = crate::editor::test_fixture::event_line(crate::editor::Event::MapFailed {
-            path: &user.parent().unwrap().join("system").join("merged.bin"),
-        });
+        let line =
+            crate::editor::tests::test_fixture::event_line(crate::editor::Event::MapFailed {
+                path: &user.parent().unwrap().join("system").join("merged.bin"),
+            });
         assert!(String::from_utf8_lossy(&run.stderr).contains(&line));
     }
 
@@ -970,19 +975,24 @@ mod native {
             unload: fn(&mut crate::editor::Context<F>, u8) -> bool,
         ) {
             let law = F::DICTIONARY_LAW;
-            let mut context =
-                crate::editor::test_fixture::open_with::<F>(&system_dir(), None, super::WORD)
-                    .unwrap();
+            let mut context = crate::editor::tests::test_fixture::open_with::<F>(
+                &system_dir(),
+                None,
+                super::WORD,
+            )
+            .unwrap();
             assert!(!unload(&mut context, TSI), "{law:?}");
             assert!(context.runtime.dict().library_visible(TSI), "{law:?}");
             assert!(unload(&mut context, GBK));
             CHUNK_OPENS.set(0);
             assert!(
-                context.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event)
+                context
+                    .load_phrase_library(GBK, &mut crate::editor::tests::test_fixture::print_event)
             );
             assert_eq!(CHUNK_OPENS.get(), 1, "{law:?}");
             assert!(
-                !context.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event)
+                !context
+                    .load_phrase_library(GBK, &mut crate::editor::tests::test_fixture::print_event)
             );
             assert_eq!(CHUNK_OPENS.get(), 1, "{law:?}");
         }
@@ -1003,15 +1013,19 @@ mod native {
                 std::fs::remove_file(&library).unwrap();
                 std::fs::write(&library, b"").unwrap();
                 assert!(
-                    context.load_phrase_library(2, &mut crate::editor::test_fixture::print_event)
+                    context.load_phrase_library(
+                        2,
+                        &mut crate::editor::tests::test_fixture::print_event
+                    )
                 );
             },
         ) else {
             return;
         };
-        let line = crate::editor::test_fixture::event_line(crate::editor::Event::MapFailed {
-            path: &user.parent().unwrap().join("system").join("gbk_char.bin"),
-        });
+        let line =
+            crate::editor::tests::test_fixture::event_line(crate::editor::Event::MapFailed {
+                path: &user.parent().unwrap().join("system").join("gbk_char.bin"),
+            });
         assert!(String::from_utf8_lossy(&run.stderr).contains(&line));
     }
 
@@ -1019,7 +1033,7 @@ mod native {
     #[cfg(any(feature = "tkrzw", feature = "bdb"))]
     #[test]
     fn init_aborts_at_source_copy_failure_after_the_open_counter() {
-        crate::dictionary::store::death_test::assert_aborts_in_tempdir(
+        crate::dictionary::store::tests::death_test::assert_aborts_in_tempdir(
             "editor::context::tests::native::init_aborts_at_source_copy_failure_after_the_open_counter",
             |scratch| {
                 let user = scratch.join("user");
@@ -1035,7 +1049,7 @@ mod native {
             |scratch| {
                 let user = scratch.join("user");
                 crate::dictionary::store::fail_source_read_after(1);
-                let _ = crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
+                let _ = crate::editor::tests::test_fixture::open_with::<crate::editor::Pinyin>(
                     &system_dir(),
                     Some(&user),
                     crate::editor::PINYIN_DEFAULT_OPTION_WORD,
@@ -1058,7 +1072,7 @@ mod native {
     #[cfg(any(feature = "tkrzw", feature = "bdb"))]
     #[test]
     fn init_aborts_at_user_index_copy_failure() {
-        crate::dictionary::store::death_test::assert_aborts_in_tempdir(
+        crate::dictionary::store::tests::death_test::assert_aborts_in_tempdir(
             "editor::context::tests::native::init_aborts_at_user_index_copy_failure",
             |scratch| {
                 let user = scratch.join("user");
@@ -1069,7 +1083,7 @@ mod native {
             |scratch| {
                 let user = scratch.join("user");
                 crate::dictionary::store::fail_source_read_after(1);
-                let _ = crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
+                let _ = crate::editor::tests::test_fixture::open_with::<crate::editor::Pinyin>(
                     &system_dir(),
                     Some(&user),
                     crate::editor::PINYIN_DEFAULT_OPTION_WORD,
@@ -1180,7 +1194,7 @@ mod native {
             [true]
         );
         assert_eq!(
-            context.save_user(&mut crate::editor::test_fixture::print_event),
+            context.save_user(&mut crate::editor::tests::test_fixture::print_event),
             Ok(())
         );
         assert!(context.unload_phrase_library(2));
@@ -1212,7 +1226,7 @@ mod native {
         );
         context.runtime.user_store_mut().mark_modified();
         assert_eq!(
-            context.save_user(&mut crate::editor::test_fixture::print_event),
+            context.save_user(&mut crate::editor::tests::test_fixture::print_event),
             Ok(())
         );
         assert!(
@@ -1231,11 +1245,11 @@ mod native {
             .unwrap();
         }
         let before = files_of(&user.path);
-        let result = crate::util::pin_assert::pin_site_of(|| {
+        let result = crate::util::tests::pin_site_of(|| {
             context.mask_out(
                 0x0100_0001,
                 0x0100_0000,
-                &mut crate::editor::test_fixture::print_event,
+                &mut crate::editor::tests::test_fixture::print_event,
             )
         });
         assert_eq!(
@@ -1263,7 +1277,7 @@ mod native {
         .unwrap();
         assert!(context.unload_phrase_library(2));
         assert_eq!(
-            context.mask_out(0, 0, &mut crate::editor::test_fixture::print_event),
+            context.mask_out(0, 0, &mut crate::editor::tests::test_fixture::print_event),
             Ok(true)
         );
     }
@@ -1282,7 +1296,7 @@ mod native {
                     [true]
                 );
                 assert_eq!(
-                    context.save_user(&mut crate::editor::test_fixture::print_event),
+                    context.save_user(&mut crate::editor::tests::test_fixture::print_event),
                     Ok(())
                 );
                 assert_eq!(
@@ -1301,7 +1315,7 @@ mod native {
                 let original = std::fs::read(&library).unwrap();
                 std::fs::remove_file(&library).unwrap();
                 assert_eq!(
-                    context.mask_out(0, 0, &mut crate::editor::test_fixture::print_event),
+                    context.mask_out(0, 0, &mut crate::editor::tests::test_fixture::print_event),
                     Ok(true)
                 );
                 assert_eq!(files_of(user), files);
@@ -1312,7 +1326,7 @@ mod native {
                 );
                 std::fs::write(&library, original).unwrap();
                 assert_eq!(
-                    context.save_user(&mut crate::editor::test_fixture::print_event),
+                    context.save_user(&mut crate::editor::tests::test_fixture::print_event),
                     Ok(())
                 );
             },
@@ -1321,7 +1335,7 @@ mod native {
         };
         assert_eq!(
             String::from_utf8_lossy(&run.stderr),
-            crate::editor::test_fixture::event_line(crate::editor::Event::MapFailed {
+            crate::editor::tests::test_fixture::event_line(crate::editor::Event::MapFailed {
                 path: &user.parent().unwrap().join("system").join("gb_char.bin"),
             })
         );
@@ -1346,19 +1360,19 @@ mod native {
             [true]
         );
         assert_eq!(
-            context.save_user(&mut crate::editor::test_fixture::print_event),
+            context.save_user(&mut crate::editor::tests::test_fixture::print_event),
             Ok(())
         );
         assert_eq!(
             context.mask_out(
                 0x0f00_0000,
                 0x0700_0000,
-                &mut crate::editor::test_fixture::print_event
+                &mut crate::editor::tests::test_fixture::print_event
             ),
             Ok(true)
         );
         assert_eq!(
-            context.save_user(&mut crate::editor::test_fixture::print_event),
+            context.save_user(&mut crate::editor::tests::test_fixture::print_event),
             Err(SaveError::NotModified)
         );
         assert_eq!(stored(), Some(gram));
@@ -1367,7 +1381,7 @@ mod native {
             [true]
         );
         assert_eq!(
-            context.save_user(&mut crate::editor::test_fixture::print_event),
+            context.save_user(&mut crate::editor::tests::test_fixture::print_event),
             Ok(())
         );
         assert_eq!(stored(), None);
@@ -1466,14 +1480,18 @@ mod native {
         assert!(context.unload_phrase_library(2));
         let library = system.join("gbk_char.bin");
         std::fs::remove_file(&library).unwrap();
-        assert!(context.load_phrase_library(2, &mut crate::editor::test_fixture::print_event));
+        assert!(
+            context.load_phrase_library(2, &mut crate::editor::tests::test_fixture::print_event)
+        );
         assert!(
             !context
                 .user_store_mut()
                 .add_system_unigram_frequency(gbk, 1)
         );
         link_file(&system_dir().join("gbk_char.bin"), &library);
-        assert!(context.load_phrase_library(2, &mut crate::editor::test_fixture::print_event));
+        assert!(
+            context.load_phrase_library(2, &mut crate::editor::tests::test_fixture::print_event)
+        );
         assert!(
             context
                 .user_store_mut()
@@ -1510,7 +1528,9 @@ mod native {
         );
         assert_eq!(context.runtime.lm().amplified_total(), total);
         context.end_import();
-        assert!(context.load_phrase_library(2, &mut crate::editor::test_fixture::print_event));
+        assert!(
+            context.load_phrase_library(2, &mut crate::editor::tests::test_fixture::print_event)
+        );
         assert!(
             context
                 .user_store_mut()
@@ -1530,7 +1550,7 @@ mod native {
         let saved = export_native(&context, 7);
         assert_eq!(saved.len(), 1);
         assert_eq!(
-            context.save_user(&mut crate::editor::test_fixture::print_event),
+            context.save_user(&mut crate::editor::tests::test_fixture::print_event),
             Ok(())
         );
         context.finish();
@@ -1556,7 +1576,7 @@ mod native {
         );
         assert!(export_native(&context, 7).is_empty());
         assert_eq!(
-            context.save_user(&mut crate::editor::test_fixture::print_event),
+            context.save_user(&mut crate::editor::tests::test_fixture::print_event),
             Err(SaveError::NotModified)
         );
         context.finish();
@@ -1631,7 +1651,7 @@ mod native {
             .unwrap();
         let base = unigram(&context, token).unwrap();
         assert_eq!(
-            context.save_user(&mut crate::editor::test_fixture::print_event),
+            context.save_user(&mut crate::editor::tests::test_fixture::print_event),
             Ok(())
         );
         assert_eq!(
@@ -1642,12 +1662,12 @@ mod native {
             crate::dictionary::user::UnigramAdd::Accepted
         );
         assert_eq!(
-            context.save_user(&mut crate::editor::test_fixture::print_event),
+            context.save_user(&mut crate::editor::tests::test_fixture::print_event),
             Err(SaveError::NotModified)
         );
         context.end_import();
         assert_eq!(
-            context.save_user(&mut crate::editor::test_fixture::print_event),
+            context.save_user(&mut crate::editor::tests::test_fixture::print_event),
             Ok(())
         );
         context.finish();
@@ -1687,7 +1707,7 @@ mod native {
         context.end_import();
         assert!(context.runtime.user_store().is_modified());
         assert_eq!(
-            context.save_user(&mut crate::editor::test_fixture::print_event),
+            context.save_user(&mut crate::editor::tests::test_fixture::print_event),
             Err(SaveError::Store)
         );
         assert!(context.runtime.user_store().is_modified());
@@ -1698,7 +1718,7 @@ mod native {
 
 mod native_files {
     use crate::dictionary::user::DictionaryLaw;
-    use crate::editor::test_fixture::{native_fixture::*, *};
+    use crate::editor::tests::test_fixture::{native_fixture::*, *};
 
     // Rust contract: unloading a user library hides its tokens.
     #[test]
@@ -1735,7 +1755,7 @@ mod native_files {
         };
         shown(&context);
         assert_eq!(
-            context.save_user(&mut crate::editor::test_fixture::print_event),
+            context.save_user(&mut crate::editor::tests::test_fixture::print_event),
             Ok(())
         );
         assert!(context.unload_phrase_library(7));
@@ -1745,7 +1765,9 @@ mod native_files {
         );
         assert_eq!(context.runtime.dict().token_text(token), None);
         assert_eq!(context.runtime.dict().token_nth_keys(token, 0), None);
-        assert!(context.load_phrase_library(7, &mut crate::editor::test_fixture::print_event));
+        assert!(
+            context.load_phrase_library(7, &mut crate::editor::tests::test_fixture::print_event)
+        );
         shown(&context);
     }
 
@@ -1795,7 +1817,7 @@ mod native_files {
             [true]
         );
         assert_eq!(
-            context.save_user(&mut crate::editor::test_fixture::print_event),
+            context.save_user(&mut crate::editor::tests::test_fixture::print_event),
             Ok(())
         );
         context.finish();
@@ -1863,7 +1885,7 @@ mod native_files {
         let user = user.display();
         let mut expected = format!("open {user}{sep}user.conf failed.");
         if law == DictionaryLaw::Pinyin {
-            expected.push_str(&crate::editor::test_fixture::event_line(
+            expected.push_str(&crate::editor::tests::test_fixture::event_line(
                 crate::editor::Event::RenameFailed {
                     from: &dir.join("gbk_char.dbin.tmp"),
                     to: &dir.join("gbk_char.dbin"),
@@ -1892,7 +1914,7 @@ mod native_files {
                 train_once(&mut context);
                 replace_with_failed_layout(&system.join("merged.bin"), 123);
                 assert_eq!(
-                    context.save_user(&mut crate::editor::test_fixture::print_event),
+                    context.save_user(&mut crate::editor::tests::test_fixture::print_event),
                     Ok(())
                 );
             },
@@ -2003,11 +2025,11 @@ fn the_longer_item_unigram_is_the_models_in_every_session_state() {
     // A saved library unloaded and loaded again: the replayed log.
     import(&mut ctx, GBK, gbk, &text, 1);
     assert_eq!(
-        ctx.save_user(&mut crate::editor::test_fixture::print_event),
+        ctx.save_user(&mut crate::editor::tests::test_fixture::print_event),
         Ok(())
     );
     assert!(ctx.unload_phrase_library(GBK));
-    assert!(ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
+    assert!(ctx.load_phrase_library(GBK, &mut crate::editor::tests::test_fixture::print_event));
     assert_eq!(check_item_unigrams(&ctx, &[]), before);
 
     // A user-library phrase: its own item, with no shipped chunk.
@@ -2030,8 +2052,9 @@ fn a_system_row_without_a_user_file_reads_the_model_unigram() {
     let system = system_with_gbk_naming_no_user_file(scratch.path());
     // The pin refuses this row with a user directory (`NullUserFile`), so
     // the layout opens without one.
-    let ctx = crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(&system, None, WORD)
-        .expect("opens");
+    let ctx =
+        crate::editor::tests::test_fixture::open_with::<crate::editor::Pinyin>(&system, None, WORD)
+            .expect("opens");
     let token = |library| crate::dictionary::vocab::phrase_index_make_token(library, 1);
     let dict = ctx.runtime.dict();
     assert!(matches!(

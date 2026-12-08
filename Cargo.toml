@@ -11,6 +11,10 @@ include = [
     "/src/**",
     "/build.rs",
     "/codegen/**",
+    # The `#[cfg(test)]` files stay out of the archive: a module's `tests.rs`
+    # and the files under its `tests/` directory.
+    "!/src/**/tests.rs",
+    "!/src/**/tests/**",
 ]
 description = "Pinyin and Zhuyin parsing, decoding, and model storage, with a supported Rust API. Pre-releases make no compatibility promise."
 keywords = ["pinyin", "zhuyin", "bopomofo", "chinese", "input-method"]
@@ -160,12 +164,12 @@ rstest = { version = "0.28", default-features = false }
 sha2 = "0.11"
 # Checked integer conversions for parser schemes and the Pinyin C candidate type.
 num_enum = { version = "0.7.6", default-features = false }
-# The store-backend chain crates carry default-features = false at the
-# workspace table so `--no-default-features` builds actually reach the
-# store's backend selection (docs/architecture.md#backend-selection).
-# Each crate's [features] block forwards the backend choice to its next
-# dependency toward the store. Cargo unifies
-# features, so one forwarding edge per crate reaches the store; every crate
+# Only `oxpinyin` is declared at this table. It carries
+# default-features = false so that `--no-default-features` builds reach the
+# store's backend selection (docs/architecture.md#backend-selection). The
+# other workspace crates are declared by path, also without their default
+# features, in the manifests that use them. Each crate's [features] block
+# forwards a backend to every dependency of its own that selects one. A crate
 # that is built on its own keeps its `default` and peer features.
 oxpinyin = { path = ".", version = "=0.1.0-beta.2", default-features = false }
 bindgen = { version = "0.73.2", default-features = false, features = ["logging", "runtime"] }
@@ -179,6 +183,8 @@ phf = "0.14"
 phf_codegen = "0.14"
 glib-sys = "0.22"
 libc = "0.2.189"
+# Loads the C facades at run time (tools/abi and tools/measurement).
+libloading = "0.9.1"
 # Derives Display, source() and From for the error enums.
 thiserror = "2.0"
 # The phrase-library chunk mapping (oxpinyin). No features:

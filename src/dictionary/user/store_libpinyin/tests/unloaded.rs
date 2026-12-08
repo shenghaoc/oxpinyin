@@ -25,7 +25,7 @@ fn keys(syllable: &str) -> Vec<crate::dictionary::user::PinyinKey> {
 fn totals(store: &UserStore) -> (u64, Option<u32>) {
     (
         store.unigram_total(),
-        Some(crate::dictionary::user::test_session::library_total(
+        Some(crate::dictionary::user::tests::test_session::library_total(
             store, 1,
         )),
     )

@@ -206,5 +206,4 @@ pub(crate) fn sub_phrase_index_sections(payload: &[u8]) -> Option<(u32, &[u8], &
 }
 
 #[cfg(test)]
-#[path = "write_tests.rs"]
 mod tests;

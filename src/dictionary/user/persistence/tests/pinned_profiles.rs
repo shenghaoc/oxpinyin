@@ -3,7 +3,7 @@ use crate::dictionary::user::contract_data;
 use crate::dictionary::user::native_fixture::{
     TempUserDir, craft_hash, store_rows, write_user_conf,
 };
-use crate::dictionary::user::test_session::{native_keys, native_unigram, open_native};
+use crate::dictionary::user::tests::test_session::{native_keys, native_unigram, open_native};
 use crate::dictionary::user::{DictionaryLaw, UserStore};
 use contract_data::contract_data_dir;
 use std::path::Path;
@@ -206,7 +206,7 @@ fn user_conf_versions_past_int_take_the_scanners_int() {
         let mut store = open_native(user, &system, DictionaryLaw::Pinyin);
         let trained = 0x0100_3e57;
         assert_eq!(
-            crate::dictionary::user::test_session::native_tokens(&system, "癫痫"),
+            crate::dictionary::user::tests::test_session::native_tokens(&system, "癫痫"),
             [trained]
         );
         store.observe_selection(1, trained).unwrap();

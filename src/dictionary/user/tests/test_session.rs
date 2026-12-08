@@ -444,7 +444,7 @@ pub(crate) fn versions() -> SystemVersions {
     SystemVersions::for_this_build(7, 14)
 }
 
-pub(super) fn borrowed_items(items: &[(u32, ChunkItem)]) -> Vec<(u32, &ChunkItem)> {
+pub(crate) fn borrowed_items(items: &[(u32, ChunkItem)]) -> Vec<(u32, &ChunkItem)> {
     items.iter().map(|(slot, item)| (*slot, item)).collect()
 }
 

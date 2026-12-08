@@ -65,7 +65,7 @@ fn reload_preserves_the_delta_no_subindex_accepted() {
     assert_eq!(store.unigram_total(), 7);
     store.load_system_libraries(originals());
     assert_eq!(
-        Some(crate::dictionary::user::test_session::library_total(
+        Some(crate::dictionary::user::tests::test_session::library_total(
             &store, 1
         )),
         Some(u32::MAX)
@@ -128,7 +128,7 @@ mod session {
     /// A session over a user directory, for the tests that save.
     fn in_dir(originals: SystemOriginals) -> (tempfile::TempDir, UserStore) {
         let dir = tempfile::tempdir().unwrap();
-        let store = crate::dictionary::user::test_session::open(
+        let store = crate::dictionary::user::tests::test_session::open(
             dir.path(),
             originals,
             versions(),
@@ -220,7 +220,7 @@ mod session {
             crate::dictionary::data::user_files::UserTableInfo::conform_to(&versions())
                 .save(&dir.path().join("user.conf"))
         );
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             dir.path(),
             no_originals(),
             versions(),
@@ -416,12 +416,15 @@ mod session {
         );
         assert_eq!(crate::dictionary::vocab::phrase_index_library_index(net), 6);
         assert_eq!(
-            crate::dictionary::user::test_session::stored_phrase_rows(&store, USER_DICTIONARY)
-                .len(),
+            crate::dictionary::user::tests::test_session::stored_phrase_rows(
+                &store,
+                USER_DICTIONARY
+            )
+            .len(),
             1
         );
         assert_eq!(
-            crate::dictionary::user::test_session::stored_phrase_rows(&store, 6).len(),
+            crate::dictionary::user::tests::test_session::stored_phrase_rows(&store, 6).len(),
             1
         );
         assert_eq!(next_user_token(&store), user + 1);
@@ -737,7 +740,7 @@ mod session {
         assert_eq!(wrapped, FIRST_USER_TOKEN);
         assert_eq!(store.phrases().len(), 3);
         assert_eq!(
-            crate::dictionary::user::test_session::library_total(&store, USER_DICTIONARY),
+            crate::dictionary::user::tests::test_session::library_total(&store, USER_DICTIONARY),
             30
         );
 
@@ -756,7 +759,7 @@ mod session {
         );
         assert_eq!(store.unigram_delta(FIRST_USER_TOKEN), 15);
         assert_eq!(
-            crate::dictionary::user::test_session::library_total(&store, USER_DICTIONARY),
+            crate::dictionary::user::tests::test_session::library_total(&store, USER_DICTIONARY),
             45
         );
         assert_eq!(store.unigram_total(), 45);
@@ -768,32 +771,35 @@ mod session {
         let mut store = transient();
         plant_item(&store, ADDON_DICTIONARY, PHRASE_MASK - 1);
         let readings = [(vec![key("er"), key("huang")], 100)];
-        let last =
-            crate::dictionary::user::test_session::promote(&mut store, "二簧", &readings, 100)
-                .unwrap();
+        let last = crate::dictionary::user::tests::test_session::promote(
+            &mut store, "二簧", &readings, 100,
+        )
+        .unwrap();
         assert_eq!(last, phrase_index_make_token(ADDON_DICTIONARY, PHRASE_MASK));
         assert_eq!(
             store.user_library_token_end(ADDON_DICTIONARY).unwrap(),
             phrase_index_make_token(ADDON_DICTIONARY, 0)
         );
 
-        let wrapped =
-            crate::dictionary::user::test_session::promote(&mut store, "二簧", &readings, 100)
-                .unwrap();
+        let wrapped = crate::dictionary::user::tests::test_session::promote(
+            &mut store, "二簧", &readings, 100,
+        )
+        .unwrap();
         assert_eq!(wrapped, phrase_index_make_token(ADDON_DICTIONARY, 0));
         assert_eq!(store.unigram_delta(wrapped), 100);
         assert_eq!(
-            crate::dictionary::user::test_session::library_total(&store, ADDON_DICTIONARY),
+            crate::dictionary::user::tests::test_session::library_total(&store, ADDON_DICTIONARY),
             200
         );
 
-        let again =
-            crate::dictionary::user::test_session::promote(&mut store, "二簧", &readings, 100)
-                .unwrap();
+        let again = crate::dictionary::user::tests::test_session::promote(
+            &mut store, "二簧", &readings, 100,
+        )
+        .unwrap();
         assert_eq!(again, wrapped);
         assert_eq!(store.unigram_delta(again), 100);
         assert_eq!(
-            crate::dictionary::user::test_session::library_total(&store, ADDON_DICTIONARY),
+            crate::dictionary::user::tests::test_session::library_total(&store, ADDON_DICTIONARY),
             300
         );
         assert_eq!(store.unigram_total(), 300);
@@ -805,7 +811,7 @@ mod session {
         let mut store = transient();
         let keys = [toned("er", 2), toned("huang", 2)];
 
-        let token = crate::dictionary::user::test_session::promote(
+        let token = crate::dictionary::user::tests::test_session::promote(
             &mut store,
             "二簧",
             &[(keys.to_vec(), 100)],
@@ -825,7 +831,7 @@ mod session {
         assert_eq!(phrase.pronunciations()[0].keys(), keys);
         assert_eq!(phrase.pronunciations()[0].count(), 100);
 
-        let again = crate::dictionary::user::test_session::promote(
+        let again = crate::dictionary::user::tests::test_session::promote(
             &mut store,
             "二簧",
             &[(keys.to_vec(), 100)],
@@ -859,13 +865,14 @@ mod session {
         let mut store = transient();
         let first = vec![toned("er", 2), toned("huang", 2)];
         let second = vec![toned("er", 4), toned("huang", 1)];
-        let item = crate::dictionary::user::test_session::addon_item(
+        let item = crate::dictionary::user::tests::test_session::addon_item(
             "二簧",
             &[(first.clone(), 7), (second.clone(), 3)],
             11,
         );
 
-        let token = crate::dictionary::user::test_session::promote_item(&mut store, &item).unwrap();
+        let token =
+            crate::dictionary::user::tests::test_session::promote_item(&mut store, &item).unwrap();
         assert_eq!(stored_item(&store, token), item);
         assert_eq!(store.unigram_delta(token), 11);
         let lookup = store.lookup();
@@ -889,8 +896,9 @@ mod session {
     #[test]
     fn promote_addon_phrase_copies_an_item_with_no_reading() {
         let mut store = transient();
-        let item = crate::dictionary::user::test_session::addon_item("二簧", &[], 9);
-        let token = crate::dictionary::user::test_session::promote_item(&mut store, &item).unwrap();
+        let item = crate::dictionary::user::tests::test_session::addon_item("二簧", &[], 9);
+        let token =
+            crate::dictionary::user::tests::test_session::promote_item(&mut store, &item).unwrap();
         assert_eq!(stored_item(&store, token), item);
         assert_eq!(store.user_pronunciation_count(token), Some(0));
         assert_eq!(
@@ -913,7 +921,8 @@ mod session {
             },
         )
         .unwrap();
-        let token = crate::dictionary::user::test_session::promote_item(&mut store, &item).unwrap();
+        let token =
+            crate::dictionary::user::tests::test_session::promote_item(&mut store, &item).unwrap();
         assert_eq!(stored_item(&store, token), item);
     }
 
@@ -921,7 +930,7 @@ mod session {
     #[test]
     fn promote_addon_phrase_takes_length_16_and_refuses_17() {
         let item = |length: usize| {
-            crate::dictionary::user::test_session::addon_item(
+            crate::dictionary::user::tests::test_session::addon_item(
                 &"啊".repeat(length),
                 &[(vec![toned("a", 1); length], 5)],
                 5,
@@ -929,13 +938,13 @@ mod session {
         };
         let mut store = transient();
         let item16 = item(16);
-        let token =
-            crate::dictionary::user::test_session::promote_item(&mut store, &item16).unwrap();
+        let token = crate::dictionary::user::tests::test_session::promote_item(&mut store, &item16)
+            .unwrap();
         assert_eq!(stored_item(&store, token), item16);
 
         let mut store = transient();
-        let err =
-            crate::dictionary::user::test_session::promote_item(&mut store, &item(17)).unwrap_err();
+        let err = crate::dictionary::user::tests::test_session::promote_item(&mut store, &item(17))
+            .unwrap_err();
         assert!(matches!(err, UserStoreError::InvalidPhrase));
         assert!(!store.has_user_data());
     }
@@ -944,7 +953,7 @@ mod session {
     #[test]
     fn promote_addon_phrase_refuses_a_truncated_item() {
         let mut store = transient();
-        let item = crate::dictionary::user::test_session::addon_item(
+        let item = crate::dictionary::user::tests::test_session::addon_item(
             "二簧",
             &[(vec![key("er"), key("huang")], 1)],
             1,
@@ -997,7 +1006,12 @@ fn reporting_save_guards_preserve_unigram_overflow() {
             let scratch = tempfile::tempdir().expect("scratch");
             let dir = scratch.path();
             let mut store = if has_dir {
-                crate::dictionary::user::test_session::open(dir, originals(), versions(), law)
+                crate::dictionary::user::tests::test_session::open(
+                    dir,
+                    originals(),
+                    versions(),
+                    law,
+                )
             } else {
                 Ok(UserStore::open_transient(originals(), versions(), law))
             }
@@ -1011,7 +1025,7 @@ fn reporting_save_guards_preserve_unigram_overflow() {
             let before = (
                 store.system_unigram(token),
                 store.unigram_total(),
-                crate::dictionary::user::test_session::library_total(&store, 1),
+                crate::dictionary::user::tests::test_session::library_total(&store, 1),
                 store.is_modified(),
             );
             match entry {
@@ -1020,7 +1034,7 @@ fn reporting_save_guards_preserve_unigram_overflow() {
                 _ => store.save_reporting_with_baseline(
                     &[],
                     |_, _| panic!("guarded baseline"),
-                    &mut crate::dictionary::user::test_session::print_rename_failed,
+                    &mut crate::dictionary::user::tests::test_session::print_rename_failed,
                 ),
             }
             .expect("guarded save");
@@ -1028,7 +1042,7 @@ fn reporting_save_guards_preserve_unigram_overflow() {
                 (
                     store.system_unigram(token),
                     store.unigram_total(),
-                    crate::dictionary::user::test_session::library_total(&store, 1),
+                    crate::dictionary::user::tests::test_session::library_total(&store, 1),
                     store.is_modified()
                 ),
                 before
@@ -1037,7 +1051,7 @@ fn reporting_save_guards_preserve_unigram_overflow() {
             assert_eq!(store.system_unigram(token), Some(102));
             assert_eq!(
                 (store.unigram_total() as u32).wrapping_add(
-                    crate::dictionary::user::test_session::library_total(&store, 1)
+                    crate::dictionary::user::tests::test_session::library_total(&store, 1)
                 ),
                 1
             );
@@ -1089,7 +1103,7 @@ fn repeated_increments_move_the_live_unigram_and_total() {
     }
     assert_eq!(store.system_unigram(token), Some(2));
     assert_eq!(
-        Some(crate::dictionary::user::test_session::library_total(
+        Some(crate::dictionary::user::tests::test_session::library_total(
             &store, 1
         )),
         Some(2)
@@ -1099,7 +1113,7 @@ fn repeated_increments_move_the_live_unigram_and_total() {
         let counts = store.count_delta(None, token).unwrap();
         assert_eq!(counts.unigram_live, Some(2));
         assert_eq!(
-            Some(crate::dictionary::user::test_session::library_total(
+            Some(crate::dictionary::user::tests::test_session::library_total(
                 &store, 1
             )),
             Some(2)
@@ -1138,7 +1152,7 @@ mod backend_files {
 
     /// A session over `dir` with the stock layout's three user libraries only.
     fn session_in(dir: &Path) -> UserStore {
-        let system = crate::dictionary::user::test_session::system_dir(&[]);
+        let system = crate::dictionary::user::tests::test_session::system_dir(&[]);
         std::fs::write(
             system.join("table.conf"),
             format!(
@@ -1152,7 +1166,7 @@ mod backend_files {
         )
         .unwrap();
         let conf = crate::dictionary::data::TableConf::load_from_dir(&system).unwrap();
-        crate::dictionary::user::test_session::open_with_conf(
+        crate::dictionary::user::tests::test_session::open_with_conf(
             dir,
             &system,
             &conf,
@@ -1456,14 +1470,14 @@ fn import_end_compaction_drops_the_reserved_slot() {
     )
     .expect("write user.bin");
 
-    let mut store = crate::dictionary::user::test_session::open_w3(&user.path);
+    let mut store = crate::dictionary::user::tests::test_session::open_w3(&user.path);
     assert_eq!(
-        crate::dictionary::user::test_session::native_unigram(&store, 0x0700_0000),
+        crate::dictionary::user::tests::test_session::native_unigram(&store, 0x0700_0000),
         Some(17)
     );
     store.compact_libraries();
     assert_eq!(
-        crate::dictionary::user::test_session::native_unigram(&store, 0x0700_0000),
+        crate::dictionary::user::tests::test_session::native_unigram(&store, 0x0700_0000),
         None
     );
 }
@@ -1476,7 +1490,7 @@ fn mask_out_of_a_selected_short_key_completes() {
         user.path(),
         &[(1_u32.to_le_bytes().to_vec(), vec![7, 0, 0])],
     );
-    let mut store = crate::dictionary::user::test_session::open_w3(user.path());
+    let mut store = crate::dictionary::user::tests::test_session::open_w3(user.path());
     store.mask_out(0xffff_ffff, 1).unwrap();
 }
 
@@ -1484,20 +1498,22 @@ fn mask_out_of_a_selected_short_key_completes() {
 #[test]
 fn mask_out_ignores_the_bits_above_the_library_index() {
     let user = tempfile::tempdir().unwrap();
-    let mut store = crate::dictionary::user::test_session::open_w3(user.path());
+    let mut store = crate::dictionary::user::tests::test_session::open_w3(user.path());
     store
         .add_phrase_in(
             7,
             &"测测".into(),
-            &crate::dictionary::user::test_session::native_keys("ce4'ce4"),
+            &crate::dictionary::user::tests::test_session::native_keys("ce4'ce4"),
             Some(5),
         )
         .unwrap();
     store.compact_libraries();
-    assert!(crate::dictionary::user::test_session::native_unigram(&store, 0x0700_0001).is_some());
+    assert!(
+        crate::dictionary::user::tests::test_session::native_unigram(&store, 0x0700_0001).is_some()
+    );
     store.mask_out(0x1000_0000, 0x1000_0000).unwrap();
     assert_eq!(
-        crate::dictionary::user::test_session::native_unigram(&store, 0x0700_0001),
+        crate::dictionary::user::tests::test_session::native_unigram(&store, 0x0700_0001),
         None
     );
 }
@@ -1514,7 +1530,7 @@ fn mask_out_aborts_on_an_empty_index_key() {
         &user.path().join("user_pinyin_index.bin"),
         &[(Vec::new(), Vec::new()), (vec![0, 1], Vec::new())],
     );
-    let mut store = crate::dictionary::user::test_session::open_w3(user.path());
+    let mut store = crate::dictionary::user::tests::test_session::open_w3(user.path());
     assert!(matches!(
         store.check_mask_out(0xffff_ffff, 0),
         Err(UserStoreError::OverlongIndexKey)
@@ -1533,7 +1549,9 @@ fn user_unigram_item_wraps_when_its_sub_index_total_accepts_the_add() {
     use crate::dictionary::user::native_fixture::TempUserDir;
 
     let user = TempUserDir::new("user-unigram-wrap");
-    drop(crate::dictionary::user::test_session::open_w3(&user.path));
+    drop(crate::dictionary::user::tests::test_session::open_w3(
+        &user.path,
+    ));
     let chunk = build_chunk(&[(
         1,
         &ChunkItem {
@@ -1551,7 +1569,7 @@ fn user_unigram_item_wraps_when_its_sub_index_total_accepts_the_add() {
     )
     .unwrap();
 
-    let mut store = crate::dictionary::user::test_session::open_w3(&user.path);
+    let mut store = crate::dictionary::user::tests::test_session::open_w3(&user.path);
     let token = crate::dictionary::user::FIRST_USER_TOKEN;
     assert_eq!(
         store.user_unigram_frequency(token),
@@ -1565,12 +1583,12 @@ fn user_unigram_item_wraps_when_its_sub_index_total_accepts_the_add() {
 #[test]
 fn a_prefix_row_under_high_bits_is_listed_and_trains_its_item() {
     let user = tempfile::tempdir().unwrap();
-    let mut store = crate::dictionary::user::test_session::open_w3(user.path());
+    let mut store = crate::dictionary::user::tests::test_session::open_w3(user.path());
     store
         .add_phrase_in(
             7,
             &"龘".into(),
-            &crate::dictionary::user::test_session::native_keys("da2"),
+            &crate::dictionary::user::tests::test_session::native_keys("da2"),
             Some(1),
         )
         .unwrap();
@@ -1578,7 +1596,7 @@ fn a_prefix_row_under_high_bits_is_listed_and_trains_its_item() {
         .add_phrase_in(
             7,
             &"龘龘".into(),
-            &crate::dictionary::user::test_session::native_keys("da2'da2"),
+            &crate::dictionary::user::tests::test_session::native_keys("da2'da2"),
             Some(1),
         )
         .unwrap();
@@ -1591,7 +1609,7 @@ fn a_prefix_row_under_high_bits_is_listed_and_trains_its_item() {
         "龘龘",
         &[token | 0x8000_0000],
     );
-    let mut store = crate::dictionary::user::test_session::open_w3(user.path());
+    let mut store = crate::dictionary::user::tests::test_session::open_w3(user.path());
     let base = store.user_unigram_frequency(token).unwrap();
     store.observe_predicted_prefix(token | 0x8000_0000).unwrap();
     assert_eq!(store.user_unigram_frequency(token), Some(base + 483));
@@ -1601,12 +1619,12 @@ fn a_prefix_row_under_high_bits_is_listed_and_trains_its_item() {
 #[test]
 fn a_bigram_row_under_high_bits_is_listed_and_trains_its_item() {
     let user = tempfile::tempdir().unwrap();
-    let mut store = crate::dictionary::user::test_session::open_w3(user.path());
+    let mut store = crate::dictionary::user::tests::test_session::open_w3(user.path());
     let token = store
         .add_phrase_in(
             7,
             &"龘龘".into(),
-            &crate::dictionary::user::test_session::native_keys("da2'da2"),
+            &crate::dictionary::user::tests::test_session::native_keys("da2'da2"),
             Some(5),
         )
         .unwrap();
@@ -1614,7 +1632,7 @@ fn a_bigram_row_under_high_bits_is_listed_and_trains_its_item() {
     store.mark_modified();
     store.save_reporting().unwrap();
     drop(store);
-    let prefixes = crate::dictionary::user::test_session::native_tokens(
+    let prefixes = crate::dictionary::user::tests::test_session::native_tokens(
         &crate::dictionary::user::native_fixture::system_dir(),
         "你",
     );
@@ -1632,7 +1650,7 @@ fn a_bigram_row_under_high_bits_is_listed_and_trains_its_item() {
         user.path(),
         &crate::dictionary::user::native_fixture::system_dir(),
     );
-    let mut store = crate::dictionary::user::test_session::open_w3(user.path());
+    let mut store = crate::dictionary::user::tests::test_session::open_w3(user.path());
     let base = store.user_unigram_frequency(token).unwrap();
     store
         .observe_predicted(prefixes[0], token | 0x8000_0000)
@@ -1653,7 +1671,7 @@ fn training_past_the_gram_total_limit_keeps_the_gram() {
     let user = tempfile::tempdir().unwrap();
     let system = crate::dictionary::user::native_fixture::system_dir();
     let [ni, hao, zhong] = ["你", "好", "中"]
-        .map(|text| crate::dictionary::user::test_session::native_tokens(&system, text)[0]);
+        .map(|text| crate::dictionary::user::tests::test_session::native_tokens(&system, text)[0]);
     let gram = crate::dictionary::user::native_fixture::gram_bytes(COUNT, &[(hao, COUNT)]);
     crate::dictionary::user::native_fixture::plant_bigram(
         user.path(),
@@ -1663,7 +1681,7 @@ fn training_past_the_gram_total_limit_keeps_the_gram() {
             (1_u32.to_le_bytes().to_vec(), vec![0; 4]),
         ],
     );
-    let mut store = crate::dictionary::user::test_session::open_w3(user.path());
+    let mut store = crate::dictionary::user::tests::test_session::open_w3(user.path());
     let before = store.system_unigram(hao).unwrap();
     let cached = crate::dictionary::user::native_fixture::gram_bytes(COUNT, &[(hao, COUNT)]);
     // A missing token would be inserted before the pin skips its store, so
@@ -1689,7 +1707,7 @@ fn training_past_the_gram_total_limit_keeps_the_gram() {
         stored,
         crate::dictionary::user::native_fixture::gram_bytes(COUNT, &[(hao, COUNT)])
     );
-    let store = crate::dictionary::user::test_session::open_w3(user.path());
+    let store = crate::dictionary::user::tests::test_session::open_w3(user.path());
     assert_eq!(store.system_unigram(hao), Some(before + 154_560));
 }
 
@@ -1699,14 +1717,14 @@ fn training_past_the_gram_total_limit_keeps_the_gram() {
 fn a_repeated_predecessor_trains_the_gram_its_earlier_step_stored() {
     let system = crate::dictionary::user::native_fixture::system_dir();
     let [ni, hao] = ["你", "好"]
-        .map(|text| crate::dictionary::user::test_session::native_tokens(&system, text)[0]);
+        .map(|text| crate::dictionary::user::tests::test_session::native_tokens(&system, text)[0]);
     // The predecessor `ni` repeats, so its second step trains the gram its
     // first step stored.
     let start = crate::dictionary::vocab::SENTENCE_START;
     let steps = [(start, ni), (ni, hao), (hao, ni), (ni, hao)];
     let user = tempfile::tempdir().unwrap();
     crate::dictionary::user::native_fixture::write_user_conf(user.path(), &system);
-    let mut store = crate::dictionary::user::test_session::open_w3(user.path());
+    let mut store = crate::dictionary::user::tests::test_session::open_w3(user.path());
     let seeds: Vec<u64> = steps
         .iter()
         .map(|&(prev, cur)| store.observe_selection(prev, cur).unwrap())
