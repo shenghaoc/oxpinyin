@@ -307,6 +307,13 @@ pub(crate) fn plant_bigram(user_dir: &std::path::Path, rows: &[(Vec<u8>, Vec<u8>
 /// directory starts empty), the row replaced, and the profile saved again
 /// in the running backend's format. Its tokens were not written by the library.
 pub(crate) fn set_phrase_table_row(user_dir: &std::path::Path, phrase: &str, tokens: &[u32]) {
+    let value: Vec<u8> = tokens.iter().flat_map(|t| t.to_le_bytes()).collect();
+    set_phrase_table_value(user_dir, phrase, &value);
+}
+
+/// [`set_phrase_table_row`] with the row's raw value: bytes that the library
+/// never writes, such as a partial token tail.
+pub(crate) fn set_phrase_table_value(user_dir: &std::path::Path, phrase: &str, value: &[u8]) {
     use oxpinyin::__internal::store::{RawReadStore as _, WriteStore as _};
     if !user_dir.join("user.conf").exists() {
         let conf = oxpinyin::__internal::data::TableConf::load_from_dir(&system_dir())
@@ -332,12 +339,39 @@ pub(crate) fn set_phrase_table_row(user_dir: &std::path::Path, phrase: &str, tok
         .chars()
         .flat_map(|c| (c as u32).to_le_bytes())
         .collect();
-    let value = tokens.iter().flat_map(|t| t.to_le_bytes()).collect();
-    rows.insert(key, value);
+    rows.insert(key, value.to_vec());
     oxpinyin::__internal::store::DefaultStore::write_user_index(&path, |sink| {
         rows.iter().try_for_each(|(key, value)| sink(key, value))
     })
     .expect("write the phrase table");
+}
+
+/// Sets the record under the UCS-4 text of `phrase` in the system phrase
+/// table (`phrase_index.bin`) of the private system directory `system` to
+/// `value`, raw bytes that the pin's tools never write. The other records
+/// stay; the table is rewritten as [`craft_tree`] writes one.
+pub(crate) fn set_system_phrase_table_value(system: &std::path::Path, phrase: &str, value: &[u8]) {
+    use oxpinyin::__internal::store::RawReadStore as _;
+    use std::ops::Bound;
+    let path = system.join("phrase_index.bin");
+    let mut rows = Vec::new();
+    {
+        let store = oxpinyin::__internal::store::DefaultStore::open_read_only(&path)
+            .expect("open the system phrase table");
+        store
+            .range_raw(Bound::Unbounded, Bound::Unbounded, |key, value| {
+                rows.push((key.to_vec(), value.to_vec()));
+                Ok(())
+            })
+            .expect("read the system phrase table");
+    }
+    let key: Vec<u8> = phrase
+        .chars()
+        .flat_map(|c| (c as u32).to_le_bytes())
+        .collect();
+    rows.retain(|(stored, _)| *stored != key);
+    rows.push((key, value.to_vec()));
+    craft_tree(&path, &rows);
 }
 
 /// A private system directory under `parent`: every fixture file linked in,

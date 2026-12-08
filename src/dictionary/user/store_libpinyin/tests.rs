@@ -59,6 +59,14 @@ fn a_partial_phrase_table_record_is_refused_before_any_change() {
         "{added:?}"
     );
     assert_eq!(snapshot(&store), before);
+    // The merge into a shipped item checks the user record under the phrase too.
+    let merged =
+        store.add_system_phrase_in(1, Some(0x0100_0001), &"他".into(), &keys("ta"), Some(5));
+    assert!(
+        matches!(merged, Err(UserStoreError::Persistence)),
+        "{merged:?}"
+    );
+    assert_eq!(snapshot(&store), before);
     let promoted =
         crate::dictionary::user::test_session::promote(&mut store, "他", &[(keys("ta"), 5)], 5);
     assert!(

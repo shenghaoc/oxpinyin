@@ -2416,6 +2416,16 @@ impl UserStore {
                 range_end,
             );
         }
+        // The merge into a shipped item writes no phrase-table record, but the user
+        // table's record under the phrase is checked as `check_add` checks it: a partial
+        // token tail refuses before any change (register row 101), on this path as on the
+        // arena's.
+        self.inner
+            .libpinyin
+            .phrases()
+            .phrase_table
+            .check_add(&words)
+            .map_err(|_| UserStoreError::Persistence)?;
         let token = original_token.ok_or(UserStoreError::InvalidPhrase)?;
         let packed = crate::dictionary::user::store_libpinyin::pinyin_keys_to_packed(keys)
             .ok_or(UserStoreError::InvalidPhrase)?;

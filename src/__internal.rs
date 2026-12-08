@@ -146,20 +146,6 @@ pub fn sentence_phrase_from_text(
     crate::editor::SentencePhrase::from_text(text)
 }
 
-/// Whether an import of `phrase` with the full-pinyin reading `pinyin` into library
-/// `index` panics at one of the pin's asserts. Reads only. For the C crate's fuzz probe,
-/// which skips such a call.
-#[cfg(fuzzing)]
-#[must_use]
-pub fn import_pinyin_asserts(
-    context: &crate::editor::Context<crate::editor::Pinyin>,
-    index: u8,
-    phrase: crate::dictionary::PhraseText,
-    pinyin: &[u8],
-) -> bool {
-    context.import_pinyin_asserts(index, phrase, pinyin)
-}
-
 /// Whether the user data of `context` changed since the last save: the pin's
 /// `m_modified` (`pinyin.cpp:1137`). A save answers
 /// [`crate::editor::SaveError::NotModified`] while this is false. For the C crates' tests,

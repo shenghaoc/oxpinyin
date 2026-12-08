@@ -69,7 +69,7 @@ pub unsafe extern "C" fn pinyin_lookup_tokens(
     // `assert(0 <= num && num <= 4)` and the pin dies before answering.
     // `pinyin_lookup_tokens` calls it with the validating default
     // (`pinyin.cpp:2664`); the import path reproduces the same assert
-    // through `plan_import` (register row 74). The abort below follows the
+    // through `Context::import` (register row 74). The abort below follows the
     // clear and the appends, so a NULL array's GLib criticals come first,
     // as at the pin.
     let reduce_asserts = tokens.len() > 4;
