@@ -151,6 +151,13 @@ impl UserDbm {
 /// is neither loaded, saved nor cleaned (`NULL == userfilename` skips it
 /// in `_write_files`/`_rename_files`/`_clean_user_files`).
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(
+    not(fuzzing),
+    expect(
+        unreachable_pub,
+        reason = "only the fuzz seam, gated on `fuzzing`, makes it public"
+    )
+)]
 pub struct UserFileLayout {
     user: Vec<(u8, FileName)>,
     logs: Vec<(u8, FileName)>,
@@ -175,6 +182,13 @@ impl UserFileLayout {
 
     /// The files `conf`'s default rows name.
     #[must_use]
+    #[cfg_attr(
+        not(fuzzing),
+        expect(
+            unreachable_pub,
+            reason = "only the fuzz seam, gated on `fuzzing`, makes it public"
+        )
+    )]
     pub fn from_conf(conf: &crate::dictionary::data::TableConf) -> Self {
         // `_clean_user_files`, `_write_files` and `_rename_files` all start at
         // sub-index 1: "skip the reserved zero phrase library".

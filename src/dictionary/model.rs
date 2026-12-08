@@ -623,7 +623,7 @@ pub struct TrellisItem {
 /// the path, so nothing kept here outlives one guess, or any user-store
 /// write between guesses.
 #[derive(Debug)]
-pub struct TrellisPathMemo<T>(std::cell::OnceCell<T>);
+pub(crate) struct TrellisPathMemo<T>(std::cell::OnceCell<T>);
 
 impl<T> Default for TrellisPathMemo<T> {
     fn default() -> Self {

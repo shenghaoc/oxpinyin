@@ -1,5 +1,6 @@
 //! Unsupported interfaces for this workspace's command-line tools and tests.
-//! These interfaces may change without notice.
+//! These interfaces may change without notice. Test-only items stay ungated, because
+//! `cfg(test)` does not cross crates.
 
 pub use crate::conversion::nbest::nbest_sentences_generation;
 pub use crate::conversion::phrase::phrase_segment_ucs4;
@@ -31,9 +32,9 @@ pub mod data {
         chewing_index_key,
     };
     pub mod chunk_format {
-        pub use crate::dictionary::data::chunk_format::{
-            CHUNK_HEADER_SIZE, build_memory_chunk, chunk_checksum,
-        };
+        #[cfg(fuzzing)]
+        pub use crate::dictionary::data::chunk_format::CHUNK_HEADER_SIZE;
+        pub use crate::dictionary::data::chunk_format::{build_memory_chunk, chunk_checksum};
     }
     pub mod phrase_library {
         pub use crate::dictionary::data::phrase_library::{
@@ -59,9 +60,9 @@ pub mod data {
         }
     }
     pub mod user_files {
-        pub use crate::dictionary::data::user_files::{
-            SystemVersions, UserDbm, UserFileLayout, UserTableInfo,
-        };
+        #[cfg(fuzzing)]
+        pub use crate::dictionary::data::user_files::UserFileLayout;
+        pub use crate::dictionary::data::user_files::{SystemVersions, UserDbm, UserTableInfo};
     }
 }
 pub mod engine {
@@ -97,10 +98,23 @@ pub mod store {
     };
 }
 pub mod user {
-    pub use crate::dictionary::user::{
-        CEILING_SEED, DictionaryLaw, INITIAL_SEED, LibraryLoopRows, PinyinKey, SystemLibrary,
-        SystemOriginals, UserStore, UserStoreError, add_system_reading,
-    };
+    #[cfg(fuzzing)]
+    pub use crate::dictionary::user::CEILING_SEED;
+    #[cfg(fuzzing)]
+    pub use crate::dictionary::user::DictionaryLaw;
+    #[cfg(fuzzing)]
+    pub use crate::dictionary::user::INITIAL_SEED;
+    #[cfg(fuzzing)]
+    pub use crate::dictionary::user::LibraryLoopRows;
+    #[cfg(fuzzing)]
+    pub use crate::dictionary::user::PinyinKey;
+    #[cfg(fuzzing)]
+    pub use crate::dictionary::user::SystemOriginals;
+    #[cfg(fuzzing)]
+    pub use crate::dictionary::user::UserStore;
+    #[cfg(fuzzing)]
+    pub use crate::dictionary::user::UserStoreError;
+    pub use crate::dictionary::user::{SystemLibrary, add_system_reading};
 }
 pub mod vocab {
     pub use crate::dictionary::vocab::{
@@ -173,7 +187,7 @@ pub mod reachable {
     pub use crate::dictionary::io::chunk::read::LoadedChunk;
     pub use crate::dictionary::model::{
         MergedGram, NbestStepCosts, NbestStepRow, NbestSuccessors, NbestTokenCosts,
-        PhraseIndexRanges, TokenPhrase, TrellisItem, TrellisPathMemo, UnreadableRows,
+        PhraseIndexRanges, TokenPhrase, TrellisItem, UnreadableRows,
     };
     pub use crate::dictionary::phrase_item::PronunciationView;
     pub use crate::dictionary::single_gram::GramFault;
@@ -185,11 +199,9 @@ pub mod reachable {
     pub use crate::dictionary::store::tkrzw::{TkrzwStore, TkrzwUserBigramDb};
     pub use crate::dictionary::ucs4::OutwardWords;
     pub use crate::dictionary::user::library_table::{IntoIter, Iter, IterMut, LibraryTable};
-    pub use crate::dictionary::user::live_system::{LiveSystemItems, Lookup, SystemItem};
     pub use crate::dictionary::user::lookup::UserLookup;
     pub use crate::dictionary::user::persistence::ProfileCheck;
     pub use crate::dictionary::user::phrase::{UserPhrase, UserPronunciation};
-    pub use crate::editor::runtime::PathPricing;
     pub use crate::input::matrix::ScanKey;
     pub use crate::input::scheme::{DoublePinyinKey, DoublePinyinParse, ZhuyinKey, ZhuyinParse};
 }

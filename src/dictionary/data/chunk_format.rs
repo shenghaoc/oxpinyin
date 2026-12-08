@@ -19,6 +19,13 @@ compile_error!(
 );
 
 /// The `MemoryChunk` file header: `{length, checksum}`.
+#[cfg_attr(
+    not(fuzzing),
+    expect(
+        unreachable_pub,
+        reason = "only the fuzz seam, gated on `fuzzing`, makes it public"
+    )
+)]
 pub const CHUNK_HEADER_SIZE: usize = 8;
 
 /// `MemoryChunk::get_check_sum` (`memory_chunk.h:131-159`): the XOR of
