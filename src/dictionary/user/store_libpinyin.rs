@@ -177,6 +177,7 @@ impl UserStore {
     /// counter left raised. A
     /// corrupt or partial profile does not fail here: it degrades per file,
     /// as upstream's loader does.
+    #[cfg(any(test, fuzzing))]
     pub fn open_libpinyin_checked(
         user_dir: &Path,
         originals: &mut SystemOriginals,

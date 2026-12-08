@@ -33,7 +33,7 @@ pub(crate) enum ItemOrigin {
 
 /// One effective item, borrowed from the library or the session.
 #[derive(Clone, Copy)]
-pub enum SystemItem<'a> {
+pub(crate) enum SystemItem<'a> {
     /// The item as the shipped chunk stores it.
     Shipped(PhraseItemView<'a>),
     /// An item read from the library's live buffer.
@@ -151,7 +151,7 @@ impl<'a> SystemItem<'a> {
 
 /// What a read of one token found.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Lookup<R> {
+pub(crate) enum Lookup<R> {
     /// The token's library is unloaded.
     Unloaded,
     /// The library is loaded and holds no item under the token.
@@ -163,7 +163,7 @@ pub enum Lookup<R> {
 impl<R> Lookup<R> {
     /// The reader's result.
     #[must_use]
-    pub fn found(self) -> Option<R> {
+    pub(crate) fn found(self) -> Option<R> {
         match self {
             Self::Found(value) => Some(value),
             Self::Unloaded | Self::Absent => None,
@@ -202,7 +202,7 @@ pub(crate) enum ArenaProbe {
 /// Built from the shipped libraries, the session store and the unloaded-
 /// library mask for the length of one operation. Nothing here owns a mapping
 /// or can be cloned out of the borrow.
-pub struct LiveSystemItems<'a> {
+pub(crate) struct LiveSystemItems<'a> {
     libraries: &'a PhraseLibraries,
     user: &'a UserStore,
     /// Bit `n` set: library `n` is unloaded. Zero reads as none.
@@ -274,7 +274,11 @@ impl<'a> LiveSystemItems<'a> {
     /// store, so the callback may read the store too. Consumers: pricing
     /// (`effective_possibility`), `token_text`, the export probe and row
     /// reads.
-    pub fn read<R>(&self, token: PhraseToken, read: impl FnOnce(SystemItem<'_>) -> R) -> Lookup<R> {
+    pub(crate) fn read<R>(
+        &self,
+        token: PhraseToken,
+        read: impl FnOnce(SystemItem<'_>) -> R,
+    ) -> Lookup<R> {
         if let Some(gate) = self.gate(token) {
             return gate;
         }
@@ -455,7 +459,7 @@ impl<'a> LiveSystemItems<'a> {
     /// The live unigram of `token`'s effective system item. Returns `None`
     /// when the token is hidden or holds no item.
     #[must_use]
-    pub fn effective_unigram(&self, token: PhraseToken) -> Option<u64> {
+    pub(crate) fn effective_unigram(&self, token: PhraseToken) -> Option<u64> {
         self.read_fields(token, |item| u64::from(item.unigram()))
             .found()
     }

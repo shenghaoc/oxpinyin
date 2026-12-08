@@ -295,7 +295,7 @@ The one exception is a `database format:` token that the pin does not know: `use
 
 ### Session state
 
-`UserStore::open_libpinyin_checked` reads the profile into process memory: the library arenas, the two user indexes, the user bigram container, the live system items and each library's stored-total offset.
+A session keeps the profile in process memory, opened by `UserStore::open_session`: the library arenas, the two user indexes, the user bigram container, the live system items and each library's stored-total offset.
 Every value operation runs against that state, and a save writes it back.
 The pin also holds the profile in its context and opens no temporary file.
 Every open is its own session: two contexts on one directory are independent, and the later save wins.

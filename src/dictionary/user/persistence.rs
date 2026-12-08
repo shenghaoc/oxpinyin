@@ -82,6 +82,10 @@ fn load_user_conf(filename: &Path) -> Option<UserTableInfo> {
 /// write below follows the library that opens the profile (the load, the reporting
 /// save's counter, `fini`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(
+    not(fuzzing),
+    expect(unnameable_types, reason = "only the sealed half of `Flavor` names it")
+)]
 pub enum DictionaryLaw {
     /// libpinyin: every `pinyin_init` raises the open counter and writes
     /// the marker (`check_format`, `pinyin.cpp:185-187`); `pinyin_save`
@@ -981,6 +985,7 @@ impl LoadedProfile {
 }
 
 /// Load a standalone user profile without system DBM attachments.
+#[cfg(any(test, fuzzing))]
 pub(crate) fn load_session_in_loop(
     dir: &Path,
     originals: &mut SystemOriginals,

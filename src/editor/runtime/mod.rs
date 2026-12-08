@@ -895,7 +895,7 @@ impl RuntimeDict<'_> {
 
 /// What one key path's pricing reads whatever the token, kept in a
 /// [`TrellisPathMemo`] for the n-best call that prices the path.
-pub struct PathPricing {
+pub(crate) struct PathPricing {
     /// The user table's lookup of the path.
     user: Vec<PhraseEntry>,
     /// The path's toned keys ([`RuntimeDict::trellis_query`]).

@@ -9,6 +9,16 @@
 // The USER_FILE sub-indexes and user bigram supply pinyin_save. See
 // docs/design/dictionary.md#the-user-store.
 #![warn(missing_docs)]
+// The store and the items its interface names are public for the fuzz targets alone,
+// which reach them through `crate::__internal` under `--cfg fuzzing`. Without that cfg
+// they are crate-internal, and `pub` is unreachable.
+#![cfg_attr(
+    not(fuzzing),
+    expect(
+        unreachable_pub,
+        reason = "only the fuzz seam, gated on `fuzzing`, makes the store's items public"
+    )
+)]
 // Constitution §4: keep these non-test denials. A permitted site needs the
 // narrowest justified #[expect], citing the pin's abort site or an invariant
 // making failure unreachable; see docs/rust-conventions.md.
@@ -75,16 +85,20 @@ pub(crate) mod native_fixture;
 pub(crate) mod contract_data;
 
 pub(crate) use persistence::{PersistenceError, SystemLibraryRef, check_format_unnamed, fini};
+#[cfg(fuzzing)]
+pub use seed::CEILING_SEED;
+pub use seed::INITIAL_SEED;
 pub(crate) use seed::unigram_delta;
-pub use seed::{CEILING_SEED, INITIAL_SEED};
 
 pub(crate) use phrase_table::key_ucs4 as phrase_key_ucs4;
 
+#[cfg(any(test, fuzzing))]
+pub(crate) use persistence::load_session_in_loop;
 pub(crate) use persistence::{
     LiveSubIndex, LoadedPinyinIndex, LoadedProfile, MaskStop, SaveRemapFault, SaveReporting,
     SaveSource, SessionProfile, check_format, load_library_logs_live, load_masked_logs_live,
-    load_session_in_loop, load_user_bigram_db, load_user_library, read_mask_log,
-    read_save_baseline, record_skip, save_reporting,
+    load_user_bigram_db, load_user_library, read_mask_log, read_save_baseline, record_skip,
+    save_reporting,
 };
 
 #[cfg(test)]

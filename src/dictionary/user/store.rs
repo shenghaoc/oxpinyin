@@ -128,6 +128,13 @@ pub enum UserStoreError {
     ResidualUserBigramGram,
     /// Init's library loop stopped at a row.
     #[error("library loop: {0}")]
+    #[cfg_attr(
+        not(any(test, fuzzing)),
+        expect(
+            dead_code,
+            reason = "only `UserStore::open_libpinyin_checked`, which tests and the fuzz targets call, builds it"
+        )
+    )]
     LibraryLoop(#[source] crate::dictionary::data::phrase_library::LibraryError),
     /// A training step's `set_freq` misses the item its `insert_freq` just
     /// added: on an unsorted gram the second `lower_bound` can land past
