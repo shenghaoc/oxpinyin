@@ -168,10 +168,6 @@ pub type GChar = c_char;
 /// `null_token` (`novel_types.h:121`): the token that names no phrase.
 pub(crate) const NULL_TOKEN: PhraseTokenT = 0;
 
-/// `GBK_DICTIONARY` (`novel_types.h:156`): the one library that
-/// `pinyin_unload_phrase_library` unloads (`pinyin.cpp:468-470`).
-pub(crate) const GBK_DICTIONARY: u8 = 2;
-
 /// `DOUBLE_PINYIN_CUSTOMIZED` (`pinyin_custom2.h:108-117`): no compiled
 /// scheme; `pinyin_set_double_pinyin_scheme` aborts on it
 /// (`pinyin_parser2.cpp:611`).

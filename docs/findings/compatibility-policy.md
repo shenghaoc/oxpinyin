@@ -175,6 +175,7 @@ For calls that the pin makes, the documented contract of the call governs, not o
 - **The tools call `std::process::abort()`** at the pin asserts that they own. An unhandled panic in a Rust tool ordinarily exits with status 101. `libc::abort()` is not used in a crate that forbids `unsafe`.
 
 **Returned failures.** Where the pin returns failure (`FALSE` or `NULL`), the library returns `Err`, and the C crate returns the pin's failure result.
+A pin `gboolean` that answers a question stays `bool`; a pin `FALSE` that fails becomes `Err`.
 Where the pin reads out of bounds instead of aborting, and the register accepts the difference, the library returns `Err` and the C crate refuses the call.
 A public method that can fail returns the error enum of its own operation. Each enum holds only failures that the pin reports by returning failure, and these registered refusals.
 

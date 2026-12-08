@@ -383,6 +383,8 @@ Only training and the end of an import set the modified flag, so a save before e
 ### Library transitions
 
 `pinyin_unload_phrase_library` unloads only GBK (`pinyin.cpp:464-475`); `zhuyin_unload_phrase_library` unloads every library but TSI (`zhuyin.cpp:379-390`).
+Each flavour's `Context::unload_phrase_library` holds its refusal and answers `bool`, and the C crates forward it.
+A context that unloaded the libraries the pin keeps could reach a facade total of zero, and the next ranking would assert on it (`pinyin.cpp:1859`, `zhuyin.cpp:1261`).
 Unload removes the sub-index and its share of the facade total.
 Load maps the system chunk and merges the `.dbin`, or loads the `USER_FILE` chunk, or creates an empty one.
 A save skips an unloaded library and leaves its file on disk.

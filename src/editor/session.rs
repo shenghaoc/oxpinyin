@@ -37,11 +37,6 @@ impl<F: Flavor> Session<'_, F> {
         self.context
     }
 
-    /// The context of this session, for a change.
-    pub fn context_mut(&mut self) -> &mut Context<F> {
-        self.context
-    }
-
     /// The storage readers and the retained composition, for a shared operation.
     pub(crate) fn read(&self) -> InstanceRead<'_> {
         self.context.read_instance(self.instance)
@@ -211,6 +206,7 @@ impl<F: Flavor> Session<'_, F> {
     /// phrase (`phonetic_lookup.cpp:88-105`). Only a continuation that a choose without a
     /// token left behind can lose its first phrase, so the call does not panic while
     /// [`Self::constraints_intact`] answers `true`.
+    #[must_use]
     pub fn clear_constraint(&mut self, offset: Column) -> bool {
         self.bind().clear_constraint(offset.get())
     }

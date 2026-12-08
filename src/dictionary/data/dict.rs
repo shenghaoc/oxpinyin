@@ -849,12 +849,11 @@ impl AddonDictionary {
         self.libraries.load(index, &path)
     }
 
-    /// Drops addon library `index` — `pinyin_unload_addon_phrase_library`.
-    /// Answers `true` whether or not it was loaded, the pin's unconditional
-    /// `unload` (`pinyin.cpp:124-131`).
-    pub(crate) fn unload(&mut self, index: u8) -> bool {
+    /// Drops addon library `index` — `pinyin_unload_addon_phrase_library` —
+    /// whether or not it was loaded: the pin's unconditional `unload`
+    /// (`pinyin.cpp:124-131`).
+    pub(crate) fn unload(&mut self, index: u8) {
         self.libraries.unload(index);
-        true
     }
 
     /// Whether no library is loaded (the facade owns no items).

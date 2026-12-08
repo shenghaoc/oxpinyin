@@ -168,7 +168,7 @@ The cost of this choice is one method with unsafe code, `text_c_str` in `editor:
 
 Each session operation that can fail has its own error enum:
 `ParseError`, `SegmentError`, `GuessError`, `CandidatesError`, `ChooseError`, `ChoosePredictedError`, `RemoveError`, `RememberError`, `TrainError` and `CharacterOffsetError` in `editor::error`.
-`SaveError`, `MaskOutError` and `AddonLoadError` are in `context`, `ImportError` is in `import`, and `BigramExportError` is in `export_rows`.
+`SaveError`, `MaskOutError`, `AddonLoadError` and `AddUnigramError` are in `context`, `ImportError` is in `import`, and `BigramExportError` is in `export_rows`.
 An enum holds only the failures that the pin returns and the registered refusals.
 An event that does not end the call goes to a sink that the operation borrows (`editor::Event`), and `OpenError` carries a failed open's cause and path.
 

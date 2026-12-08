@@ -4,7 +4,7 @@ use std::os::raw::c_int;
 
 use crate::ffi::borrow_or_return;
 use crate::state::context_mut;
-use crate::types::{DOUBLE_PINYIN_CUSTOMIZED, GBK_DICTIONARY, PinyinContext, PinyinOptionT};
+use crate::types::{DOUBLE_PINYIN_CUSTOMIZED, PinyinContext, PinyinOptionT};
 use oxpinyin::dictionary::PHRASE_LIBRARY_COUNT;
 
 // pinyin.cpp:1299-1306.
@@ -227,8 +227,9 @@ pub unsafe extern "C" fn pinyin_unload_addon_phrase_library(
         "the pin asserts at pinyin.cpp:499"
     );
     let ctx = borrow_or_return!(context, context_mut, false);
-    // In range, the pin answers an unconditional `true`.
-    ctx.core.unload_system_addon(index)
+    ctx.core.unload_system_addon(index);
+    // In range, the pin answers an unconditional `true` (`pinyin.cpp:503`).
+    true
 }
 
 // pinyin.cpp:457.
@@ -304,15 +305,12 @@ pub unsafe extern "C" fn pinyin_unload_phrase_library(
         index < PHRASE_LIBRARY_COUNT,
         "the pin asserts at pinyin.cpp:466"
     );
-    // Only the GBK table can be unloaded (`pinyin.cpp:468-470`), and the
-    // refusal precedes the context read at `:473`.
-    if index != GBK_DICTIONARY {
-        return false;
-    }
     let ctx = borrow_or_return!(context, crate::state::context_mut, false);
-    // `FacadePhraseIndex::unload` is in memory and the pin answers `true`
-    // (policy row 103): the session drops the library and its visibility
-    // mask sets, with nothing written and nothing that can fail.
+    // The library refuses every index but GBK (`pinyin.cpp:468-470`; the pin
+    // refuses before it reads the context, and a NULL context answers `false`
+    // here too) and otherwise unloads in memory, answering `true` (policy
+    // row 103): the session drops the library and its visibility mask sets,
+    // with nothing written and nothing that can fail.
     ctx.core.unload_phrase_library(index)
 }
 

@@ -11,7 +11,7 @@ use std::os::raw::c_int;
 
 use crate::ffi::borrow_or_return;
 use crate::state::context_mut;
-use crate::types::{PinyinOptionT, TSI_DICTIONARY, ZhuyinContext};
+use crate::types::{PinyinOptionT, ZhuyinContext};
 
 // zhuyin_parser2.cpp:295, zhuyin.cpp:736.
 /// Set the zhuyin scheme.
@@ -246,15 +246,11 @@ pub unsafe extern "C" fn zhuyin_unload_phrase_library(
         index < PHRASE_LIBRARY_COUNT,
         "the pin asserts at zhuyin.cpp:381"
     );
-    // `tsi.bin` can't be unloaded (`zhuyin.cpp:383-385`), and the refusal
-    // precedes the context read at `:388`; any other library is unloaded,
-    // and the pin ignores what `unload` returns.
-    if index == TSI_DICTIONARY {
-        return false;
-    }
     let ctx = borrow_or_return!(context, crate::state::context_mut, false);
-    // `FacadePhraseIndex::unload` is in memory (policy row 103): the
-    // session drops the library and its visibility mask sets, with nothing
-    // written and nothing that can fail.
+    // The library refuses TSI, whose `tsi.bin` can't be unloaded
+    // (`zhuyin.cpp:383-385`; the pin refuses before it reads the context, and
+    // a NULL context answers `false` here too), and unloads any other library
+    // in memory (policy row 103): the session drops the library and its
+    // visibility mask sets, with nothing written and nothing that can fail.
     ctx.core.unload_phrase_library(index)
 }

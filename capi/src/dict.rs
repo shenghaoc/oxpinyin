@@ -337,7 +337,8 @@ pub unsafe extern "C" fn pinyin_token_add_unigram_frequency(
     delta: GUint,
 ) -> bool {
     let ctx = borrow_or_return!(instance, crate::state::instance_context_mut, false);
-    ctx.core.add_unigram_frequency(token, delta)
+    // The pin's `FALSE` collapses the library's error codes (`phrase_index.cpp:158-171`).
+    ctx.core.add_unigram_frequency(token, delta).is_ok()
 }
 
 #[cfg(test)]
