@@ -51,7 +51,7 @@ fn an_overlong_live_item_never_falls_back_to_a_shipped_copy() {
         crate::dictionary::data::chunk_format::build_memory_chunk(&payload).unwrap(),
     )
     .unwrap();
-    let store = crate::dictionary::user::test_session::open(
+    let store = crate::dictionary::user::tests::test_session::open(
         &user,
         originals,
         versions,
@@ -119,7 +119,7 @@ fn session_over_system_library(
     let user = dir.join("user");
     std::fs::create_dir(&user).unwrap();
     assert!(UserTableInfo::conform_to(&versions).save(user.join("user.conf").as_path()));
-    let store = crate::dictionary::user::test_session::open(
+    let store = crate::dictionary::user::tests::test_session::open(
         &user,
         originals,
         versions,
@@ -158,7 +158,7 @@ fn a_promotion_into_a_system_library_5_writes_that_sub_index() {
         )
         .unwrap()
     });
-    let token = crate::dictionary::user::test_session::promote(
+    let token = crate::dictionary::user::tests::test_session::promote(
         &mut store,
         "二簧",
         &[(keys.to_vec(), 100)],
@@ -168,7 +168,7 @@ fn a_promotion_into_a_system_library_5_writes_that_sub_index() {
     assert_eq!(token, 0x0500_0002);
     assert!(!store.has_user_library(5));
     assert_eq!(
-        crate::dictionary::user::test_session::library_total(&store, 5),
+        crate::dictionary::user::tests::test_session::library_total(&store, 5),
         101
     );
     let unloaded = 0;
@@ -251,7 +251,7 @@ fn live_items_distinguish_found_absent_and_unloaded() {
     )
     .expect("write log");
     assert!(UserTableInfo::conform_to(&versions).save(user.join("user.conf").as_path()));
-    let store = crate::dictionary::user::test_session::open(
+    let store = crate::dictionary::user::tests::test_session::open(
         &user,
         originals,
         versions,

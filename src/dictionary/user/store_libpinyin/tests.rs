@@ -2,7 +2,7 @@ use super::*;
 use crate::dictionary::store::{DefaultStore, StoreError};
 use crate::dictionary::user::SystemLibrary;
 use crate::dictionary::user::seed_bigram;
-use crate::dictionary::user::test_session::tempdir;
+use crate::dictionary::user::tests::test_session::tempdir;
 
 /// The container's gram under `key`, owned: `None` on a miss.
 fn gram(raw: &DefaultUserBigramDb, key: &[u8]) -> Result<Option<Vec<u8>>, StoreError> {
@@ -19,7 +19,7 @@ fn a_partial_phrase_table_record_is_refused_before_any_change() {
         packed_to_pinyin_keys(&[PhoneticKey::from_pinyin(text).unwrap().to_packed()]).unwrap()
     };
     let dir = tempdir("partial-phrase-record");
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -67,8 +67,12 @@ fn a_partial_phrase_table_record_is_refused_before_any_change() {
         "{merged:?}"
     );
     assert_eq!(snapshot(&store), before);
-    let promoted =
-        crate::dictionary::user::test_session::promote(&mut store, "他", &[(keys("ta"), 5)], 5);
+    let promoted = crate::dictionary::user::tests::test_session::promote(
+        &mut store,
+        "他",
+        &[(keys("ta"), 5)],
+        5,
+    );
     assert!(
         matches!(promoted, Err(UserStoreError::Persistence)),
         "{promoted:?}"
@@ -107,7 +111,8 @@ fn settled(snapshot: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
 fn open_law(name: &str, law: DictionaryLaw) -> (PathBuf, UserStore) {
     let dir = tempdir(name);
     let store =
-        crate::dictionary::user::test_session::open(&dir, originals(), versions(), law).unwrap();
+        crate::dictionary::user::tests::test_session::open(&dir, originals(), versions(), law)
+            .unwrap();
     (dir, store)
 }
 
@@ -297,7 +302,7 @@ fn the_actual_baseline_decides_the_journal_threshold() {
                     (true, 1) => SaveBaseline::Changed(live()),
                     _ => SaveBaseline::Keep,
                 },
-                &mut crate::dictionary::user::test_session::print_rename_failed,
+                &mut crate::dictionary::user::tests::test_session::print_rename_failed,
             )
             .unwrap();
         let size = largest_journal(&dir);
@@ -321,7 +326,7 @@ fn the_actual_baseline_decides_the_journal_threshold() {
                 1 => SaveBaseline::Changed(live()),
                 _ => SaveBaseline::Keep,
             },
-            &mut crate::dictionary::user::test_session::print_rename_failed,
+            &mut crate::dictionary::user::tests::test_session::print_rename_failed,
         )
         .unwrap();
     assert!(!store.is_modified());
@@ -336,7 +341,7 @@ fn the_first_import_into_an_empty_chunk_starts_from_its_stored_total() {
     use crate::dictionary::data::phrase_library::build_chunk;
     use crate::dictionary::data::user_files::read_chunk_payload;
     let dir = tempdir("empty-chunk-total");
-    let mut first = crate::dictionary::user::test_session::open(
+    let mut first = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -351,7 +356,7 @@ fn the_first_import_into_an_empty_chunk_starts_from_its_stored_total() {
         .to_vec();
     payload[..4].copy_from_slice(&(u32::MAX - 20).to_le_bytes());
     std::fs::write(dir.join("user.bin"), build_memory_chunk(&payload).unwrap()).unwrap();
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -362,7 +367,7 @@ fn the_first_import_into_an_empty_chunk_starts_from_its_stored_total() {
         packed_to_pinyin_keys(&[PhoneticKey::from_pinyin(text).unwrap().to_packed()]).unwrap()
     };
     assert_eq!(
-        crate::dictionary::user::test_session::library_total(
+        crate::dictionary::user::tests::test_session::library_total(
             &store,
             crate::dictionary::vocab::USER_DICTIONARY
         ),
@@ -395,7 +400,7 @@ fn the_first_import_into_an_empty_chunk_starts_from_its_stored_total() {
         .unwrap();
     assert_eq!(unigram(&store, second), 0, "the second overflows the total");
     assert_eq!(
-        crate::dictionary::user::test_session::library_total(
+        crate::dictionary::user::tests::test_session::library_total(
             &store,
             crate::dictionary::vocab::USER_DICTIONARY
         ),
@@ -409,7 +414,7 @@ fn the_first_import_into_an_empty_chunk_starts_from_its_stored_total() {
 #[test]
 fn the_session_arena_compacts_only_at_the_pins_points() {
     let dir = tempdir("compaction-points");
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -477,7 +482,7 @@ fn the_session_arena_compacts_only_at_the_pins_points() {
 #[test]
 fn session_phrases_have_one_arena_owner_through_writes_and_reload() {
     let dir = tempdir("arena-owner");
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -538,7 +543,7 @@ fn foreign_stored_word_is_verbatim_through_the_arena_reader() {
     use crate::dictionary::user::user_library::UserLibrary;
 
     let dir = tempdir("arena-foreign-word");
-    let store = crate::dictionary::user::test_session::open(
+    let store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -605,7 +610,7 @@ fn versions() -> SystemVersions {
 fn unloaded_training_keeps_bigram_but_never_materializes_an_item() {
     {
         let dir = tempdir("unloaded-training");
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             originals(),
             versions(),
@@ -647,7 +652,7 @@ fn failed_system_reload_keeps_the_unloaded_guard() {
     use crate::dictionary::data::user_files::{LogRecord, encode_log_records};
 
     let dir = tempdir("unloaded-failed-reload");
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -663,7 +668,7 @@ fn failed_system_reload_keeps_the_unloaded_guard() {
     log[4..8].copy_from_slice(&1_u32.to_le_bytes());
     std::fs::write(dir.join("gb_char.dbin"), build_memory_chunk(&log).unwrap()).unwrap();
     assert_eq!(
-        crate::util::pin_assert::pin_site_of(|| store.load_system_libraries(originals())),
+        crate::util::tests::pin_site_of(|| store.load_system_libraries(originals())),
         Err("phrase_index_logger.h:202".to_owned())
     );
     assert!(!store.add_system_unigram_frequency(0x0100_0001, 7));
@@ -872,7 +877,7 @@ fn open_with_payload(
         crate::dictionary::data::user_files::UserTableInfo::conform_to(&versions())
             .save(dir.join("user.conf").as_path())
     );
-    let store = crate::dictionary::user::test_session::open(
+    let store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals,
         versions(),
@@ -939,7 +944,7 @@ fn transient_reload_replaces_the_unloaded_system_baseline() {
     store.load_system_libraries(replacement.into());
     assert_eq!(store.system_unigram(token), Some(57));
     assert_eq!(
-        Some(crate::dictionary::user::test_session::library_total(
+        Some(crate::dictionary::user::tests::test_session::library_total(
             &store, 1
         )),
         Some(187)
@@ -1123,7 +1128,7 @@ fn session_owns_the_replayed_overrides_it_was_opened_with() {
     assert!(store.has_system_items());
     store.save_reporting().expect("save");
     drop(store);
-    let reopened = crate::dictionary::user::test_session::open(
+    let reopened = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1163,7 +1168,7 @@ fn session_owns_the_replayed_overrides_it_was_opened_with() {
         crate::dictionary::data::user_files::UserTableInfo::conform_to(&versions())
             .save(dir.join("user.conf").as_path())
     );
-    let store = crate::dictionary::user::test_session::open(
+    let store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1194,7 +1199,7 @@ fn partial_bigram_reads_complete_items_and_refuses_unsafe_mask() {
             .save(dir.join("user.conf").as_path())
     );
 
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1236,7 +1241,7 @@ fn partial_bigram_reads_complete_items_and_refuses_unsafe_mask() {
         &dir.join("user_bigram.db"),
         &[(key.to_vec(), itemless.clone())],
     );
-    let store = crate::dictionary::user::test_session::open(
+    let store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1271,7 +1276,7 @@ fn training_over_a_partial_tail_refuses_and_keeps_the_raw_value() {
             .save(dir.join("user.conf").as_path())
     );
 
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1303,7 +1308,7 @@ fn training_over_a_partial_tail_refuses_and_keeps_the_raw_value() {
     let raw = persistence::load_user_bigram_db(&dir).expect("raw container");
     assert_eq!(gram(&raw, &key).expect("raw get"), Some(value.clone()));
     drop(raw);
-    let store = crate::dictionary::user::test_session::open(
+    let store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1329,7 +1334,7 @@ fn a_short_predecessor_value_is_the_fault_of_both_training_paths() {
         crate::dictionary::data::user_files::UserTableInfo::conform_to(&versions())
             .save(dir.join("user.conf").as_path())
     );
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1365,7 +1370,7 @@ fn grams_stay_readable_after_a_system_reload_empties_the_tables() {
         crate::dictionary::data::user_files::UserTableInfo::conform_to(&versions())
             .save(dir.join("user.conf").as_path())
     );
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1414,7 +1419,7 @@ fn a_training_step_keeps_the_stored_gram_order() {
         crate::dictionary::data::user_files::UserTableInfo::conform_to(&versions())
             .save(dir.join("user.conf").as_path())
     );
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1468,7 +1473,7 @@ fn training_preserves_a_partitioned_unsorted_gram_and_its_duplicates() {
         crate::dictionary::data::user_files::UserTableInfo::conform_to(&versions())
             .save(dir.join("user.conf").as_path())
     );
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1503,7 +1508,7 @@ fn a_removal_assert_comes_before_the_bigram_fault() {
         crate::dictionary::data::user_files::UserTableInfo::conform_to(&versions())
             .save(dir.join("user.conf").as_path())
     );
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1539,7 +1544,7 @@ fn partial_tail_guard_tracks_an_in_session_mask_result() {
             .save(dir.join("user.conf").as_path())
     );
 
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1601,7 +1606,7 @@ fn a_non_token_bigram_key_is_the_masks_first_fault() {
             .save(dir.join("user.conf").as_path())
     );
 
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1638,7 +1643,7 @@ fn short_bigram_guard_reads_the_live_raw_value() {
             .save(dir.join("user.conf").as_path())
     );
 
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1731,7 +1736,7 @@ fn mask_out_replays_the_log_it_reads_and_returns_its_faults() {
         },
     ])
     .expect("short kept payload");
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         original.fixture_copy(),
         versions(),
@@ -1748,7 +1753,7 @@ fn mask_out_replays_the_log_it_reads_and_returns_its_faults() {
     ] {
         std::fs::write(&path, build_memory_chunk(&log).expect("frame")).expect("log");
         assert_eq!(
-            crate::util::pin_assert::pin_site_of(|| {
+            crate::util::tests::pin_site_of(|| {
                 store.reload_system_libraries(original.fixture_copy(), 0x00ff_ffff, 0);
             }),
             Err(site.to_owned())
@@ -1808,7 +1813,7 @@ fn slot_state(store: &UserStore) -> (Option<Vec<u32>>, Option<u32>) {
 #[test]
 fn a_masked_log_with_no_header_replays_nothing() {
     let dir = tempdir("mask-no-header");
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1826,7 +1831,7 @@ fn a_masked_log_with_no_header_replays_nothing() {
 #[test]
 fn a_mask_on_an_add_token_drops_the_add_and_keeps_the_records_after_it() {
     let dir = tempdir("mask-selected-add");
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1844,7 +1849,7 @@ fn a_mask_on_an_add_token_drops_the_add_and_keeps_the_records_after_it() {
 #[test]
 fn a_library_the_mask_does_not_select_reloads_without_its_log() {
     let dir = tempdir("mask-unselected-library");
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -1885,7 +1890,7 @@ fn trained_pronunciations_reopen_with_tones_and_path_multiplicity() {
     ];
     let token = 0x0100_0001;
     {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             base.fixture_copy(),
             versions(),
@@ -1922,7 +1927,7 @@ fn trained_pronunciations_reopen_with_tones_and_path_multiplicity() {
         store.save_reporting().expect("save");
     }
     {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             base.fixture_copy(),
             versions(),
@@ -1987,7 +1992,7 @@ fn live_system_readings_train_import_and_replay_without_double_counting() {
             .expect("live")
     };
     {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             base.fixture_copy(),
             versions(),
@@ -2012,7 +2017,7 @@ fn live_system_readings_train_import_and_replay_without_double_counting() {
         store.save_reporting().expect("save");
     }
     {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             base,
             versions(),
@@ -2056,7 +2061,7 @@ fn reloading_a_system_library_drops_the_unsaved_session() {
             })
             .expect("live")
     };
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         base.fixture_copy(),
         versions(),
@@ -2128,14 +2133,14 @@ fn persisted_empty_add_survives_reload_save_and_reopen() {
             }
         };
         let facade = |store: &UserStore| {
-            u64::from(crate::dictionary::user::test_session::library_total(
+            u64::from(crate::dictionary::user::tests::test_session::library_total(
                 store, 1,
             ))
             .wrapping_add(store.unigram_total())
         };
         observe(&store);
         assert_eq!(
-            Some(crate::dictionary::user::test_session::library_total(
+            Some(crate::dictionary::user::tests::test_session::library_total(
                 &store, 1
             )),
             Some(174)
@@ -2151,7 +2156,7 @@ fn persisted_empty_add_survives_reload_save_and_reopen() {
         store.save_reporting().unwrap();
         observe(&store);
         assert_eq!(
-            Some(crate::dictionary::user::test_session::library_total(
+            Some(crate::dictionary::user::tests::test_session::library_total(
                 &store, 1
             )),
             Some(137),
@@ -2161,7 +2166,7 @@ fn persisted_empty_add_survives_reload_save_and_reopen() {
         let exported = export_state(&store, &originals()).unwrap();
         assert_eq!(exported.system_overrides[&1][&9], Some(item.clone()));
         drop(store);
-        let reopened = crate::dictionary::user::test_session::open(
+        let reopened = crate::dictionary::user::tests::test_session::open(
             &dir,
             originals(),
             versions(),
@@ -2190,7 +2195,7 @@ fn stored_pronunciation_counts_follow_committed_item_changes() {
     };
     let token;
     {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             originals(),
             versions(),
@@ -2226,7 +2231,7 @@ fn stored_pronunciation_counts_follow_committed_item_changes() {
         store.load_user_library(7);
         assert_eq!(stored(&store, token), Some(1));
     }
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -2265,7 +2270,7 @@ fn reloading_the_user_library_keeps_only_the_saved_chunk() {
             })
             .collect::<Vec<_>>()
     };
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -2331,7 +2336,7 @@ fn library_transitions_keep_the_independent_index() {
     let ni = PhoneticKey::from_pinyin("ni").expect("ni");
     let dense = |tone| packed_to_pinyin_keys(&[ni.with_tone(tone).to_packed()]).expect("dense");
     let kept = |dir: &std::path::Path| {
-        crate::dictionary::user::test_session::load(
+        crate::dictionary::user::tests::test_session::load(
             dir,
             &originals(),
             &versions(),
@@ -2354,7 +2359,7 @@ fn library_transitions_keep_the_independent_index() {
             })
             .collect::<Vec<_>>()
     };
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -2391,7 +2396,7 @@ fn a_save_skips_an_unloaded_user_library() {
     let ni = PhoneticKey::from_pinyin("ni").expect("ni");
     let dense = |tone| packed_to_pinyin_keys(&[ni.with_tone(tone).to_packed()]).expect("dense");
     let chunk = dir.join("user.bin");
-    let mut store = crate::dictionary::user::test_session::open(
+    let mut store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -2520,7 +2525,7 @@ fn a_256th_system_reading_wraps_the_count_to_an_item_without_readings() {
     let token;
     let unigram;
     {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             originals(),
             versions(),
@@ -2551,7 +2556,7 @@ fn a_256th_system_reading_wraps_the_count_to_an_item_without_readings() {
         store.save_reporting().expect("save");
     }
     {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             originals(),
             versions(),
@@ -2571,7 +2576,7 @@ fn a_256th_system_reading_wraps_the_count_to_an_item_without_readings() {
         store.mark_modified();
         store.save_reporting().expect("save");
     }
-    let store = crate::dictionary::user::test_session::open(
+    let store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -2603,7 +2608,7 @@ fn a_256th_reading_wraps_an_original_system_item_through_save_and_reopen() {
         |store: &UserStore| store.system_item_override(token).expect("present").unigram;
     let unigram;
     {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             originals(),
             versions(),
@@ -2626,7 +2631,7 @@ fn a_256th_reading_wraps_an_original_system_item_through_save_and_reopen() {
         store.save_reporting().expect("a wrapped original saves");
     }
     {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             originals(),
             versions(),
@@ -2642,7 +2647,7 @@ fn a_256th_reading_wraps_an_original_system_item_through_save_and_reopen() {
         store.mark_modified();
         store.save_reporting().expect("save");
     }
-    let store = crate::dictionary::user::test_session::open(
+    let store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -2665,7 +2670,7 @@ fn appended_system_readings_keep_absolute_training_counts() {
     let base = originals();
     let token;
     {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             base.fixture_copy(),
             versions(),
@@ -2699,9 +2704,13 @@ fn appended_system_readings_keep_absolute_training_counts() {
         );
         store.save_reporting().expect("save");
     }
-    let store =
-        crate::dictionary::user::test_session::open(&dir, base, versions(), DictionaryLaw::Pinyin)
-            .expect("reopen");
+    let store = crate::dictionary::user::tests::test_session::open(
+        &dir,
+        base,
+        versions(),
+        DictionaryLaw::Pinyin,
+    )
+    .expect("reopen");
     assert_eq!(
         store.with_effective_system_item(token, |item| item.prons[0].1),
         Some(81)
@@ -2743,7 +2752,7 @@ fn mapped_system_append_accepts_second_reading_after_save_and_reopen() {
     .expect("second reading");
     let token;
     {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             originals(),
             versions(),
@@ -2765,7 +2774,7 @@ fn mapped_system_append_accepts_second_reading_after_save_and_reopen() {
         store.mark_modified();
         store.save_reporting().expect("save");
     }
-    let store = crate::dictionary::user::test_session::open(
+    let store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -2820,7 +2829,7 @@ fn aliased_offsets_share_their_writes_through_save_and_reopen() {
     };
     let (a, b, c) = (0x0100_0001, 0x0100_0002, 0x0100_0003);
     {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             originals(),
             versions(),
@@ -2889,7 +2898,7 @@ fn aliased_offsets_share_their_writes_through_save_and_reopen() {
     assert_eq!(u32::from_le_bytes(new_b[2..6].try_into().unwrap()), 110);
     assert_eq!(u32::from_le_bytes(old_c[2..6].try_into().unwrap()), 70);
     assert_eq!(u32::from_le_bytes(new_c[2..6].try_into().unwrap()), 77);
-    let store = crate::dictionary::user::test_session::open(
+    let store = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -2929,7 +2938,7 @@ fn train_save_reopen_carries_the_learning() {
     ];
 
     {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             originals(),
             versions(),
@@ -2962,7 +2971,7 @@ fn train_save_reopen_carries_the_learning() {
     );
 
     {
-        let store = crate::dictionary::user::test_session::open(
+        let store = crate::dictionary::user::tests::test_session::open(
             &dir,
             originals(),
             versions(),
@@ -3044,7 +3053,7 @@ fn masked_and_removed_phrases_preserve_raw_index_records() {
         rows
     };
     let removed = {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             originals(),
             versions(),
@@ -3081,7 +3090,7 @@ fn masked_and_removed_phrases_preserve_raw_index_records() {
         assert_eq!(rows.get(&ucs4(text)), Some(&expected), "{text}");
     }
     assert!(rows.get(&ucs4("他")).is_some_and(|value| value.len() == 4));
-    let pinyin_keys = crate::dictionary::user::test_session::load_profile(
+    let pinyin_keys = crate::dictionary::user::tests::test_session::load_profile(
         &dir,
         &originals(),
         &versions(),
@@ -3092,7 +3101,7 @@ fn masked_and_removed_phrases_preserve_raw_index_records() {
     assert_eq!(pinyin_keys.len(), 2 * 2 * 2 + 2, "{pinyin_keys:?}");
 
     {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             originals(),
             versions(),
@@ -3124,10 +3133,16 @@ fn loaded_words_survive_lookup_and_native_save() {
         }
     }
     let state = state.index_every_reading();
-    crate::dictionary::user::test_session::save_state(&dir, &state, &originals(), &versions(), 1)
-        .expect("native fixture");
+    crate::dictionary::user::tests::test_session::save_state(
+        &dir,
+        &state,
+        &originals(),
+        &versions(),
+        1,
+    )
+    .expect("native fixture");
     for _ in 0..2 {
-        let mut store = crate::dictionary::user::test_session::open(
+        let mut store = crate::dictionary::user::tests::test_session::open(
             &dir,
             originals(),
             versions(),
@@ -3177,7 +3192,7 @@ fn recorded_counter(dir: &Path) -> Option<i32> {
 #[test]
 fn a_pinyin_open_after_a_zhuyin_open_keeps_libpinyins_law() {
     let dir = tempdir("zhuyin-then-pinyin");
-    let mut zhuyin = crate::dictionary::user::test_session::open(
+    let mut zhuyin = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -3185,7 +3200,7 @@ fn a_pinyin_open_after_a_zhuyin_open_keeps_libpinyins_law() {
     )
     .expect("open zhuyin");
     assert_eq!(recorded_counter(&dir), None);
-    let mut pinyin = crate::dictionary::user::test_session::open(
+    let mut pinyin = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -3217,7 +3232,7 @@ fn a_pinyin_open_after_a_zhuyin_open_keeps_libpinyins_law() {
 #[test]
 fn a_zhuyin_open_after_a_pinyin_open_keeps_libzhuyins_law() {
     let dir = tempdir("pinyin-then-zhuyin");
-    let mut pinyin = crate::dictionary::user::test_session::open(
+    let mut pinyin = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -3225,7 +3240,7 @@ fn a_zhuyin_open_after_a_pinyin_open_keeps_libzhuyins_law() {
     )
     .expect("open pinyin");
     assert_eq!(recorded_counter(&dir), Some(1));
-    let mut zhuyin = crate::dictionary::user::test_session::open(
+    let mut zhuyin = crate::dictionary::user::tests::test_session::open(
         &dir,
         originals(),
         versions(),
@@ -3289,17 +3304,17 @@ fn an_imported_reading_leaves_an_aliased_slot_its_old_count() {
     .expect("write user.bin");
     set_phrase_table_row(&user.path, "测测", &[0x0700_0001]);
 
-    let mut store = crate::dictionary::user::test_session::open_w3(&user.path);
+    let mut store = crate::dictionary::user::tests::test_session::open_w3(&user.path);
     store
         .add_phrase_in(
             7,
             &"测测".into(),
-            &crate::dictionary::user::test_session::native_keys("ce4'ce4"),
+            &crate::dictionary::user::tests::test_session::native_keys("ce4'ce4"),
             Some(7),
         )
         .unwrap();
     assert_eq!(
-        crate::dictionary::user::test_session::native_exports(&store, 7)
+        crate::dictionary::user::tests::test_session::native_exports(&store, 7)
             .into_iter()
             .map(|(_, reading, count)| (reading, count))
             .collect::<Vec<_>>(),
@@ -3313,8 +3328,8 @@ fn an_imported_reading_leaves_an_aliased_slot_its_old_count() {
 fn training_over_an_unsorted_start_gram_answers_true() {
     let user = tempfile::tempdir().unwrap();
     let system = crate::dictionary::user::native_fixture::system_dir();
-    let ni = crate::dictionary::user::test_session::native_tokens(&system, "你")[0];
-    let hao = crate::dictionary::user::test_session::native_tokens(&system, "好")[0];
+    let ni = crate::dictionary::user::tests::test_session::native_tokens(&system, "你")[0];
+    let hao = crate::dictionary::user::tests::test_session::native_tokens(&system, "好")[0];
     let items = [
         (ni - 4, 1),
         (ni - 3, 1),
@@ -3329,7 +3344,7 @@ fn training_over_an_unsorted_start_gram_answers_true() {
             crate::dictionary::user::native_fixture::gram_bytes(5, &items),
         )],
     );
-    let mut store = crate::dictionary::user::test_session::open_w3(user.path());
+    let mut store = crate::dictionary::user::tests::test_session::open_w3(user.path());
     store.observe_selection(1, ni).unwrap();
     store.observe_selection(ni, hao).unwrap();
 }
@@ -3337,7 +3352,7 @@ fn training_over_an_unsorted_start_gram_answers_true() {
 /// Basis: `phrase_index.cpp:677-715`, `pinyin.cpp:2609-2639` (mask and reload restore the shipped items).
 #[test]
 fn masking_system_imports_restores_originals_and_removes_appended_items() {
-    use crate::dictionary::user::test_session::{
+    use crate::dictionary::user::tests::test_session::{
         native_exports, native_keys, native_tokens, open_w3,
     };
     let user = tempfile::tempdir().unwrap();
@@ -3415,7 +3430,7 @@ fn choosing_a_predicted_word_of_an_unloaded_library_keeps_its_bigram() {
         .unwrap()
         .token();
     let ni = dict.tokens_for_text("你").unwrap()[0];
-    let mut store = crate::dictionary::user::test_session::open_w3(user.path());
+    let mut store = crate::dictionary::user::tests::test_session::open_w3(user.path());
     seed_bigram(&mut store, ni, &[(gbk, 10)]);
     store.reset_system_library(2);
     let total = store.unigram_total();

@@ -281,6 +281,7 @@ These rules govern the CI gates. This section is the only place that states them
 2. **Linux CI selects Kyoto Cabinet, from Ubuntu's packages.**
    tkrzw stays the Cargo default on every platform, and every Linux CI job selects Kyoto Cabinet with the backend flag instead: the `rust` lane (clippy, rustdoc, nextest, the archive build and the fuzz check), the cell gates, `shipping-sizes`, whose size table is therefore the Kyoto Cabinet libraries', and the nightly fuzz soak.
    `CI_LINUX_CELL` in `tools/dev/cell.py` names that cell. Every job that builds a backend names it explicitly; the local tooling follows the Cargo default ([Linux setup](setup.md#linux)).
+   One `rust` step builds the three published packages' rustdoc as docs.rs does: the default backend, with `DOCS_RS` set, which skips the native probe, so it builds no backend and needs no tkrzw library.
    The reason is a CI one: GitHub's Ubuntu runners ship a libtkrzw that is defective at run time ([finding](../findings/tkrzw-distro-compat.md)), and Kyoto Cabinet is reproducible there, which the exact-count measurement controls need. It is not a Linux rule: locally, Linux supports kc, bdb and tkrzw, and tkrzw needs a library that passes [rule 9](#9-sound-tkrzw-library).
    The `store` job tests Berkeley DB and runs the Berkeley DB and Kyoto Cabinet sanitizers.
    It runs on every pull request.

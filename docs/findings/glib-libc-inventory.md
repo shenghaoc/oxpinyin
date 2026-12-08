@@ -955,7 +955,7 @@ probe order exists.
 
 **Compliant, not ports:**
 
-- `src/dictionary/data/table_entries.rs` calls `Vec::binary_search` on a
+- `src/dictionary/data/tests/table_entries.rs` calls `Vec::binary_search` on a
   token list that its own `insert` keeps sorted. That is the standard
   API with its documented semantics.
 - The `oxpinyin` UTF-8 codecs are ABI-prescribed boundary
@@ -1098,7 +1098,7 @@ Buckets:
 | 16 | `oxpinyin` `single_gram.rs` `lower_bound`, `find` | `ngram.cpp:161,185,215,239,259` | Behaviour | `partition_point` (item C). |
 | 17 | `oxpinyin` `user_index.rs` `Entry::equal_range` | `chewing_large_table2.h:208-255` | Behaviour | Two `partition_point`s (item D). |
 | 18 | `oxpinyin::dictionary::io` `path.rs` `build_filename`, `build_path` | `g_build_filename` at `pinyin.cpp:150-165,250-259,331-338,395-400,952-1121`; `zhuyin.cpp:104-119,196-203,276-282,337-342,585-687` | Boundary | The pin's call through `glib-sys` ([external I/O](external-io-boundary.md#the-io-modules)); the [`g_build_filename` decision](#the-g_build_filename-decision). |
-| 19 | The lines of the pin's glue, `load %s failed!`, `mmap %s failed!` and `rename %s to %s failed.`: each C crate writes them with `fputs` on the C library's `stderr` (`ffi.rs` `stderr_line`), when the library reports the event (`editor::Event`, `OpenError`). The library's own tests write the last two to Rust's `std::io::stderr` in their `Debug` form (`editor::test_fixture::print_event`) | `table_info.cpp:201,332`; `pinyin.cpp:256,290,338,956,1059-1121,1265`; `zhuyin.cpp:200,282,589,609-687,800` | Boundary | External I/O. |
+| 19 | The lines of the pin's glue, `load %s failed!`, `mmap %s failed!` and `rename %s to %s failed.`: each C crate writes them with `fputs` on the C library's `stderr` (`ffi.rs` `stderr_line`), when the library reports the event (`editor::Event`, `OpenError`). The library's own tests write the last two to Rust's `std::io::stderr` in their `Debug` form (`editor::tests::test_fixture::print_event`) | `table_info.cpp:201,332`; `pinyin.cpp:256,290,338,956,1059-1121,1265`; `zhuyin.cpp:200,282,589,609-687,800` | Boundary | External I/O. |
 | 20 | `oxpinyin` `persistence.rs` `save_reporting`, the rename order, `tolerate`, `write_marker`, `clean_user_files`, `.tmp` staging | `pinyin.cpp:149-170,922-1130`; `zhuyin.cpp:547-700`; `memory_chunk.h:536-549` | Boundary | Files on disk, their order and the save's answers (G10). The rename and unlink calls are the pin's, through `oxpinyin::dictionary::io` `path.rs` (external I/O). |
 | 21 | `oxpinyin::dictionary::io` `chunk.rs` `save`, called by `persistence.rs` `write_chunk_file` | `memory_chunk.h:536-557` | Boundary | The pin's `open`, two header `write`s, one payload `write`, `fsync` and `close` (external-I/O stages 2 and 3). |
 | 22 | `oxpinyin::dictionary::io` `chunk.rs` `load`; `oxpinyin` `phrase_library.rs` `map_chunk`, `directory_end` | `memory_chunk.h:420-427,470-520` | Boundary | The chunk format and the pin's mapping call (external I/O, row 109). |

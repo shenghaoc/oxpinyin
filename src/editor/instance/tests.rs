@@ -8,7 +8,7 @@
 
 use crate::input::corrections::ChewingCorrections;
 
-use crate::editor::test_fixture::{pinyin_instance, zhuyin_instance};
+use crate::editor::tests::test_fixture::{pinyin_instance, zhuyin_instance};
 
 // Rust contract: a new instance has no active composition or results.
 #[test]
@@ -40,7 +40,7 @@ fn lookup_offset_validation_follows_the_active_mode() {
         5
     );
     assert_eq!(
-        crate::util::pin_assert::pin_site_of(|| context
+        crate::util::tests::pin_site_of(|| context
             .bind_instance(&mut inst)
             .validate_lookup_offset(6)),
         Err("phonetic_key_matrix.h:103".to_owned()),
@@ -67,7 +67,7 @@ fn lookup_offset_validation_follows_the_active_mode() {
         6
     );
     assert_eq!(
-        crate::util::pin_assert::pin_site_of(|| zhuyin_context
+        crate::util::tests::pin_site_of(|| zhuyin_context
             .bind_instance(&mut zhuyin)
             .validate_lookup_offset(7)),
         Err("phonetic_key_matrix.h:103".to_owned())
@@ -122,7 +122,7 @@ fn the_parse_reset_keeps_the_session_and_the_full_reset_clears_it() {
 mod native {
     use crate::dictionary::user::DictionaryLaw;
     use crate::editor::engine::{CandidateKind, Selection};
-    use crate::editor::test_fixture::{native_fixture::*, *};
+    use crate::editor::tests::test_fixture::{native_fixture::*, *};
     use crate::editor::{Context, Instance, Pinyin};
     use crate::input::OptionBits;
     use crate::input::corrections::ChewingCorrections;
@@ -890,7 +890,7 @@ mod native {
 mod native_full_data {
     use crate::dictionary::user::DictionaryLaw;
     use crate::editor::engine::{CandidateKind, Selection};
-    use crate::editor::test_fixture::{native_fixture::*, *};
+    use crate::editor::tests::test_fixture::{native_fixture::*, *};
     use crate::editor::{Context, Instance};
     use crate::input::OptionBits;
     const NORMAL: CandidateKind = CandidateKind::Phrase;

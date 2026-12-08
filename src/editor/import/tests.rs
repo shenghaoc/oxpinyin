@@ -5,7 +5,7 @@ use super::*;
 use crate::dictionary::ucs4::PhraseText;
 use crate::dictionary::user::{PinyinKey, toned_key};
 use crate::dictionary::vocab::USER_DICTIONARY;
-use crate::editor::test_fixture::{native_fixture::*, *};
+use crate::editor::tests::test_fixture::{native_fixture::*, *};
 use crate::input::syllable_key::SyllableKey;
 
 /// The GBK system library of the committed mini tables.
@@ -147,7 +147,7 @@ fn adding_a_user_phrase_again_after_a_reload_refuses_the_missing_item() {
         [true]
     );
     assert!(context.unload_phrase_library(7));
-    assert!(context.load_phrase_library(7, &mut crate::editor::test_fixture::print_event));
+    assert!(context.load_phrase_library(7, &mut crate::editor::tests::test_fixture::print_event));
     assert!(!context.can_import(7, &phrase, "ㄏㄠˇ ㄋㄧˇ".as_bytes()));
     let _ = plan(&context, 7, "好你", "ㄏㄠˇ ㄋㄧˇ");
 }
@@ -174,7 +174,7 @@ fn an_index_token_with_another_item_refuses_import(
         .unwrap()
         .unwrap();
     assert_eq!(
-        context.save_user(&mut crate::editor::test_fixture::print_event),
+        context.save_user(&mut crate::editor::tests::test_fixture::print_event),
         Ok(())
     );
     context.finish();

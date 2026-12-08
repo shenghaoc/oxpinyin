@@ -24,5 +24,5 @@ pub mod parser;
 
 #[cfg(test)]
 #[allow(dead_code)]
-#[path = "../../src/dictionary/store/death_test_support.rs"]
+#[path = "../../src/dictionary/store/tests/death_test_support.rs"]
 mod death_test;

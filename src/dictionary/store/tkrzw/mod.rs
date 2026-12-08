@@ -690,7 +690,7 @@ impl crate::dictionary::store::RawReadStore for TkrzwStore {
     fn get_raw(&self, key: &[u8], value: &mut Vec<u8>) -> Result<bool, StoreError> {
         #[cfg(test)]
         if self.read_only {
-            crate::dictionary::store::read_faults::point_read(key)?;
+            crate::dictionary::store::tests::read_faults::point_read(key)?;
         }
         self.db.get(key, value)
     }
@@ -698,7 +698,7 @@ impl crate::dictionary::store::RawReadStore for TkrzwStore {
     fn contains_raw(&self, key: &[u8]) -> Result<bool, StoreError> {
         #[cfg(test)]
         if self.read_only {
-            crate::dictionary::store::read_faults::point_read(key)?;
+            crate::dictionary::store::tests::read_faults::point_read(key)?;
         }
         self.db.check(key)
     }
@@ -711,8 +711,8 @@ impl crate::dictionary::store::RawReadStore for TkrzwStore {
     ) -> Result<(), StoreError> {
         #[cfg(test)]
         let visit = {
-            crate::dictionary::store::read_faults::scan_start(self.read_only, lo)?;
-            crate::dictionary::store::read_faults::scan_visitor(self.read_only, visit)
+            crate::dictionary::store::tests::read_faults::scan_start(self.read_only, lo)?;
+            crate::dictionary::store::tests::read_faults::scan_visitor(self.read_only, visit)
         };
         // `scan_rows` over the file's bare keyspace, every stored key
         // verbatim.

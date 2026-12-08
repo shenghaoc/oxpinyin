@@ -158,11 +158,19 @@ jobs:
       - name: Lizard complexity limit
         run: just complexity
       # Kyoto Cabinet rustdoc, warnings denied. Berkeley DB's runs in the
-      # `store` job. No job builds the tkrzw rustdoc.
+      # `store` job. The next step builds the tkrzw rustdoc.
       - name: Rustdoc (kyotocabinet)
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --locked --no-deps --workspace --no-default-features --features kyotocabinet
+      # The three published packages' rustdoc as docs.rs builds it: the default
+      # backend (tkrzw), whose library this job does not install. DOCS_RS makes
+      # codegen/store.rs skip the native probe, as it does on docs.rs.
+      - name: Rustdoc (docs.rs)
+        env:
+          DOCS_RS: '1'
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --locked --no-deps -p oxpinyin -p oxpinyin-capi -p oxzhuyin-capi
       # The full-data contract tests (the `pin_data` modules, which read the
       # pinned libpinyin-data package) are tkrzw-only, so this lane fetches no
       # contract data. The nightly macOS and Windows jobs run them.

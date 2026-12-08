@@ -262,7 +262,7 @@ impl RawReadStore for BdbStore {
     fn get_raw(&self, key: &[u8], value: &mut Vec<u8>) -> Result<bool, StoreError> {
         #[cfg(test)]
         if self.db.is_read_only() {
-            crate::dictionary::store::read_faults::point_read(key)?;
+            crate::dictionary::store::tests::read_faults::point_read(key)?;
         }
         self.db.get(key, value)
     }
@@ -280,7 +280,7 @@ impl RawReadStore for BdbStore {
     fn contains_raw(&self, key: &[u8]) -> Result<bool, StoreError> {
         #[cfg(test)]
         if self.db.is_read_only() {
-            crate::dictionary::store::read_faults::point_read(key)?;
+            crate::dictionary::store::tests::read_faults::point_read(key)?;
         }
         self.db.exists(key)
     }
@@ -293,8 +293,11 @@ impl RawReadStore for BdbStore {
     ) -> Result<(), StoreError> {
         #[cfg(test)]
         let visit = {
-            crate::dictionary::store::read_faults::scan_start(self.db.is_read_only(), lo)?;
-            crate::dictionary::store::read_faults::scan_visitor(self.db.is_read_only(), visit)
+            crate::dictionary::store::tests::read_faults::scan_start(self.db.is_read_only(), lo)?;
+            crate::dictionary::store::tests::read_faults::scan_visitor(
+                self.db.is_read_only(),
+                visit,
+            )
         };
         if self.db.is_hash() {
             self.range_raw_unordered(lo, hi, visit)

@@ -40,7 +40,7 @@ fn saved_bigram(dir: &std::path::Path) -> std::path::PathBuf {
 // 074a2219 ngram_bdb.cpp:52 asserts on failed db_create before opening the unnamed hash.
 #[test]
 fn a_failed_user_bigram_db_create_aborts_where_load_db_asserts() {
-    let stderr = crate::dictionary::store::death_test::assert_aborts(
+    let stderr = crate::dictionary::store::tests::death_test::assert_aborts(
         "dictionary::store::bdb::tests::a_failed_user_bigram_db_create_aborts_where_load_db_asserts",
         || {
             let _ = super::BdbUserBigramDb::load_db_with(
@@ -63,7 +63,7 @@ thread_local! {
 // 074a2219 phrase_large_table3_bdb.cpp:406 and chewing_large_table2_bdb.cpp:538 assert on cursor read errors.
 #[test]
 fn mask_all_aborts_on_a_failed_cursor_read() {
-    let stderr = crate::dictionary::store::death_test::assert_aborts_after_setup(
+    let stderr = crate::dictionary::store::tests::death_test::assert_aborts_after_setup(
         "dictionary::store::bdb::tests::mask_all_aborts_on_a_failed_cursor_read",
         || BdbStore::create_in_memory().unwrap(),
         |store| {
@@ -80,7 +80,7 @@ fn mask_all_aborts_on_a_failed_cursor_read() {
 // 074a2219 phrase_large_table3_bdb.cpp:400 and chewing_large_table2_bdb.cpp:507 assert on DB_CURRENT write failure.
 #[test]
 fn mask_all_aborts_on_a_failed_cursor_update() {
-    crate::dictionary::store::death_test::assert_aborts_in_tempdir(
+    crate::dictionary::store::tests::death_test::assert_aborts_in_tempdir(
         "dictionary::store::bdb::tests::mask_all_aborts_on_a_failed_cursor_update",
         |dir| {
             let store = BdbStore::create(&dir.join("table.db")).unwrap();

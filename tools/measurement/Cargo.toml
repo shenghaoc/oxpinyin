@@ -22,7 +22,7 @@ name = "system-import-profile"
 path = "src/bin/system_import_profile.rs"
 
 [dependencies]
-libloading = "0.9.1"
+libloading.workspace = true
 tempfile.workspace = true
 
 [target.'cfg(unix)'.dependencies]

@@ -47,9 +47,7 @@ mod store;
 pub(crate) mod store_libpinyin;
 mod system_items;
 #[cfg(test)]
-pub(crate) mod test_child;
-#[cfg(test)]
-mod test_session;
+pub(crate) mod tests;
 mod user_index;
 mod user_library;
 mod user_phrase_table;
@@ -74,7 +72,7 @@ pub use phrase::{PinyinKey, is_user_token};
 pub(crate) use replay::UnigramAdd;
 pub use store::{UserStore, UserStoreError, add_system_reading};
 #[cfg(test)]
-pub(crate) use test_session::UserState;
+pub(crate) use tests::test_session::UserState;
 
 #[cfg(test)]
 #[path = "../../../tests/support/native_fixture.rs"]

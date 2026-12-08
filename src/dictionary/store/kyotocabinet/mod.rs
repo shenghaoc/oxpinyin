@@ -165,7 +165,7 @@ impl crate::dictionary::store::RawReadStore for KcStore {
     ) -> Result<bool, crate::dictionary::store::StoreError> {
         #[cfg(test)]
         if self.db.is_read_only() {
-            crate::dictionary::store::read_faults::point_read(key)?;
+            crate::dictionary::store::tests::read_faults::point_read(key)?;
         }
         self.db.get(key, value)
     }
@@ -178,7 +178,8 @@ impl crate::dictionary::store::RawReadStore for KcStore {
         // A failed size check is the pin's silent miss
         // (`ngram_kyotodb.cpp:131-134` at 074a2219).
         #[cfg(test)]
-        if self.db.is_read_only() && crate::dictionary::store::read_faults::point_read(key).is_err()
+        if self.db.is_read_only()
+            && crate::dictionary::store::tests::read_faults::point_read(key).is_err()
         {
             value.clear();
             return Ok(false);
@@ -193,7 +194,8 @@ impl crate::dictionary::store::RawReadStore for KcStore {
     ) -> Result<bool, crate::dictionary::store::StoreError> {
         value.clear();
         #[cfg(test)]
-        if self.db.is_read_only() && crate::dictionary::store::read_faults::point_read(key).is_err()
+        if self.db.is_read_only()
+            && crate::dictionary::store::tests::read_faults::point_read(key).is_err()
         {
             return Ok(false);
         }
@@ -208,7 +210,8 @@ impl crate::dictionary::store::RawReadStore for KcStore {
             return Ok(true);
         }
         #[cfg(test)]
-        if self.db.is_read_only() && crate::dictionary::store::read_faults::point_read(key).is_err()
+        if self.db.is_read_only()
+            && crate::dictionary::store::tests::read_faults::point_read(key).is_err()
         {
             return Err(crate::dictionary::store::StoreError::ReadAfterCheck);
         }
@@ -222,7 +225,7 @@ impl crate::dictionary::store::RawReadStore for KcStore {
     fn contains_raw(&self, key: &[u8]) -> Result<bool, crate::dictionary::store::StoreError> {
         #[cfg(test)]
         if self.db.is_read_only() {
-            crate::dictionary::store::read_faults::point_read(key)?;
+            crate::dictionary::store::tests::read_faults::point_read(key)?;
         }
         self.db.check(key)
     }
@@ -235,8 +238,11 @@ impl crate::dictionary::store::RawReadStore for KcStore {
     ) -> Result<(), crate::dictionary::store::StoreError> {
         #[cfg(test)]
         let visit = {
-            crate::dictionary::store::read_faults::scan_start(self.db.is_read_only(), lo)?;
-            crate::dictionary::store::read_faults::scan_visitor(self.db.is_read_only(), visit)
+            crate::dictionary::store::tests::read_faults::scan_start(self.db.is_read_only(), lo)?;
+            crate::dictionary::store::tests::read_faults::scan_visitor(
+                self.db.is_read_only(),
+                visit,
+            )
         };
         let mut visit = visit;
         if self.db.is_ordered() {

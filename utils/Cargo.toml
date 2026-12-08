@@ -1,28 +1,3 @@
-# The programs have no tests: build no test harness for them.
-bin = [
-    { name = "estimate_interpolation", test = false },
-    { name = "estimate_k_mixture_model", test = false },
-    { name = "eval_correction_rate", test = false },
-    { name = "export_interpolation", test = false },
-    { name = "export_k_mixture_model", test = false },
-    { name = "gen_binary_files", test = false },
-    { name = "gen_deleted_ngram", test = false },
-    { name = "gen_k_mixture_model", test = false },
-    { name = "gen_ngram", test = false },
-    { name = "gen_pinyin_table", test = false },
-    { name = "gen_unigram", test = false },
-    { name = "gen_zhuyin_table", test = false },
-    { name = "import_interpolation", test = false },
-    { name = "import_k_mixture_model", test = false },
-    { name = "k_mixture_model_to_interpolation", test = false },
-    { name = "merge_k_mixture_model", test = false },
-    { name = "mergeseq", test = false },
-    { name = "ngseg", test = false },
-    { name = "prune_k_mixture_model", test = false },
-    { name = "spseg", test = false },
-    { name = "validate_k_mixture_model", test = false },
-]
-
 [package]
 name = "oxpinyin-utils"
 version.workspace = true
@@ -35,6 +10,91 @@ description = "Libpinyin-compatible utilities for building, training, and inspec
 
 [lib]
 doctest = false
+
+# The programs have no tests: build no test harness for them.
+[[bin]]
+name = "estimate_interpolation"
+test = false
+
+[[bin]]
+name = "estimate_k_mixture_model"
+test = false
+
+[[bin]]
+name = "eval_correction_rate"
+test = false
+
+[[bin]]
+name = "export_interpolation"
+test = false
+
+[[bin]]
+name = "export_k_mixture_model"
+test = false
+
+[[bin]]
+name = "gen_binary_files"
+test = false
+
+[[bin]]
+name = "gen_deleted_ngram"
+test = false
+
+[[bin]]
+name = "gen_k_mixture_model"
+test = false
+
+[[bin]]
+name = "gen_ngram"
+test = false
+
+[[bin]]
+name = "gen_pinyin_table"
+test = false
+
+[[bin]]
+name = "gen_unigram"
+test = false
+
+[[bin]]
+name = "gen_zhuyin_table"
+test = false
+
+[[bin]]
+name = "import_interpolation"
+test = false
+
+[[bin]]
+name = "import_k_mixture_model"
+test = false
+
+[[bin]]
+name = "k_mixture_model_to_interpolation"
+test = false
+
+[[bin]]
+name = "merge_k_mixture_model"
+test = false
+
+[[bin]]
+name = "mergeseq"
+test = false
+
+[[bin]]
+name = "ngseg"
+test = false
+
+[[bin]]
+name = "prune_k_mixture_model"
+test = false
+
+[[bin]]
+name = "spseg"
+test = false
+
+[[bin]]
+name = "validate_k_mixture_model"
+test = false
 
 [features]
 # The data layer's backend selection, forwarded to every backend-sensitive

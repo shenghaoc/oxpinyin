@@ -81,10 +81,6 @@ pub(crate) mod runtime;
 pub(crate) mod session;
 pub(crate) mod sort_options;
 #[cfg(test)]
-use crate::dictionary::user::test_child;
-#[cfg(test)]
-pub(crate) mod test_fixture;
-#[cfg(test)]
 mod tests;
 
 pub use crate::marshal::SentencePhrase;

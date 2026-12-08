@@ -258,7 +258,7 @@ mod phrase_library {
         std::fs::write(path.join("e".repeat(25)), b"x").expect("fill the directory");
         let size = std::fs::File::open(&path).and_then(|mut dir| dir.seek(SeekFrom::End(0)));
         if matches!(size, Ok(n) if n >= 8) {
-            crate::dictionary::store::death_test::assert_aborts(
+            crate::dictionary::store::tests::death_test::assert_aborts(
                 "dictionary::data::phrase_library::tests::phrase_library::a_directory_chunk_follows_the_size_the_file_system_reports",
                 || {
                     let _ = PhraseLibrary::open(&path);

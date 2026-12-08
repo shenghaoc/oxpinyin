@@ -2,7 +2,7 @@ use super::*;
 use crate::dictionary::data::chunk_format::build_memory_chunk;
 use crate::dictionary::data::phrase_library::{ChunkItem, build_chunk, encode_phrase_item};
 use crate::dictionary::data::user_files::read_chunk_payload;
-use crate::dictionary::user::test_session::borrowed_items;
+use crate::dictionary::user::tests::test_session::borrowed_items;
 
 fn items() -> Vec<(u32, ChunkItem)> {
     vec![

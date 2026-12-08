@@ -376,7 +376,7 @@ fn a_short_add_is_reported_after_the_records_before_it() {
     assert_eq!(total, Some(150));
     assert_eq!(overrides[&1].as_ref().expect("item").prons[0].1, 77);
     assert_eq!(
-        crate::util::pin_assert::pin_site_of(|| merge_of(&library(), records)).err(),
+        crate::util::tests::pin_site_of(|| merge_of(&library(), records)).err(),
         Some("memory_chunk.h:390".to_owned())
     );
 }
@@ -490,7 +490,7 @@ fn rollback_restores_a_mapped_buffer() {
         (2, &item(&[0x597d], 50, &[(vec![2], 30), (vec![3], 20)])),
     ];
     let chunk = crate::dictionary::data::phrase_library::build_chunk(&items).expect("chunk");
-    let dir = crate::dictionary::user::test_session::tempdir("rollback");
+    let dir = crate::dictionary::user::tests::test_session::tempdir("rollback");
     let path = dir.join("rollback.bin");
     std::fs::write(&path, chunk).expect("write");
     for records in rollback_cases() {

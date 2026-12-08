@@ -16,6 +16,10 @@ include = [
     "/pinyin_custom2.h",
     "/zhuyin.h",
     "/zhuyin_custom2.h",
+    # The `#[cfg(test)]` files stay out of the archive.
+    "!/src/**/tests.rs",
+    "!/src/test_support.rs",
+    "!/src/test_support/**",
 ]
 description = "The libzhuyin C ABI implementation, with libzhuyin.so.15 release packages on Linux."
 keywords = ["libzhuyin", "zhuyin", "bopomofo", "input-method", "ffi"]

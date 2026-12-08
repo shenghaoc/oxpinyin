@@ -41,7 +41,7 @@ use crate::{
 use super::{Selection, Session};
 use crate::conversion::error::EngineError;
 use crate::fixture_doubles::{FixtureDictionary, FixtureLanguageModel, FrequencyFixtureModel};
-use crate::util::pin_assert::pin_site_of;
+use crate::util::tests::pin_site_of;
 
 /// A backend that answers nothing, so these tests measure the state
 /// machine and not a data set.
@@ -720,7 +720,7 @@ fn normalized_lookup_offset_walks_only_physical_separator_runs() {
         assert_eq!(session.normalized_lookup_offset(offset), expected, "{raw}");
     }
     assert_eq!(
-        crate::util::pin_assert::pin_site_of(|| session.normalized_lookup_offset(4)),
+        crate::util::tests::pin_site_of(|| session.normalized_lookup_offset(4)),
         Err("phonetic_key_matrix.h:103".to_owned())
     );
 }

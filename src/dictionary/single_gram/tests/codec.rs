@@ -1,4 +1,6 @@
-use super::*;
+use crate::dictionary::single_gram::{
+    encode_single_gram, get_total_freq, is_complete, retrieve_all,
+};
 
 #[test]
 fn round_trips_and_matches_the_layout() {

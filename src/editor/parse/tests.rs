@@ -22,7 +22,7 @@ fn exact_input_joins_keys_with_apostrophes_and_spans_each_one() {
 // From the facade-orchestration laws (see instance/tests.rs).
 use crate::input::corrections::PinyinCorrections;
 
-use crate::editor::test_fixture::{pinyin_instance, zhuyin_instance};
+use crate::editor::tests::test_fixture::{pinyin_instance, zhuyin_instance};
 
 // 074a2219 phonetic_key_matrix.cpp:30–84 places keys at their input columns.
 #[test]
@@ -109,8 +109,8 @@ mod native {
 
     use crate::editor::PINYIN_DEFAULT_OPTION_WORD;
     #[cfg(feature = "tkrzw")]
-    use crate::editor::test_fixture::native_fixture::*;
-    use crate::editor::test_fixture::*;
+    use crate::editor::tests::test_fixture::native_fixture::*;
+    use crate::editor::tests::test_fixture::*;
     use crate::input::OptionBits;
     use crate::input::corrections::ChewingCorrections;
 

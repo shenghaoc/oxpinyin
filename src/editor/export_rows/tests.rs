@@ -183,7 +183,7 @@ fn a_short_predecessor_faults_where_the_walk_loads_it() {
     let mut direct = walk(&[short], &[]);
     direct.grams.insert(short, None);
     assert_eq!(
-        crate::util::pin_assert::pin_site_of(|| direct.has_next()),
+        crate::util::tests::pin_site_of(|| direct.has_next()),
         Err("memory_chunk.h:390".to_owned())
     );
     let mut planted = walk(
@@ -233,7 +233,7 @@ use crate::input::syllable_key::SyllableKey;
 fn open() -> Context<Pinyin> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/w3");
     let extension = crate::__internal::DEFAULT_STORE_EXT;
-    crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
+    crate::editor::tests::test_fixture::open_with::<crate::editor::Pinyin>(
         &root.join(extension),
         None,
         crate::editor::PINYIN_DEFAULT_OPTION_WORD,
@@ -317,7 +317,7 @@ fn drain<F: crate::editor::flavor::Flavor>(
 fn export_phrases_render_the_pinned_triples() {
     use crate::dictionary::vocab::USER_DICTIONARY;
     let user = crate::dictionary::user::native_fixture::TempUserDir::new("export-stored-triples");
-    let mut context = crate::editor::test_fixture::native_context::<crate::editor::Pinyin>(
+    let mut context = crate::editor::tests::test_fixture::native_context::<crate::editor::Pinyin>(
         &crate::dictionary::user::native_fixture::system_dir(),
         &user.path,
     );
@@ -326,7 +326,7 @@ fn export_phrases_render_the_pinned_triples() {
         ("你好", "ni'hao", Some(7)),
         ("世界", "shi'jie", Some(3)),
     ] {
-        let keys = crate::editor::test_fixture::native_keys(pinyin);
+        let keys = crate::editor::tests::test_fixture::native_keys(pinyin);
         context
             .user_store_mut()
             .add_phrase(&text.into(), &keys, count)
@@ -384,11 +384,11 @@ fn the_next_read_finds_its_reading(
 #[should_panic(expected = "the pin asserts at pinyin.cpp:709")]
 fn the_next_reading_check_answers_a_removed_item() {
     let user = crate::dictionary::user::native_fixture::TempUserDir::new("export-removed-item");
-    let mut context = crate::editor::test_fixture::native_context::<Pinyin>(
+    let mut context = crate::editor::tests::test_fixture::native_context::<Pinyin>(
         &crate::dictionary::user::native_fixture::system_dir(),
         &user.path,
     );
-    let keys = crate::editor::test_fixture::native_keys("ni'hao");
+    let keys = crate::editor::tests::test_fixture::native_keys("ni'hao");
     let token = context
         .user_store_mut()
         .add_phrase(&"你好".into(), &keys, None)
@@ -444,7 +444,7 @@ fn an_addon_promoted_into_a_missing_library_is_exported() {
         stock.replace(user_row, "default ADDON_DICTIONARY NULL NULL NULL NOT_USED"),
     )
     .unwrap();
-    let mut ctx = crate::editor::test_fixture::open_with::<crate::editor::Pinyin>(
+    let mut ctx = crate::editor::tests::test_fixture::open_with::<crate::editor::Pinyin>(
         system.path(),
         None,
         crate::editor::PINYIN_DEFAULT_OPTION_WORD,
@@ -604,7 +604,7 @@ mod native {
     use super::super::{BigramExportWalk, BigramStep};
 
     use crate::editor::Context;
-    use crate::editor::test_fixture::{native_fixture::*, *};
+    use crate::editor::tests::test_fixture::{native_fixture::*, *};
 
     #[derive(Debug, PartialEq)]
     enum WalkStep {
@@ -838,7 +838,7 @@ mod native {
             .unwrap()
             .unwrap();
         assert_eq!(
-            context.save_user(&mut crate::editor::test_fixture::print_event),
+            context.save_user(&mut crate::editor::tests::test_fixture::print_event),
             Ok(())
         );
         context.finish();

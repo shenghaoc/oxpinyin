@@ -311,3 +311,6 @@ fn a_save_fails_when_the_old_path_cannot_be_unlinked(#[case] bigram: bool) {
     assert!(matches!(result, Err(StoreError::Io(_))));
     assert_eq!(std::fs::read(blocked.join("keep")).unwrap(), b"x");
 }
+
+pub(crate) mod death_test;
+pub(super) mod read_faults;

@@ -673,13 +673,9 @@ mod copy;
 pub(crate) use copy::faults::{
     fail_destination_write_after, fail_iterator_creation_after, fail_source_read_after,
 };
-#[cfg(test)]
-pub(crate) mod death_test;
 /// The read-only stores' point-read fault point for the tests.
 #[cfg(test)]
-mod read_faults;
-#[cfg(test)]
-pub(crate) use read_faults::fail_point_read_of;
+pub(crate) use tests::read_faults::fail_point_read_of;
 
 #[cfg(feature = "tkrzw")]
 pub(crate) mod tkrzw;
@@ -726,4 +722,4 @@ pub(crate) trait GramReadOwned: UserBigramDb {
 impl<D: UserBigramDb> GramReadOwned for D {}
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

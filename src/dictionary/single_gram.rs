@@ -343,7 +343,4 @@ pub(crate) mod layout {
 }
 
 #[cfg(test)]
-mod codec_tests;
-
-#[cfg(test)]
 mod tests;

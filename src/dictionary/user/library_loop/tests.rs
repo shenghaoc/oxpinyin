@@ -83,7 +83,7 @@ impl Fixture {
             system_originals(crate::dictionary::data::PhraseLibraries::empty(), layout);
         let mut profile = LoadedPinyinIndex::open(Some((&self.user, check))).load_phrase_table();
         let mut unmapped = Vec::new();
-        let stop = crate::util::pin_assert::pin_site_of(|| {
+        let stop = crate::util::tests::pin_site_of(|| {
             run(
                 rows,
                 &self.system,
