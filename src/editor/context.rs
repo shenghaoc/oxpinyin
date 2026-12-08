@@ -4,9 +4,9 @@
 use std::path::Path;
 
 use crate::dictionary::user::MaskStop;
-use crate::dictionary::user::{MaskLogs, UserStoreError};
-use crate::dictionary::vocab::PhraseToken;
-use crate::editor::flavor::{Flavor, Live, Pinyin};
+use crate::dictionary::user::{MaskLogs, UnigramAdd, UserStoreError};
+use crate::dictionary::vocab::{GBK_DICTIONARY, PhraseToken, TSI_DICTIONARY};
+use crate::editor::flavor::{Flavor, Live, Pinyin, Zhuyin};
 use crate::editor::instance::{Instance, InstanceMut, InstanceRead};
 use crate::editor::runtime::{FileType, OpenError, RemapStep, Runtime};
 use crate::editor::session::Session;
@@ -74,6 +74,22 @@ pub enum AddonLoadError {
     /// empty chunk there.
     #[error("the addon row names no chunk")]
     NullChunk,
+}
+
+/// Why [`Context::add_unigram_frequency`] did not add the delta to an item: the pin's
+/// `FALSE`, which collapses five error codes (`phrase_index.cpp:158-171`,
+/// `phrase_index.h:632`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum AddUnigramError {
+    /// No loaded library holds an item under the token: `ERROR_NO_SUB_PHRASE_INDEX` (the
+    /// library is unloaded), `ERROR_OUT_OF_RANGE`, `ERROR_NO_ITEM` or
+    /// `ERROR_FILE_CORRUPTION` (the library has no readable item at the slot).
+    #[error("no loaded phrase library holds an item for the token")]
+    NoItem,
+    /// The library's `guint32` total cannot take the delta: `ERROR_INTEGER_OVERFLOW`. The
+    /// item keeps its count.
+    #[error("the unigram total of the library cannot take the delta")]
+    TotalOverflow,
 }
 
 /// Something that an operation met and went on from. The pin's glue writes one line to
@@ -208,15 +224,34 @@ impl<F: Flavor> Context<F> {
         instance.bind(&self.runtime, self.live())
     }
 
-    /// Adds `delta` to the live unigram of `token`. Returns false on a failed update.
-    pub fn add_unigram_frequency(&mut self, token: PhraseToken, delta: u32) -> bool {
-        self.runtime.add_unigram_delta(token, delta)
+    /// Adds `delta` to the live unigram of `token`: the pin's
+    /// `FacadePhraseIndex::add_unigram_frequency` (`phrase_index.h:628-635`).
+    ///
+    /// The pin adds `delta` to the total of the loaded libraries before the library
+    /// answers (`phrase_index.h:633-634`), so [`Self::unigram_total`] may have advanced
+    /// when this fails: a missing item and an overflow leave the delta in it. A token
+    /// whose library has no sub-index fails first, with the total as it was
+    /// (`phrase_index.h:631-632`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AddUnigramError`] when the item takes no delta.
+    pub fn add_unigram_frequency(
+        &mut self,
+        token: PhraseToken,
+        delta: u32,
+    ) -> Result<(), AddUnigramError> {
+        match self.runtime.add_unigram_outcome(token, delta) {
+            UnigramAdd::Accepted => Ok(()),
+            UnigramAdd::Missing => Err(AddUnigramError::NoItem),
+            UnigramAdd::Refused => Err(AddUnigramError::TotalOverflow),
+        }
     }
 
     /// The total of the unigram frequencies of the loaded phrase libraries, with this
-    /// session's changes to them and the increments [`Self::add_unigram_frequency`]
-    /// accepted, wrapped at 32 bits: the pin's `get_phrase_index_total_freq`, which keeps
-    /// one `guint32` and adds to it with no overflow check. Training, an import, a removal
+    /// session's changes to them and the deltas of [`Self::add_unigram_frequency`],
+    /// wrapped at 32 bits: the pin's `get_phrase_index_total_freq`, which keeps one
+    /// `guint32` and adds to it with no overflow check. Training, an import, a removal
     /// and loading or unloading a library change it.
     ///
     /// Candidate ranking divides by this total. While it is 0, a candidate guess that
@@ -566,6 +601,7 @@ impl<F: Flavor> Context<F> {
     /// [`Self::phrase_library_file_type`] answers the first before the call: an index
     /// in range whose type is neither [`FileType::SystemFile`] nor
     /// [`FileType::UserFile`] panics. The others concern stored data.
+    #[must_use]
     pub fn load_phrase_library(&mut self, index: u8, events: &mut dyn FnMut(Event<'_>)) -> bool {
         let runtime = &self.runtime;
         let Some(row) = runtime.table_conf().default_row(index) else {
@@ -633,25 +669,14 @@ impl<F: Flavor> Context<F> {
 
     /// `FacadePhraseIndex::unload` behind `pinyin_unload_phrase_library`
     /// and `zhuyin_unload_phrase_library` (074a2219 `pinyin.cpp:464-475`,
-    /// `zhuyin.cpp:379-390`, `phrase_index.cpp:261-268`): an in-memory
-    /// transition of the session, as the pin's. The library's sub-index goes
-    /// with everything the session changed in it and its share of the
-    /// facade total, the runtime's visibility mask sets, and the call
-    /// answers the runtime's `true`. Nothing is written to disk: a save
-    /// skips the library while it is unloaded (`pinyin.cpp:928-933`), and
-    /// the pin has no failing site here. Which indices a
-    /// facade lets through is the C adapters' rule.
-    ///
-    /// # Panics
-    ///
-    /// Panics where the pin asserts: an index outside the sixteen libraries
-    /// (`pinyin.cpp:466`, `zhuyin.cpp:381`).
-    #[must_use]
-    pub fn unload_phrase_library(&mut self, index: u8) -> bool {
-        assert!(
-            index < crate::dictionary::PHRASE_LIBRARY_COUNT,
-            "the pin asserts at pinyin.cpp:466, zhuyin.cpp:381"
-        );
+    /// `zhuyin.cpp:379-390`, `phrase_index.cpp:261-268`), for an index that
+    /// the flavour lets through: an in-memory transition of the session, as
+    /// the pin's. The library's sub-index goes with everything the session
+    /// changed in it and its share of the facade total, the runtime's
+    /// visibility mask sets, and the call answers the runtime's `true`.
+    /// Nothing is written to disk: a save skips the library while it is
+    /// unloaded (`pinyin.cpp:928-933`), and the pin has no failing site here.
+    fn unload_library(&mut self, index: u8) -> bool {
         let runtime = &self.runtime;
         // `unload` deletes the sub-index and takes its total out of the
         // facade (`phrase_index.cpp:261-268`): the session's changes to the
@@ -719,18 +744,44 @@ impl<F: Flavor> Context<F> {
 mod tests;
 
 impl Context<Pinyin> {
-    /// Unloads the system addon library `index`. Returns the pin's answer.
+    /// Unloads default library `index`, as `pinyin_unload_phrase_library` does
+    /// (`pinyin.cpp:464-475`): only GBK (library 2, `GBK_DICTIONARY`) unloads. Every other
+    /// index answers `false` and changes nothing. GBK answers `true`, also when it is
+    /// already unloaded: the library's sub-index goes with everything the session
+    /// changed in it and its share of the facade total, as an in-memory transition. Nothing
+    /// is written to disk, and the pin has no failing site (policy row 103).
+    ///
+    /// The refusal is more than parity. A context that unloaded the libraries that the pin
+    /// keeps can reach a facade total of zero ([`Self::unigram_total`]), a state the pin has
+    /// no way into, and the next ranking asserts on it (`pinyin.cpp:1859`).
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: an index outside the sixteen libraries
+    /// (`pinyin.cpp:466`).
+    #[must_use]
+    pub fn unload_phrase_library(&mut self, index: u8) -> bool {
+        assert!(
+            index < crate::dictionary::PHRASE_LIBRARY_COUNT,
+            "the pin asserts at pinyin.cpp:466"
+        );
+        index == GBK_DICTIONARY && self.unload_library(index)
+    }
+
+    /// Unloads the system addon library `index`, whether or not it was loaded. The pin
+    /// answers `true` for every index it accepts (`pinyin.cpp:497-503`), so there is
+    /// nothing to return.
     ///
     /// # Panics
     ///
     /// Panics where the pin asserts: an index outside the sixteen libraries
     /// (`pinyin.cpp:499`).
-    pub fn unload_system_addon(&mut self, index: u8) -> bool {
+    pub fn unload_system_addon(&mut self, index: u8) {
         assert!(
             index < crate::dictionary::PHRASE_LIBRARY_COUNT,
             "the pin asserts at pinyin.cpp:499"
         );
-        self.runtime.unload_system_addon(index)
+        self.runtime.unload_system_addon(index);
     }
 
     /// `load_addon_phrase_library`'s body: the runtime's addon load, with
@@ -794,5 +845,31 @@ impl Context<Pinyin> {
     /// [`Self::set_double_scheme`] turns them back on.
     pub fn clear_double_fallback(&mut self) {
         self.schemes.double_fallback_cleared = true;
+    }
+}
+
+impl Context<Zhuyin> {
+    /// Unloads default library `index`, as `zhuyin_unload_phrase_library` does
+    /// (`zhuyin.cpp:379-390`): every library but TSI (library 1, `TSI_DICTIONARY`). TSI
+    /// answers `false` and changes nothing. Any other index answers `true`, also when it is
+    /// already unloaded: the library's sub-index goes with everything the session
+    /// changed in it and its share of the facade total, as an in-memory transition. Nothing
+    /// is written to disk, and the pin has no failing site (policy row 103).
+    ///
+    /// The refusal is more than parity. A context that unloaded the libraries that the pin
+    /// keeps can reach a facade total of zero ([`Self::unigram_total`]), a state the pin has
+    /// no way into, and the next ranking asserts on it (`zhuyin.cpp:1261`).
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin asserts: an index outside the sixteen libraries
+    /// (`zhuyin.cpp:381`).
+    #[must_use]
+    pub fn unload_phrase_library(&mut self, index: u8) -> bool {
+        assert!(
+            index < crate::dictionary::PHRASE_LIBRARY_COUNT,
+            "the pin asserts at zhuyin.cpp:381"
+        );
+        index != TSI_DICTIONARY && self.unload_library(index)
     }
 }

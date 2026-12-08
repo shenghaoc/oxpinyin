@@ -257,8 +257,8 @@ fn the_library_file_type_answers_the_load_assert() {
     );
     assert_eq!(ctx.phrase_library_file_type(16), None);
     assert!(!ctx.load_phrase_library(16, &mut crate::editor::test_fixture::print_event));
-    assert!(ctx.unload_phrase_library(GB));
-    assert!(ctx.load_phrase_library(GB, &mut crate::editor::test_fixture::print_event));
+    assert!(ctx.unload_phrase_library(GBK));
+    assert!(ctx.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event));
 }
 
 #[test]
@@ -271,18 +271,42 @@ fn a_load_of_an_unused_row_asserts() {
 
 // 074a2219 phrase_index.h:628-635 and pinyin.cpp:1859: an accepted increment
 // adds to the total that candidate ranking divides by, and an unloaded
-// library takes its share out of it.
+// library takes its share out of it. The facade adds the delta before the
+// library answers (`:633-634`), so a loaded library that takes no delta
+// leaves it in the total, and a library with no sub-index fails first (`:631-632`).
 #[test]
 fn the_unigram_total_follows_increments_and_loaded_libraries() {
+    use crate::editor::AddUnigramError;
     let user = tempfile::tempdir().expect("user dir");
     let mut ctx = open(user.path());
-    let (token, _) = first_item(&ctx, GB);
+    let (token, _) = first_item(&ctx, GBK);
     let total = ctx.unigram_total();
     assert!(total > 0);
-    assert!(ctx.add_unigram_frequency(token, 9));
+    assert_eq!(ctx.add_unigram_frequency(token, 9), Ok(()));
     assert_eq!(ctx.unigram_total(), total + 9);
-    assert!(ctx.unload_phrase_library(GB));
+    assert!(ctx.unload_phrase_library(GBK));
     assert!(ctx.unigram_total() < total);
+    let unloaded = ctx.unigram_total();
+    assert_eq!(
+        ctx.add_unigram_frequency(token, 9),
+        Err(AddUnigramError::NoItem)
+    );
+    assert_eq!(ctx.unigram_total(), unloaded);
+    // A slot that holds no item, then a delta that the library's `guint32` total
+    // cannot take: each leaves its delta in the facade total, which wraps at 32 bits
+    // (`unloaded + 5 + u32::MAX` = `unloaded + 4`).
+    let (gb, _) = first_item(&ctx, GB);
+    let absent = (u32::from(GB) << 24) | 0xFFFE;
+    assert_eq!(
+        ctx.add_unigram_frequency(absent, 5),
+        Err(AddUnigramError::NoItem)
+    );
+    assert_eq!(ctx.unigram_total(), unloaded + 5);
+    assert_eq!(
+        ctx.add_unigram_frequency(gb, u32::MAX),
+        Err(AddUnigramError::TotalOverflow)
+    );
+    assert_eq!(ctx.unigram_total(), unloaded + 4);
 }
 
 // Rust contract: reloading a saved library restores its live readings.
@@ -298,6 +322,10 @@ fn unload_then_reload_restores_the_saved_library() {
     );
     let saved = readings(&ctx, gbk);
     assert!(saved > 0);
+    // The pin unloads only GBK (`pinyin.cpp:468-470`): another library answers
+    // `false` and stays.
+    assert!(!ctx.unload_phrase_library(GB));
+    assert!(ctx.runtime.dict().library_visible(GB));
     for _ in 0..2 {
         assert!(ctx.unload_phrase_library(GBK));
         assert!(!ctx.runtime.dict().library_visible(GBK));
@@ -932,24 +960,33 @@ mod native {
     #[test]
     fn an_explicit_system_library_reload_opens_the_chunk_once() {
         use crate::dictionary::io::chunk::CHUNK_OPENS;
-        fn under<F: crate::editor::flavor::Flavor>(index: u8) {
+        // Library 2 is GBK, which both flavours unload. Library 1 is TSI to libzhuyin
+        // and not GBK to libpinyin: neither unloads it (`zhuyin.cpp:383-385`,
+        // `pinyin.cpp:468-470`).
+        const TSI: u8 = 1;
+        const GBK: u8 = 2;
+        fn under<F: crate::editor::flavor::Flavor>(
+            unload: fn(&mut crate::editor::Context<F>, u8) -> bool,
+        ) {
             let law = F::DICTIONARY_LAW;
             let mut context =
                 crate::editor::test_fixture::open_with::<F>(&system_dir(), None, super::WORD)
                     .unwrap();
-            assert!(context.unload_phrase_library(index));
+            assert!(!unload(&mut context, TSI), "{law:?}");
+            assert!(context.runtime.dict().library_visible(TSI), "{law:?}");
+            assert!(unload(&mut context, GBK));
             CHUNK_OPENS.set(0);
             assert!(
-                context.load_phrase_library(index, &mut crate::editor::test_fixture::print_event)
+                context.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event)
             );
             assert_eq!(CHUNK_OPENS.get(), 1, "{law:?}");
             assert!(
-                !context.load_phrase_library(index, &mut crate::editor::test_fixture::print_event)
+                !context.load_phrase_library(GBK, &mut crate::editor::test_fixture::print_event)
             );
             assert_eq!(CHUNK_OPENS.get(), 1, "{law:?}");
         }
-        under::<crate::editor::Pinyin>(2);
-        under::<crate::editor::Zhuyin>(1);
+        under(crate::editor::Context::<crate::editor::Pinyin>::unload_phrase_library);
+        under(crate::editor::Context::<crate::editor::Zhuyin>::unload_phrase_library);
     }
 
     // Register row 76 preserves the empty-library reload result.

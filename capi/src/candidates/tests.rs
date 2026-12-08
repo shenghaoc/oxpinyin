@@ -499,9 +499,10 @@ fn choosing_an_existing_prefix_row_after_item_removal_advances_the_facade_total(
         // them.
         unsafe { crate::test_support::finalize_public_context(context, instance) };
     }
-    // Library 1 is loaded; this slot is absent from the mini fixture, so the
-    // item read fails exactly as a journal-removed phrase item does.
-    let token = 0x0100_FFFE;
+    // Library 2 (GBK, the one library the pin unloads) is loaded; this slot is
+    // absent from the mini fixture, so the item read fails exactly as a
+    // journal-removed phrase item does.
+    let token = 0x0200_FFFE;
     // SAFETY: `instance` is live; only this thread calls into it.
     assert!(!unsafe { unigram(instance, token) }.0);
     // SAFETY: as above.
@@ -540,7 +541,7 @@ fn choosing_an_existing_prefix_row_after_item_removal_advances_the_facade_total(
         // SAFETY: the preceding instance read has ended before the owner write.
         unsafe { crate::state::instance_context_mut(instance) }
             .core
-            .unload_phrase_library(1)
+            .unload_phrase_library(2)
     );
     // SAFETY: `instance` is live.
     let before = unsafe { unigram_total(instance) };

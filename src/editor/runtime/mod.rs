@@ -185,9 +185,9 @@ pub(crate) struct RuntimeDict<'a> {
     /// The loaded-library mask: bit `n` **set** = library `n` unloaded
     /// (matches `library_visible` at :344 and the query surface —
     /// `library_visible_token` and the
-    /// `unload_library` setter — that all consult it).  The pinyin ABI only
-    /// ever sets bit 2 (`GBK_DICTIONARY`, `pinyin.cpp:464-472`); the zhuyin
-    /// ABI any bit but 1 (`zhuyin.cpp:378-388`).
+    /// `unload_library` setter — that all consult it).  A pinyin context only
+    /// ever sets bit 2 (`GBK_DICTIONARY`, `pinyin.cpp:464-472`); a zhuyin
+    /// context any bit but 1 (`zhuyin.cpp:378-388`).
     library_mask: u32,
 }
 
@@ -2006,9 +2006,8 @@ impl Runtime {
     ///
     /// The bound the pin asserts on `index` is the caller's to apply; see
     /// [`AddonDictionary::unload`].
-    #[must_use]
-    pub(crate) fn unload_system_addon(&mut self, index: u8) -> bool {
-        self.addons.unload(index)
+    pub(crate) fn unload_system_addon(&mut self, index: u8) {
+        self.addons.unload(index);
     }
 
     /// Loads default library `index` — the GBK-reload path after an
