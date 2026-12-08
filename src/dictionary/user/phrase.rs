@@ -8,8 +8,9 @@
 //! it does not talk to the store.
 
 use crate::dictionary::vocab::{
-    PHRASE_MASK, SyllableKey, USER_DICTIONARY, phrase_index_library_index, phrase_index_make_token,
+    PHRASE_MASK, USER_DICTIONARY, phrase_index_library_index, phrase_index_make_token,
 };
+use crate::input::syllable_key::SyllableKey;
 
 use crate::dictionary::vocab::PhraseToken;
 
@@ -229,8 +230,8 @@ impl UserPhrase {
 
     /// Text for lookup consumers, with the stored length and outward prefix.
     #[must_use]
-    pub fn phrase_text(&self) -> Option<crate::dictionary::vocab::PhraseText> {
-        crate::dictionary::vocab::PhraseText::from_stored_words(self.text.iter().copied().map(Some))
+    pub fn phrase_text(&self) -> Option<crate::dictionary::ucs4::PhraseText> {
+        crate::dictionary::ucs4::PhraseText::from_stored_words(self.text.iter().copied().map(Some))
     }
 
     /// Pronunciations in insertion order — `add_pronunciation` appends

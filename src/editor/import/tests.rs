@@ -2,9 +2,11 @@
 //! iterator's length gate and add calls, shared by both C-ABI facades.
 // Read faults need nextest's separate process for each test.
 use super::*;
+use crate::dictionary::ucs4::PhraseText;
 use crate::dictionary::user::{PinyinKey, toned_key};
-use crate::dictionary::vocab::{PhraseText, SyllableKey, USER_DICTIONARY};
+use crate::dictionary::vocab::USER_DICTIONARY;
 use crate::editor::test_fixture::{native_fixture::*, *};
+use crate::input::syllable_key::SyllableKey;
 
 /// The GBK system library of the committed mini tables.
 const GBK: u8 = 2;

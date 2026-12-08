@@ -376,7 +376,7 @@ fn a_short_add_is_reported_after_the_records_before_it() {
     assert_eq!(total, Some(150));
     assert_eq!(overrides[&1].as_ref().expect("item").prons[0].1, 77);
     assert_eq!(
-        crate::conversion::error::pin_site_of(|| merge_of(&library(), records)).err(),
+        crate::util::pin_assert::pin_site_of(|| merge_of(&library(), records)).err(),
         Some("memory_chunk.h:390".to_owned())
     );
 }

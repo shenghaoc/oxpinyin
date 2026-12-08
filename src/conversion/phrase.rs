@@ -30,7 +30,8 @@ use rustc_hash::FxHashMap;
 use crate::conversion::error::EngineError;
 use crate::{
     dictionary::model::{Dictionary, LanguageModel, NbestStepCosts, NbestStepRow, NbestSuccessors},
-    dictionary::vocab::{PhraseToken, SyllableKey},
+    dictionary::vocab::PhraseToken,
+    input::syllable_key::SyllableKey,
 };
 
 /// The span cap: upstream `MAX_PHRASE_LENGTH` (16, `oxpinyin`'s

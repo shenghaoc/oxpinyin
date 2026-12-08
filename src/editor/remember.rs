@@ -5,14 +5,16 @@ use core::cell::RefCell;
 use core::convert::Infallible;
 
 use crate::dictionary::model::Dictionary as _;
+use crate::dictionary::ucs4::PhraseText;
 use crate::dictionary::user::{PinyinKey, toned_key};
-use crate::dictionary::vocab::{MAX_PHRASE_LENGTH, PhraseText, SyllableKey, USER_DICTIONARY};
+use crate::dictionary::vocab::{MAX_PHRASE_LENGTH, USER_DICTIONARY};
 use crate::editor::context::Context;
 use crate::editor::engine::{MatrixKey, key_pronounced_by, remember_walk};
 use crate::editor::error::RememberError;
 use crate::editor::flavor::Pinyin;
 use crate::editor::import::ImportPlan;
 use crate::editor::instance::Instance;
+use crate::input::syllable_key::SyllableKey;
 
 impl Context<Pinyin> {
     // pinyin.cpp:3578-3666, phonetic_key_matrix.h:102, pinyin.cpp:554.

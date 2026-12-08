@@ -10,8 +10,8 @@ fn full_parsed_len_reflects_the_exact_chain() {
     let mut session = session();
     let segments: Vec<crate::input::graph::ExactSegment> = {
         use crate::input::graph::ExactSegment;
-        let ni = crate::dictionary::vocab::SyllableKey::from_text("ni").expect("ni");
-        let hao = crate::dictionary::vocab::SyllableKey::from_text("hao").expect("hao");
+        let ni = crate::input::syllable_key::SyllableKey::from_text("ni").expect("ni");
+        let hao = crate::input::syllable_key::SyllableKey::from_text("hao").expect("hao");
         vec![
             ExactSegment::new(0, 2, ni, 0),
             ExactSegment::new(3, 6, hao, 0),
@@ -34,12 +34,14 @@ fn full_parsed_len_reflects_the_exact_chain() {
 
 use crate::{
     dictionary::model::{Dictionary, LanguageModel, PhraseList, UserModel},
-    dictionary::vocab::{PhraseEntry, PhraseToken, SyllableKey},
+    dictionary::vocab::{PhraseEntry, PhraseToken},
+    input::syllable_key::SyllableKey,
 };
 
 use super::{Selection, Session};
-use crate::conversion::error::{EngineError, pin_site_of};
+use crate::conversion::error::EngineError;
 use crate::fixture_doubles::{FixtureDictionary, FixtureLanguageModel, FrequencyFixtureModel};
+use crate::util::pin_assert::pin_site_of;
 
 /// A backend that answers nothing, so these tests measure the state
 /// machine and not a data set.
@@ -212,7 +214,7 @@ impl PhraseList for UnloadedToken {
         self.inner.lookup(syllables)
     }
 
-    fn phrase_text_for_token(&self, token: u32) -> Option<crate::dictionary::vocab::PhraseText> {
+    fn phrase_text_for_token(&self, token: u32) -> Option<crate::dictionary::ucs4::PhraseText> {
         PhraseList::phrase_text_for_token(&self.inner, token)
     }
 
@@ -542,7 +544,7 @@ fn a_stored_phrase_trains_with_its_stored_length() {
         }
     }
 
-    let text = crate::dictionary::vocab::PhraseText::from_words([0x4F60, 0]).expect("stored words");
+    let text = crate::dictionary::ucs4::PhraseText::from_words([0x4F60, 0]).expect("stored words");
     assert_eq!((text.phrase_length(), text.outward_words().count()), (2, 1));
     let mut session = trellis_session();
     session.replace_raw("nihao").expect("parse");
@@ -718,7 +720,7 @@ fn normalized_lookup_offset_walks_only_physical_separator_runs() {
         assert_eq!(session.normalized_lookup_offset(offset), expected, "{raw}");
     }
     assert_eq!(
-        crate::conversion::error::pin_site_of(|| session.normalized_lookup_offset(4)),
+        crate::util::pin_assert::pin_site_of(|| session.normalized_lookup_offset(4)),
         Err("phonetic_key_matrix.h:103".to_owned())
     );
 }
@@ -2409,13 +2411,13 @@ fn retained_exact_key_windows_search_the_reserved_end_slot() {
         ExactSegment::new(
             0,
             2,
-            crate::dictionary::vocab::SyllableKey::from_text("ni").expect("ni"),
+            crate::input::syllable_key::SyllableKey::from_text("ni").expect("ni"),
             0,
         ),
         ExactSegment::new(
             2,
             4,
-            crate::dictionary::vocab::SyllableKey::from_text("hao").expect("hao"),
+            crate::input::syllable_key::SyllableKey::from_text("hao").expect("hao"),
             0,
         ),
     ];
@@ -2750,7 +2752,7 @@ pub(crate) const TEST_OPTIONS: crate::input::OptionBits =
 /// A session over `dictionary` and `model` under [`TEST_OPTIONS`].
 pub(crate) fn session_over<D, L>(dictionary: D, model: L) -> Session<D, L>
 where
-    D: crate::dictionary::model::Dictionary<Syllable = crate::dictionary::vocab::SyllableKey>,
+    D: crate::dictionary::model::Dictionary<Syllable = crate::input::syllable_key::SyllableKey>,
     L: crate::dictionary::model::LanguageModel,
 {
     Session::new(dictionary, model, TEST_OPTIONS)
@@ -2759,7 +2761,7 @@ where
 /// [`session_over`] without incomplete pinyin.
 pub(crate) fn session_over_without_incomplete<D, L>(dictionary: D, model: L) -> Session<D, L>
 where
-    D: crate::dictionary::model::Dictionary<Syllable = crate::dictionary::vocab::SyllableKey>,
+    D: crate::dictionary::model::Dictionary<Syllable = crate::input::syllable_key::SyllableKey>,
     L: crate::dictionary::model::LanguageModel,
 {
     Session::new(
@@ -2775,7 +2777,7 @@ pub(crate) fn window<D, L, S>(
     session: &mut Session<D, L, S>,
 ) -> crate::editor::engine::CandidateList
 where
-    D: crate::dictionary::model::Dictionary<Syllable = crate::dictionary::vocab::SyllableKey>,
+    D: crate::dictionary::model::Dictionary<Syllable = crate::input::syllable_key::SyllableKey>,
     L: crate::dictionary::model::LanguageModel,
     S: std::borrow::BorrowMut<super::SessionState>,
 {
@@ -2792,7 +2794,7 @@ pub(super) fn select_row<D, L>(
     index: usize,
 ) -> Result<Selection, EngineError>
 where
-    D: crate::dictionary::model::Dictionary<Syllable = crate::dictionary::vocab::SyllableKey>,
+    D: crate::dictionary::model::Dictionary<Syllable = crate::input::syllable_key::SyllableKey>,
     L: crate::dictionary::model::LanguageModel,
 {
     let candidate = window(session)
@@ -2814,7 +2816,7 @@ pub(crate) fn choose<D, L, S>(
     anchor: usize,
 ) -> Result<Selection, EngineError>
 where
-    D: crate::dictionary::model::Dictionary<Syllable = crate::dictionary::vocab::SyllableKey>,
+    D: crate::dictionary::model::Dictionary<Syllable = crate::input::syllable_key::SyllableKey>,
     L: crate::dictionary::model::LanguageModel,
     S: std::borrow::BorrowMut<super::SessionState>,
 {
@@ -3148,7 +3150,7 @@ pub(super) mod session_lifecycle {
 /// scenarios themselves are in `selection/tests.rs`.
 pub(super) mod session_replay {
     use crate::dictionary::model::PhraseList;
-    use crate::dictionary::vocab::SyllableKey;
+    use crate::input::syllable_key::SyllableKey;
 
     use crate::editor::engine::Session;
     use crate::fixture_doubles::{FixtureDictionary, FrequencyFixtureModel};

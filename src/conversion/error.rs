@@ -30,7 +30,10 @@ pub enum EngineError {
 ///
 /// Terminates where the pin's assert fires: the first initial-only key
 /// carries a tone.
-pub(crate) fn abort_toned_incomplete(keys: &[crate::dictionary::vocab::SyllableKey], tones: &[u8]) {
+pub(crate) fn abort_toned_incomplete(
+    keys: &[crate::input::syllable_key::SyllableKey],
+    tones: &[u8],
+) {
     let first = keys
         .iter()
         .position(|key| key.completeness() == crate::input::parser::Completeness::Partial);
@@ -80,29 +83,6 @@ impl EngineError {
             "the pin asserts at ngram_kyotodb.cpp:138-139"
         );
         Self::ModelRead
-    }
-}
-
-/// The value of `run`, or the pin site of the assert that it panics at. Any other panic
-/// goes on. A test of several assert sites reads them as values with it.
-#[cfg(test)]
-pub(crate) fn pin_site_of<T>(run: impl FnOnce() -> T) -> Result<T, String> {
-    let payload = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
-        Ok(value) => return Ok(value),
-        Err(payload) => payload,
-    };
-    let message = payload
-        .downcast_ref::<String>()
-        .cloned()
-        .or_else(|| {
-            payload
-                .downcast_ref::<&str>()
-                .map(|text| (*text).to_owned())
-        })
-        .unwrap_or_default();
-    match message.strip_prefix("the pin asserts at ") {
-        Some(site) => Err(site.to_owned()),
-        None => std::panic::resume_unwind(payload),
     }
 }
 

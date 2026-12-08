@@ -5,8 +5,10 @@ use crate::input::matrix::ScanKey;
 use crate::input::matrix::ScanMatrix;
 use crate::{
     dictionary::model::{LanguageModel, NbestTokenCosts, PhraseList},
-    dictionary::vocab::{PhraseText, PhraseToken, SyllableKey},
+    dictionary::ucs4::PhraseText,
+    dictionary::vocab::PhraseToken,
     input::OptionBits,
+    input::syllable_key::SyllableKey,
 };
 
 use crate::conversion::error::EngineError;

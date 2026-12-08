@@ -1,7 +1,7 @@
 use super::*;
 use crate::dictionary::user::toned_key;
-use crate::dictionary::vocab::SyllableKey;
 use crate::editor::{Context, Pinyin};
+use crate::input::syllable_key::SyllableKey;
 
 // 074a2219 pinyin.cpp:1413–1415,2389–2395 searches live prefix and suggestion tables.
 #[test]

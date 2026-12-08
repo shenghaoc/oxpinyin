@@ -29,7 +29,9 @@ use crate::{
         Dictionary, LanguageModel, MergedGram, NbestStepCosts, NbestTokenCosts, PhraseIndexRanges,
         TrellisItem, TrellisPathMemo, UserCountDelta,
     },
-    dictionary::vocab::{PhraseEntry, PhraseText, PhraseToken, SyllableKey},
+    dictionary::ucs4::PhraseText,
+    dictionary::vocab::{PhraseEntry, PhraseToken},
+    input::syllable_key::SyllableKey,
 };
 
 /// Orders the system and user phrase-table suggestion tokens the way

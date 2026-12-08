@@ -193,8 +193,6 @@ impl SyllableKey {
     }
 }
 
-pub(crate) use fuzzy::{fuzzy_chewing_finals, fuzzy_chewing_initials};
-
 pub(crate) mod fuzzy {
     use super::{FUZZY_FINALS, OptionBits, PhoneticKey};
 

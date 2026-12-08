@@ -90,10 +90,11 @@ use super::RemapStep;
 use crate::dictionary::data::phrase_library::PhraseLibrary;
 #[cfg(unix)]
 use crate::dictionary::data::phrase_library::{ChunkItem, build_chunk};
+use crate::dictionary::ucs4::PhraseText;
 use crate::dictionary::user::toned_key;
-use crate::dictionary::vocab::{PhraseText, SyllableKey};
 #[cfg(unix)]
 use crate::input::parser::PhoneticKey;
+use crate::input::syllable_key::SyllableKey;
 
 const GB: u8 = 1;
 const GBK: u8 = 2;
@@ -193,7 +194,7 @@ fn mask_out_preserves_the_first_fault_and_its_effects() {
         merged.seek(SeekFrom::Start(4)).unwrap();
         merged.write_all(&checksum.map(|byte| !byte)).unwrap();
     }
-    let result = crate::conversion::error::pin_site_of(|| {
+    let result = crate::util::pin_assert::pin_site_of(|| {
         ctx.mask_out(0, 0, &mut crate::editor::test_fixture::print_event)
     });
     assert_eq!(result, Err("phrase_index_logger.h:202".to_owned()));
@@ -762,7 +763,7 @@ mod library_directory {
             )
             .expect("open");
             make_directory(&system, "merged.bin");
-            let outcome = crate::conversion::error::pin_site_of(|| {
+            let outcome = crate::util::pin_assert::pin_site_of(|| {
                 context.mask_out(
                     0xff00_0000,
                     0x0400_0000,
@@ -1230,7 +1231,7 @@ mod native {
             .unwrap();
         }
         let before = files_of(&user.path);
-        let result = crate::conversion::error::pin_site_of(|| {
+        let result = crate::util::pin_assert::pin_site_of(|| {
             context.mask_out(
                 0x0100_0001,
                 0x0100_0000,

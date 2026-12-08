@@ -2,9 +2,9 @@ use super::{
     BigramExportError, BigramExportWalk, BigramStep, ExportedBigramRow, RenderedItem,
     SENTENCE_START,
 };
+use crate::dictionary::ucs4::PhraseText;
 use crate::dictionary::ucs4::PhraseTextConcat;
 use crate::dictionary::user::seed_bigram;
-use crate::dictionary::vocab::PhraseText;
 use std::collections::HashMap;
 
 /// The pair the walk holds, concatenated as the pin's `m_phrase` is
@@ -183,7 +183,7 @@ fn a_short_predecessor_faults_where_the_walk_loads_it() {
     let mut direct = walk(&[short], &[]);
     direct.grams.insert(short, None);
     assert_eq!(
-        crate::conversion::error::pin_site_of(|| direct.has_next()),
+        crate::util::pin_assert::pin_site_of(|| direct.has_next()),
         Err("memory_chunk.h:390".to_owned())
     );
     let mut planted = walk(
@@ -222,9 +222,10 @@ fn a_pair_asserts_in_the_pins_render_order() {
 
 use super::{ExportRow, PhraseExportCursor};
 use crate::dictionary::user::toned_key;
-use crate::dictionary::vocab::{SyllableKey, USER_DICTIONARY};
+use crate::dictionary::vocab::USER_DICTIONARY;
 use crate::editor::{Context, Pinyin};
 use crate::input::parser::PhoneticKey;
+use crate::input::syllable_key::SyllableKey;
 
 /// A transient context over the committed mini tables of whichever
 /// backend this build carries (a NULL user directory: imports work, the
@@ -534,7 +535,7 @@ fn the_re_probe_reads_a_reading_imported_under_the_next_system_token() {
         .add_system_phrase_in(
             1,
             Some(next),
-            &crate::dictionary::vocab::PhraseText::from(text.as_str().unwrap()),
+            &crate::dictionary::ucs4::PhraseText::from(text.as_str().unwrap()),
             &keys,
             Some(5),
         )

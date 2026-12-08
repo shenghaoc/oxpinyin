@@ -40,7 +40,7 @@ fn lookup_offset_validation_follows_the_active_mode() {
         5
     );
     assert_eq!(
-        crate::conversion::error::pin_site_of(|| context
+        crate::util::pin_assert::pin_site_of(|| context
             .bind_instance(&mut inst)
             .validate_lookup_offset(6)),
         Err("phonetic_key_matrix.h:103".to_owned()),
@@ -67,7 +67,7 @@ fn lookup_offset_validation_follows_the_active_mode() {
         6
     );
     assert_eq!(
-        crate::conversion::error::pin_site_of(|| zhuyin_context
+        crate::util::pin_assert::pin_site_of(|| zhuyin_context
             .bind_instance(&mut zhuyin)
             .validate_lookup_offset(7)),
         Err("phonetic_key_matrix.h:103".to_owned())
@@ -452,7 +452,7 @@ mod native {
         let (context, mut instance) = pinyin_instance();
         let mut view = context.bind_instance(&mut instance);
         assert_eq!(
-            view.segment_phrases(&crate::dictionary::PhraseText::from(text))
+            view.segment_phrases(&crate::dictionary::ucs4::PhraseText::from(text))
                 .unwrap(),
             success
         );
@@ -468,7 +468,7 @@ mod native {
         let mut view = context.bind_instance(&mut instance);
         assert_eq!(view.phrase_count(), 0);
         assert!(
-            view.segment_phrases(&crate::dictionary::PhraseText::from("你好"))
+            view.segment_phrases(&crate::dictionary::ucs4::PhraseText::from("你好"))
                 .unwrap()
         );
         assert_eq!(view.phrase_count(), 2);
@@ -1037,7 +1037,7 @@ mod native_full_data {
         assert!(
             context
                 .bind_instance(&mut instance)
-                .segment_phrases(&crate::dictionary::PhraseText::from("你号"))
+                .segment_phrases(&crate::dictionary::ucs4::PhraseText::from("你号"))
                 .unwrap()
         );
         assert_eq!(context.read_instance(&instance).phrase_count(), 2);

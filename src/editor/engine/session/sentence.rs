@@ -16,7 +16,8 @@
 //! is set once per surface and survives every reset, a different lifetime
 //! from this transient decode output, so it stays on the session.
 
-use crate::dictionary::vocab::{PhraseText, PhraseToken};
+use crate::dictionary::ucs4::PhraseText;
+use crate::dictionary::vocab::PhraseToken;
 
 use crate::conversion::nbest::NbestRow;
 

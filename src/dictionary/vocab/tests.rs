@@ -1,5 +1,6 @@
-use super::{PhraseEntry, SYLLABLE_KEY_COUNT, SyllableKey};
+use super::PhraseEntry;
 use crate::input::parser::{Completeness, PhoneticKey};
+use crate::input::syllable_key::{SYLLABLE_KEY_COUNT, SyllableKey};
 
 // Rust dense IDs cover the frozen inventory; 074a2219 chewing_key.cpp:27–35 resolves each row's fields.
 #[test]

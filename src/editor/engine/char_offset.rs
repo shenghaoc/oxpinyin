@@ -35,8 +35,9 @@
 //! column, and in calling the caller's `add` at every complete path.
 
 use crate::dictionary::model::Dictionary;
-use crate::dictionary::vocab::{PhraseToken, SyllableKey};
+use crate::dictionary::vocab::PhraseToken;
 use crate::editor::engine::Law;
+use crate::input::syllable_key::SyllableKey;
 
 use crate::editor::engine::cursor::MatrixKey;
 
@@ -330,7 +331,7 @@ where
 pub(crate) fn character_offset_walk<D>(
     columns: Option<&MatrixColumns>,
     dictionary: &D,
-    phrase: &crate::dictionary::vocab::PhraseText,
+    phrase: &crate::dictionary::ucs4::PhraseText,
     offset: usize,
     law: Law,
 ) -> CharacterOffset

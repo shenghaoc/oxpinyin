@@ -1,6 +1,5 @@
 //! The batch-parse seams and one-key probes over the core parsers.
 
-use crate::dictionary::vocab::SyllableKey;
 use crate::input::OptionBits;
 use crate::input::corrections::{ChewingCorrections, PinyinCorrections};
 use crate::input::full_pinyin_index::parse_full_pinyin_index_with_options;
@@ -8,6 +7,7 @@ use crate::input::graph::ExactSegment;
 use crate::input::parser::{
     DoublePinyinKey, DoublePinyinParser, FullPinyinParser, PhoneticKey, ZhuyinKey, ZhuyinParser,
 };
+use crate::input::syllable_key::SyllableKey;
 
 use crate::editor::engine::MatrixKey;
 use crate::editor::error::ParseError;

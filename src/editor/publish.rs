@@ -2,7 +2,7 @@
 //! span, its token and its text.
 
 use crate::conversion::candidate::{Candidate, CandidateKind, CandidateList};
-use crate::dictionary::vocab::PhraseText;
+use crate::dictionary::ucs4::PhraseText;
 use crate::editor::candidates::{CandidateKey, Candidates};
 use crate::editor::engine::{BEFORE_CURSOR_ANCHOR, EngineError};
 use crate::editor::flavor::{Pinyin, PinyinCandidateKind, Zhuyin, ZhuyinCandidateKind};

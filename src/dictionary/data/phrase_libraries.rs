@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{
     dictionary::model::{TokenPhrase, TrellisItem},
-    dictionary::vocab::PhraseText,
+    dictionary::ucs4::PhraseText,
     input::parser::PhoneticKey,
 };
 

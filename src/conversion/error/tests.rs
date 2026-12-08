@@ -1,7 +1,7 @@
 use super::abort_toned_incomplete;
 
-fn key(text: &str) -> crate::dictionary::vocab::SyllableKey {
-    crate::dictionary::vocab::SyllableKey::from_text(text).expect("key")
+fn key(text: &str) -> crate::input::syllable_key::SyllableKey {
+    crate::input::syllable_key::SyllableKey::from_text(text).expect("key")
 }
 
 // Basis: pinyin_phrase3.h:148–154 at 074a2219.

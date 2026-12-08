@@ -1586,7 +1586,7 @@ fn mask_log_cache_keeps_validated_payloads_and_failed_loads() {
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
 
-use crate::conversion::error::pin_site_of;
+use crate::util::pin_assert::pin_site_of;
 
 /// The pin sites of a library log.
 const HEADER_TOKEN: &str = "phrase_index_logger.h:202";
@@ -2291,7 +2291,7 @@ mod save_semantics_929 {
             let blocked = dir.path().join("user_phrase_index.bin");
             block_destination(&blocked);
 
-            let reading = [crate::dictionary::vocab::SyllableKey::from_text("ni")
+            let reading = [crate::input::syllable_key::SyllableKey::from_text("ni")
                 .unwrap()
                 .index() as u16];
             for session in [&mut store, &mut uninterrupted] {
@@ -2513,7 +2513,7 @@ mod save_boundaries_929 {
 
     use std::path::Path;
 
-    use crate::dictionary::vocab::SyllableKey;
+    use crate::input::syllable_key::SyllableKey;
 
     use crate::dictionary::data::phrase_library::ChunkItem;
 

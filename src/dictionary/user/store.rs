@@ -18,8 +18,8 @@ use std::fmt;
 use std::rc::Rc;
 
 use crate::dictionary::store::{DefaultUserBigramDb, StoreError, UserBigramDb};
-use crate::dictionary::vocab::SyllableKey;
 use crate::input::parser::{Completeness, PhoneticKey};
+use crate::input::syllable_key::SyllableKey;
 use crate::{dictionary::model::UserCountDelta, dictionary::single_gram};
 
 use crate::dictionary::user::phrase_table;
@@ -494,7 +494,7 @@ fn predicted_gram(row: Option<Vec<u8>>, cur: PhraseToken) -> Result<Vec<u8>, Use
 
 /// The words a phrase writes: the stored form when the phrase carries one,
 /// else its outward words.
-fn phrase_words(phrase: &crate::dictionary::vocab::PhraseText) -> Vec<u32> {
+fn phrase_words(phrase: &crate::dictionary::ucs4::PhraseText) -> Vec<u32> {
     phrase
         .stored_words()
         .map_or_else(|| phrase.outward_words().collect(), <[u32]>::to_vec)
@@ -1334,7 +1334,7 @@ impl UserStore {
     /// Returns [`UserStoreError`] when the phrase cannot be added.
     pub fn add_phrase(
         &mut self,
-        phrase: &crate::dictionary::vocab::PhraseText,
+        phrase: &crate::dictionary::ucs4::PhraseText,
         keys: &[PinyinKey],
         count: Option<u64>,
     ) -> Result<PhraseToken, UserStoreError> {
@@ -1379,7 +1379,7 @@ impl UserStore {
     pub fn add_phrase_in(
         &mut self,
         library: u8,
-        phrase: &crate::dictionary::vocab::PhraseText,
+        phrase: &crate::dictionary::ucs4::PhraseText,
         keys: &[PinyinKey],
         count: Option<u64>,
     ) -> Result<PhraseToken, UserStoreError> {
@@ -2396,7 +2396,7 @@ impl UserStore {
         &mut self,
         library: u8,
         original_token: Option<PhraseToken>,
-        text: &crate::dictionary::vocab::PhraseText,
+        text: &crate::dictionary::ucs4::PhraseText,
         keys: &[PinyinKey],
         count: Option<u64>,
     ) -> Result<PhraseToken, UserStoreError> {

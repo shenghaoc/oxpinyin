@@ -69,7 +69,7 @@ The library has no feature for the C crates and no C code.
 | `input` | `options`, `parser`, `scheme`, `corrections`, `direct`, `chewing_key`, `syllable_key`, `full_pinyin_index`, `syllables`, `zhuyin_map`, `string_tables` and the generated tables | The option bits, the packed `ChewingKey`, the `SyllableKey` inventory, the scheme tables and the three parsers ([input](design/input.md)). |
 | `input` | `position` | `InputPos` and `Column` ([decision](design/editor.md#core-types)). |
 | `input` | `graph`, `matrix` | The segment graph and the key matrix. |
-| `dictionary` | `vocab`, `ucs4`, `phrase_item`, `single_gram`, `packed_records` | Keys, tokens, UCS-4 text, the `SingleGram` layout and the `PhraseItem` view. |
+| `dictionary` | `vocab`, `ucs4`, `phrase_item`, `single_gram`, `packed_records` | Tokens and entries, UCS-4 text, the `SingleGram` layout, the `PhraseItem` view and the retention of whole fixed-size records. |
 | `dictionary` | `store` | The ordered key–value store traits and the three backends ([store seam](design/dictionary.md#the-store-seam)). |
 | `dictionary` | `io` | The external-I/O boundary: the pin's C-library and GLib calls for configuration, locale, chunk files, the save path and diagnostics. |
 | `dictionary` | `data` | The on-disk formats and the system-data readers. |
@@ -78,10 +78,10 @@ The library has no feature for the C crates and no C code.
 | `conversion` | `candidate`, `nbest`, `constraint`, `phrase`, `error` | Candidate ranking, the n-best decoder, constraints, phrase segmentation and `EngineError` ([conversion](design/conversion.md)). |
 | `editor` | `engine` | The storage-free session: composition state, candidate construction, selection and training plans. |
 | `editor` | `runtime` | The one assembly point: it opens a system directory and a user store and hands out the merged models. |
-| `editor` | `flavor`, `context`, `instance`, `session`, `candidates`, `error` | The core types ([editor](design/editor.md)). |
+| `editor` | `flavor`, `context`, `instance`, `session`, `candidates`, `error`, `sort_options` | The core types ([editor](design/editor.md)). |
 | `editor` | `cursor`, `parse`, `offsets`, `lookup`, `publish`, `predict`, `choose`, `remember`, `aux_text`, `import`, `export_rows` | The operations behind the session and context methods. |
 | (private) | `marshal` | GLib's two phrase-text encodings, `g_utf8_to_ucs4` and `g_ucs4_to_utf8`. |
-| (private) | `util` | The stable sort and the generated string tables. |
+| (private) | `util` | The stable sort and the generated string tables; in test builds, `pin_assert`, which reads the pin site of an assert that a test provokes. |
 
 ### Module dependencies
 
@@ -90,25 +90,30 @@ flowchart BT
     store[dictionary::store]
     io[dictionary::io]
     input[input]
+    ucs4[dictionary::ucs4]
+    packed[dictionary::packed_records]
     values[dictionary values<br/>vocab, single_gram, phrase_item]
     model[dictionary::model]
     data[dictionary::data]
     user[dictionary::user]
     marshal[marshal]
     conv[conversion]
+    sortopts[editor::sort_options]
+    err[editor::error]
     engine[editor::engine]
     runtime[editor::runtime]
     ops[editor operations<br/>context, session, ...]
     capi[C crates]
-    values --> input
-    model --> values
+    values --> ucs4 & packed
+    model --> values & input
     data --> store & io & model & input
     user --> data & store & io & model
-    marshal --> input & values
+    marshal --> values
     conv --> input & model
-    engine --> input & model & conv
-    runtime --> engine & user & data & io & marshal
-    ops --> runtime & engine & conv & user & data & io & marshal
+    err --> conv
+    engine --> input & model & conv & sortopts
+    runtime --> engine & user & data & io & marshal & err
+    ops --> runtime & engine & conv & user & marshal & err & sortopts
     capi --> ops
 ```
 
@@ -136,7 +141,7 @@ Unsafe code is confined by module:
 - The crate root denies `unsafe_code`. Each top-level module that needs none carries `#[forbid(unsafe_code)]`.
 - In `dictionary`, only `io` (its native calls) and each backend's binding modules (`bdb::ffi`, `kyotocabinet::bridge`, `kyotocabinet::ffi`, `tkrzw::bridge`) carry a scoped `#[expect(unsafe_code)]`.
 - In `editor`, only `candidates::c_text` does ([decision](design/editor.md#the-candidate-list)).
-- Each C crate defines its own unsafe marshalling helpers.
+- Each C crate defines its own unsafe marshalling helpers. The C crates duplicate such code because a published crate cannot share source with another, and sharing it would need a fourth published crate.
 - Every unsafe block carries a `// SAFETY:` comment. Clippy checks that the comment is there; review checks the reason.
 
 ### Facades

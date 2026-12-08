@@ -495,7 +495,7 @@ pub(crate) fn packed_to_pinyin_keys(
             if key.with_tone(0).to_packed() == 0 || !key.elements_in_dims() {
                 return None;
             }
-            let syllable = crate::dictionary::vocab::SyllableKey::from_matrix_key(key);
+            let syllable = crate::input::syllable_key::SyllableKey::from_matrix_key(key);
             phrase::toned_key(syllable.index(), key.tone)
         })
         .collect()
