@@ -7,24 +7,26 @@ use crate::dictionary::vocab::{MAX_PHRASE_LENGTH, PhraseText};
 use crate::editor::runtime::RuntimeDict;
 
 use crate::editor::context::Context;
-use crate::editor::flavor::Flavor;
+use crate::editor::flavor::{Flavor, Pinyin, Zhuyin};
 
 /// Why an import did not reach its add.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum ImportError {
-    // The Rust boundary emits one warning and returns false for this failure. There is no
-    // corresponding pin lookup failure.
-    /// The phrase-table probe failed before an add could be planned.
-    #[error("the phrase-table probe failed")]
-    LookupFailed,
+    /// A phrase-table value under the phrase, in the system table or the user table, has a
+    /// partial token tail: its length is not a multiple of four bytes. The pin's entry walk
+    /// reads past such a value (`phrase_large_table3.cpp:32-39`; register row 101), so the
+    /// import refuses it. Nothing is written.
+    #[error("a phrase-table value has a partial token tail")]
+    PartialPhraseTable,
 }
 
 /// What an import add does with one phrase/reading pair before it writes.
 pub(crate) enum ImportPlan {
     /// The supplied phrase or reading was refused before adding it.
     Refuse,
-    /// [`ImportError::LookupFailed`].
-    LookupFailed,
+    /// [`ImportError::PartialPhraseTable`]: a phrase-table value under the phrase has a
+    /// partial token tail.
+    PartialPhraseTable,
     /// The add goes ahead, with the same-library token the phrase table
     /// already holds for the phrase, if any.
     Add {
@@ -37,36 +39,33 @@ pub(crate) enum ImportPlan {
     },
 }
 
-impl<F: Flavor> Context<F> {
+impl Context<Pinyin> {
     /// Imports `phrase` with the full-pinyin reading `pinyin` into library `index`, as
     /// `pinyin_iterator_add_phrase` does (`pinyin.cpp:614-652`, `_add_phrase` at
     /// `:514-611`). `Self::plan_import_pinyin` parses the reading and checks the pair;
     /// `Self::commit_import` then adds it. An absent count uses the default phrase count.
     ///
+    /// Returns whether the pair was added. `false` is a refusal before the add (a reading
+    /// that does not parse to as many keys as the phrase has words, a phrase of no word
+    /// or of sixteen or more, a library with no sub-index), a system library that is not
+    /// loaded, or an add that the store refuses.
+    ///
+    /// A phrase-table search that fails to read finds no token: `_add_phrase` overwrites
+    /// the result of its search (`pinyin.cpp:540`) before anything reads it, and every
+    /// backend answers `SEARCH_NONE` for a failed read.
+    ///
     /// # Errors
     ///
-    /// [`ImportError`] where the phrase-table probe fails. Nothing is written.
+    /// [`ImportError::PartialPhraseTable`] where a phrase-table value under the phrase has a
+    /// partial token tail. Nothing is written.
     ///
     /// # Panics
     ///
     /// Panics where the pin's `_add_phrase` asserts: more than four tokens for the phrase
     /// (`phrase_large_table3.h:95`), two tokens in the target library (`pinyin.cpp:554`),
     /// and a token whose item has another length or other words (`:568`, `:571`).
-    ///
-    /// Each has a check before the call, for a phrase with no NUL. On a session of this
-    /// context, [`Session::phrase_tokens`](crate::editor::Session::phrase_tokens) lists
-    /// the phrase's tokens: the call panics on more than four, and on more than one in
-    /// library `index`. It also panics where
-    /// [`Session::token_phrase`](crate::editor::Session::token_phrase) answers `None`
-    /// for the one in library `index`, an item that is gone while its phrase-table token
-    /// remains, or reads it with another length or text than `phrase`. A check that meets
-    /// words that do not convert cannot compare them, and counts them as different.
-    ///
-    /// The check does not cover a phrase with a NUL in its text.
-    /// [`Session::phrase_tokens`](crate::editor::Session::phrase_tokens) searches the
-    /// full stored words, while the import reads the text as a C string and searches only
-    /// the words before the NUL. A caller rejects such a phrase before it uses the check.
-    pub fn import_pinyin(
+    /// [`Self::can_import`] answers these conditions before the call.
+    pub fn import(
         &mut self,
         index: u8,
         phrase: PhraseText,
@@ -74,99 +73,26 @@ impl<F: Flavor> Context<F> {
         count: Option<u64>,
     ) -> Result<bool, ImportError> {
         let plan = self.plan_import_pinyin(index, phrase, pinyin);
-        self.import(index, plan, count)
+        self.apply_import(index, plan, count)
     }
 
-    /// Imports `phrase` with the direct zhuyin reading `reading` into library `index`, as
-    /// `zhuyin_iterator_add_phrase` does (`zhuyin.cpp:500-534`, `_add_phrase` at
-    /// `:400-458`). An absent count uses the default phrase count.
-    ///
-    /// # Errors
-    ///
-    /// [`ImportError`] where the phrase-table probe fails. Nothing is written.
+    /// Whether [`Self::import`] of this pair gets past the pin's `_add_phrase` asserts:
+    /// `false` where the call would panic there. It parses the reading and searches the
+    /// phrase tables as the import does. Reads only: nothing is written and the context is
+    /// not marked modified. A phrase-table value with a partial token tail does not change
+    /// the answer: the import refuses it with [`ImportError::PartialPhraseTable`] in place
+    /// of an assert.
     ///
     /// # Panics
     ///
-    /// Panics where the pin's `_add_phrase` asserts: more than four tokens for the phrase
-    /// (`phrase_large_table3.h:95`), two tokens in the target library (`zhuyin.cpp:440`),
-    /// and a token whose item has another length or other words (`:454`, `:457`).
-    ///
-    /// Each has a check before the call, for a phrase with no NUL. On a session of this
-    /// context, [`Session::phrase_tokens`](crate::editor::Session::phrase_tokens) lists
-    /// the phrase's tokens: the call panics on more than four, and on more than one in
-    /// library `index`. It also panics where
-    /// [`Session::token_phrase`](crate::editor::Session::token_phrase) answers `None`
-    /// for the one in library `index`, an item that is gone while its phrase-table token
-    /// remains, or reads it with another length or text than `phrase`. A check that meets
-    /// words that do not convert cannot compare them, and counts them as different.
-    ///
-    /// The check does not cover a phrase with a NUL in its text.
-    /// [`Session::phrase_tokens`](crate::editor::Session::phrase_tokens) searches the
-    /// full stored words, while the import reads the text as a C string and searches only
-    /// the words before the NUL. A caller rejects such a phrase before it uses the check.
-    pub fn import_zhuyin(
-        &mut self,
-        index: u8,
-        phrase: PhraseText,
-        reading: &[u8],
-        count: Option<u64>,
-    ) -> Result<bool, ImportError> {
-        let plan = self.plan_import_zhuyin(index, phrase, reading);
-        self.import(index, plan, count)
-    }
-
-    /// Applies one import plan: a refusal is `false`, an add is the add call's answer.
-    fn import(
-        &mut self,
-        index: u8,
-        plan: ImportPlan,
-        count: Option<u64>,
-    ) -> Result<bool, ImportError> {
-        match plan {
-            ImportPlan::Refuse => Ok(false),
-            ImportPlan::LookupFailed => Err(ImportError::LookupFailed),
-            ImportPlan::Add {
-                phrase,
-                keys,
-                original,
-            } => Ok(self.commit_import(index, &phrase, &keys, original, count)),
-        }
-    }
-
-    // The iterator checks length before _add_phrase, pinyin.cpp:639–646 and
-    // zhuyin.cpp:525–532.
-    /// Plans an import for a phrase and its parsed reading. The declared phrase length must
-    /// be between one and fifteen UCS-4 words and equal the number of keys. Admitted pairs
-    /// proceed to [`Self::plan_add`].
+    /// Panics where the pin's phrase-table search asserts, which the check does not cover:
+    /// on Kyoto Cabinet, a row whose body read fails after its size check (`check_result`
+    /// in `PhraseLargeTable3::search`, `phrase_large_table3_kyotodb.cpp:187`). That is a
+    /// store fault inside the call, and it ends as the pin ends.
     #[must_use]
-    pub(crate) fn plan_import(
-        &self,
-        index: u8,
-        phrase: PhraseText,
-        keys: Vec<PinyinKey>,
-    ) -> ImportPlan {
-        asserted(self.probe_import(index, phrase, keys))
-    }
-
-    /// [`Self::plan_import`]'s plan, or the pin site of the assert that the import
-    /// reaches. The import and the fuzz probe read this one condition.
-    fn probe_import(
-        &self,
-        index: u8,
-        phrase: PhraseText,
-        keys: Vec<PinyinKey>,
-    ) -> Result<ImportPlan, &'static str> {
-        let length = phrase.phrase_length();
-        if length == 0 || length >= MAX_PHRASE_LENGTH || length != keys.len() {
-            return Ok(ImportPlan::Refuse);
-        }
-        probe_add(
-            index,
-            &self.runtime.dict(),
-            self.runtime.user_store(),
-            phrase,
-            keys,
-        )
+    pub fn can_import(&self, index: u8, phrase: &PhraseText, pinyin: &[u8]) -> bool {
+        self.probe_import_pinyin(index, phrase.clone(), pinyin)
+            .is_ok()
     }
 
     /// [`Self::plan_import_pinyin`]'s plan, or the pin site of the assert that it reaches.
@@ -183,7 +109,7 @@ impl<F: Flavor> Context<F> {
     }
 
     /// Plans an import of `phrase` with the full-pinyin reading `pinyin`. A reading that
-    /// does not parse refuses. A parsed reading proceeds to `Self::plan_import`.
+    /// does not parse refuses. A parsed reading proceeds to `Self::probe_import`.
     ///
     /// The parser reads bytes, as the pin's does (`pinyin.cpp:638`): the keys before an
     /// invalid UTF-8 sequence stand, and what follows it is never parsed.
@@ -212,22 +138,89 @@ impl<F: Flavor> Context<F> {
     ) -> ImportPlan {
         asserted(self.probe_import_pinyin(index, phrase, pinyin))
     }
+}
 
-    /// Whether [`Self::plan_import_pinyin`] of this pair panics at one of the pin's
-    /// asserts. Reads only. For the in-tree fuzz harness, which skips such a call.
-    #[cfg(fuzzing)]
+impl Context<Zhuyin> {
+    /// Imports `phrase` with the direct zhuyin reading `reading` into library `index`, as
+    /// `zhuyin_iterator_add_phrase` does (`zhuyin.cpp:500-534`, `_add_phrase` at
+    /// `:400-498`). An absent count uses the default phrase count.
+    ///
+    /// Returns whether the pair was added. `false` is a refusal before the add (a reading
+    /// that does not parse to as many keys as the phrase has words, a phrase of no word
+    /// or of sixteen or more, a library with no sub-index), a system library that is not
+    /// loaded, or an add that the store refuses.
+    ///
+    /// A phrase-table search that fails to read finds no token: `_add_phrase` overwrites
+    /// the result of its search (`zhuyin.cpp:426`) before anything reads it, and every
+    /// backend answers `SEARCH_NONE` for a failed read.
+    ///
+    /// # Errors
+    ///
+    /// [`ImportError::PartialPhraseTable`] where a phrase-table value under the phrase has a
+    /// partial token tail. Nothing is written.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin's `_add_phrase` asserts: more than four tokens for the phrase
+    /// (`phrase_large_table3.h:95`), two tokens in the target library (`zhuyin.cpp:440`),
+    /// and a token whose item has another length or other words (`:454`, `:457`).
+    /// [`Self::can_import`] answers these conditions before the call.
+    pub fn import(
+        &mut self,
+        index: u8,
+        phrase: PhraseText,
+        reading: &[u8],
+        count: Option<u64>,
+    ) -> Result<bool, ImportError> {
+        let plan = self.plan_import_zhuyin(index, phrase, reading);
+        self.apply_import(index, plan, count)
+    }
+
+    /// Whether [`Self::import`] of this pair gets past the pin's `_add_phrase` asserts:
+    /// `false` where the call would panic there. It parses the reading and searches the
+    /// phrase tables as the import does. Reads only: nothing is written and the context is
+    /// not marked modified. A phrase-table value with a partial token tail does not change
+    /// the answer: the import refuses it with [`ImportError::PartialPhraseTable`] in place
+    /// of an assert.
+    ///
+    /// # Panics
+    ///
+    /// Panics where the pin's phrase-table search asserts, which the check does not cover:
+    /// on Kyoto Cabinet, a row whose body read fails after its size check (`check_result`
+    /// in `PhraseLargeTable3::search`, `phrase_large_table3_kyotodb.cpp:187`). That is a
+    /// store fault inside the call, and it ends as the pin ends.
     #[must_use]
-    pub(crate) fn import_pinyin_asserts(
+    pub fn can_import(&self, index: u8, phrase: &PhraseText, reading: &[u8]) -> bool {
+        self.probe_import_zhuyin(index, phrase.clone(), reading)
+            .is_ok()
+    }
+
+    /// [`Self::plan_import_zhuyin`]'s plan, or the pin site of the assert that it reaches.
+    fn probe_import_zhuyin(
         &self,
         index: u8,
         phrase: PhraseText,
-        pinyin: &[u8],
-    ) -> bool {
-        self.probe_import_pinyin(index, phrase, pinyin).is_err()
+        reading: &[u8],
+    ) -> Result<ImportPlan, &'static str> {
+        let valid = crate::editor::parse::utf8_prefix(reading);
+        let reading = if valid.len() == reading.len() {
+            valid
+        } else {
+            valid.rfind([' ', '\'']).map_or("", |end| &valid[..=end])
+        };
+        let options = crate::input::OptionBits::USE_TONE | crate::input::OptionBits::FORCE_TONE;
+        let Some(keys) = crate::input::parser::parse_zhuyin_direct(reading, options)
+            .into_iter()
+            .map(|(key, tone)| crate::dictionary::user::toned_key(key.index(), tone))
+            .collect::<Option<Vec<PinyinKey>>>()
+        else {
+            return Ok(ImportPlan::Refuse);
+        };
+        self.probe_import(index, phrase, keys)
     }
 
     /// Plans an import of `phrase` with the direct zhuyin reading `reading`. A reading
-    /// that does not parse refuses. A parsed reading proceeds to `Self::plan_import`.
+    /// that does not parse refuses. A parsed reading proceeds to `Self::probe_import`.
     ///
     /// A reading that is UTF-8 is parsed in full. Before an invalid sequence, the reading
     /// ends after its last ASCII space or apostrophe, or is empty when it has none: the
@@ -245,21 +238,53 @@ impl<F: Flavor> Context<F> {
         phrase: PhraseText,
         reading: &[u8],
     ) -> ImportPlan {
-        let valid = crate::editor::parse::utf8_prefix(reading);
-        let reading = if valid.len() == reading.len() {
-            valid
-        } else {
-            valid.rfind([' ', '\'']).map_or("", |end| &valid[..=end])
-        };
-        let options = crate::input::OptionBits::USE_TONE | crate::input::OptionBits::FORCE_TONE;
-        let Some(keys) = crate::input::parser::parse_zhuyin_direct(reading, options)
-            .into_iter()
-            .map(|(key, tone)| crate::dictionary::user::toned_key(key.index(), tone))
-            .collect::<Option<Vec<PinyinKey>>>()
-        else {
-            return ImportPlan::Refuse;
-        };
-        self.plan_import(index, phrase, keys)
+        asserted(self.probe_import_zhuyin(index, phrase, reading))
+    }
+}
+
+impl<F: Flavor> Context<F> {
+    /// Applies one import plan: a refusal is `false`, a partial phrase-table value is the
+    /// error, an add is the add call's answer.
+    fn apply_import(
+        &mut self,
+        index: u8,
+        plan: ImportPlan,
+        count: Option<u64>,
+    ) -> Result<bool, ImportError> {
+        match plan {
+            ImportPlan::Refuse => Ok(false),
+            ImportPlan::PartialPhraseTable => Err(ImportError::PartialPhraseTable),
+            ImportPlan::Add {
+                phrase,
+                keys,
+                original,
+            } => Ok(self.commit_import(index, &phrase, &keys, original, count)),
+        }
+    }
+
+    // The iterator checks length before _add_phrase, pinyin.cpp:639–646 and
+    // zhuyin.cpp:525–532.
+    /// The plan of an import for a phrase and its parsed reading, or the pin site of the
+    /// assert that the import reaches. The declared phrase length must be between one and
+    /// fifteen UCS-4 words and equal the number of keys. Admitted pairs proceed to
+    /// [`probe_add`]. The import and the check of each flavour read this one condition.
+    fn probe_import(
+        &self,
+        index: u8,
+        phrase: PhraseText,
+        keys: Vec<PinyinKey>,
+    ) -> Result<ImportPlan, &'static str> {
+        let length = phrase.phrase_length();
+        if length == 0 || length >= MAX_PHRASE_LENGTH || length != keys.len() {
+            return Ok(ImportPlan::Refuse);
+        }
+        probe_add(
+            index,
+            &self.runtime.dict(),
+            self.runtime.user_store(),
+            phrase,
+            keys,
+        )
     }
 
     // _add_phrase probes the existing tokens first, pinyin.cpp:569–604.
@@ -366,8 +391,9 @@ fn probe_add(
     keys: Vec<PinyinKey>,
 ) -> Result<ImportPlan, &'static str> {
     let length = phrase.phrase_length();
-    let Ok(tokens) = phrase_table_tokens(user, dict, &phrase) else {
-        return Ok(ImportPlan::LookupFailed);
+    let words: Vec<u32> = phrase.outward_words().collect();
+    let Ok(tokens) = phrase_table_tokens(dict, user, &words) else {
+        return Ok(ImportPlan::PartialPhraseTable);
     };
     if tokens.len() > 4 {
         return Err("phrase_large_table3.h:95");
@@ -419,17 +445,27 @@ fn probe_add(
     })
 }
 
-/// Search the system table followed by the user table, then concatenate the
-/// per-library arrays as `reduce_tokens` does. Duplicates remain
-/// observable.
+/// The phrase table's tokens for `words`: the system table's search, then the user
+/// table's, concatenated per library as `reduce_tokens` does; duplicates remain observable.
+/// A table that fails to read adds no token: `_add_phrase` overwrites the search's result
+/// (`pinyin.cpp:540`, `zhuyin.cpp:426`) before it reads it, and each table's search
+/// answers a failed read as a miss. The one failure that reaches here is a value whose
+/// length is not a multiple of four bytes, which the pin's entry walk reads past
+/// (`phrase_large_table3.cpp:32-39`; register row 101): the system table's decode refuses
+/// it, and so does the user table's `search_bytes`.
 fn phrase_table_tokens(
-    user: &UserStore,
     dict: &RuntimeDict<'_>,
-    phrase: &PhraseText,
-) -> Result<Vec<u32>, ()> {
-    let words: Vec<u32> = phrase.outward_words().collect();
-    let mut tokens = dict.system().tokens_for_ucs4(&words).map_err(|_| ())?;
-    tokens.extend(user.phrase_table_tokens_for_ucs4(&words).map_err(|_| ())?);
+    user: &UserStore,
+    words: &[u32],
+) -> Result<Vec<u32>, ImportError> {
+    let mut tokens = dict
+        .system()
+        .tokens_for_ucs4(words)
+        .map_err(|_| ImportError::PartialPhraseTable)?;
+    tokens.extend(
+        user.phrase_table_tokens_for_ucs4(words)
+            .map_err(|_| ImportError::PartialPhraseTable)?,
+    );
     tokens.retain(|token| dict.phrase_table_token_enabled(*token));
     crate::dictionary::model::sort_tokens_by_library(&mut tokens);
     Ok(tokens)

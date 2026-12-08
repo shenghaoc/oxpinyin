@@ -125,7 +125,9 @@ impl Context<Pinyin> {
         };
         let plan = self.plan_add(USER_DICTIONARY, phrase.clone(), keys);
         let (phrase, keys) = match plan {
-            ImportPlan::Refuse | ImportPlan::LookupFailed => return false,
+            // A phrase-table value with a partial token tail refuses the add, as the
+            // store's own refusal of such a record does (register row 101).
+            ImportPlan::Refuse | ImportPlan::PartialPhraseTable => return false,
             // The plan hands the phrase and keys back unchanged.
             ImportPlan::Add { phrase, keys, .. } => (phrase, keys),
         };

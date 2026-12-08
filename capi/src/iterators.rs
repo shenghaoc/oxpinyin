@@ -7,7 +7,7 @@
 use std::os::raw::{c_char, c_int};
 use std::ptr;
 
-use oxpinyin::editor::{BigramExportError, BigramExportWalk, BigramStep, ImportError};
+use oxpinyin::editor::{BigramExportError, BigramExportWalk, BigramStep};
 
 use crate::ffi::{
     backing_mut, backing_ref, borrow_or_return, malloc_cstr, malloc_cstr_chunks, strconcat_pair,
@@ -194,13 +194,14 @@ pub unsafe extern "C" fn pinyin_iterator_add_phrase(
     // The library asserts where the pin does: the `reduce_tokens` count
     // (`phrase_large_table3.h:95`) and `_add_phrase`'s asserts
     // (`pinyin.cpp:554`, `:568`, `:571`), before either add call.
-    match context.core.import_pinyin(index, phrase, pinyin, count) {
-        Ok(added) => added,
-        Err(ImportError::LookupFailed) => {
-            crate::ffi::log_warning("pinyin_iterator_add_phrase: phrase-table lookup failed");
-            false
-        }
-    }
+    // Class (b), register row 101: `ImportError::PartialPhraseTable`, a phrase-table
+    // value with a partial token tail, which the pin's entry walk reads past
+    // (`phrase_large_table3.cpp:32-39`). `false` with nothing on stderr, as the store's
+    // refusal of such a record answers through `pinyin_mask_out`.
+    context
+        .core
+        .import(index, phrase, pinyin, count)
+        .unwrap_or(false)
 }
 
 /// The phrase and the reading of `pinyin_iterator_add_phrase` (`pinyin.cpp:614-638`), for
@@ -638,5 +639,5 @@ pub unsafe fn oxpinyin_import_aborts(
     // SAFETY: This fuzz API guarantees Strings: both pointers name live
     // NUL-terminated strings, unchanged for this call.
     let (phrase, pinyin) = unsafe { import_pair(phrase, pinyin) };
-    oxpinyin::__internal::import_pinyin_asserts(&context.core, handle.index, phrase, pinyin)
+    !context.core.can_import(handle.index, &phrase, pinyin)
 }

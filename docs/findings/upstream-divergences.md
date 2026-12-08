@@ -243,9 +243,9 @@ An entry holds nothing else.
 ### A partial phrase-table token tail cannot terminate the entry walk (policy row 101, class (b))
 
 - **Pin:** `PhraseTableEntry` walks four-byte tokens with `iter != end` over the raw byte end (`src/storage/phrase_large_table3.cpp:32-39`, `:57-65`, `:74-81`, `:103-117`), so a value of `4k + r` bytes, `1 <= r <= 3`, is read past the record.
-- **oxpinyin:** The native tree keeps the raw record across load and save. `UserPhraseTable::tokens` reads it on demand, and `phrase_table::search_bytes` refuses it with `StoreError::InvalidInput`.
+- **oxpinyin:** The native tree keeps the raw record across load and save. `UserPhraseTable::tokens` reads it on demand, and `phrase_table::search_bytes` refuses it with `StoreError::InvalidInput`. The import refuses such a value under the phrase, in the system table or the user table, before any change: `Context<Pinyin>::import` and `Context<Zhuyin>::import` answer `Err(ImportError::PartialPhraseTable)`, `pinyin_iterator_add_phrase` and `zhuyin_iterator_add_phrase` answer `false` with nothing on stderr, and `remember_user_input` stores no path through it. `UserStore::add_system_phrase_in` checks the user record before the merge into a shipped item, as `check_add` does.
 - **Decision:** accepted, class (b): an out-of-bounds read.
-- **Tests:** `a_partial_phrase_table_record_is_refused_before_any_change` (`src/dictionary/user/store_libpinyin.rs`).
+- **Tests:** `a_partial_phrase_table_record_is_refused_before_any_change` (`src/dictionary/user/store_libpinyin.rs`), `an_import_into_a_slot_without_a_sub_index_is_refused` (`src/editor/import/tests.rs`).
 
 ### A reloaded library's dropped item stays in the user index tables, and a candidate walk dereferences it (policy row 102, class (b))
 

@@ -6,8 +6,6 @@
 
 use std::os::raw::{c_char, c_int};
 
-use oxpinyin::editor::ImportError;
-
 use crate::state::{ContextOwner, context_owner, owner_mut};
 use crate::types::{ImportIterator, ZhuyinContext};
 
@@ -111,13 +109,14 @@ pub unsafe extern "C" fn zhuyin_iterator_add_phrase(
     // The library asserts where the pin does: the `reduce_tokens` count
     // (`phrase_large_table3.h:95`) and `_add_phrase`'s asserts
     // (`zhuyin.cpp:440`, `:454`, `:457`), before either add call.
-    match context.core.import_zhuyin(index, phrase, pinyin, count) {
-        Ok(added) => added,
-        Err(ImportError::LookupFailed) => {
-            crate::ffi::log_warning("zhuyin_iterator_add_phrase: phrase-table lookup failed");
-            false
-        }
-    }
+    // Class (b), register row 101: `ImportError::PartialPhraseTable`, a phrase-table
+    // value with a partial token tail, which the pin's entry walk reads past
+    // (`phrase_large_table3.cpp:32-39`). `false` with nothing on stderr, as the store's
+    // refusal of such a record answers through `zhuyin_mask_out`.
+    context
+        .core
+        .import(index, phrase, pinyin, count)
+        .unwrap_or(false)
 }
 
 /// The phrase and the direct reading of `zhuyin_iterator_add_phrase`

@@ -16,16 +16,32 @@ fn keys(count: usize) -> Vec<PinyinKey> {
 }
 
 // 074a2219 pinyin.cpp:536–608 checks nonempty matching phrase and key lengths.
+// The public import answers only `false`; the probe shows that the plan is the
+// refusal, not an add.
 #[rstest::rstest]
 #[case::empty("", 0)]
 #[case::fewer_keys("阿阿", 1)]
 #[case::sixteen_characters("阿阿阿阿阿阿阿阿阿阿阿阿阿阿阿阿", 16)]
 fn the_length_gate_refuses_before_the_phrase_table(#[case] phrase: &str, #[case] count: usize) {
     let user = tempfile::tempdir().expect("user dir");
-    let context = native_context::<crate::editor::Pinyin>(&system_dir(), user.path());
+    let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), user.path());
+    let reading = vec!["a1"; count].join("'");
+    assert_eq!(
+        pinyin_import_keys(&reading).map(|keys| keys.len()),
+        Some(count)
+    );
+    assert_eq!(
+        context.import(
+            USER_DICTIONARY,
+            PhraseText::from(phrase),
+            reading.as_bytes(),
+            None
+        ),
+        Ok(false)
+    );
     assert!(matches!(
-        context.plan_import(USER_DICTIONARY, PhraseText::from(phrase), keys(count)),
-        ImportPlan::Refuse
+        context.probe_import(USER_DICTIONARY, PhraseText::from(phrase), keys(count)),
+        Ok(ImportPlan::Refuse)
     ));
 }
 
@@ -39,12 +55,12 @@ fn a_committed_user_add_is_the_same_library_token_of_the_next_plan() {
         phrase: planned,
         keys: planned_keys,
         original: None,
-    } = context.plan_import(USER_DICTIONARY, phrase.clone(), keys(2))
+    } = context.plan_add(USER_DICTIONARY, phrase.clone(), keys(2))
     else {
         panic!("a new user phrase is added with no same-library token");
     };
     assert!(context.commit_import(USER_DICTIONARY, &planned, &planned_keys, None, None));
-    let ImportPlan::Add { original, .. } = context.plan_import(USER_DICTIONARY, phrase, keys(2))
+    let ImportPlan::Add { original, .. } = context.plan_add(USER_DICTIONARY, phrase, keys(2))
     else {
         panic!("the phrase adds again");
     };
@@ -76,6 +92,7 @@ fn an_import_finds_the_token_of_its_library_under_high_bits() {
     assert!(
         matches!(plan(&context, 7, "龘龘", "da4'da4"), ImportPlan::Add {original: Some(found), ..} if found == token | 0x8000_0000)
     );
+    assert!(context.can_import(7, &PhraseText::from("龘龘"), b"da4'da4"));
     assert_eq!(
         import_native(&mut context, 7, &[("龘龘", "da4'da4", 5)]),
         [true]
@@ -95,6 +112,7 @@ fn import_refuses_two_tokens_of_one_library_under_high_bits() {
     native_context::<crate::editor::Pinyin>(&system_dir(), &user.path).finish();
     set_phrase_table_row(&user.path, "你好", &[0x0700_0001, 0x8700_0002]);
     let context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
+    assert!(!context.can_import(7, &PhraseText::from("你好"), b"ni'hao"));
     let _ = plan(&context, 7, "你好", "ni'hao");
 }
 
@@ -110,6 +128,7 @@ fn an_import_refuses_five_tokens_before_the_library_refusal() {
             [true]
         );
     }
+    assert!(!context.can_import(8, &PhraseText::from("你好"), b"ni3'hao3"));
     let _ = plan(&context, 8, "你好", "ni3'hao3");
 }
 
@@ -119,12 +138,15 @@ fn an_import_refuses_five_tokens_before_the_library_refusal() {
 fn adding_a_user_phrase_again_after_a_reload_refuses_the_missing_item() {
     let user = TempUserDir::new("reload-reuse");
     let mut context = native_context::<crate::editor::Zhuyin>(&system_dir(), &user.path);
+    let phrase = PhraseText::from("好你");
+    assert!(context.can_import(7, &phrase, "ㄏㄠˇ ㄋㄧˇ".as_bytes()));
     assert_eq!(
         import_native(&mut context, 7, &[("好你", "ㄏㄠˇ ㄋㄧˇ", 50)]),
         [true]
     );
     assert!(context.unload_phrase_library(7));
     assert!(context.load_phrase_library(7, &mut crate::editor::test_fixture::print_event));
+    assert!(!context.can_import(7, &phrase, "ㄏㄠˇ ㄋㄧˇ".as_bytes()));
     let _ = plan(&context, 7, "好你", "ㄏㄠˇ ㄋㄧˇ");
 }
 
@@ -160,11 +182,15 @@ fn an_index_token_with_another_item_refuses_import(
     let _ = plan(&context, 7, "你好", imported);
 }
 
-// 074a2219 pinyin.cpp:588–608 requires a target sub-index.
+// 074a2219 pinyin.cpp:588–608 requires a target sub-index. A phrase-table value with a
+// partial token tail under the phrase, in the user table or the system table, refuses with
+// the import error before any change (register row 101): the pin's entry walk reads past
+// it (phrase_large_table3.cpp:32–39). The check's answer does not change.
 #[test]
 fn an_import_into_a_slot_without_a_sub_index_is_refused() {
+    let system = TempSystemDir::new("import-no-sub-index");
     let user = TempUserDir::new("import-no-sub-index");
-    let mut context = native_context::<crate::editor::Pinyin>(&system_dir(), &user.path);
+    let mut context = native_context::<crate::editor::Pinyin>(&system.path, &user.path);
     for library in [0, 15, 16, 255] {
         assert!(matches!(
             plan(&context, library, "你好", "nihao"),
@@ -175,6 +201,33 @@ fn an_import_into_a_slot_without_a_sub_index_is_refused() {
             [false]
         );
     }
+    assert_eq!(export_native(&context, 7), []);
+    let shipped = tokens(&context, "你");
+    assert_eq!(shipped.len(), 1);
+    assert_eq!(tokens(&context, "他"), []);
+    context.finish();
+    drop(context);
+    // A partial tail in the user table under `你`, which library 1 ships, and one in
+    // the system table under `他`, which no library ships.
+    set_phrase_table_value(&user.path, "你", &[0x05, 0x00, 0x00, 0x01, 0x09]);
+    set_system_phrase_table_value(&system.path, "他", &[0x05, 0x00, 0x00, 0x02, 0x09]);
+    let mut context = native_context::<crate::editor::Pinyin>(&system.path, &user.path);
+    for (text, reading) in [("你", "ni3"), ("他", "ta1")] {
+        let phrase = PhraseText::from(text);
+        for library in [1, 7] {
+            assert!(context.can_import(library, &phrase, reading.as_bytes()));
+            assert!(matches!(
+                plan(&context, library, text, reading),
+                ImportPlan::PartialPhraseTable
+            ));
+            assert_eq!(
+                context.import(library, phrase.clone(), reading.as_bytes(), None),
+                Err(ImportError::PartialPhraseTable)
+            );
+        }
+    }
+    assert_eq!(tokens(&context, "你"), shipped);
+    assert_eq!(tokens(&context, "他"), []);
     assert_eq!(export_native(&context, 7), []);
 }
 

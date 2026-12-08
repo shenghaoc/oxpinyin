@@ -168,7 +168,7 @@ The cost of this choice is one method with unsafe code, `text_c_str` in `editor:
 
 Each session operation that can fail has its own error enum:
 `ParseError`, `SegmentError`, `GuessError`, `CandidatesError`, `ChooseError`, `ChoosePredictedError`, `RemoveError`, `RememberError`, `TrainError` and `CharacterOffsetError` in `editor::error`.
-`SaveError`, `MaskOutError` and `AddonLoadError` are in `context`, and `BigramExportError` is in `export_rows`.
+`SaveError`, `MaskOutError` and `AddonLoadError` are in `context`, `ImportError` is in `import`, and `BigramExportError` is in `export_rows`.
 An enum holds only the failures that the pin returns and the registered refusals.
 An event that does not end the call goes to a sink that the operation borrows (`editor::Event`), and `OpenError` carries a failed open's cause and path.
 
@@ -274,7 +274,7 @@ New methods of `UserModel` and `LanguageModel` get defaults that keep the earlie
 Each C crate holds its own glue: C string and file-name decoding, the binding of C `stderr`, the text of each line that the pin's glue writes, the getter buffers and the static key slots.
 The `capi` and `zhuyin-capi` source trees share one module split (`candidates`, `config`, `context`, `cursor`, `dict`, `ffi`, `instance`, `iterators`, `keys`, `live`, `parse`, `phrase`, `sentence`, `state`, `types`), as the pin has one glue file per library. `capi` adds `predict`, `text` and `user_data` for the calls that only libpinyin has.
 A C entry point calls one library method; the engine logic stays in `oxpinyin`.
-The C crates use only the public modules; their fuzz probes (`cfg(fuzzing)`) also name `__internal`.
+The C crates use only the public modules; their fuzz probes (`cfg(fuzzing)`) call the library's public checks, such as `Session::can_train` and `Context::can_import`.
 
 Decision: a shared ABI crate for both C crates was rejected. The two glue files of the pin differ in their diagnostics and failure shapes, and a shared crate would need a flag for each difference.
 
