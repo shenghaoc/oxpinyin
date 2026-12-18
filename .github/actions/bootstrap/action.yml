@@ -163,7 +163,7 @@ runs:
     # on (its default) and fallback is off, so a tool the action cannot install
     # from a release fails the job. The action has no retry or timeout input;
     # its downloads retry inside the script.
-    - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+    - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
       if: steps.tools.outputs.wanted != ''
       with:
         tool: ${{ steps.tools.outputs.wanted }}
