@@ -517,7 +517,7 @@ A release is tagged when these conditions hold:
 4. The frozen pins are unchanged since the last verified run, or they are verified again ([goldens and pins](runbooks/goldens-and-pins.md)).
 5. The [version streams](#the-four-version-streams) agree: the drop-in identity is the pin's libpinyin version, and the crate version is the workspace's `0.x` lockstep.
 
-The crates.io pre-release is a separate step. From the merged release commit, `cargo publish --dry-run -p oxpinyin -p oxpinyin-capi -p oxzhuyin-capi` runs first, then the same command without `--dry-run`.
+The crates.io release is a separate step. From the merged release commit, `cargo publish --dry-run -p oxpinyin -p oxpinyin-capi -p oxzhuyin-capi` runs first, then the same command without `--dry-run`.
 That commit is tagged, and a GitHub release is published for the tag, marked as a pre-release when the tag has a pre-release suffix.
 The three `.crate` archives omit the `#[cfg(test)]` files (negated `include` patterns in each manifest), and the `rust` job of CI builds each archive.
 
