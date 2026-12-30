@@ -355,8 +355,9 @@ A bare `cargo cinstall` without the wrapper leaves the incomplete file.
 `pkgdatadir` follows upstream's convention exactly: it points one level *above* the data, at `${libdir}/libpinyin`.
 The model is in `${pkgdatadir}/data`: `table.conf`, the phrase and pinyin indexes, `bigram.db` and the chunk file of each library.
 `pinyin_init` and `zhuyin_init` take that `data` directory as their `systemdir`.
-They fail closed (NULL) on a missing or unreadable model, including a model in the wrong store format.
-For that reason, each release lane is built under the one backend that matches the distribution's data ([Release artifacts](#release-artifacts-release-packagesyml)).
+They return NULL when the open fails, as for a missing or refused `table.conf`.
+A database in another store format does not fail the init, as it does not fail the pin's: the context opens and its lookups find nothing.
+For that reason, each release lane is built under the one backend that matches the distribution's data, and its smoke programs fail when a guess has no candidate ([Release artifacts](#release-artifacts-release-packagesyml)).
 
 **The library install ships no data of its own**, except the Arch release package.
 The distributions' `libpinyin-data` (Debian, Fedora) stays in place and is read as it is.
