@@ -427,6 +427,10 @@ jobs:
           # and a NULL context is a failed gate, not a diagnostic: the
           # whole point of the drop-in is reading the data already on the
           # system, so a package whose init fails against it must not ship.
+          # Init also returns a context when a database is in another store
+          # format, as the pin's does; its lookups then find nothing. Each
+          # program therefore parses a word (ni hao) and fails when the
+          # guess has no candidate.
           cat > smoke_pinyin.c <<'EOF'
           #include <stdbool.h>
           #include <pinyin.h>
@@ -436,8 +440,15 @@ jobs:
             pinyin_context_t *c = pinyin_init(argv[1], argv[2]);
             printf("pinyin=%p\n", (void *)c);
             if (c == NULL) return 1;
+            pinyin_instance_t *i = pinyin_alloc_instance(c);
+            guint n = 0;
+            pinyin_parse_more_full_pinyins(i, "nihao");
+            pinyin_guess_candidates(i, 0, SORT_BY_PHRASE_LENGTH_AND_FREQUENCY);
+            pinyin_get_n_candidate(i, &n);
+            printf("pinyin candidates=%u\n", n);
+            pinyin_free_instance(i);
             pinyin_fini(c);
-            return 0;
+            return n == 0 ? 1 : 0;
           }
           EOF
           cat > smoke_zhuyin.c <<'EOF'
@@ -449,8 +460,15 @@ jobs:
             zhuyin_context_t *c = zhuyin_init(argv[1], argv[2]);
             printf("zhuyin=%p\n", (void *)c);
             if (c == NULL) return 1;
+            zhuyin_instance_t *i = zhuyin_alloc_instance(c);
+            guint n = 0;
+            zhuyin_parse_more_chewings(i, "su3cl3");
+            zhuyin_guess_candidates_after_cursor(i, 0);
+            zhuyin_get_n_candidate(i, &n);
+            printf("zhuyin candidates=%u\n", n);
+            zhuyin_free_instance(i);
             zhuyin_fini(c);
-            return 0;
+            return n == 0 ? 1 : 0;
           }
           EOF
           cc smoke_pinyin.c -o smoke_pinyin $(pkg-config --cflags --libs libpinyin) \
@@ -464,8 +482,8 @@ jobs:
           SYSDATA="$(pkg-config --variable=pkgdatadir libpinyin)/data"
           [ -f "$SYSDATA/table.conf" ] || fail "no model at $SYSDATA (table.conf missing)"
           USERDIR="$(mktemp -d)"
-          ./smoke_pinyin "$SYSDATA" "$USERDIR" || fail "pinyin_init on the system model at $SYSDATA"
-          ./smoke_zhuyin "$SYSDATA" "$USERDIR" || fail "zhuyin_init on the system model at $SYSDATA"
+          ./smoke_pinyin "$SYSDATA" "$USERDIR" || fail "pinyin init or lookup on the system model at $SYSDATA"
+          ./smoke_zhuyin "$SYSDATA" "$USERDIR" || fail "zhuyin init or lookup on the system model at $SYSDATA"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
