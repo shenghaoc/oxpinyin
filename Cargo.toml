@@ -16,7 +16,7 @@ include = [
     "!/src/**/tests.rs",
     "!/src/**/tests/**",
 ]
-description = "Pinyin and Zhuyin parsing, decoding, and model storage, with a supported Rust API. Pre-releases make no compatibility promise."
+description = "Pinyin and Zhuyin parsing, decoding, and model storage, with a supported Rust API."
 keywords = ["pinyin", "zhuyin", "bopomofo", "chinese", "input-method"]
 categories = ["text-processing", "internationalization"]
 
@@ -110,8 +110,8 @@ members = ["capi", "zhuyin-capi", "utils", "repl", "tool-support", "tools/abi", 
 default-members = [".", "capi", "zhuyin-capi", "utils", "repl", "tool-support"]
 
 [workspace.package]
-# Lockstep 0.x while pre-1.0. The beta precedes the first 0.1.0 release.
-version = "0.1.0-beta.2"
+# Lockstep 0.x while pre-1.0.
+version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/shenghaoc/oxpinyin"
@@ -171,7 +171,7 @@ num_enum = { version = "0.7.6", default-features = false }
 # features, in the manifests that use them. Each crate's [features] block
 # forwards a backend to every dependency of its own that selects one. A crate
 # that is built on its own keeps its `default` and peer features.
-oxpinyin = { path = ".", version = "=0.1.0-beta.2", default-features = false }
+oxpinyin = { path = ".", version = "=0.1.0", default-features = false }
 bindgen = { version = "0.73.2", default-features = false, features = ["logging", "runtime"] }
 # The parser option word (oxpinyin OptionBits); no dependencies of its own.
 bitflags = "2.13"
