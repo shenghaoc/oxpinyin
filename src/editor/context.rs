@@ -125,12 +125,14 @@ pub enum SaveError {
     /// Nothing changed since the last save: the pin's `false` (`pinyin.cpp:1137-1138`).
     #[error("the profile is not modified")]
     NotModified,
-    /// A loaded system library could not be mapped again (register row 76). The save
-    /// stopped there, and the profile stays modified.
+    /// A loaded system library could not be mapped again
+    /// ([register entry](https://github.com/shenghaoc/oxpinyin/blob/main/docs/findings/upstream-divergences.md#mmap-s-failed-a-system-library-the-pin-cannot-map-and-the-empty-chunk-it-dies-on-policy-row-76)).
+    /// The save stopped there, and the profile stays modified.
     #[error("a system library could not be mapped again")]
     RemapFailed,
-    /// A file is too large for its format (register row 112). The save stopped before
-    /// the copy, and the profile stays modified.
+    /// A user chunk or journal copy reaches 2^31 bytes, where the pin's copy is unsafe
+    /// ([register entry](https://github.com/shenghaoc/oxpinyin/blob/main/docs/findings/upstream-divergences.md#an-oversized-user-chunk-or-journal-bulk-save-policy-row-112)).
+    /// The save stopped before the copy, and the profile stays modified.
     #[error("a file is too large to save")]
     TooLarge,
     /// The store could not encode or compact the profile.
@@ -762,7 +764,8 @@ impl Context<Pinyin> {
     /// index answers `false` and changes nothing. GBK answers `true`, also when it is
     /// already unloaded: the library's sub-index goes with everything the session
     /// changed in it and its share of the facade total, as an in-memory transition. Nothing
-    /// is written to disk, and the pin has no failing site (policy row 103).
+    /// is written to disk, and the pin has no failing site
+    /// ([register entry](https://github.com/shenghaoc/oxpinyin/blob/main/docs/findings/upstream-divergences.md#a-library-unload-or-reload-writes-nothing-to-the-user-store-policy-row-103)).
     ///
     /// The refusal is more than parity. A context that unloaded the libraries that the pin
     /// keeps can reach a facade total of zero ([`Self::unigram_total`]), a state the pin has
@@ -867,7 +870,8 @@ impl Context<Zhuyin> {
     /// answers `false` and changes nothing. Any other index answers `true`, also when it is
     /// already unloaded: the library's sub-index goes with everything the session
     /// changed in it and its share of the facade total, as an in-memory transition. Nothing
-    /// is written to disk, and the pin has no failing site (policy row 103).
+    /// is written to disk, and the pin has no failing site
+    /// ([register entry](https://github.com/shenghaoc/oxpinyin/blob/main/docs/findings/upstream-divergences.md#a-library-unload-or-reload-writes-nothing-to-the-user-store-policy-row-103)).
     ///
     /// The refusal is more than parity. A context that unloaded the libraries that the pin
     /// keeps can reach a facade total of zero ([`Self::unigram_total`]), a state the pin has
