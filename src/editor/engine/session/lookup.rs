@@ -603,14 +603,15 @@ where
         crate::conversion::error::abort_toned_incomplete(path, tones);
         // One search per table answers the rows and `SEARCH_CONTINUED`
         // (`search_matrix`, `pinyin.cpp:2231-2256` at 074a2219). A typed
-        // tone already filters the rows there (`pinyin_phrase3.h:97-105`).
+        // tone already filters the rows of both tables there
+        // (`pinyin_phrase3.h:97-105`).
         let (failed_item, extends) = self
             .dictionary
             .candidate_search_into(path, tones, entries, row);
         unreadable.append(failed_item, *span_start, end);
         **continued |= extends;
         append_scan_entries(entries.drain(..), end, CandidateKind::Phrase, system);
-        **continued |= self.dictionary.search_addon_into(path, entries, row);
+        **continued |= self.dictionary.search_addon_into(path, tones, entries, row);
         append_scan_entries(entries.drain(..), end, CandidateKind::Addon, addon);
     }
 }

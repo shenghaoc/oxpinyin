@@ -1817,6 +1817,41 @@ fn addon_candidate_continuation_uses_its_row_read() {
     }
 }
 
+// Basis: pinyin.cpp:2231-2239 and pinyin_phrase3.h:97-105 at 074a2219.
+#[test]
+fn addon_candidates_keep_the_typed_tone() {
+    use native_fixture::{AddonItem, addon_system};
+    let ba4 = [crate::input::parser::PhoneticKey::from_pinyin("ba")
+        .expect("complete key")
+        .with_tone(4)
+        .to_packed()];
+    let scratch = tempfile::tempdir().expect("scratch");
+    let system = addon_system(
+        &system_dir(),
+        scratch.path(),
+        &[AddonItem {
+            text: &[u32::from('甲')],
+            readings: &[(&ba4, 5)],
+            indexed_as: &ba4,
+            unigram: 15,
+        }],
+    );
+    let user = TempUserDir::new("addon-tone");
+    let mut runtime = Runtime::open(&system, Some(&user.path)).unwrap();
+    assert!(runtime.load_system_addon_reporting(4).unwrap());
+    let mut state = native_session(OptionBits::USE_TONE);
+    for (input, offered) in [("ba4", true), ("ba", true), ("ba1", false)] {
+        state.bind(&runtime).replace_raw(input).unwrap();
+        assert_eq!(
+            normal_texts(&runtime, &mut state)
+                .iter()
+                .any(|text| text == "甲"),
+            offered,
+            "{input}"
+        );
+    }
+}
+
 fn gbk_tokens(runtime: &Runtime, state: &mut NativeState) -> Vec<u32> {
     state
         .bind(runtime)

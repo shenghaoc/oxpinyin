@@ -175,7 +175,9 @@ pub trait Dictionary {
     ) -> (UnreadableRows, bool);
 
     /// Reads addon candidates into a caller-owned buffer and returns the
-    /// same search's `SEARCH_CONTINUED` bit.
+    /// same search's `SEARCH_CONTINUED` bit. `tones` filters the rows as in
+    /// [`Self::candidate_search_into`]: the pin searches both tables with
+    /// the same toned matrix (`pinyin.cpp:2231-2239` at 074a2219).
     ///
     /// The default lookup uses [`Self::candidate_search_into`]. A separate
     /// pass keeps addon tokens distinct from `MERGED_DICTIONARY` tokens
@@ -184,6 +186,7 @@ pub trait Dictionary {
     fn search_addon_into(
         &self,
         syllables: &[Self::Syllable],
+        tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         row: &mut Vec<u8>,
     ) -> bool;
@@ -522,6 +525,7 @@ impl<T: PhraseList> Dictionary for T {
     fn search_addon_into(
         &self,
         syllables: &[Self::Syllable],
+        _tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         _row: &mut Vec<u8>,
     ) -> bool {
