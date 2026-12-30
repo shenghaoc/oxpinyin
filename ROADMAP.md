@@ -21,10 +21,12 @@ Stage 2 replaces how existing required work is represented or performed, in idio
 
 ### Exit gate: the third bug-for-bug sweep
 
-- Run every differential on all three cells.
-- Check every divergence-register row against the pin's source.
-- Include the round-2 audit items carried to round 3 (#573).
-- Record language artefacts under the [internal-language-artefact rule](docs/findings/compatibility-policy.md#internal-language-artefacts); do not reproduce them.
+The sweep has checked every divergence-register entry against the pin's source, with the round-2 audit items carried to round 3 (#573).
+Its corrections are in the [register](docs/findings/upstream-divergences.md).
+Language artefacts are recorded under the [internal-language-artefact rule](docs/findings/compatibility-policy.md#internal-language-artefacts) and are not reproduced.
+
+One part remains: every differential on all three cells.
+The [release coverage](docs/runbooks/verification.md#3-sweep-and-release-coverage) of 0.1.0 is that run.
 
 ### Open items in the algorithm record
 
