@@ -40,16 +40,13 @@ pub unsafe extern "C" fn zhuyin_set_chewing_scheme(
     scheme: c_int,
 ) -> bool {
     let ctx = borrow_or_return!(context, context_mut, false);
-    let Some(scheme) = oxpinyin::input::ZhuyinScheme::try_from(scheme)
-        .ok()
-        .filter(|scheme| *scheme != oxpinyin::input::ZhuyinScheme::StandardDvorak)
-    else {
-        // Register rows 5c and 5d: the dvorak slot (7) falls through to
-        // `zhuyin_parser2.cpp:295`, every out-of-enum value to
-        // `zhuyin.cpp:736`, both `abort()`, with the old parser already
-        // deleted in memory (`:710-711`).
+    let Ok(scheme) = oxpinyin::input::ZhuyinScheme::try_from(scheme) else {
+        // Register row 5d: every out-of-enum value reaches `zhuyin.cpp:736`,
+        // `abort()`, with the old parser already deleted in memory (`:710-711`).
         std::process::abort();
     };
+    // Register row 5c: the library aborts for the dvorak slot (7)
+    // (`zhuyin_parser2.cpp:295`).
     ctx.core.set_zhuyin_scheme(scheme);
     true
 }

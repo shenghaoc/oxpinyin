@@ -193,8 +193,20 @@ impl<F: Flavor> Context<F> {
         F::set_full_scheme(&mut self.schemes, scheme);
     }
 
+    // pinyin_set_zhuyin_scheme, pinyin.cpp:1161-1192; zhuyin_set_chewing_scheme,
+    // zhuyin.cpp:708-739.
     /// Selects the zhuyin scheme.
+    ///
+    /// # Aborts
+    ///
+    /// Aborts for [`ZhuyinScheme::StandardDvorak`], where the pin's
+    /// `ZhuyinSimpleParser2::set_scheme` calls `abort()`
+    /// (`zhuyin_parser2.cpp:291-295`). The argument test is the check: every other
+    /// scheme is stored.
     pub fn set_zhuyin_scheme(&mut self, scheme: ZhuyinScheme) {
+        if scheme == ZhuyinScheme::StandardDvorak {
+            std::process::abort();
+        }
         F::set_zhuyin_scheme(&mut self.schemes, scheme);
     }
 
