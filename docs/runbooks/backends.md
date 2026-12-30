@@ -108,6 +108,7 @@ full reasons.
 
 The Berkeley DB backend refuses at open any linked libdb other than 5.3
 (`check_runtime_version` in `src/dictionary/store/bdb/ffi.rs`).
+The refusal precedes the profile check and writes nothing in the user directory.
 The build defaults to `-ldb`, not a version-specific library name, and
 accepts the library overrides above. It does not enforce 5.3 at link time.
 Linux `libdb-dev` and Homebrew `berkeley-db@5` are the surveyed 5.3.

@@ -1676,6 +1676,12 @@ impl Runtime {
             path: table_conf_path(system_dir),
             cause,
         })?;
+        // The linked library's version is judged before `check_format`
+        // writes `user.conf`: a refused open leaves the open counter and
+        // the profile as they were.
+        #[cfg(not(feature = "tkrzw"))]
+        crate::dictionary::store::check_runtime_version()
+            .map_err(|e| OpenError::dict(DictError::Table(e.into())))?;
         let early = check_profile_early(&conf, user_dir, law);
         let user_profile = user_dir.zip(early);
         let pinyin = SystemTables::attach_pinyin(system_dir).map_err(OpenError::dict)?;

@@ -231,6 +231,7 @@ On Kyoto Cabinet the user bigram is not the system bigram's container class: ope
 - Berkeley DB is reached through bindgen over the system `db.h`; the allowlist is `db_create`, `db_strerror`, `db_version`, `DB`, `DBT`, `DBC`, `DBTYPE` and `DB_*`.
   The pin finds libdb without pkg-config, so the build sets `SYSTEM_DEPS_BDB_NO_PKG_CONFIG` and `SYSTEM_DEPS_BDB_LIB=db`.
 - Only libdb 5.3 opens: `check_runtime_version` refuses another major.minor.
+  The context open calls it before the profile check, so a refusal writes nothing in the user directory.
   5.3.28 is the last Sleepycat-licensed line, so the profiles this backend writes open in the user's own libpinyin.
 - Store handles are neither `Send` nor `Sync` and take no lock.
   The pin opens without `DB_THREAD`, and the C contract allows one call at a time on a context and its handles.

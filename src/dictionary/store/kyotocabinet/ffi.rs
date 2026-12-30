@@ -68,6 +68,10 @@ const SUPPORTED: &str = "1.2";
 
 /// The linked library's version string (`kyotocabinet::VERSION`).
 pub(crate) fn runtime_version() -> String {
+    #[cfg(test)]
+    if crate::dictionary::store::tests::version_fault::armed() {
+        return "1.3.0".to_owned();
+    }
     sys::version()
 }
 
