@@ -1177,15 +1177,19 @@ impl Dictionary for RuntimeDict<'_> {
         self.addons.search_into(syllables, out, row)
     }
 
-    fn checked_extension_tokens(&self, syllables: &[Self::Syllable]) -> Option<Vec<PhraseToken>> {
-        let mut tokens = self.system.checked_extension_tokens(syllables)?;
+    fn checked_extension_tokens(
+        &self,
+        syllables: &[Self::Syllable],
+        tones: &[u8],
+    ) -> Option<Vec<PhraseToken>> {
+        let mut tokens = self.system.checked_extension_tokens(syllables, tones)?;
         if self.user.overlong_extension_gate(syllables) {
             return None;
         }
         let user = self.user_lookup();
         self.user
             .note_pinyin_suggestion(|| chewing_query(syllables));
-        tokens.extend(user.suggest_extensions(syllables));
+        tokens.extend(user.suggest_extensions(syllables, tones));
         if self.library_mask != 0 {
             tokens.retain(|token| self.library_visible(phrase_index_library_index(*token)));
         }

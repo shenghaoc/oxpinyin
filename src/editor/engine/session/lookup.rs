@@ -201,7 +201,11 @@ where
         // The pin reaches it only inside `_prepend_longer_candidates`
         // (`pinyin.cpp:2292-2293`), called from
         // `pinyin_guess_candidates`, as here.
-        let tokens = self.dictionary.checked_extension_tokens(keys.as_slice());
+        // The walk compares each stored prefix with the typed tones
+        // (`convert_suggestion`, `chewing_large_table2.h:164-166`).
+        let tokens = self
+            .dictionary
+            .checked_extension_tokens(keys.as_slice(), tones.as_slice());
         let Some(tokens) = tokens else {
             std::process::abort();
         };

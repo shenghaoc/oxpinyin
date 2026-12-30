@@ -347,11 +347,15 @@ impl SystemDictionary<'_> {
 
     /// The suggestion tokens and overlong-key classification from one
     /// system-index lookup and range walk. `None` is the pin's abort.
-    pub(crate) fn checked_extension_tokens(&self, syllables: &[SyllableKey]) -> Option<Vec<u32>> {
+    pub(crate) fn checked_extension_tokens(
+        &self,
+        syllables: &[SyllableKey],
+        tones: &[u8],
+    ) -> Option<Vec<u32>> {
         if syllables.is_empty() {
             return Some(Vec::new());
         }
-        let keys: SearchQuery = syllables.iter().map(|s| s.chewing_key()).collect();
+        let keys: SearchQuery = toned_query(syllables, tones);
         let mut tokens: Vec<u32> = Vec::new();
         let overlong = self.pinyin.walk_suggestions(&keys, |length, items| {
             // The query-length row is the phrase itself — the pin's cursor
@@ -627,8 +631,12 @@ impl Dictionary for SystemDictionary<'_> {
         false
     }
 
-    fn checked_extension_tokens(&self, syllables: &[SyllableKey]) -> Option<Vec<u32>> {
-        SystemDictionary::checked_extension_tokens(self, syllables)
+    fn checked_extension_tokens(
+        &self,
+        syllables: &[SyllableKey],
+        tones: &[u8],
+    ) -> Option<Vec<u32>> {
+        SystemDictionary::checked_extension_tokens(self, syllables, tones)
     }
 
     /// Searches only an all-scalar span, whose stored key is its words as

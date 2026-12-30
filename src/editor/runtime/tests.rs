@@ -1702,6 +1702,27 @@ fn a_step_prices_readings_with_the_query_tone(
     }
 }
 
+// Basis: pinyin.cpp:1870-1933 and chewing_large_table2.h:164-166 at 074a2219.
+#[test]
+fn the_longer_candidate_keeps_the_typed_tone() {
+    let user = TempUserDir::new("longer-tone");
+    let mut runtime = Runtime::open(&system_dir(), Some(&user.path)).unwrap();
+    import_rows(&mut runtime, 7, &[("阿甲", "a1'ba4", 9)]);
+    let mut state = native_session(OptionBits::USE_TONE);
+    // The session's default sort word suppresses the LONGER row.
+    state.bind(&runtime).set_sort_options(0x1c);
+    for (input, offered) in [("a1", true), ("a", true), ("a2", false)] {
+        state.bind(&runtime).replace_raw(input).unwrap();
+        assert_eq!(
+            normal_texts(&runtime, &mut state)
+                .iter()
+                .any(|text| text == "阿甲"),
+            offered,
+            "{input}"
+        );
+    }
+}
+
 // Basis: pinyin.cpp:2231-2256 at 074a2219.
 #[test]
 fn a_missing_candidate_table_row_keeps_searching_longer_spans() {
