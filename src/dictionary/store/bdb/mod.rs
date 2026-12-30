@@ -77,6 +77,7 @@
 //! here stays under the workspace `deny`.
 
 mod ffi;
+pub(crate) use ffi::check_runtime_version;
 
 use std::ops::Bound;
 use std::path::Path;

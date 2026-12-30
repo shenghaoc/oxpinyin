@@ -314,3 +314,5 @@ fn a_save_fails_when_the_old_path_cannot_be_unlinked(#[case] bigram: bool) {
 
 pub(crate) mod death_test;
 pub(super) mod read_faults;
+#[cfg(not(feature = "tkrzw"))]
+pub(super) mod version_fault;

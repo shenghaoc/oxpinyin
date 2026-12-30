@@ -51,6 +51,19 @@ fn unigram_freq_reads_increments_from_the_user_item() {
 }
 
 // Basis: phrase_index.cpp:150-205 at 074a2219.
+// Basis: the refusal is oxpinyin's own (upstream-divergences.md, "An
+// unsupported database library refuses the open"); pinyin.cpp:344 at
+// 074a2219 is the first write of the user directory.
+#[cfg(not(feature = "tkrzw"))]
+#[test]
+fn an_unsupported_database_library_leaves_the_user_directory_untouched() {
+    let user = tempfile::tempdir().unwrap();
+    crate::dictionary::store::report_unsupported_runtime_version();
+    let refused = Runtime::open(&system_dir(), Some(user.path()));
+    assert!(matches!(refused, Err(OpenError::Dict(_))));
+    assert_eq!(std::fs::read_dir(user.path()).unwrap().count(), 0);
+}
+
 #[test]
 fn unigram_freq_preserves_removed_and_missing_item_fallbacks() {
     let mut runtime = Runtime::open(&system_dir(), None).unwrap();

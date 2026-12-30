@@ -328,6 +328,7 @@ So the headers that a package builds against must be the same Kyoto Cabinet vers
 A package builds against the distribution's `libkyotocabinet-dev` or `kyotocabinet-devel` for the `libkyotocabinet` it ships.
 The facade must be rebuilt whenever the version of that library changes, as libpinyin's package must be.
 The backend checks only that the running library is 1.2.x (`check_runtime_version` in `src/dictionary/store/kyotocabinet/ffi.rs`); it does not detect a header/library mismatch.
+A context open with another version fails before the profile check and writes nothing in the user directory.
 
 ## Locating the model data (`pkgdatadir`)
 

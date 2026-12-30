@@ -306,6 +306,14 @@ An entry holds nothing else.
 - **Decision:** accepted under the language-artefact rule. Object lifetime after a failed open is an implementation detail.
 - **Tests:** `a_failed_bigram_attach_attempts_the_open_and_releases_the_object`, `a_create_retry_reopens_the_same_hashdb_and_a_failed_open_releases_it`, `a_failed_create_retry_preserves_the_backend_walk_result`, `a_system_tree_synchronizes_before_close_and_a_hash_does_not`.
 
+### An unsupported database library refuses the open
+
+- **Pin:** opens with whatever Kyoto Cabinet or Berkeley DB it is linked to. `check_format` writes `user.conf` first, then the tables attach with no version test (`src/pinyin.cpp:344,357`; `src/zhuyin.cpp:288`; `src/storage/chewing_large_table2_kyotodb.cpp:87–89`; `src/storage/chewing_large_table2_bdb.cpp:87–91`).
+- **oxpinyin:** `pinyin_init` and `zhuyin_init` return NULL when the linked Kyoto Cabinet is not 1.2.x or the linked Berkeley DB is not 5.3. The refusal follows the `table.conf` load and precedes `check_format`, so it writes nothing in the user directory and the open counter stays as it was. tkrzw has no version test.
+- **Decision:** proposed; needs the maintainer's approval. The backend writes profiles that the user's libpinyin reads back, and only those versions' file formats are surveyed.
+- **Rejected:** opening with an unsurveyed library, as the pin does; refusing at the first table attach, after `check_format` raised the open counter, where repeated refusals delete the profile.
+- **Tests:** `an_unsupported_database_library_leaves_the_user_directory_untouched`.
+
 ### Assigned configuration values (policy row 79)
 
 - **Pin:** the two format directives reuse a C buffer even after a failed scan (`src/storage/table_info.cpp:227–233`).

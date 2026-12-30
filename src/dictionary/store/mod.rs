@@ -676,6 +676,8 @@ pub(crate) use copy::faults::{
 /// The read-only stores' point-read fault point for the tests.
 #[cfg(test)]
 pub(crate) use tests::read_faults::fail_point_read_of;
+#[cfg(all(test, not(feature = "tkrzw")))]
+pub(crate) use tests::version_fault::report_unsupported_runtime_version;
 
 #[cfg(feature = "tkrzw")]
 pub(crate) mod tkrzw;
@@ -685,12 +687,12 @@ pub(crate) use tkrzw::{TkrzwStore, TkrzwUserBigramDb};
 #[cfg(feature = "bdb")]
 pub(crate) mod bdb;
 #[cfg(feature = "bdb")]
-pub(crate) use bdb::{BdbStore, BdbUserBigramDb};
+pub(crate) use bdb::{BdbStore, BdbUserBigramDb, check_runtime_version};
 
 #[cfg(feature = "kyotocabinet")]
 pub(crate) mod kyotocabinet;
 #[cfg(feature = "kyotocabinet")]
-pub(crate) use kyotocabinet::{KcStore, KcUserBigramDb};
+pub(crate) use kyotocabinet::{KcStore, KcUserBigramDb, check_runtime_version};
 
 mod system_attach;
 pub use system_attach::{AccessMode, DbmKind, SystemAttachment};

@@ -313,7 +313,8 @@ impl<F: Flavor> Context<F> {
     /// different inputs. An empty system path resolves files in the working directory.
     ///
     /// Profile checks and marker writes can precede a later failure during library
-    /// loading.
+    /// loading. A linked Kyoto Cabinet other than 1.2.x or Berkeley DB other than 5.3
+    /// fails the open before them, with nothing written in the user directory.
     ///
     /// # Errors
     ///

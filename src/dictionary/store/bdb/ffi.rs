@@ -110,6 +110,10 @@ const SUPPORTED_MINOR: i32 = 3;
 
 /// The linked library's `major.minor.patch`.
 pub(crate) fn runtime_version() -> (i32, i32, i32) {
+    #[cfg(test)]
+    if crate::dictionary::store::tests::version_fault::armed() {
+        return (6, 0, 0);
+    }
     let (mut major, mut minor, mut patch) = (0, 0, 0);
     // SAFETY: `db_version` writes three `int`s through the pointers it is
     // given and returns a static string we ignore. The pointers are to
