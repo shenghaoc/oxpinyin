@@ -142,15 +142,13 @@ pub unsafe extern "C" fn pinyin_set_zhuyin_scheme(
     scheme: c_int,
 ) -> bool {
     let ctx = borrow_or_return!(context, context_mut, false);
-    let Some(scheme) = oxpinyin::input::ZhuyinScheme::try_from(scheme)
-        .ok()
-        .filter(|scheme| *scheme != oxpinyin::input::ZhuyinScheme::StandardDvorak)
-    else {
-        // Register rows 5c and 5d: `pinyin.cpp:1189` (`default:`) and, for
-        // the `STANDARD_DVORAK` slot, `zhuyin_parser2.cpp:295`; both are
-        // `abort()`, with the old parser already deleted in memory.
+    let Ok(scheme) = oxpinyin::input::ZhuyinScheme::try_from(scheme) else {
+        // Register row 5d: `pinyin.cpp:1189` (`default:`) is `abort()`, with the
+        // old parser already deleted in memory.
         std::process::abort();
     };
+    // Register row 5c: the library aborts for the `STANDARD_DVORAK` slot
+    // (`zhuyin_parser2.cpp:295`).
     ctx.core.set_zhuyin_scheme(scheme);
     true
 }

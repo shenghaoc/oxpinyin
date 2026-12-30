@@ -711,20 +711,6 @@ fn a_lookup_activates_the_sentence_gate_even_without_rows() {
     assert!(!session.sentence_lookup_active());
 }
 
-// Basis: Rust normalized lookup offset contract and pinyin.cpp:2987–3005 at 074a2219.
-#[test]
-fn normalized_lookup_offset_walks_only_physical_separator_runs() {
-    let mut session = session();
-    for (raw, offset, expected) in [("ni''hao", 4, 2), ("'ni", 1, 1), ("ni'", 3, 2)] {
-        session.replace_raw(raw).expect("parse");
-        assert_eq!(session.normalized_lookup_offset(offset), expected, "{raw}");
-    }
-    assert_eq!(
-        crate::util::tests::pin_site_of(|| session.normalized_lookup_offset(4)),
-        Err("phonetic_key_matrix.h:103".to_owned())
-    );
-}
-
 // Basis: pinyin.cpp:1712–1866 and zhuyin.cpp:1250–1261 at 074a2219.
 #[test]
 fn dynamic_adjust_folds_the_bigram_term_only_with_the_bit_and_a_gram() {

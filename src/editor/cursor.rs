@@ -7,7 +7,7 @@
 //! pair. Where the pin's `_check_offset` aborts, these answer an error
 //! for the C layers to act on.
 //!
-//! Parse-mode dispatch mirrors [`InstanceView::validate_lookup_offset`]:
+//! The parse modes differ:
 //! plain full pinyin runs the law over the session's own buffer; LUOMA /
 //! `SECONDARY_ZHUYIN` run it over the stored original input with the
 //! index parse's key spans (the pinned index parse consumes `'` as the
@@ -214,8 +214,7 @@ impl<
 {
     /// The mode dispatch shared by the three offset laws: zhuyin, then
     /// double pinyin, then the LUOMA / `SECONDARY_ZHUYIN` full-pinyin
-    /// index — the same precedence as
-    /// [`InstanceView::validate_lookup_offset`], and the union of the two
+    /// index — the union of the two
     /// facades' chains (a facade that never populates a parse state never
     /// takes its branch). Zhuyin and double pinyin hold no zero-key
     /// columns (`separators` false); the index parse consumes `'` as a
@@ -289,7 +288,7 @@ impl<
 
     /// The active parse mode's input buffer and whether `'` is a zero-key
     /// separator in that mode — the same dispatch [`Self::span_source`]
-    /// and [`InstanceView::validate_lookup_offset`] make. It reads no
+    /// makes. It reads no
     /// matrix, so a caller holding the key list from an earlier
     /// [`Self::mode_key_list`] can take the buffer again after mutating
     /// the session.
@@ -490,10 +489,13 @@ impl<
         Some(item)
     }
 
-    /// Validate the caller's original column before any facade mapping.
+    /// Checks the caller's original column before any facade mapping and
+    /// returns it unchanged.
     ///
-    /// # Errors
-    /// Returns out-of-range or the pin's zhuyin zero-column assertion.
+    /// # Panics
+    ///
+    /// Panics for an offset past the parsed length, and under the libzhuyin
+    /// law for a column that follows a lone zero key.
     pub(crate) fn validate_abi_lookup_offset(&self, offset: usize, law: Law) -> usize {
         self.validate_abi_lookup_offset_in(self.mode_key_source(), offset, law)
     }
@@ -508,12 +510,9 @@ impl<
             );
             return offset;
         }
-        if columns.input.first() == Some(&b'\'') && columns.get(0).is_none() {
-            // pinyin.cpp:2226 ignores _check_offset's Boolean result and
-            // searches this original column, including leading empties.
-            return offset;
-        }
-        self.validate_lookup_offset_impl(offset)
+        // pinyin.cpp:2226 ignores _check_offset's Boolean result and
+        // searches this original column, a column after a zero key included.
+        offset
     }
 
     /// The lookup column of a candidate guess at the caller's `offset`.

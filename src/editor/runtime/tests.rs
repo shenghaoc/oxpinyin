@@ -1715,7 +1715,9 @@ fn a_step_prices_readings_with_the_query_tone(
     }
 }
 
-// Basis: pinyin.cpp:1870-1933 and chewing_large_table2.h:164-166 at 074a2219.
+// Basis: pinyin.cpp:1870-1933, chewing_large_table2.h:164-166 and
+// phonetic_key_matrix.cpp:52-56,514-516 at 074a2219. A leading apostrophe leaves
+// column 0 empty, which ends the suggestion search.
 #[test]
 fn the_longer_candidate_keeps_the_typed_tone() {
     let user = TempUserDir::new("longer-tone");
@@ -1724,7 +1726,7 @@ fn the_longer_candidate_keeps_the_typed_tone() {
     let mut state = native_session(OptionBits::USE_TONE);
     // The session's default sort word suppresses the LONGER row.
     state.bind(&runtime).set_sort_options(0x1c);
-    for (input, offered) in [("a1", true), ("a", true), ("a2", false)] {
+    for (input, offered) in [("a1", true), ("a", true), ("a2", false), ("'a", false)] {
         state.bind(&runtime).replace_raw(input).unwrap();
         assert_eq!(
             normal_texts(&runtime, &mut state)

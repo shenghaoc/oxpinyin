@@ -456,7 +456,8 @@ pub enum ZhuyinScheme {
     Eten = 5,
     /// Eten 26 keyboard.
     Eten26 = 6,
-    /// Standard Dvorak keyboard.
+    /// Standard Dvorak keyboard. The pin has no parser for it:
+    /// [`Context::set_zhuyin_scheme`](crate::editor::Context::set_zhuyin_scheme) aborts.
     StandardDvorak = 7,
     /// Hsu Dvorak keyboard.
     HsuDvorak = 8,

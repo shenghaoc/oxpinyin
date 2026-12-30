@@ -34,5 +34,4 @@ pub(crate) use session::SentencePart;
 pub(crate) use session::{SORT_WITHOUT_SENTENCE_CANDIDATE, amplified_frequency};
 pub(crate) use session::{Session, SessionState};
 
-pub(crate) use session::normalize_lookup_offset;
 pub(crate) use session::{check_lookup_offset_range, parse_time_keys};

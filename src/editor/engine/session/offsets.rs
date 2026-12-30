@@ -1,4 +1,4 @@
-//! Cursor and offset laws: lookup-offset normalisation, the word-boundary helpers, character offsets, and the parse-continuation rules a re-parse applies.
+//! Cursor and offset laws: the lookup offset of a cursor, the word-boundary helpers, character offsets, and the parse-continuation rules a re-parse applies.
 
 use super::*;
 
@@ -7,42 +7,6 @@ where
     D: Dictionary<Syllable = SyllableKey>,
     L: LanguageModel,
 {
-    /// Normalizes a caller lookup offset back to the first byte of the
-    /// physical apostrophe separator run before it, as in the
-    /// `_compute_zero_start` walk of `pinyin_guess_candidates` at
-    /// libpinyin@dbff264 (`pinyin.cpp:2182-2228`).
-    ///
-    /// ibus-libpinyin ≥ 1.16.1 passes the raw begin of the next key rest,
-    /// which can sit one position past the zero-`ChewingKey` `'` run
-    /// (ibus-libpinyin issue #570). The pin walks the matrix from
-    /// `offset - 1` downward while the index stays positive and the column
-    /// is a lone zero key; in the raw buffer those columns are exactly the
-    /// `'` bytes, so the byte walk is the same law.
-    ///
-    /// The candidate lookup stays anchored at the composition offset the
-    /// session owns, so a choose at the caller offset keeps round-tripping.
-    ///
-    /// Previous-token context: upstream resolves the bigram predecessor by
-    /// indexing per-position match results at the lookup offset, and the
-    /// raw one-past-separator offset hits a null slot — the system+user
-    /// bigram merge is silently skipped and ranking quietly degrades
-    /// (C++ libpinyin 2.11.92 still does; libpinyin@412f88e3 feeds the
-    /// normalized offset instead). oxpinyin's counterpart is the selection
-    /// history — whose tail seeds `rank_phrases`
-    /// and the n-best trellis — which no lookup offset ever indexes, so
-    /// that degradation cannot occur here; any future offset-indexed
-    /// context lookup must take this method's normalized offset (#99
-    /// folds the ranking bigram term to zero today,
-    /// `dynamic_adjust_bigram_term`).
-    ///
-    /// # Panics
-    ///
-    /// Panics, where the pin asserts, for an offset beyond
-    /// the raw input's one-past-end position.
-    pub(crate) fn normalized_lookup_offset(&self, offset: usize) -> usize {
-        normalize_lookup_offset(self.input.as_bytes(), offset)
-    }
-
     /// Normalizes a user cursor position to a lookup offset over the
     /// session's own buffer and options — the `pinyin_get_pinyin_offset`
     /// law ([`crate::editor::engine::lookup_offset_over_spans`]).

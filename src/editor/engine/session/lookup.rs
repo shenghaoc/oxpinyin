@@ -136,7 +136,13 @@ where
         // otherwise put `end` past the last key's column, the walk would
         // find no path, and the LONGER row would vanish.
         let end = selected.last().map_or(0, |edge| edge.to());
-        if matrix.get(0).is_none_or(<[ScanKey]>::is_empty) {
+        // An empty column 0 ends the walk (`phonetic_key_matrix.cpp:514-516`). A
+        // leading apostrophe leaves it empty: the first key sits at its own raw
+        // begin and no zero key precedes it (`:52-56`, `:68-78`).
+        if !matrix
+            .get(0)
+            .is_some_and(|column| column.iter().any(|key| key.syllable_start == 0))
+        {
             return Ok(None);
         }
 

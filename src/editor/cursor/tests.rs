@@ -42,6 +42,15 @@ fn reserved_column<F: crate::editor::flavor::Flavor>(interior: usize, columns: u
     let _ = read.candidate_lookup_column(columns + 1, law);
 }
 
+// Basis: pinyin.cpp:2226 at 074a2219 ignores the answer of _check_offset.
+#[test]
+fn a_pinyin_candidate_offset_after_an_apostrophe_is_the_given_column() {
+    let (context, mut inst) = pinyin_instance();
+    let mut view = context.bind_instance(&mut inst);
+    assert_eq!(view.parse_full_more("ni'hao"), Ok(6));
+    assert_eq!(view.candidate_lookup_column(3, Law::Pinyin), 3);
+}
+
 // Rust contract: an empty matrix only admits candidate offset zero.
 #[test]
 #[should_panic(expected = "the pin asserts at phonetic_key_matrix.h:103")]

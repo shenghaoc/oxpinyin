@@ -160,8 +160,7 @@ impl<S: KeySpans + ?Sized> Column<'_, S> {
 /// `spans` are the parse's keys as (syllable start, raw end) pairs in input
 /// order ([`KeySpans`]); `separators` controls the `'` zero-key fill —
 /// plain and index-parsed full pinyin consume `'` as the separator, while
-/// double pinyin and the zhuyin keyboards never hold a zero-key column
-/// ([`crate::editor::InstanceView::validate_lookup_offset`]'s taxonomy).
+/// double pinyin and the zhuyin keyboards never hold a zero-key column.
 struct Columns<'a, S: KeySpans + ?Sized> {
     input: &'a [u8],
     /// The parsed length, at most the buffer length.
