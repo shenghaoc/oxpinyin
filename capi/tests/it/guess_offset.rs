@@ -83,7 +83,7 @@ unsafe fn checked_candidate_at(
 }
 
 #[test]
-fn guess_offset_normalizes_across_the_separator_run() {
+fn guess_offsets_at_and_after_the_separator_run_answer_the_same_rows() {
     let (input, post_run, zero_start) = ("ni'hao", 3usize, 2usize);
     let user_dir = TempUserDir::new("guess-zero-run");
     let (context, instance) = open(user_dir.path.to_str().expect("UTF-8 path"));
@@ -117,10 +117,10 @@ fn guess_offset_normalizes_across_the_separator_run() {
         // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
         unsafe { texts(instance) },
         after_run,
-        "{input}: both caller offsets normalize to the same lookup"
+        "{input}: both caller offsets answer the same rows without DYNAMIC_ADJUST"
     );
 
-    // The scan anchor never moved to the normalized offset, so a choose
+    // The lookup keeps the caller's offset (`pinyin.cpp:2226`), so a choose
     // at the caller offset still advances past it.
     // SAFETY: `instance` was opened above and is not yet freed; only this thread calls into it.
     let hao = unsafe { checked_candidate_at(instance, position_of(instance, "\u{597d}")) };
@@ -222,7 +222,7 @@ fn double_pinyin_admits_no_zero_key_and_keeps_the_range_law() {
     // The separator never enters a double composition — the parse stops at
     // it (upstream instead asserts the input carries none at all,
     // `pinyin_parser2.cpp:629`) — so no zero-key column can exist and
-    // there is nothing to normalize.
+    // no offset follows one.
     let split = cstr("ni'hk");
     assert_eq!(
         unsafe { pinyin_parse_more_double_pinyins(instance, split.as_ptr()) },
@@ -306,7 +306,7 @@ fn zhuyin_keyboards_admit_no_zero_key_and_keep_the_range_law() {
     );
 
     // Eten binds `'` to the content symbol \u{3118} (c) — an offset beside
-    // it is an ordinary cursor, never normalized away or refused as a
+    // it is an ordinary cursor, never refused as a
     // leading separator run.
     assert!(unsafe { pinyin_set_zhuyin_scheme(context, 5) });
     let cu = cstr("'x"); // \u{3118}\u{3128} = cu
@@ -332,7 +332,7 @@ fn luoma_input_carries_the_full_offset_law() {
     let (context, instance) = open(user_dir.path.to_str().expect("UTF-8 path"));
     // FULL_PINYIN_LUOMA: the pinned index parse consumes `'` as the
     // zero-key separator in original coordinates, so the whole law
-    // applies — normalize across internal runs, retain the leading gap and
+    // applies — search the given column after an internal run, retain the leading gap and
     // out-of-range. "ni" and "hao" spell the same as hanyu in the index.
     assert!(unsafe { pinyin_set_full_pinyin_scheme(context, 2) });
 

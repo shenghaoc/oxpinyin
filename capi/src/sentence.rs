@@ -263,19 +263,13 @@ pub unsafe extern "C" fn pinyin_get_character_offset(
 ///                              guint sort_option);
 /// ```
 ///
-/// The caller `offset` may sit one position past the zero-`ChewingKey` `'`
-/// separator run (ibus-libpinyin ≥ 1.16.1 passes the raw begin of the next
-/// key rest, issue #570). libpinyin@dbff264 normalizes it back to the first
-/// byte of that run and validates the normalized offset —
-/// `validate_lookup_offset` runs that law in
-/// the active parse mode's own coordinates: the full walk where `'` is a
-/// zero-key separator (plain full pinyin, Luoma/secondary-zhuyin), the
-/// range refusal alone where a composition cannot hold one (double pinyin,
-/// the zhuyin keyboards — there `'` is out of scheme or a content symbol).
-/// The leading-run shape empties the snapshot and returns `false`.
+/// The lookup searches the column at `offset` as given. The pin ignores the
+/// answer of `_check_offset` (`pinyin.cpp:2226`), so an offset one position
+/// past a `'` separator is not moved back over it. The previous token of such
+/// an offset is the null token (`pinyin.cpp:1754-1763`): the rows carry no
+/// bigram term under `DYNAMIC_ADJUST`.
 ///
-/// The normalized caller offset selects the lookup window for this call.
-/// The composition offset stays fixed during the lookup. Pass the original
+/// The composition offset stays fixed during the lookup. Pass the same
 /// `offset` to [`crate::candidates::pinyin_choose_candidate`] to select a row from this
 /// lookup.
 ///

@@ -726,44 +726,6 @@ fn append_split(columns: &mut [Vec<ScanKey>], key: ScanKey, end: usize, left: &s
     });
 }
 
-/// The lookup-offset law over one coordinate buffer whose `'` bytes are
-/// zero-key separator columns.
-///
-/// This is plain full pinyin's raw buffer, or the original input of an
-/// index-parsed scheme (Luoma, secondary zhuyin), whose pinned parse
-/// consumes `'` as the same separator.
-///
-/// After checking the range, walk back over physical separator columns,
-/// as in `_compute_zero_start` of `pinyin_guess_candidates` at
-/// libpinyin@dbff264. Leading separators leave the matrix columns empty.
-///
-/// Do **not** call this for a buffer where `'` is not a separator: double
-/// pinyin never admits one into a composition, and the Gin-Yieh/Eten
-/// zhuyin keyboards bind `'` to the content symbols ㄥ/ㄘ — there only
-/// [`check_lookup_offset_range`] applies.
-///
-/// # Panics
-///
-/// Panics, where the pin asserts, for an offset beyond
-/// the input's one-past-end position.
-pub(crate) fn normalize_lookup_offset(input: &[u8], offset: usize) -> usize {
-    check_lookup_offset_range(input.len(), offset);
-    let mut normalized = offset;
-    let mut index = offset.saturating_sub(1);
-    while index > 0 && input.get(index) == Some(&b'\'') {
-        normalized = index;
-        index -= 1;
-    }
-    // Leading separators propagate parser state but do not create zero
-    // columns (074a2219 phonetic_key_matrix.cpp:68-78).
-    let leading = input.iter().take_while(|byte| **byte == b'\'').count();
-    if normalized <= leading {
-        offset
-    } else {
-        normalized
-    }
-}
-
 /// The range half of the lookup-offset law: an offset may at most equal
 /// the coordinate buffer's one-past-end position (upstream's reserved
 /// matrix slot).

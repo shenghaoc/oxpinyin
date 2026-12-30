@@ -11,7 +11,7 @@
 //! of 0, answers `true` with offset 0. `pinyin_get_right_pinyin_offset` aborts
 //! on an empty matrix.
 //!
-//! Input-scheme handling follows `validate_lookup_offset`:
+//! The input schemes differ:
 //! plain full pinyin applies the rule over the session's own buffer; LUOMA /
 //! `SECONDARY_ZHUYIN` run it over the stored original input with the index
 //! parse's key spans (the pinned index parse consumes `'` as the same

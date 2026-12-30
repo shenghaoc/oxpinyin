@@ -6,8 +6,6 @@ use crate::dictionary::ucs4::PhraseText;
 use crate::dictionary::user::UserStore;
 use crate::dictionary::vocab::PhraseToken;
 use crate::editor::engine::SentencePart;
-use crate::editor::engine::check_lookup_offset_range;
-use crate::editor::engine::normalize_lookup_offset;
 use crate::editor::engine::{CandidateList, EngineError, Selection};
 use crate::editor::runtime::{Runtime, RuntimeDict, RuntimeLm};
 use crate::input::parser::{DoublePinyinParse, FullPinyinIndexParse, ZhuyinParse};
@@ -346,46 +344,16 @@ impl<
         self.live.options
     }
 
-    /// The generalized lookup-offset law in the active parse mode's own
-    /// coordinates — the space the caller's guess/choose offsets live in.
+    /// The candidate-guess offset check under the libpinyin law
+    /// ([`Self::validate_abi_lookup_offset`]).
     ///
-    /// - Plain full pinyin: the full law over the session's raw buffer,
-    ///   whose `'` bytes are the matrix's zero-key columns.
-    /// - LUOMA / `SECONDARY_ZHUYIN`: the full law over the consumed
-    ///   prefix of the stored original input — the pinned index parse
-    ///   consumes `'` as the same separator, and bytes past its consumed
-    ///   length never entered the composition.
-    /// - Double pinyin and the zhuyin keyboards: no zero-key column can
-    ///   exist (`'` is out of scheme or a content symbol), so only the
-    ///   range refusal against the parsed original length applies.
+    /// # Panics
     ///
-    /// The chain order is the union of the two facades'; a facade that
-    /// never populates one of the parse states simply never takes that
-    /// branch, which preserves its law exactly.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`EngineError`] when `offset` exceeds the active parse's
-    /// consumed input, per the range law above.
+    /// Panics, where the pin asserts, for an offset past the active parse's
+    /// one-past-end position.
     #[cfg(test)]
     pub(crate) fn validate_lookup_offset(&self, offset: usize) -> usize {
         self.validate_abi_lookup_offset(offset, crate::editor::engine::Law::Pinyin)
-    }
-
-    pub(crate) fn validate_lookup_offset_impl(&self, offset: usize) -> usize {
-        match &self.mode_parse {
-            Some(ModeParse::Zhuyin(parse)) => check_lookup_offset_range(parse.consumed(), offset),
-            Some(ModeParse::Double(parse)) => check_lookup_offset_range(parse.consumed(), offset),
-            Some(ModeParse::Full(parse)) => {
-                // The min is defensive only: `parse_input` and the parse are
-                // set together and cleared together, so consumed never
-                // exceeds the buffer — but a desync must refuse, not
-                // slice-panic.
-                let consumed = parse.consumed().min(self.parse_input.len());
-                normalize_lookup_offset(&self.parse_input.as_bytes()[..consumed], offset)
-            }
-            None => self.session.normalized_lookup_offset(offset),
-        }
     }
 
     /// The phrase-table tokens stored for `phrase`, in library order.
