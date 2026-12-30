@@ -15,8 +15,9 @@ use crate::editor::flavor::{Flavor, Pinyin, Zhuyin};
 pub enum ImportError {
     /// A phrase-table value under the phrase, in the system table or the user table, has a
     /// partial token tail: its length is not a multiple of four bytes. The pin's entry walk
-    /// reads past such a value (`phrase_large_table3.cpp:32-39`; register row 101), so the
-    /// import refuses it. Nothing is written.
+    /// reads past such a value (`phrase_large_table3.cpp:32-39`;
+    /// [register entry](https://github.com/shenghaoc/oxpinyin/blob/main/docs/findings/upstream-divergences.md#a-partial-phrase-table-token-tail-cannot-terminate-the-entry-walk-policy-row-101-class-b)),
+    /// so the import refuses it. Nothing is written.
     #[error("a phrase-table value has a partial token tail")]
     PartialPhraseTable,
 }

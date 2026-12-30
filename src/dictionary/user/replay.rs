@@ -397,7 +397,8 @@ impl ShippedSlots {
 /// mapping until a write must grow them; inline baselines own both.
 /// A removal writes a 0 offset and an add appends to the content
 /// (`phrase_index.cpp:208-235`); every other write goes in place, as the
-/// pin's does, whatever shares or follows the record (policy row 111).
+/// pin's does, whatever shares or follows the record
+/// ([register entry](https://github.com/shenghaoc/oxpinyin/blob/main/docs/findings/upstream-divergences.md#phrase-reads-and-writes-follow-the-header-inside-the-content-policy-rows-107-111-and-130)).
 pub struct ReplayedLibrary {
     /// The library's private mapping, while a buffer still reads it.
     mapping: Option<PhraseContent>,

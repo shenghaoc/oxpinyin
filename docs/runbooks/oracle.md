@@ -40,7 +40,7 @@ image tools read it. To change it, follow
 | field | meaning |
 | --- | --- |
 | `schema` | the format version of the file |
-| `libpinyin_tag` | the version that the pin's `configure.ac` reports. It names the installed header directory, the pin ref and oxpinyin's drop-in version. Upstream has no release tag for it. |
+| `libpinyin_tag` | the version that the pin's `configure.ac` reports. It names the installed header directory, the pin ref and oxpinyin's drop-in version. Upstream's tag `v2.11.92` is `85905e59`, one commit after the pin; that commit changes `NEWS` only. The pin stays at the commit below. |
 | `libpinyin_commit` | the libpinyin commit that the builder fetches and verifies |
 | `ibus_libpinyin_tag` | the ibus-libpinyin release line; the upstream lightweight tag points at the commit below |
 | `ibus_libpinyin_commit` | the ibus-libpinyin commit that the builder fetches and verifies |

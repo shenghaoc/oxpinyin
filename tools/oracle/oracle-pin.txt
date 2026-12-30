@@ -6,8 +6,8 @@ schema=oracle-provisioning-pin-v6
 # invalidates prefixes from the old recipe.
 #
 # v2 (2026-09-06 UTC): drops libpinyin_archive_sha256. libpinyin is now
-# verified by commit SHA (git fetch --depth=1); no release tag carries
-# the pinned version, so there is no archive to hash. The two upstreams
+# verified by commit SHA (git fetch --depth=1); no release tag names
+# the pinned commit, so there is no archive to hash. The two upstreams
 # are therefore verified asymmetrically — libpinyin by commit identity,
 # ibus-libpinyin still by its tagged archive's SHA-256 — forced until
 # ibus moves to commit verification too (follow-up: #369).
@@ -20,8 +20,9 @@ schema=oracle-provisioning-pin-v6
 # and health probe live in tools/oracle/version-manifest.json.
 libpinyin_tag=2.11.92
 libpinyin_commit=074a2219c90feaf962d0d24f034514033ece5f99
-# libpinyin: verified by commit SHA (git fetch --depth=1); no release tag
-# carries 2.11.92 yet, so there is no archive hash to mirror.
+# libpinyin: verified by commit SHA (git fetch --depth=1). Upstream's tag
+# v2.11.92 is 85905e59, one commit after this one; that commit changes NEWS
+# only. The pin stays at this commit, so there is no archive hash to mirror.
 ibus_libpinyin_tag=1.16.5
 ibus_libpinyin_commit=2d2cdac0187101aa0cd7ac06694a8340721ddfbb
 # ibus-libpinyin: verified by commit SHA (git fetch --depth=1); the

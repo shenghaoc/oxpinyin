@@ -198,23 +198,28 @@ unless its own PKGBUILD disables LTO.
 
 | Distro | libpinyin | DBM backend |
 | --- | --- | --- |
-| Debian sid / forky | `2.11.91-1` | **Tkrzw** |
+| Debian sid / forky | `2.11.92-1` | **Tkrzw** |
 | Debian trixie / bookworm | `2.8.1-1` | Berkeley DB |
-| Ubuntu 26.04 LTS | `2.10.3-1` | Berkeley DB |
-| Fedora Rawhide | `2.11.91` | Kyoto Cabinet |
+| Ubuntu 26.04 LTS (resolute) | `2.10.3-1` | Berkeley DB |
+| Ubuntu 26.10 (stonking) | `2.11.91-1ubuntu1` | Berkeley DB |
+| Ubuntu 27.04 (tenacious, in development) | `2.11.92-1ubuntu1` | Berkeley DB |
+| Fedora Rawhide | `2.11.92-1` | Kyoto Cabinet |
 | RHEL 10 (EPEL) | `2.8.1-9.el10` | Kyoto Cabinet |
-| Arch | `2.10.3` | Kyoto Cabinet |
+| Arch | `2.10.3-2` | Kyoto Cabinet |
 | openSUSE Tumbleweed | `2.10.3` | Kyoto Cabinet |
 | NixOS (nixpkgs) | `2.11.91` | Kyoto Cabinet |
 
-Debian `libpinyin 2.11.91-1` (unstable and testing) sets `--with-dbm=Tkrzw`,
+Debian's `libpinyin` has set `--with-dbm=Tkrzw` since `2.11.91-1`: it
 links `libtkrzw.so.1` and depends on `libtkrzw1t64 (>= 1.0.32)`; its
 `debian/NEWS` warns that previous user data is lost after the switch.
 Upstream's `configure.ac` still defaults to Berkeley DB. Debian's own tkrzw
 is healthy, so no shipped cell is on tkrzw **and** broken. The exposure is
-Ubuntu: its tkrzw is broken on both defects, and it syncs `libpinyin` from
-Debian. An Ubuntu release that syncs `--with-dbm=Tkrzw` onto Ubuntu's
-libtkrzw puts defect 1 on every user dictionary.
+Ubuntu: its tkrzw is broken on both defects, and it takes `libpinyin` from
+Debian. Ubuntu 26.10 and 27.04 carry their own change to the package
+(`ubuntu1`): it build-depends on `libdb-dev` and not on `libtkrzw-dev`, so
+those releases stay on Berkeley DB. An Ubuntu release that takes
+`--with-dbm=Tkrzw` onto Ubuntu's libtkrzw puts defect 1 on every user
+dictionary.
 
 The exposure of libpinyin itself:
 
@@ -291,8 +296,8 @@ the version number and a regenerated `configure`.
   comparator GOT relocation, and a client that names a built-in comparator
   still records type 255. That does not reach this backend or libpinyin,
   which install no comparator. It is still unsound for `tkrzw_dbm_util`
-  and any client that names a comparator. Ubuntu's own 1.0.34 package, when
-  it has one, is not assumed to be sound.
+  and any client that names a comparator. Ubuntu 27.04 (in development)
+  carries `1.0.34-1`; it is not tested here and is not assumed to be sound.
 
 A version gate that refused 1.0.34 would refuse the one release that is
 immune to defect 1. Below 1.0.34 the version tells nothing: 1.0.33 and
