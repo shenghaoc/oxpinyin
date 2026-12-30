@@ -770,6 +770,43 @@ mod native {
         bigram_export_refuses_an_invalid_system_reading(0x109f);
     }
 
+    // 074a2219 pinyin.cpp:843–875 and chewing_key.cpp:47–58 render a system reading's tone.
+    #[test]
+    fn the_bigram_export_keeps_a_system_readings_tone() {
+        let packed = |spelling, tone| {
+            crate::input::parser::PhoneticKey::from_pinyin(spelling)
+                .unwrap()
+                .with_tone(tone)
+                .to_packed()
+        };
+        let scratch = tempfile::tempdir().unwrap();
+        let system = items_system(
+            &system_dir(),
+            scratch.path(),
+            &[
+                (&[0x4f60], &[packed("ni", 3)], 100),
+                (&[0x597d], &[packed("hao", 0)], 100),
+            ],
+            1000,
+        );
+        let (ni, hao) = (0x0100_0001_u32, 0x0100_0002_u32);
+        let user = TempUserDir::new("export-bigram-system-tone");
+        plant_bigram(
+            &user.path,
+            &[(ni.to_le_bytes().to_vec(), gram_bytes(100, &[(hao, 100)]))],
+        );
+        let context = native_context::<crate::editor::Pinyin>(&system, &user.path);
+        assert_eq!(
+            walk_steps(&context),
+            [
+                WalkStep::NoNext,
+                WalkStep::Row(false, "你好".to_owned(), "ni3'hao".to_owned(), 200),
+                WalkStep::NoNext,
+                WalkStep::NoNext,
+            ]
+        );
+    }
+
     // 074a2219 ngram.cpp:133–151 returns all stored items in their original order.
     #[rstest::rstest]
     #[case::unsorted(false, &[("你龘龘", "ni'da2'da2", 180), ("你号", "ni'hao", 160), ("你好", "ni'hao", 140)])]

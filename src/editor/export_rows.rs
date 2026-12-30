@@ -625,13 +625,25 @@ impl ExportSource<'_> {
                     let pinyins: Vec<String> = item
                         .pronunciations()
                         .filter_map(|reading| {
+                            // `get_pinyin_string` appends the digit of a
+                            // non-zero tone (`chewing_key.cpp:47-58`).
                             let words: Vec<_> = reading
                                 .keys
                                 .iter()
-                                .map(|packed| PhoneticKey::from_packed(packed).pinyin_spelling())
+                                .map(|packed| chewing_syllable(PhoneticKey::from_packed(packed)))
                                 .collect();
-                            (!words.is_empty() && words.iter().all(|word| !word.is_empty()))
-                                .then(|| words.join("'"))
+                            (!words.is_empty() && words.iter().all(|(word, _)| !word.is_empty()))
+                                .then(|| {
+                                    let mut pinyin = String::new();
+                                    for (index, (word, digit)) in words.iter().enumerate() {
+                                        if index > 0 {
+                                            pinyin.push('\'');
+                                        }
+                                        pinyin.push_str(word);
+                                        pinyin.extend(digit.map(char::from));
+                                    }
+                                    pinyin
+                                })
                         })
                         .collect();
                     RenderedItem::new(item.phrase_text(), pinyins, sites)
