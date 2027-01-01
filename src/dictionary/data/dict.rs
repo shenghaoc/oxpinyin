@@ -347,11 +347,15 @@ impl SystemDictionary<'_> {
 
     /// The suggestion tokens and overlong-key classification from one
     /// system-index lookup and range walk. `None` is the pin's abort.
-    pub(crate) fn checked_extension_tokens(&self, syllables: &[SyllableKey]) -> Option<Vec<u32>> {
+    pub(crate) fn checked_extension_tokens(
+        &self,
+        syllables: &[SyllableKey],
+        tones: &[u8],
+    ) -> Option<Vec<u32>> {
         if syllables.is_empty() {
             return Some(Vec::new());
         }
-        let keys: SearchQuery = syllables.iter().map(|s| s.chewing_key()).collect();
+        let keys: SearchQuery = toned_query(syllables, tones);
         let mut tokens: Vec<u32> = Vec::new();
         let overlong = self.pinyin.walk_suggestions(&keys, |length, items| {
             // The query-length row is the phrase itself — the pin's cursor
@@ -620,6 +624,7 @@ impl Dictionary for SystemDictionary<'_> {
     fn search_addon_into(
         &self,
         _syllables: &[SyllableKey],
+        _tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         _row: &mut Vec<u8>,
     ) -> bool {
@@ -627,8 +632,12 @@ impl Dictionary for SystemDictionary<'_> {
         false
     }
 
-    fn checked_extension_tokens(&self, syllables: &[SyllableKey]) -> Option<Vec<u32>> {
-        SystemDictionary::checked_extension_tokens(self, syllables)
+    fn checked_extension_tokens(
+        &self,
+        syllables: &[SyllableKey],
+        tones: &[u8],
+    ) -> Option<Vec<u32>> {
+        SystemDictionary::checked_extension_tokens(self, syllables, tones)
     }
 
     /// Searches only an all-scalar span, whose stored key is its words as
@@ -899,10 +908,12 @@ impl AddonDictionary {
     /// Reads the addon index once for rows and `SEARCH_CONTINUED`
     /// (`pinyin.cpp:2231-2256` at 074a2219). The row determines
     /// continuation even if its library is unloaded. The loaded-library
-    /// filter applies to the returned candidates.
+    /// filter applies to the returned candidates. A typed tone filters the
+    /// rows as in the system table (`pinyin_phrase3.h:97-105`).
     pub(crate) fn search_into(
         &self,
         syllables: &[SyllableKey],
+        tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         row: &mut Vec<u8>,
     ) -> bool {
@@ -910,7 +921,7 @@ impl AddonDictionary {
         let Some(pinyin) = self.pinyin.as_ref() else {
             return false;
         };
-        let keys: SearchQuery = syllables.iter().map(|s| s.chewing_key()).collect();
+        let keys: SearchQuery = toned_query(syllables, tones);
         pinyin.search_into(&keys, row, |token| {
             out.extend(resolve_item(&self.libraries, None, token));
         })

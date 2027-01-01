@@ -201,7 +201,11 @@ where
         // The pin reaches it only inside `_prepend_longer_candidates`
         // (`pinyin.cpp:2292-2293`), called from
         // `pinyin_guess_candidates`, as here.
-        let tokens = self.dictionary.checked_extension_tokens(keys.as_slice());
+        // The walk compares each stored prefix with the typed tones
+        // (`convert_suggestion`, `chewing_large_table2.h:164-166`).
+        let tokens = self
+            .dictionary
+            .checked_extension_tokens(keys.as_slice(), tones.as_slice());
         let Some(tokens) = tokens else {
             std::process::abort();
         };
@@ -599,14 +603,15 @@ where
         crate::conversion::error::abort_toned_incomplete(path, tones);
         // One search per table answers the rows and `SEARCH_CONTINUED`
         // (`search_matrix`, `pinyin.cpp:2231-2256` at 074a2219). A typed
-        // tone already filters the rows there (`pinyin_phrase3.h:97-105`).
+        // tone already filters the rows of both tables there
+        // (`pinyin_phrase3.h:97-105`).
         let (failed_item, extends) = self
             .dictionary
             .candidate_search_into(path, tones, entries, row);
         unreadable.append(failed_item, *span_start, end);
         **continued |= extends;
         append_scan_entries(entries.drain(..), end, CandidateKind::Phrase, system);
-        **continued |= self.dictionary.search_addon_into(path, entries, row);
+        **continued |= self.dictionary.search_addon_into(path, tones, entries, row);
         append_scan_entries(entries.drain(..), end, CandidateKind::Addon, addon);
     }
 }

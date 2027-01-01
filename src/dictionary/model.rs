@@ -175,7 +175,9 @@ pub trait Dictionary {
     ) -> (UnreadableRows, bool);
 
     /// Reads addon candidates into a caller-owned buffer and returns the
-    /// same search's `SEARCH_CONTINUED` bit.
+    /// same search's `SEARCH_CONTINUED` bit. `tones` filters the rows as in
+    /// [`Self::candidate_search_into`]: the pin searches both tables with
+    /// the same toned matrix (`pinyin.cpp:2231-2239` at 074a2219).
     ///
     /// The default lookup uses [`Self::candidate_search_into`]. A separate
     /// pass keeps addon tokens distinct from `MERGED_DICTIONARY` tokens
@@ -184,6 +186,7 @@ pub trait Dictionary {
     fn search_addon_into(
         &self,
         syllables: &[Self::Syllable],
+        tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         row: &mut Vec<u8>,
     ) -> bool;
@@ -204,7 +207,8 @@ pub trait Dictionary {
     /// and its first `prefix_len` keys equal the query under
     /// `pinyin_compare_with_tones` (an incomplete query syllable accepts
     /// every final; a zero tone accepts every tone), and each surviving
-    /// record's token is appended in cursor order. Rows at the query's
+    /// record's token is appended in cursor order. `tones` supplies the
+    /// query tones; missing tones are zero. Rows at the query's
     /// own length are the phrase itself and are never returned.
     ///
     /// Tokens come out in the pin's `reduce_tokens` order: grouped by
@@ -217,7 +221,11 @@ pub trait Dictionary {
     /// dictionary's user index holds a reading past `MAX_PHRASE_LENGTH`
     /// syllables that extends `syllables`, so the pin's longer-candidate
     /// walk reaches the key and dies at `switch`'s `default: abort()`.
-    fn checked_extension_tokens(&self, syllables: &[Self::Syllable]) -> Option<Vec<PhraseToken>>;
+    fn checked_extension_tokens(
+        &self,
+        syllables: &[Self::Syllable],
+        tones: &[u8],
+    ) -> Option<Vec<PhraseToken>>;
 
     /// The phrase tokens stored for an exact raw UCS-4 span, the probe
     /// `pinyin_phrase_segment`'s span DP looks up per character span
@@ -517,6 +525,7 @@ impl<T: PhraseList> Dictionary for T {
     fn search_addon_into(
         &self,
         syllables: &[Self::Syllable],
+        _tones: &[u8],
         out: &mut Vec<PhraseEntry>,
         _row: &mut Vec<u8>,
     ) -> bool {
@@ -527,7 +536,11 @@ impl<T: PhraseList> Dictionary for T {
     }
 
     /// [`PhraseList::suggest_extension_tokens`]; the gate is always open.
-    fn checked_extension_tokens(&self, syllables: &[Self::Syllable]) -> Option<Vec<PhraseToken>> {
+    fn checked_extension_tokens(
+        &self,
+        syllables: &[Self::Syllable],
+        _tones: &[u8],
+    ) -> Option<Vec<PhraseToken>> {
         Some(self.suggest_extension_tokens(syllables))
     }
 

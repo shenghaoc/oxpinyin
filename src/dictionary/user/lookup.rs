@@ -117,13 +117,14 @@ impl<'a> UserLookup<'a> {
     /// stored pinyins with **more syllables** whose first
     /// `syllables.len()` syllables match under
     /// `pinyin_compare_with_tones` (a complete query syllable equals the
-    /// stored text; an incomplete one shares its initial) — a prefix
+    /// stored text; an incomplete one shares its initial; a nonzero query
+    /// tone equals the stored tone or meets a stored zero) — a prefix
     /// variant of `stored_matches_query`. Order: the stored index's raw-key
     /// walk, with each row's stored token order. The runtime re-groups by library
     /// nibble the way `reduce_tokens` does.
     #[must_use]
-    pub(crate) fn suggest_extensions(&self, syllables: &[SyllableKey]) -> Vec<u32> {
-        let keys: Vec<_> = syllables.iter().map(|key| key.chewing_key()).collect();
+    pub(crate) fn suggest_extensions(&self, syllables: &[SyllableKey], tones: &[u8]) -> Vec<u32> {
+        let keys: Vec<_> = crate::dictionary::data::dict::toned_query(syllables, tones);
         self.with_index(|index| index.suggest(&keys))
     }
 
